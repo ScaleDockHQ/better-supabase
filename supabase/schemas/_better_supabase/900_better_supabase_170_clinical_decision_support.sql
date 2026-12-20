@@ -1,6 +1,6 @@
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:5f19eeee741cfc4e0bd70365f0d5f17d71b92fde481c4cb6f2c295ab91f42c54
+-- @bsb-hash sha256:49db061a71229adff02e28f58103193b76c5c14ac11553842a6022c3eb1b7c6f
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,79 +15,124 @@
 -- two medications that must not be active together and a duplicate_therapy rule
 -- names the medications of one therapy group.
 create table "better_supabase"."care_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_care_rules_kind_check check ("kind" in ('dose_range', 'duplicate_therapy', 'interaction')),
-  "medication_ids" uuid[] not null default '{}',
-  "min_dose" numeric constraint bsb_care_rules_min_dose_check check ("min_dose" is null or "min_dose" >= 0),
-  "max_dose" numeric constraint bsb_care_rules_max_dose_check check ("max_dose" is null or "max_dose" > 0),
-  "max_per_day" numeric constraint bsb_care_rules_max_per_day_check check ("max_per_day" is null or "max_per_day" > 0),
-  "severity" text not null default 'warning' constraint bsb_care_rules_severity_check check ("severity" in ('info', 'warning', 'critical')),
-  "message" text constraint bsb_care_rules_message_check check ("message" is null or length("message") <= 1000),
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "archived_at" timestamptz,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "kind"           text        not null constraint bsb_care_rules_kind_check
+    check ("kind" in ('dose_range', 'duplicate_therapy', 'interaction')),
+  "medication_ids" uuid[]      not null default '{}',
+  "min_dose"       numeric     constraint bsb_care_rules_min_dose_check
+    check ("min_dose" is null or "min_dose" >= 0),
+  "max_dose"       numeric     constraint bsb_care_rules_max_dose_check
+    check ("max_dose" is null or "max_dose" > 0),
+  "max_per_day"    numeric     constraint bsb_care_rules_max_per_day_check
+    check ("max_per_day" is null or "max_per_day" > 0),
+  "severity"       text        not null default 'warning' constraint bsb_care_rules_severity_check
+    check ("severity" in ('info', 'warning', 'critical')),
+  "message"        text        constraint bsb_care_rules_message_check
+    check ("message" is null or length("message") <= 1000),
+  "active"         boolean     not null default true,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
+  "archived_at"    timestamptz,
   constraint bsb_care_rules_check check (
-    ("kind" = 'dose_range' and cardinality("medication_ids") = 1 and ("min_dose" is not null or "max_dose" is not null or "max_per_day" is not null))
+    ("kind" = 'dose_range' and cardinality("medication_ids") = 1 and ("min_dose" is
+      not null or "max_dose" is not null or "max_per_day" is not null))
     or ("kind" = 'interaction' and cardinality("medication_ids") = 2)
     or ("kind" = 'duplicate_therapy' and cardinality("medication_ids") >= 2)
   )
 );
+
 create index "care_rules_tenant_idx" on "better_supabase"."care_rules" ("tenant_id", "kind");
-alter table "better_supabase"."care_rules" enable row level security;
+
+alter table "better_supabase"."care_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."care_rules" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_rules" to authenticated;
+
 grant all on "better_supabase"."care_rules" to service_role;
+
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
 -- the alert instead of raising it twice and keeps a member's decision. order_ids
 -- are the medication orders involved.
 create table "better_supabase"."care_alerts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "kind" text not null constraint bsb_care_alerts_kind_check check ("kind" in ('dose_range', 'duplicate_therapy', 'interaction', 'allergy', 'other')),
-  "severity" text not null constraint bsb_care_alerts_severity_check check ("severity" in ('info', 'warning', 'critical')),
-  "source" text not null constraint bsb_care_alerts_source_check check (length("source") >= 1 and length("source") <= 100),
-  "rule_id" uuid,
-  "order_ids" uuid[] not null default '{}',
-  "message" text not null constraint bsb_care_alerts_message_check check (length("message") >= 1 and length("message") <= 1000),
-  "details" jsonb,
-  "fingerprint" text not null constraint bsb_care_alerts_fingerprint_check check (length("fingerprint") >= 1 and length("fingerprint") <= 200),
-  "status" text not null default 'open' constraint bsb_care_alerts_status_check check ("status" in ('open', 'acknowledged', 'overridden', 'resolved')),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "decision_reason" text constraint bsb_care_alerts_decision_reason_check check ("decision_reason" is null or length("decision_reason") <= 1000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_care_alerts_check check ("status" not in ('acknowledged', 'overridden') or "decided_at" is not null)
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subject_type"    text        not null,
+  "subject_id"      text        not null,
+  "kind"            text        not null constraint bsb_care_alerts_kind_check
+    check ("kind" in ('dose_range', 'duplicate_therapy', 'interaction', 'allergy', 'other')),
+  "severity"        text        not null constraint bsb_care_alerts_severity_check
+    check ("severity" in ('info', 'warning', 'critical')),
+  "source"          text        not null constraint bsb_care_alerts_source_check
+    check (length("source") >= 1 and length("source") <= 100),
+  "rule_id"         uuid,
+  "order_ids"       uuid[]      not null default '{}',
+  "message"         text        not null constraint bsb_care_alerts_message_check
+    check (length("message") >= 1 and length("message") <= 1000),
+  "details"         jsonb,
+  "fingerprint"     text        not null constraint bsb_care_alerts_fingerprint_check
+    check (length("fingerprint") >= 1 and length("fingerprint") <= 200),
+  "status"          text        not null default 'open' constraint bsb_care_alerts_status_check
+    check ("status" in ('open', 'acknowledged', 'overridden', 'resolved')),
+  "decided_by"      uuid,
+  "decided_at"      timestamptz,
+  "decision_reason" text        constraint bsb_care_alerts_decision_reason_check
+    check ("decision_reason" is null or length("decision_reason") <= 1000),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
+  constraint bsb_care_alerts_check check ("status"
+    not in ('acknowledged', 'overridden') or "decided_at" is not null)
 );
-create unique index "care_alerts_live_key" on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "fingerprint") where "status" <> 'resolved';
-create index "care_alerts_subject_idx" on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "status");
-alter table "better_supabase"."care_alerts" enable row level security;
+
+create unique index "care_alerts_live_key"
+  on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "fingerprint")
+  where "status" <> 'resolved';
+
+create index "care_alerts_subject_idx"
+  on "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "status");
+
+alter table "better_supabase"."care_alerts"
+  enable row level security;
+
 revoke all on "better_supabase"."care_alerts" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_alerts" to authenticated;
+
 grant all on "better_supabase"."care_alerts" to service_role;
+
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
 -- decision, and an open or decided alert of this source that the engine no
 -- longer returns is resolved. Not callable through the API.
-create or replace function "better_supabase"."sync_care_alerts"(tenant uuid, subject_type text, subject_id text, source text, alerts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_care_alerts" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  source       text,
+  alerts       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_item jsonb;
@@ -179,19 +224,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."sync_care_alerts"(uuid, text, text, text, jsonb) from public, anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sync_care_alerts"(uuid, text, text, text, jsonb)
+  from public, anon, authenticated, service_role;
 
 -- Runs the built-in rule set over a record's active medication orders: dose
 -- range (a dose or a daily total outside a rule's bounds), duplicate therapy
 -- (one medication ordered twice, or two medications of a therapy group) and
 -- interaction (both medications of a pair are active). Returns the record's
 -- open alerts. Needs clinical_decision_support.write.
-create or replace function "better_supabase"."evaluate_care_rules"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."evaluate_care_rules" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_alerts jsonb;
@@ -342,18 +394,30 @@ begin
   return "better_supabase"."sync_care_alerts"(evaluate_care_rules.tenant, evaluate_care_rules.subject_type, evaluate_care_rules.subject_id, 'built-in', v_alerts);
 end;
 $$;
-revoke execute on function "better_supabase"."evaluate_care_rules"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."evaluate_care_rules"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."evaluate_care_rules"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."evaluate_care_rules"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Stores the alerts an external engine returned for a record, keyed by its
 -- source name. Alerts of that source the engine no longer returns are resolved.
 -- The built-in source name is reserved. Needs clinical_decision_support.write.
-create or replace function "better_supabase"."record_care_alerts"(tenant uuid, subject_type text, subject_id text, source text, alerts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_care_alerts" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  source       text,
+  alerts       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (record_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', record_care_alerts.tenant, 'clinical_decision_support.write'), false))) then
@@ -439,20 +503,30 @@ begin
   return "better_supabase"."sync_care_alerts"(record_care_alerts.tenant, record_care_alerts.subject_type, record_care_alerts.subject_id, trim(record_care_alerts.source), record_care_alerts.alerts);
 end;
 $$;
-revoke execute on function "better_supabase"."record_care_alerts"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_care_alerts"(uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_care_alerts"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_care_alerts"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- What an external engine needs to decide: the record's active medication
 -- orders, the latest observation of each kind, granted consents and the
 -- active care plan. Blocks that aren't installed contribute nothing. Needs
 -- clinical_decision_support.read.
-create or replace function "better_supabase"."care_decision_context"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_decision_context" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (care_decision_context.tenant is not null and coalesce(better_supabase.can('tenant', care_decision_context.tenant, 'clinical_decision_support.read'), false))) then
@@ -554,20 +628,29 @@ begin
       order by px."version" desc limit 1));
 end;
 $$;
-revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."care_decision_context"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."care_decision_context"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A record's alerts, serious ones first, then newest first. filters is
 -- { subjectType, subjectId, status, kind, limit, after }; without a status the
 -- resolved ones are left out. after is the id of the last alert of the
 -- previous page, and the page continues strictly after it (keyset, no offset).
-create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_care_alerts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
@@ -611,20 +694,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_care_alerts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_care_alerts"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_care_alerts"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Saves a rule of the built-in set. attrs is { id, kind, medicationIds,
 -- minDose, maxDose, maxPerDay, severity, message, active }: a dose_range rule
 -- names one medication and at least one bound, an interaction rule names two,
 -- and a duplicate_therapy rule names the medications of one therapy group.
 -- Without an id it adds a rule. Needs clinical_decision_support.manage.
-create or replace function "better_supabase"."upsert_care_rule"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_care_rule" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_attrs jsonb := coalesce(upsert_care_rule.attrs, '{}'::jsonb);
@@ -736,16 +826,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'medicationIds', to_jsonb(v_row."medication_ids"), 'minDose', v_row."min_dose", 'maxDose', v_row."max_dose", 'maxPerDay', v_row."max_per_day", 'severity', v_row."severity", 'message', v_row."message", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_care_rule"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_care_rule"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_care_rule"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a rule: it leaves the list and the evaluation, and it can't be saved until it is restored. Alerts it raised stay until the next evaluation resolves them. Needs clinical_decision_support.manage; archiving an archived rule returns it unchanged.
-create or replace function "better_supabase"."archive_care_rule"(rule_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_rules";
@@ -780,16 +876,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'medicationIds', to_jsonb(v_row."medication_ids"), 'minDose', v_row."min_dose", 'maxDose', v_row."max_dose", 'maxPerDay', v_row."max_per_day", 'severity', v_row."severity", 'message', v_row."message", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_care_rule"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_care_rule"(uuid) to authenticated, service_role;
 
 -- Restores an archived rule; it keeps its active flag and takes part in the next evaluation. Needs clinical_decision_support.manage; restoring one that is not archived returns it unchanged.
-create or replace function "better_supabase"."restore_care_rule"(rule_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_rules";
@@ -824,19 +924,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'medicationIds', to_jsonb(v_row."medication_ids"), 'minDose', v_row."min_dose", 'maxDose', v_row."max_dose", 'maxPerDay', v_row."max_per_day", 'severity', v_row."severity", 'message', v_row."message", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_care_rule"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_care_rule"(uuid) to authenticated, service_role;
 
 -- Deletes a rule for good. Archive keeps it. Alerts it raised stay until the
 -- next evaluation resolves them. Needs clinical_decision_support.purge, which
 -- falls back to manage.
 
-create or replace function "better_supabase"."purge_care_rule"(rule_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_rules";
@@ -866,19 +970,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'medicationIds', to_jsonb(v_row."medication_ids"), 'minDose', v_row."min_dose", 'maxDose', v_row."max_dose", 'maxPerDay', v_row."max_per_day", 'severity', v_row."severity", 'message', v_row."message", 'active', v_row."active", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_care_rule"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_care_rule"(uuid) to authenticated, service_role;
 
 -- The organization's rules, by kind. Archived rules stay out unless
 -- include_archived is true. Needs clinical_decision_support.read.
 
-create or replace function "better_supabase"."list_care_rules"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_care_rules" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_rules.tenant is not null and coalesce(better_supabase.can('tenant', list_care_rules.tenant, 'clinical_decision_support.read'), false))) then
@@ -892,18 +1001,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_care_rules"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_care_rules"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_care_rules"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Acknowledges or overrides an open alert. Overriding, and any decision on a
 -- critical alert, needs a reason. The decision is audited and stays on the
 -- alert while the engine keeps raising it. Needs clinical_decision_support.write.
-create or replace function "better_supabase"."decide_care_alert"(alert_id uuid, decision text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_care_alert" (
+  alert_id uuid,
+  decision text,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_alerts";
@@ -968,149 +1085,260 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'ruleId', v_row."rule_id", 'orderIds', to_jsonb(v_row."order_ids"), 'message', v_row."message", 'details', v_row."details", 'fingerprint', v_row."fingerprint", 'status', v_row."status", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'decisionReason', v_row."decision_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."decide_care_alert"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decide_care_alert"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."care_rules"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
+    or
+      ("tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_rules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_rules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_rules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+create policy bsb_tenant_scope_select on "better_supabase"."care_alerts"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('clinical_decision_support.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_alerts"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_alerts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_rules deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
 
 -- blocks.clinical-decision-support.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."evaluate_care_rules"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."evaluate_care_rules"($1, $2, $3) $$;
+create or replace function "api"."evaluate_care_rules" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."evaluate_care_rules"($1, $2, $3) $$;
+
 revoke execute on function "api"."evaluate_care_rules"(uuid, text, text) from public, anon;
-grant execute on function "api"."evaluate_care_rules"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."record_care_alerts"(tenant uuid, subject_type text, subject_id text, source text, alerts jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_care_alerts"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_care_alerts"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."record_care_alerts"(uuid, text, text, text, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."evaluate_care_rules"(uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."care_decision_context"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."care_decision_context"($1, $2, $3) $$;
+create or replace function "api"."record_care_alerts" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  source       text,
+  alerts       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_care_alerts"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."record_care_alerts"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_care_alerts"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."care_decision_context" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."care_decision_context"($1, $2, $3) $$;
+
 revoke execute on function "api"."care_decision_context"(uuid, text, text) from public, anon;
-grant execute on function "api"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_care_alerts"($1, $2) $$;
+grant execute
+  on function "api"."care_decision_context"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_care_alerts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_care_alerts"($1, $2) $$;
+
 revoke execute on function "api"."list_care_alerts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_care_alerts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_care_rule"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_care_rule"($1, $2) $$;
+create or replace function "api"."upsert_care_rule" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_care_rule"($1, $2) $$;
+
 revoke execute on function "api"."upsert_care_rule"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_care_rule"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_care_rule"(rule_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_care_rule"($1) $$;
+create or replace function "api"."archive_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_care_rule"($1) $$;
+
 revoke execute on function "api"."archive_care_rule"(uuid) from public, anon;
+
 grant execute on function "api"."archive_care_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_care_rule"(rule_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_care_rule"($1) $$;
+create or replace function "api"."restore_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_care_rule"($1) $$;
+
 revoke execute on function "api"."restore_care_rule"(uuid) from public, anon;
+
 grant execute on function "api"."restore_care_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_care_rule"(rule_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_care_rule"($1) $$;
+create or replace function "api"."purge_care_rule" (
+  rule_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_care_rule"($1) $$;
+
 revoke execute on function "api"."purge_care_rule"(uuid) from public, anon;
+
 grant execute on function "api"."purge_care_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_care_rules"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_care_rules"($1, $2) $$;
+create or replace function "api"."list_care_rules" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_care_rules"($1, $2) $$;
+
 revoke execute on function "api"."list_care_rules"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_care_rules"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."decide_care_alert"(alert_id uuid, decision text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_care_alert"($1, $2, $3) $$;
+create or replace function "api"."decide_care_alert" (
+  alert_id uuid,
+  decision text,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_care_alert"($1, $2, $3) $$;
+
 revoke execute on function "api"."decide_care_alert"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."decide_care_alert"(uuid, text, text) to authenticated, service_role;

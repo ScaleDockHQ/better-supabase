@@ -101,7 +101,13 @@ The plan is checked before anything is written:
 - An action that destroys data (dropping a table or column, narrowing a
   column type) stops the diff with a `check_failed` error and writes nothing.
   Run it again with `--allow-data-loss` once you have read the list.
-- Under pg-delta the diff runs with strict coverage. When the schema files
+- Under pg-delta the diff runs with strict coverage and strict schema DML
+  detection (`strictDataStatements`). Data manipulation statements in
+  declarative schema files are refused before publication, and routine-body
+  diagnostics carry distinct codes (`invalid_routine_body` for a body Postgres
+  rejects versus `routine_body_not_validated` for a body that could not be
+  validated offline), matching across text and `--json` output on both fresh
+  and cached plans. When the schema files
   create an object pg-delta cannot manage (a kind it does not model, an
   unmodeled object the target lacks, a security label it cannot place, or
   `supabase_vault` in use), the diff stops with a `check_failed` error that
@@ -109,9 +115,18 @@ The plan is checked before anything is written:
   `_custom/` file, or run again with `--no-strict-coverage` to leave it out.
   The Supabase CLI path passes `--strict-coverage` to `supabase db schema
 declarative sync` for the same reason.
-- With `--prove`, the plan is applied to a clone of the local stack and
-  refused unless the clone converges to the files, no table loses rows, and no
-  undeclared action rewrites a table. Cloning briefly disconnects the stack's
+- When a plan requires separate transactions (for example using a newly added
+  enum value immediately or running a standalone operation), `db diff` writes
+  ordered multi-file migration segments (`<stamp>_<name>_01.sql`,
+  `<stamp>_<name>_02.sql`, and so on). Unsupported segments are refused before
+  publication, and if writing any later segment fails, all segments created by
+  the run are rolled back so no partial migration set is left behind.
+- With `--prove`, the rendered migration segments are replayed on a clone of
+  the local stack and refused unless the clone converges to the files, no table
+  loses rows, and no undeclared action rewrites a table. Non-empty proofs
+  require the pinned pg-delta renderer; if the renderer is unavailable, `db
+diff` reports an unsupported proof instead of falling back to joined action
+  SQL or returning `proved` without replay. Cloning briefly disconnects the stack's
   services, which reconnect on their own. A stack that cannot be cloned stops
   the diff with the sessions that held it, unless you pass `--allow-unproven`.
   A stack that runs pg_cron cannot be cloned: its scheduler stays connected as

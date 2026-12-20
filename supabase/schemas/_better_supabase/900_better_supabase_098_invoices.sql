@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:491a425b325ded72c4ffae72bc172e67bd00651f7122e9aa5931adec91e1899c
+-- @bsb-hash sha256:e8f0991bcf65f6c32812eb8ee1bd9f72f5f3dccf772e9fcea89d61a2d98bd0f6
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,318 +10,517 @@
 -- notes, void and write-off, aging and the three-way match of a bill.
 
 create table "better_supabase"."invoices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null default 'invoice' constraint bsb_invoices_kind_check check ("kind" in ('invoice', 'credit_note')),
-  "number" bigint,
-  "identifier" text,
-  "original_id" uuid references "better_supabase"."invoices" ("id") on delete no action,
-  "title" text not null constraint bsb_invoices_title_check check (length("title") >= 1 and length("title") <= 300),
-  "company_type" text,
-  "company_id" text,
-  "contact_type" text,
-  "contact_id" text,
-  "currency" char(3) not null constraint bsb_invoices_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'draft' constraint bsb_invoices_status_check check ("status" in ('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible')),
-  "terms_days" integer not null default 30 constraint bsb_invoices_terms_days_check check ("terms_days" >= 0),
-  "issued_on" date,
-  "supplied_on" date,
-  "due_on" date,
-  "paid_total" bigint not null default 0,
-  "credited_total" bigint not null default 0,
-  "paid_at" timestamptz,
-  "voided_at" timestamptz,
-  "void_reason" text,
-  "note" text,
-  "origin_type" text,
-  "origin_id" text,
-  "deposit_bps" integer constraint bsb_invoices_deposit_bps_check check ("deposit_bps" > 0 and "deposit_bps" < 10000),
-  "prices_include_tax" boolean not null default false,
-  "direction" text not null default 'sales' constraint bsb_invoices_direction_check check ("direction" in ('sales', 'purchase')),
-  "supplier_reference" text constraint bsb_invoices_supplier_reference_check check (length("supplier_reference") <= 200),
-  "buyer_reference" text constraint bsb_invoices_buyer_reference_check check (length("buyer_reference") >= 1 and length("buyer_reference") <= 200),
-  "order_reference" text constraint bsb_invoices_order_reference_check check (length("order_reference") >= 1 and length("order_reference") <= 200),
-  "purchase_order_id" uuid,
-  "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoices_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
-  "dunning_level" integer not null default 0,
-  "dunning_at" timestamptz,
-  "dunning_paused_until" date,
-  "buyer" jsonb,
-  "payment_terms_id" uuid,
-  "discount_due_on" date,
-  "discount_amount_early" bigint constraint bsb_invoices_discount_amount_early_check check ("discount_amount_early" >= 0),
-  "collection_status" text constraint bsb_invoices_collection_status_check check ("collection_status" in ('handed_over')),
-  "collection_agency_id" text,
-  "collection_handed_at" timestamptz,
-  "approval_id" uuid,
-  "submitted_at" timestamptz,
-  "submitted_by" uuid,
-  "submitted_issued_on" date,
-  "submitted_due_on" date,
-  "rejection_reason" text constraint bsb_invoices_rejection_reason_check check (length("rejection_reason") <= 2000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "list_total" bigint not null default 0,
-  "discount_total" bigint not null default 0,
-  "subtotal" bigint not null default 0,
-  "tax_total" bigint not null default 0,
-  "total" bigint not null default 0,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "kind"                  text        not null default 'invoice' constraint bsb_invoices_kind_check
+    check ("kind" in ('invoice', 'credit_note')),
+  "number"                bigint,
+  "identifier"            text,
+  "original_id"           uuid        references "better_supabase"."invoices" ("id")
+    on delete no action,
+  "title"                 text        not null constraint bsb_invoices_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "company_type"          text,
+  "company_id"            text,
+  "contact_type"          text,
+  "contact_id"            text,
+  "currency"              char(3)     not null constraint bsb_invoices_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"                text        not null default 'draft' constraint bsb_invoices_status_check
+    check ("status" in ('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible')),
+  "terms_days"            integer     not null default 30 constraint bsb_invoices_terms_days_check
+    check ("terms_days" >= 0),
+  "issued_on"             date,
+  "supplied_on"           date,
+  "due_on"                date,
+  "paid_total"            bigint      not null default 0,
+  "credited_total"        bigint      not null default 0,
+  "paid_at"               timestamptz,
+  "voided_at"             timestamptz,
+  "void_reason"           text,
+  "note"                  text,
+  "origin_type"           text,
+  "origin_id"             text,
+  "deposit_bps"           integer     constraint bsb_invoices_deposit_bps_check
+    check ("deposit_bps" > 0 and "deposit_bps" < 10000),
+  "prices_include_tax"    boolean     not null default false,
+  "direction"             text        not null default 'sales'
+    constraint bsb_invoices_direction_check check ("direction" in ('sales', 'purchase')),
+  "supplier_reference"    text        constraint bsb_invoices_supplier_reference_check
+    check (length("supplier_reference") <= 200),
+  "buyer_reference"       text        constraint bsb_invoices_buyer_reference_check
+    check (length("buyer_reference") >= 1 and length("buyer_reference") <= 200),
+  "order_reference"       text        constraint bsb_invoices_order_reference_check
+    check (length("order_reference") >= 1 and length("order_reference") <= 200),
+  "purchase_order_id"     uuid,
+  "dimensions"            jsonb       not null default '{}'::jsonb
+    constraint bsb_invoices_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
+  "dunning_level"         integer     not null default 0,
+  "dunning_at"            timestamptz,
+  "dunning_paused_until"  date,
+  "buyer"                 jsonb,
+  "payment_terms_id"      uuid,
+  "discount_due_on"       date,
+  "discount_amount_early" bigint      constraint bsb_invoices_discount_amount_early_check
+    check ("discount_amount_early" >= 0),
+  "collection_status"     text        constraint bsb_invoices_collection_status_check
+    check ("collection_status" in ('handed_over')),
+  "collection_agency_id"  text,
+  "collection_handed_at"  timestamptz,
+  "approval_id"           uuid,
+  "submitted_at"          timestamptz,
+  "submitted_by"          uuid,
+  "submitted_issued_on"   date,
+  "submitted_due_on"      date,
+  "rejection_reason"      text        constraint bsb_invoices_rejection_reason_check
+    check (length("rejection_reason") <= 2000),
+  "created_by"            uuid,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
+  "list_total"            bigint      not null default 0,
+  "discount_total"        bigint      not null default 0,
+  "subtotal"              bigint      not null default 0,
+  "tax_total"             bigint      not null default 0,
+  "total"                 bigint      not null default 0,
   constraint bsb_invoices_check check (("kind" = 'credit_note') = ("original_id" is not null)),
   constraint bsb_invoices_check1 check ("status" <> 'draft' or "number" is null),
   constraint bsb_invoices_check2 check ("status" in ('draft', 'void') or "number" is not null),
   constraint bsb_invoices_check3 check (("company_type" is null) = ("company_id" is null))
 );
-alter table "better_supabase"."invoices" add column "archived_at" timestamptz;
-alter table "better_supabase"."invoices" add column "deposit_amount" bigint constraint bsb_invoices_deposit_amount_check check ("deposit_amount" > 0);
-alter table "better_supabase"."invoices" add column "discount_bps" integer not null default 0 constraint bsb_invoices_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000);
-alter table "better_supabase"."invoices" add column "discount_amount" bigint not null default 0 constraint bsb_invoices_discount_amount_check check ("discount_amount" >= 0);
-create index invoices_tenant_status_idx on "better_supabase"."invoices" ("tenant_id", "status", "due_on");
+
+alter table "better_supabase"."invoices"
+  add column "archived_at" timestamptz;
+
+alter table "better_supabase"."invoices"
+  add column "deposit_amount" bigint constraint bsb_invoices_deposit_amount_check
+    check ("deposit_amount" > 0);
+
+alter table "better_supabase"."invoices"
+  add column "discount_bps" integer not null default 0 constraint bsb_invoices_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000);
+
+alter table "better_supabase"."invoices"
+  add column "discount_amount" bigint not null default 0
+    constraint bsb_invoices_discount_amount_check check ("discount_amount" >= 0);
+
+create index invoices_tenant_status_idx
+  on "better_supabase"."invoices" ("tenant_id", "status", "due_on");
+
 create index invoices_origin_idx on "better_supabase"."invoices" ("origin_type", "origin_id");
+
 create index invoices_original_idx on "better_supabase"."invoices" ("original_id");
+
 create index invoices_company_idx on "better_supabase"."invoices" ("company_type", "company_id");
+
 create index invoices_purchase_order_idx on "better_supabase"."invoices" ("purchase_order_id");
-alter table "better_supabase"."invoices" enable row level security;
+
+alter table "better_supabase"."invoices"
+  enable row level security;
+
 revoke all on "better_supabase"."invoices" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoices" to authenticated;
+
 grant all on "better_supabase"."invoices" to service_role;
+
 create policy bsb_invoices_read on "better_supabase"."invoices"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))) or (("tenant_id")::text, ('invoice')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) or (("tenant_id")::text, ("company_type")::text, ("company_id"::text)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or (("tenant_id")::text, ("contact_type")::text, ("contact_id"::text)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))) or
+    (("tenant_id")::text, ('invoice')::text, ("id"::text)::text) in
+    (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)
+    or (("tenant_id")::text, ("company_type")::text, ("company_id"::text)::text) in
+    (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or
+    (("tenant_id")::text, ("contact_type")::text, ("contact_id"::text)::text) in
+    (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g));
 
 create table "better_supabase"."invoice_charges" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "amount" bigint not null constraint bsb_invoice_charges_amount_check check ("amount" > 0),
-  "currency" char(3) constraint bsb_invoice_charges_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "description" text constraint bsb_invoice_charges_description_check check (length("description") <= 2000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "invoice_id"  uuid        not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "amount"      bigint      not null constraint bsb_invoice_charges_amount_check
+    check ("amount" > 0),
+  "currency"    char(3)     constraint bsb_invoice_charges_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "description" text        constraint bsb_invoice_charges_description_check
+    check (length("description") <= 2000),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now()
 );
+
 create index invoice_charges_invoice_idx on "better_supabase"."invoice_charges" ("invoice_id");
-alter table "better_supabase"."invoice_charges" enable row level security;
+
+alter table "better_supabase"."invoice_charges"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_charges" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_charges" to authenticated;
+
 grant all on "better_supabase"."invoice_charges" to service_role;
+
 create policy bsb_invoice_charges_read on "better_supabase"."invoice_charges"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."invoices" x where x."id" = "invoice_id"));
 
 create table "better_supabase"."invoice_dunning_levels" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "level" integer not null constraint bsb_invoice_dunning_levels_level_check check ("level" >= 1 and "level" <= 20),
-  "days_after_due" integer not null constraint bsb_invoice_dunning_levels_days_after_due_check check ("days_after_due" >= 0),
-  "template_key" text not null constraint bsb_invoice_dunning_levels_template_key_check check (length("template_key") >= 1 and length("template_key") <= 200),
-  "text_key" text constraint bsb_invoice_dunning_levels_text_key_check check (length("text_key") >= 1 and length("text_key") <= 200),
-  "fee" bigint not null default 0 constraint bsb_invoice_dunning_levels_fee_check check ("fee" >= 0),
-  "final" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "level"          integer     not null constraint bsb_invoice_dunning_levels_level_check
+    check ("level" >= 1 and "level" <= 20),
+  "days_after_due" integer     not null constraint bsb_invoice_dunning_levels_days_after_due_check
+    check ("days_after_due" >= 0),
+  "template_key"   text        not null constraint bsb_invoice_dunning_levels_template_key_check
+    check (length("template_key") >= 1 and length("template_key") <= 200),
+  "text_key"       text        constraint bsb_invoice_dunning_levels_text_key_check
+    check (length("text_key") >= 1 and length("text_key") <= 200),
+  "fee"            bigint      not null default 0 constraint bsb_invoice_dunning_levels_fee_check
+    check ("fee" >= 0),
+  "final"          boolean     not null default false,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "level")
 );
-alter table "better_supabase"."invoice_dunning_levels" enable row level security;
+
+alter table "better_supabase"."invoice_dunning_levels"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_dunning_levels" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_dunning_levels" to authenticated;
+
 grant all on "better_supabase"."invoice_dunning_levels" to service_role;
+
 create policy bsb_invoice_dunning_levels_read on "better_supabase"."invoice_dunning_levels"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."invoice_dunning_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "as_of" date not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "as_of"      date        not null,
   "created_by" uuid,
   "created_at" timestamptz not null default now()
 );
-create index invoice_dunning_runs_tenant_idx on "better_supabase"."invoice_dunning_runs" ("tenant_id", "created_at" desc, "id" desc);
-alter table "better_supabase"."invoice_dunning_runs" enable row level security;
+
+create index invoice_dunning_runs_tenant_idx
+  on "better_supabase"."invoice_dunning_runs" ("tenant_id", "created_at" desc, "id" desc);
+
+alter table "better_supabase"."invoice_dunning_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_dunning_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_dunning_runs" to authenticated;
+
 grant all on "better_supabase"."invoice_dunning_runs" to service_role;
+
 create policy bsb_invoice_dunning_runs_read on "better_supabase"."invoice_dunning_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."invoice_dunning_run_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "run_id" uuid not null references "better_supabase"."invoice_dunning_runs" ("id") on delete cascade,
-  "party_id" text,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "level" integer not null constraint bsb_invoice_dunning_run_items_level_check check ("level" >= 1),
-  "text_key" text,
-  "template_key" text not null,
-  "fee" bigint not null default 0 constraint bsb_invoice_dunning_run_items_fee_check check ("fee" >= 0),
-  "balance" bigint not null,
-  "due_on" date not null,
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "run_id"       uuid        not null references "better_supabase"."invoice_dunning_runs" ("id")
+    on delete cascade,
+  "party_id"     text,
+  "invoice_id"   uuid        not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "level"        integer     not null constraint bsb_invoice_dunning_run_items_level_check
+    check ("level" >= 1),
+  "text_key"     text,
+  "template_key" text        not null,
+  "fee"          bigint      not null default 0 constraint bsb_invoice_dunning_run_items_fee_check
+    check ("fee" >= 0),
+  "balance"      bigint      not null,
+  "due_on"       date        not null,
+  "created_at"   timestamptz not null default now(),
   unique ("run_id", "invoice_id")
 );
-create index invoice_dunning_run_items_run_idx on "better_supabase"."invoice_dunning_run_items" ("run_id", "party_id");
-create index invoice_dunning_run_items_invoice_idx on "better_supabase"."invoice_dunning_run_items" ("invoice_id");
-alter table "better_supabase"."invoice_dunning_run_items" enable row level security;
+
+create index invoice_dunning_run_items_run_idx
+  on "better_supabase"."invoice_dunning_run_items" ("run_id", "party_id");
+
+create index invoice_dunning_run_items_invoice_idx
+  on "better_supabase"."invoice_dunning_run_items" ("invoice_id");
+
+alter table "better_supabase"."invoice_dunning_run_items"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_dunning_run_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_dunning_run_items" to authenticated;
+
 grant all on "better_supabase"."invoice_dunning_run_items" to service_role;
+
 create policy bsb_invoice_dunning_run_items_read on "better_supabase"."invoice_dunning_run_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."invoice_dunning_history" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "run_id" uuid references "better_supabase"."invoice_dunning_runs" ("id") on delete set null,
-  "kind" text not null constraint bsb_invoice_dunning_history_kind_check check ("kind" in ('reminder', 'handed_over')),
-  "level" integer not null default 0,
-  "text_key" text,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "invoice_id"   uuid        not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "run_id"       uuid        references "better_supabase"."invoice_dunning_runs" ("id") on delete
+    set null,
+  "kind"         text        not null constraint bsb_invoice_dunning_history_kind_check
+    check ("kind" in ('reminder', 'handed_over')),
+  "level"        integer     not null default 0,
+  "text_key"     text,
   "template_key" text,
-  "fee" bigint not null default 0,
-  "balance" bigint not null default 0,
-  "note" text,
-  "created_at" timestamptz not null default clock_timestamp()
+  "fee"          bigint      not null default 0,
+  "balance"      bigint      not null default 0,
+  "note"         text,
+  "created_at"   timestamptz not null default clock_timestamp()
 );
-create index invoice_dunning_history_invoice_idx on "better_supabase"."invoice_dunning_history" ("invoice_id", "created_at");
-create index invoice_dunning_history_run_idx on "better_supabase"."invoice_dunning_history" ("run_id") where "run_id" is not null;
-alter table "better_supabase"."invoice_dunning_history" enable row level security;
+
+create index invoice_dunning_history_invoice_idx
+  on "better_supabase"."invoice_dunning_history" ("invoice_id", "created_at");
+
+create index invoice_dunning_history_run_idx
+  on "better_supabase"."invoice_dunning_history" ("run_id")
+  where "run_id" is not null;
+
+alter table "better_supabase"."invoice_dunning_history"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_dunning_history" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_dunning_history" to authenticated;
+
 grant all on "better_supabase"."invoice_dunning_history" to service_role;
+
 create policy bsb_invoice_dunning_history_read on "better_supabase"."invoice_dunning_history"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."invoice_allocations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "reference" text not null constraint bsb_invoice_allocations_reference_check check (length("reference") >= 1 and length("reference") <= 200),
-  "party_id" text not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "source" text not null default 'payment' constraint bsb_invoice_allocations_source_check check ("source" in ('payment', 'credit', 'import')),
-  "amount" bigint not null constraint bsb_invoice_allocations_amount_check check ("amount" > 0),
-  "discount" bigint not null default 0 constraint bsb_invoice_allocations_discount_check check ("discount" >= 0),
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "reference"           text        not null constraint bsb_invoice_allocations_reference_check
+    check (length("reference") >= 1 and length("reference") <= 200),
+  "party_id"            text        not null,
+  "invoice_id"          uuid        not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "source"              text        not null default 'payment'
+    constraint bsb_invoice_allocations_source_check
+    check ("source" in ('payment', 'credit', 'import')),
+  "amount"              bigint      not null constraint bsb_invoice_allocations_amount_check
+    check ("amount" > 0),
+  "discount"            bigint      not null default 0
+    constraint bsb_invoice_allocations_discount_check check ("discount" >= 0),
   -- The ledger transactions of the cash (or credit) and of the discount.
   "payment_id" uuid,
   "discount_payment_id" uuid,
-  "allocated_on" date not null,
-  "unallocated_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "allocated_on"        date        not null,
+  "unallocated_at"      timestamptz,
+  "created_by"          uuid,
+  "created_at"          timestamptz not null default now(),
   unique ("tenant_id", "reference", "invoice_id")
 );
-create index invoice_allocations_invoice_idx on "better_supabase"."invoice_allocations" ("invoice_id");
-create index invoice_allocations_party_idx on "better_supabase"."invoice_allocations" ("tenant_id", "party_id", "created_at" desc);
-alter table "better_supabase"."invoice_allocations" enable row level security;
+
+create index invoice_allocations_invoice_idx
+  on "better_supabase"."invoice_allocations" ("invoice_id");
+
+create index invoice_allocations_party_idx
+  on "better_supabase"."invoice_allocations" ("tenant_id", "party_id", "created_at" desc);
+
+alter table "better_supabase"."invoice_allocations"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_allocations" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_allocations" to authenticated;
+
 grant all on "better_supabase"."invoice_allocations" to service_role;
+
 create policy bsb_invoice_allocations_read on "better_supabase"."invoice_allocations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 -- What each invoice line of invoice_from_sources bills: the order line,
 -- shipment line or time entry and the quantity. A voided invoice releases its
 -- rows, so the same source can be invoiced again.
 create table "better_supabase"."invoice_line_sources" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "position" integer not null,
-  "source" text not null constraint bsb_invoice_line_sources_source_check check ("source" in ('order', 'shipment', 'time')),
-  "source_id" uuid not null,
+  "id"             uuid           primary key default gen_random_uuid(),
+  "tenant_id"      uuid           not null,
+  "invoice_id"     uuid           not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "position"       integer        not null,
+  "source"         text           not null constraint bsb_invoice_line_sources_source_check
+    check ("source" in ('order', 'shipment', 'time')),
+  "source_id"      uuid           not null,
   "source_line_id" uuid,
-  "order_line_id" uuid,
-  "quantity" numeric(18, 4) not null constraint bsb_invoice_line_sources_quantity_check check ("quantity" > 0),
-  "created_at" timestamptz not null default now()
+  "order_line_id"  uuid,
+  "quantity"       numeric(18, 4) not null constraint bsb_invoice_line_sources_quantity_check
+    check ("quantity" > 0),
+  "created_at"     timestamptz    not null default now()
 );
-create index invoice_line_sources_invoice_idx on "better_supabase"."invoice_line_sources" ("invoice_id");
-create index invoice_line_sources_source_idx on "better_supabase"."invoice_line_sources" ("tenant_id", "source", "source_id");
-create index invoice_line_sources_order_line_idx on "better_supabase"."invoice_line_sources" ("order_line_id") where "order_line_id" is not null;
-create index invoice_line_sources_line_idx on "better_supabase"."invoice_line_sources" ("source", "source_line_id") where "source_line_id" is not null;
-alter table "better_supabase"."invoice_line_sources" enable row level security;
+
+create index invoice_line_sources_invoice_idx
+  on "better_supabase"."invoice_line_sources" ("invoice_id");
+
+create index invoice_line_sources_source_idx
+  on "better_supabase"."invoice_line_sources" ("tenant_id", "source", "source_id");
+
+create index invoice_line_sources_order_line_idx
+  on "better_supabase"."invoice_line_sources" ("order_line_id")
+  where "order_line_id" is not null;
+
+create index invoice_line_sources_line_idx
+  on "better_supabase"."invoice_line_sources" ("source", "source_line_id")
+  where "source_line_id" is not null;
+
+alter table "better_supabase"."invoice_line_sources"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_line_sources" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_line_sources" to authenticated;
+
 grant all on "better_supabase"."invoice_line_sources" to service_role;
+
 create policy bsb_invoice_line_sources_read on "better_supabase"."invoice_line_sources"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."e_invoice_endpoints" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "party_kind" text not null constraint bsb_e_invoice_endpoints_party_kind_check check ("party_kind" in ('organization', 'legal_entity', 'company')),
-  "party_id" text not null constraint bsb_e_invoice_endpoints_party_id_check check (length("party_id") >= 1 and length("party_id") <= 150),
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
+  "party_kind"           text        not null constraint bsb_e_invoice_endpoints_party_kind_check
+    check ("party_kind" in ('organization', 'legal_entity', 'company')),
+  "party_id"             text        not null constraint bsb_e_invoice_endpoints_party_id_check
+    check (length("party_id") >= 1 and length("party_id") <= 150),
   -- The Electronic Address Scheme code from the Peppol EAS list, such as 0106.
-  "scheme" text not null constraint bsb_e_invoice_endpoints_scheme_check check ("scheme" ~ '^[0-9]{4}$'),
-  "endpoint_id" text not null constraint bsb_e_invoice_endpoints_endpoint_id_check check (length("endpoint_id") >= 1 and length("endpoint_id") <= 200),
+  "scheme" text not null constraint bsb_e_invoice_endpoints_scheme_check
+    check ("scheme" ~ '^[0-9]{4}$'),
+  "endpoint_id"          text        not null constraint bsb_e_invoice_endpoints_endpoint_id_check
+    check (length("endpoint_id") >= 1 and length("endpoint_id") <= 200),
   -- Where the party stands at its access point's SMP; null until it registers.
-  "registration" text constraint bsb_e_invoice_endpoints_registration_check check ("registration" is null or "registration" in ('not_registered', 'sender', 'smp_registration', 'receiver', 'rejected')),
-  "registration_channel" text constraint bsb_e_invoice_endpoints_registration_channel_check check ("registration_channel" is null or length("registration_channel") >= 1 and length("registration_channel") <= 100),
-  "registration_reason" text constraint bsb_e_invoice_endpoints_registration_reason_check check ("registration_reason" is null or length("registration_reason") <= 2000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "registration" text constraint bsb_e_invoice_endpoints_registration_check
+    check
+    ("registration" is null or "registration" in ('not_registered', 'sender', 'smp_registration',
+    'receiver', 'rejected')),
+  "registration_channel" text        constraint bsb_e_invoice_endpoints_registration_channel_check
+    check
+    ("registration_channel" is null or length("registration_channel") >= 1 and
+    length("registration_channel") <= 100),
+  "registration_reason"  text        constraint bsb_e_invoice_endpoints_registration_reason_check
+    check ("registration_reason" is null or length("registration_reason") <= 2000),
+  "created_at"           timestamptz not null default now(),
+  "updated_at"           timestamptz not null default now()
 );
-create unique index e_invoice_endpoints_party_key on "better_supabase"."e_invoice_endpoints" ("tenant_id", "party_kind", "party_id");
-create index e_invoice_endpoints_lookup_idx on "better_supabase"."e_invoice_endpoints" ("tenant_id", "scheme", "endpoint_id");
-alter table "better_supabase"."e_invoice_endpoints" enable row level security;
+
+create unique index e_invoice_endpoints_party_key
+  on "better_supabase"."e_invoice_endpoints" ("tenant_id", "party_kind", "party_id");
+
+create index e_invoice_endpoints_lookup_idx
+  on "better_supabase"."e_invoice_endpoints" ("tenant_id", "scheme", "endpoint_id");
+
+alter table "better_supabase"."e_invoice_endpoints"
+  enable row level security;
+
 revoke all on "better_supabase"."e_invoice_endpoints" from public, anon, authenticated;
+
 grant select on "better_supabase"."e_invoice_endpoints" to authenticated;
+
 grant all on "better_supabase"."e_invoice_endpoints" to service_role;
+
 create policy bsb_e_invoice_endpoints_read on "better_supabase"."e_invoice_endpoints"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 create table "better_supabase"."e_invoice_deliveries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid references "better_supabase"."invoices" ("id") on delete set null,
-  "direction" text not null constraint bsb_e_invoice_deliveries_direction_check check ("direction" in ('outbound', 'inbound')),
-  "format" text constraint bsb_e_invoice_deliveries_format_check check ("format" is null or length("format") >= 1 and length("format") <= 100),
-  "channel" text not null constraint bsb_e_invoice_deliveries_channel_check check (length("channel") >= 1 and length("channel") <= 100),
-  "message_id" text constraint bsb_e_invoice_deliveries_message_id_check check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
-  "state" text not null constraint bsb_e_invoice_deliveries_state_check check ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received', 'unmatched')),
-  "reason" text constraint bsb_e_invoice_deliveries_reason_check check ("reason" is null or length("reason") <= 2000),
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "invoice_id"          uuid        references "better_supabase"."invoices" ("id") on delete
+    set null,
+  "direction"           text        not null constraint bsb_e_invoice_deliveries_direction_check
+    check ("direction" in ('outbound', 'inbound')),
+  "format"              text        constraint bsb_e_invoice_deliveries_format_check
+    check ("format" is null or length("format") >= 1 and length("format") <= 100),
+  "channel"             text        not null constraint bsb_e_invoice_deliveries_channel_check
+    check (length("channel") >= 1 and length("channel") <= 100),
+  "message_id"          text        constraint bsb_e_invoice_deliveries_message_id_check
+    check ("message_id" is null or length("message_id") >= 1 and length("message_id") <= 300),
+  "state"               text        not null constraint bsb_e_invoice_deliveries_state_check
+    check
+    ("state" in ('ready', 'queued', 'pending', 'delivered', 'approved', 'rejected', 'received',
+    'unmatched')),
+  "reason"              text        constraint bsb_e_invoice_deliveries_reason_check
+    check ("reason" is null or length("reason") <= 2000),
   -- The last invoice response (UNCL4343): the buyer's, or ours on an inbound one.
-  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check check ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
+  "response_code" text constraint bsb_e_invoice_deliveries_response_code_check
+    check
+    ("response_code" is null or "response_code" in ('AB', 'IP', 'UQ', 'CA', 'AP', 'RE', 'PD')),
   -- The answer of ours that is being sent, or whose sending failed (a null
   -- time). A retry sends it with the same id.
   "pending_response_code" text,
   "pending_response_id" uuid,
   "pending_response_at" timestamptz,
-  "document_hash" text constraint bsb_e_invoice_deliveries_document_hash_check check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
+  "document_hash"       text        constraint bsb_e_invoice_deliveries_document_hash_check
+    check ("document_hash" is null or "document_hash" ~ '^[0-9a-f]{64}$'),
   -- Kept for the fiscal retention period: set once the document has a message id.
   "retention_required" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   -- Only a document not yet handed to a channel has no message id.
-  constraint bsb_e_invoice_deliveries_message_check check ("message_id" is not null or "state" = 'ready')
+  constraint bsb_e_invoice_deliveries_message_check check ("message_id" is
+    not null or "state" = 'ready')
 );
-create unique index e_invoice_deliveries_message_key on "better_supabase"."e_invoice_deliveries" ("tenant_id", "channel", "message_id");
-create index e_invoice_deliveries_invoice_idx on "better_supabase"."e_invoice_deliveries" ("invoice_id", "tenant_id");
-create index e_invoice_deliveries_state_idx on "better_supabase"."e_invoice_deliveries" ("tenant_id", "direction", "state");
-create index e_invoice_deliveries_channel_message_idx on "better_supabase"."e_invoice_deliveries" ("channel", "message_id");
-alter table "better_supabase"."e_invoice_deliveries" enable row level security;
-revoke all on "better_supabase"."e_invoice_deliveries" from public, anon, authenticated;
-grant select on "better_supabase"."e_invoice_deliveries" to authenticated;
-grant all on "better_supabase"."e_invoice_deliveries" to service_role;
-create policy bsb_e_invoice_deliveries_read on "better_supabase"."e_invoice_deliveries"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
+create unique index e_invoice_deliveries_message_key
+  on "better_supabase"."e_invoice_deliveries" ("tenant_id", "channel", "message_id");
+
+create index e_invoice_deliveries_invoice_idx
+  on "better_supabase"."e_invoice_deliveries" ("invoice_id", "tenant_id");
+
+create index e_invoice_deliveries_state_idx
+  on "better_supabase"."e_invoice_deliveries" ("tenant_id", "direction", "state");
+
+create index e_invoice_deliveries_channel_message_idx
+  on "better_supabase"."e_invoice_deliveries" ("channel", "message_id");
+
+alter table "better_supabase"."e_invoice_deliveries"
+  enable row level security;
+
+revoke all on "better_supabase"."e_invoice_deliveries" from public, anon, authenticated;
+
+grant select on "better_supabase"."e_invoice_deliveries" to authenticated;
+
+grant all on "better_supabase"."e_invoice_deliveries" to service_role;
+
+create policy bsb_e_invoice_deliveries_read on "better_supabase"."e_invoice_deliveries"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 -- Creates a draft invoice. attrs: title (required), currency, company and
 -- contact ({ type, id }), termsDays, note, origin ({ type, id }) and the
 -- extra columns by name, with depositAmount and the header discount (discountBps,
 -- discountAmount) when the table has them.
-create or replace function "better_supabase"."create_invoice"(tenant uuid, attrs jsonb, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_invoice" (
+  tenant uuid,
+  attrs  jsonb,
+  lines  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_company_type text := coalesce(create_invoice.attrs -> 'company' ->> 'type', 'company');
@@ -543,18 +742,25 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_invoice"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_invoice"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_invoice"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Changes a draft's header. attrs: title, company and contact ({ type, id },
 -- null clears), termsDays, note, depositBps, pricesIncludeTax and the extra
 -- columns by name, and the header discount (discountBps, discountAmount). A key left out keeps its value.
-create or replace function "better_supabase"."update_invoice"(invoice uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_invoice" (
+  invoice uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_company_type text := coalesce(update_invoice.attrs -> 'company' ->> 'type', 'company');
@@ -786,16 +992,22 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_invoice"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_invoice"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_invoice"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a draft with its lines and charges. An issued invoice is voided instead.
-create or replace function "better_supabase"."delete_invoice"(invoice uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -826,17 +1038,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_invoice"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_invoice"(uuid) to authenticated, service_role;
+
 -- Archives an invoice of any status. It needs the archivedAt column in
 -- blocks.invoices.columns.invoices; an archived invoice keeps its number,
 -- lines and payments.
-create or replace function "better_supabase"."archive_invoice"(invoice uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -862,17 +1079,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_invoice"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_invoice"(uuid) to authenticated, service_role;
+
 -- Restores an archived invoice. It needs the archivedAt column in
 -- blocks.invoices.columns.invoices; an archived invoice keeps its number,
 -- lines and payments.
-create or replace function "better_supabase"."restore_invoice"(invoice uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -898,54 +1120,86 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_invoice"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_invoice"(uuid) to authenticated, service_role;
+
 create table "better_supabase"."invoice_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "product_type" text,
-  "product_id" text,
-  "description" text not null constraint bsb_invoice_lines_description_check check (length("description") >= 1 and length("description") <= 2000),
-  "quantity" numeric(18, 4) not null constraint bsb_invoice_lines_quantity_check check ("quantity" > 0),
-  "unit_amount" bigint not null,
-  "discount_bps" integer not null default 0 constraint bsb_invoice_lines_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "tax_rate_bps" integer not null default 0 constraint bsb_invoice_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
-  "tax_code" text,
-  "tax_code_id" uuid,
-  "unit_cost" bigint,
-  "discount_amount" bigint not null default 0 constraint bsb_invoice_lines_discount_amount_check check ("discount_amount" >= 0),
-  "cost_source" text constraint bsb_invoice_lines_cost_source_check check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
-  "location_id" uuid,
-  "bin_id" uuid,
-  "billing_party" text not null default 'customer' constraint bsb_invoice_lines_billing_party_check check ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty', 'cost_account')),
-  "billing_party_id" text,
+  "id"                 uuid           primary key default gen_random_uuid(),
+  "tenant_id"          uuid           not null,
+  "parent_id"          uuid           not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "product_type"       text,
+  "product_id"         text,
+  "description"        text           not null constraint bsb_invoice_lines_description_check
+    check (length("description") >= 1 and length("description") <= 2000),
+  "quantity"           numeric(18, 4) not null constraint bsb_invoice_lines_quantity_check
+    check ("quantity" > 0),
+  "unit_amount"        bigint         not null,
+  "discount_bps"       integer        not null default 0
+    constraint bsb_invoice_lines_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "tax_rate_bps"       integer        not null default 0
+    constraint bsb_invoice_lines_tax_rate_bps_check
+    check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
+  "tax_code"           text,
+  "tax_code_id"        uuid,
+  "unit_cost"          bigint,
+  "discount_amount"    bigint         not null default 0
+    constraint bsb_invoice_lines_discount_amount_check check ("discount_amount" >= 0),
+  "cost_source"        text           constraint bsb_invoice_lines_cost_source_check
+    check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
+  "location_id"        uuid,
+  "bin_id"             uuid,
+  "billing_party"      text           not null default 'customer'
+    constraint bsb_invoice_lines_billing_party_check
+    check
+    ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty',
+    'cost_account')),
+  "billing_party_id"   text,
   "billing_account_id" uuid,
-  "dimensions" jsonb not null default '{}'::jsonb constraint bsb_invoice_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
-  "position" integer not null,
-  "created_at" timestamptz not null default now(),
+  "dimensions"         jsonb          not null default '{}'::jsonb
+    constraint bsb_invoice_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
+  "position"           integer        not null,
+  "created_at"         timestamptz    not null default now(),
   constraint bsb_invoice_lines_check check (("product_type" is null) = ("product_id" is null))
 );
-alter table "better_supabase"."invoice_lines" add column "unit" text constraint "bsb_invoice_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
-create index "invoice_lines_parent_idx" on "better_supabase"."invoice_lines" ("parent_id", "position");
-alter table "better_supabase"."invoice_lines" enable row level security;
+
+alter table "better_supabase"."invoice_lines"
+  add column "unit" text constraint "bsb_invoice_lines_unit"
+    check (length("unit") >= 1 and length("unit") <= 40);
+
+create index "invoice_lines_parent_idx"
+  on "better_supabase"."invoice_lines" ("parent_id", "position");
+
+alter table "better_supabase"."invoice_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_lines" to authenticated;
+
 grant all on "better_supabase"."invoice_lines" to service_role;
-create policy bsb_invoice_lines_read on "better_supabase"."invoice_lines" for select to authenticated
-using (exists (select 1 from "better_supabase"."invoices" x where x."id" = "parent_id"));
+
+create policy bsb_invoice_lines_read on "better_supabase"."invoice_lines"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."invoices" x where x."id" = "parent_id"));
 
 -- The totals a record's counted lines give, as jsonb: tenant, list, discount,
 -- subtotal, tax, total and the groups per rate and code (rate, code, net, tax,
 -- gross, discount). Writes nothing. Only the block's definer functions call
 -- it, so it runs with their rights.
-create or replace function "better_supabase"."invoice_totals_by_rate"(parent uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_totals_by_rate" (
+  parent uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_inclusive boolean;
@@ -1019,18 +1273,23 @@ begin
   return jsonb_build_object('tenant', v_tenant, 'list', v_list, 'discount', v_discount, 'subtotal', v_subtotal, 'tax', v_tax, 'total', v_total, 'groups', v_groups);
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_totals_by_rate"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."invoice_totals_by_rate"(uuid)
+  from public, anon, authenticated;
 
 -- Writes a record's totals from its counted lines: an optional line counts
 -- only when the customer took it. The record discount is spread over the tax
 -- rates in proportion to their amounts, and tax is counted once per rate, so
 -- the totals and the tax per rate always add up.
-create or replace function "better_supabase"."set_invoice_lines_recount"(parent uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_invoice_lines_recount" (
+  parent uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_inclusive boolean;
@@ -1070,7 +1329,10 @@ begin
   where x."id" = set_invoice_lines_recount.parent;
 end;
 $$;
-revoke execute on function "better_supabase"."set_invoice_lines_recount"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_invoice_lines_recount"(uuid)
+  from public, anon, authenticated;
 
 -- Recounts each record a statement touched once, in id order so concurrent
 -- statements lock the records in the same order. A transition table needs a
@@ -1078,11 +1340,11 @@ revoke execute on function "better_supabase"."set_invoice_lines_recount"(uuid) f
 -- transition tables are read through execute because plpgsql_check (db lint)
 -- doesn't know them.
 create or replace function better_supabase.bsb_invoice_lines_totals()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid;
 begin
@@ -1107,27 +1369,42 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_invoice_lines_totals() from public, anon, authenticated;
-create trigger bsb_invoice_lines_totals_insert after insert on "better_supabase"."invoice_lines"
+
+revoke execute
+  on function better_supabase.bsb_invoice_lines_totals()
+  from public, anon, authenticated;
+
+create trigger bsb_invoice_lines_totals_insert
+  after insert on "better_supabase"."invoice_lines"
 referencing new table as new_rows
-for each statement execute function better_supabase.bsb_invoice_lines_totals();
-create trigger bsb_invoice_lines_totals_update after update on "better_supabase"."invoice_lines"
+  for each statement
+  execute function better_supabase.bsb_invoice_lines_totals();
+
+create trigger bsb_invoice_lines_totals_update
+  after update on "better_supabase"."invoice_lines"
 referencing old table as old_rows new table as new_rows
-for each statement execute function better_supabase.bsb_invoice_lines_totals();
-create trigger bsb_invoice_lines_totals_delete after delete on "better_supabase"."invoice_lines"
+  for each statement
+  execute function better_supabase.bsb_invoice_lines_totals();
+
+create trigger bsb_invoice_lines_totals_delete
+  after delete on "better_supabase"."invoice_lines"
 referencing old table as old_rows
-for each statement execute function better_supabase.bsb_invoice_lines_totals();
+  for each statement
+  execute function better_supabase.bsb_invoice_lines_totals();
 
 -- Replaces a record's lines with lines: a list of { description, quantity,
 -- unitAmount (minor units as text), currency, discountBps, taxRateBps,
 -- taxCode, product: { type, id } }. A line's currency must be the record's.
 -- Returns the record's totals as text, with its currency.
-create or replace function "better_supabase"."set_invoice_lines"(parent uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_invoice_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid := set_invoice_lines.parent;
   v_tenant uuid;
@@ -1196,8 +1473,12 @@ begin
     from "better_supabase"."invoices" x where x."id" = v_parent);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_invoice_lines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Issues a draft: it gets the next number of its kind (gapless, so a
 -- number is only taken when the invoice is final), its issue and due date,
@@ -1207,12 +1488,18 @@ grant execute on function "better_supabase"."set_invoice_lines"(uuid, jsonb) to 
 -- fixed_number: a historical number to keep as is, only while an import runs
 -- (better_supabase.import_run()); NUMBER_FIXED_FORBIDDEN otherwise. The counter
 -- of its series (kind, direction, legal entity, period) rises to it.
-create or replace function "better_supabase"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_invoice" (
+  invoice      uuid,
+  issued_on    date,
+  due_on       date  default null,
+  actor        jsonb default null,
+  fixed_number text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_original "better_supabase"."invoices";
@@ -1463,8 +1750,14 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb))|| case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
-revoke execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."issue_invoice"(uuid, date, date, jsonb, text)
+  to authenticated, service_role;
 
 -- Records a payment (a negative amount is a refund) in the invoice's
 -- currency as a ledger transaction from the invoice's receivable account to
@@ -1473,12 +1766,22 @@ grant execute on function "better_supabase"."issue_invoice"(uuid, date, date, js
 -- who recorded it, and reason: why the status changes, for the state
 -- machine's history.
 
-create or replace function "better_supabase"."record_invoice_payment"(invoice uuid, amount bigint, currency text, paid_at timestamptz, method text, reference text, note text default null, actor jsonb default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_invoice_payment" (
+  invoice   uuid,
+  amount    bigint,
+  currency  text,
+  paid_at   timestamptz,
+  method    text,
+  reference text,
+  note      text        default null,
+  actor     jsonb       default null,
+  reason    text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_payment uuid;
@@ -1608,16 +1911,28 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_invoice_payments"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text,
+    jsonb, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text,
+    jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_invoice_payments" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -1630,21 +1945,28 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_invoice_payments"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_payments"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_invoice_payments"(uuid)
+  to authenticated, service_role;
 
 -- One keyset page of a tenant's invoices, newest first: { items, next, more,
 -- total?, facets?, count? }. Filters: status, currency, kind (lists), subjectType
 -- with subjectId (the record's invoices), q (number), archived (archived
 -- invoices stay out unless it is set: ["true"] lists only them, ["true",
 -- "false"] lists both). Rows the caller can't read stay out.
-create or replace function "better_supabase"."page_invoices"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_invoices" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_invoices.filters, '{}'::jsonb);
@@ -2003,18 +2325,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_invoices"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_invoices"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_invoices"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One invoice with its lines and payments, or INVOICE_NOT_FOUND when the caller
 -- can't read it.
-create or replace function "better_supabase"."get_invoice"(invoice_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_invoice" (
+  invoice_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_json jsonb;
 begin
@@ -2034,18 +2362,25 @@ begin
   return v_json;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_invoice"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_invoice"(uuid) to authenticated, service_role;
 
 -- A tenant's invoices of one record, such as a company's, newest first, for the
 -- record page. Without a company or contact column it reads nothing.
-create or replace function "better_supabase"."list_invoices_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invoices_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_invoices_for_subject.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -2071,8 +2406,14 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_invoices_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_invoices_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_invoices_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_invoices_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- A draft credit note against an issued invoice: its lines, or the given
 -- lines for a partial credit. Issue it to apply it. fixed_number: during an
@@ -2080,12 +2421,18 @@ grant execute on function "better_supabase"."list_invoices_for_subject"(uuid, te
 -- credit note is then issued at once on issued_on (today by default) with that
 -- number. NUMBER_FIXED_FORBIDDEN outside an import.
 
-create or replace function "better_supabase"."credit_invoice"(invoice uuid, lines jsonb, note text, fixed_number text default null, issued_on date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credit_invoice" (
+  invoice      uuid,
+  lines        jsonb,
+  note         text,
+  fixed_number text  default null,
+  issued_on    date  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_original "better_supabase"."invoices";
   v_row "better_supabase"."invoices";
@@ -2135,20 +2482,30 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."credit_invoice"(uuid, jsonb, text, text, date) from public, anon;
-grant execute on function "better_supabase"."credit_invoice"(uuid, jsonb, text, text, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."credit_invoice"(uuid, jsonb, text, text, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."credit_invoice"(uuid, jsonb, text, text, date)
+  to authenticated, service_role;
 
 -- Voids an invoice without payments: a draft, or an issued one sent in
 -- error. Its number stays taken. Needs invoices.manage. The reason and actor
 -- go to the state machine's history.
 
 -- @bsb-human-only
-create or replace function "better_supabase"."void_invoice"(invoice uuid, reason text, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."void_invoice" (
+  invoice uuid,
+  reason  text,
+  actor   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_original "better_supabase"."invoices";
@@ -2237,19 +2594,27 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."void_invoice"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."void_invoice"(uuid, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."void_invoice"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Writes an open invoice off as uncollectible. Needs invoices.manage. The
 -- reason and actor go to the state machine's history.
 
 -- @bsb-human-only
-create or replace function "better_supabase"."write_off_invoice"(invoice uuid, reason text default null, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."write_off_invoice" (
+  invoice uuid,
+  reason  text  default null,
+  actor   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -2311,19 +2676,29 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."write_off_invoice"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."write_off_invoice"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
 -- history. Accounting books the reversal as an invoice_payment_reversal keyed
 -- by the reversal, which reverses the payment's entry.
 
-create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reverse_invoice_payment" (
+  payment uuid,
+  reason  text  default null,
+  actor   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_meta jsonb;
@@ -2406,8 +2781,14 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."reverse_invoice_payment"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."reverse_invoice_payment"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reverse_invoice_payment"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reverse_invoice_payment"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Derives an issued invoice's status from its ledger payments, imported
 -- allocations and issued credit notes, the way the payment
@@ -2418,12 +2799,14 @@ grant execute on function "better_supabase"."reverse_invoice_payment"(uuid, text
 -- its status but gets the totals. invoice.paid is recorded only for an invoice
 -- that was never paid before. Needs invoices.manage (invoices.purchase for a
 -- purchase invoice).
-create or replace function "better_supabase"."recompute_invoice_status"(invoice uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."recompute_invoice_status" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_was text;
@@ -2480,19 +2863,30 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."recompute_invoice_status"(uuid) from public, anon;
-grant execute on function "better_supabase"."recompute_invoice_status"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."recompute_invoice_status"(uuid)
+  to authenticated, service_role;
+
 -- Adds a charge on top of an issued invoice's total, such as collection
 -- costs or a late fee, in the invoice's currency. It raises the balance, so
 -- a paid invoice is open again until the charge is paid too. fields: the
 -- charge's extra columns (columns your schema files add). actor: who added it,
 -- for the state machine's history.
-create or replace function "better_supabase"."create_invoice_charge"(invoice uuid, amount bigint, currency text, description text, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_invoice_charge" (
+  invoice     uuid,
+  amount      bigint,
+  currency    text,
+  description text,
+  actor       jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_charge uuid;
@@ -2575,14 +2969,24 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_invoice_charge"(uuid, bigint, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_invoice_charge"(uuid, bigint, text, text, jsonb) to authenticated, service_role;
-create or replace function "better_supabase"."delete_invoice_charge"(charge uuid, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."create_invoice_charge"(uuid, bigint, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_invoice_charge"(uuid, bigint, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_invoice_charge" (
+  charge uuid,
+  actor  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_amount bigint;
@@ -2651,20 +3055,29 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_invoice_charge"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."delete_invoice_charge"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_invoice_charge"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- What a tenant is owed in one currency on as_of, by days past due:
 -- not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90. Amounts are text.
 -- direction: sales (what customers owe) or purchase (what it owes suppliers).
 
-create or replace function "better_supabase"."invoice_aging"(tenant uuid, currency text, as_of date, direction text default 'sales')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_aging" (
+  tenant    uuid,
+  currency  text,
+  as_of     date,
+  direction text default 'sales'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with open as (
     select (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") as balance, coalesce(invoice_aging.as_of, current_date) - x."due_on" as late
     from "better_supabase"."invoices" x
@@ -2683,8 +3096,14 @@ as $$
   )
   from open
 $$;
-revoke execute on function "better_supabase"."invoice_aging"(uuid, text, date, text) from public, anon;
-grant execute on function "better_supabase"."invoice_aging"(uuid, text, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invoice_aging"(uuid, text, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_aging"(uuid, text, date, text)
+  to authenticated, service_role;
 
 -- An invoice from an accepted quote. With deposit_bps (2000 for 20%) it is
 -- a deposit invoice for that share of the quote, and with deposit_amount
@@ -2696,12 +3115,17 @@ grant execute on function "better_supabase"."invoice_aging"(uuid, text, date, te
 -- what invoice_totals_by_rate counts.
 -- The quote's document discount stays on the invoice's header.
 
-create or replace function "better_supabase"."invoice_from_quote"(quote uuid, deposit_bps integer, deposit_amount bigint default null, deposit_description text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_from_quote" (
+  quote               uuid,
+  deposit_bps         integer,
+  deposit_amount      bigint  default null,
+  deposit_description text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quote "better_supabase"."quotes";
   v_row "better_supabase"."invoices";
@@ -2816,8 +3240,14 @@ begin
     'origin', jsonb_build_object('type', 'quote', 'id', v_quote."id"::text) || case when v_taken is null then '{}'::jsonb else jsonb_build_object('lines', v_taken) end) || v_header, v_lines);
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_from_quote"(uuid, integer, bigint, text) from public, anon;
-grant execute on function "better_supabase"."invoice_from_quote"(uuid, integer, bigint, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invoice_from_quote"(uuid, integer, bigint, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_from_quote"(uuid, integer, bigint, text)
+  to authenticated, service_role;
 
 -- The three-way match of a purchase bill: each product line against its
 -- purchase order line (by variant) and what was received. A variant billed
@@ -2826,13 +3256,15 @@ grant execute on function "better_supabase"."invoice_from_quote"(uuid, integer, 
 -- options.matchTolerance (100 basis points or 500 minor units, whichever
 -- is larger) is a price variance; nothing received is not_received. The
 -- worst line decides. A bill without a purchase order is not_applicable.
-create or replace function "better_supabase"."invoice_match_result"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_match_result" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_result jsonb;
@@ -2879,16 +3311,21 @@ begin
   return v_result;
 end;
 $$;
-revoke all on function "better_supabase"."invoice_match_result"(uuid) from public, anon, authenticated;
+
+revoke all
+  on function "better_supabase"."invoice_match_result"(uuid)
+  from public, anon, authenticated;
 
 -- Runs the three-way match of a purchase bill the caller can read and
 -- records invoice.match_checked with its result.
-create or replace function "better_supabase"."purchase_bill_match"(invoice uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purchase_bill_match" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_result jsonb;
@@ -2906,18 +3343,25 @@ begin
   return v_result;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purchase_bill_match"(uuid) from public, anon;
-grant execute on function "better_supabase"."purchase_bill_match"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purchase_bill_match"(uuid)
+  to authenticated, service_role;
 
 -- A party's unallocated payments, per currency: what record_party_payment
 -- kept as credit, less what apply_party_credit drew on.
-create or replace function "better_supabase"."list_party_credits"(tenant uuid, party_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_party_credits" (
+  tenant   uuid,
+  party_id text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_party_credits.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -2930,8 +3374,12 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_party_credits"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_party_credits"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_party_credits"(uuid, text)
+  to authenticated, service_role;
 
 -- Records one payment from a party over several of its invoices.
 -- allocations: [{ invoiceId, amount }], each recorded as a payment of that
@@ -2939,12 +3387,23 @@ grant execute on function "better_supabase"."list_party_credits"(uuid, text) to 
 -- leave over becomes the party's credit in the payment's currency. The
 -- reference is required and unique per organization, so recording the same
 -- payment twice adds it once.
-create or replace function "better_supabase"."record_party_payment"(tenant uuid, party_id text, amount bigint, currency text, allocations jsonb, received_on date, reference text, method text default null, note text default null, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_party_payment" (
+  tenant      uuid,
+  party_id    text,
+  amount      bigint,
+  currency    text,
+  allocations jsonb,
+  received_on date,
+  reference   text,
+  method      text   default null,
+  note        text   default null,
+  actor       jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_currency text := upper(record_party_payment.currency);
   v_reference text := nullif(trim(record_party_payment.reference), '');
@@ -3052,19 +3511,34 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text,
+    text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text,
+    text, jsonb)
+  to authenticated, service_role;
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
 -- credit account. It shows among the invoice's payments with method credit,
 -- and accounting books it as an invoice_credit_application.
-create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_party_credit" (
+  party_id text,
+  invoice  uuid,
+  amount   bigint,
+  actor    jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_account uuid;
@@ -3161,16 +3635,24 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
-grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_invoice_dunning_levels" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_invoice_dunning_levels.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -3178,19 +3660,26 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('level', l."level", 'daysAfterDue', l."days_after_due", 'templateKey', l."template_key", 'textKey', l."text_key", 'fee', l."fee"::text, 'final', l."final") order by l."level") from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = list_invoice_dunning_levels.tenant), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_invoice_dunning_levels"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_dunning_levels"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_invoice_dunning_levels"(uuid)
+  to authenticated, service_role;
 
 -- Replaces an organization's reminder levels. levels: [{ daysAfterDue,
 -- templateKey, textKey, fee, final }], numbered 1, 2, ... in order, with daysAfterDue
 -- rising. fee: minor units of the invoice's currency, added as a charge when
 -- the level is reached. Only the last level can be final.
-create or replace function "better_supabase"."set_invoice_dunning_levels"(tenant uuid, levels jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_invoice_dunning_levels" (
+  tenant uuid,
+  levels jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3230,8 +3719,14 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('level', l."level", 'daysAfterDue', l."days_after_due", 'templateKey', l."template_key", 'textKey', l."text_key", 'fee', l."fee"::text, 'final', l."final") order by l."level") from "better_supabase"."invoice_dunning_levels" l where l."tenant_id" = set_invoice_dunning_levels.tenant), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_invoice_dunning_levels"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Raises each overdue invoice with a balance to its next reminder level (one
 -- organization, or all), one level a run, so no reminder is skipped and each
@@ -3241,12 +3736,15 @@ grant execute on function "better_supabase"."set_invoice_dunning_levels"(uuid, j
 -- organization's invoices go into one run (invoice_dunning_runs) with the
 -- items picked per customer and a history row per invoice. Invoices paused
 -- until today or later, and invoices handed over to collection, wait. Returns how many invoices moved up.
-create or replace function "better_supabase"."run_invoice_dunning"(tenant uuid default null, as_of date default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_invoice_dunning" (
+  tenant uuid default null,
+  as_of  date default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_today date := coalesce(run_invoice_dunning.as_of, current_date);
   v_row "better_supabase"."invoices";
@@ -3330,17 +3828,25 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."run_invoice_dunning"(uuid, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_invoice_dunning"(uuid, date)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_invoice_dunning"(uuid, date) to service_role;
 
 -- Holds an invoice's reminders until a date, such as while the customer
 -- disputes it; until null resumes them. reason: why, for the audit log.
-create or replace function "better_supabase"."pause_invoice_dunning"(invoice uuid, until date, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pause_invoice_dunning" (
+  invoice uuid,
+  until   date,
+  reason  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
 begin
@@ -3385,18 +3891,27 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."pause_invoice_dunning"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."pause_invoice_dunning"(uuid, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pause_invoice_dunning"(uuid, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pause_invoice_dunning"(uuid, date, text)
+  to authenticated, service_role;
 
 -- The dunning runs of an organization, newest first: { id, asOf, items,
 -- customers }.
-create or replace function "better_supabase"."list_invoice_dunning_runs"(tenant uuid, max integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invoice_dunning_runs" (
+  tenant uuid,
+  max    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_invoice_dunning_runs.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -3413,19 +3928,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_invoice_dunning_runs"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_invoice_dunning_runs"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_invoice_dunning_runs"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_invoice_dunning_runs"(uuid, integer)
+  to authenticated, service_role;
 
 -- The items a run picked, grouped by customer: [{ partyId, balance, fee,
 -- items: [{ invoiceId, level, textKey, templateKey, fee, balance, dueOn }] }].
 -- Amounts are text.
-create or replace function "better_supabase"."list_invoice_dunning_run_items"(run uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invoice_dunning_run_items" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3448,19 +3971,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_invoice_dunning_run_items"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_dunning_run_items"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_invoice_dunning_run_items"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_invoice_dunning_run_items"(uuid)
+  to authenticated, service_role;
 
 -- What happened to an invoice in collections, oldest first: [{ kind
 -- (reminder or handed_over), level, textKey, templateKey, fee, balance, note,
 -- runId, at }].
-create or replace function "better_supabase"."list_invoice_dunning_history"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invoice_dunning_history" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3479,8 +4010,12 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_invoice_dunning_history"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_dunning_history"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_invoice_dunning_history"(uuid)
+  to authenticated, service_role;
 
 -- Hands open sales invoices over to a collection agency, a company or person
 -- (agency_party_id). Their dunning stops, collection_status becomes
@@ -3488,12 +4023,16 @@ grant execute on function "better_supabase"."list_invoice_dunning_history"(uuid)
 -- a history row. At most 500 invoices; one that isn't an open sales invoice,
 -- or was handed over already, refuses the whole call. Needs invoices.collect.
 -- Returns the invoices.
-create or replace function "better_supabase"."hand_over_to_collection"(invoice_ids uuid[], agency_party_id text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hand_over_to_collection" (
+  invoice_ids     uuid[],
+  agency_party_id text,
+  note            text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_id uuid;
@@ -3552,18 +4091,30 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."hand_over_to_collection"(uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."hand_over_to_collection"(uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."hand_over_to_collection"(uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."hand_over_to_collection"(uuid[], text, text)
+  to authenticated, service_role;
 
 -- Sets the Peppol participant id of an organization ('organization' with the
 -- organization id), a legal entity or a company. A null scheme and endpoint
 -- remove it. Needs invoices.manage.
-create or replace function "better_supabase"."set_invoice_e_endpoint"(tenant uuid, party_kind text, party_id text, scheme text default null, endpoint_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_invoice_e_endpoint" (
+  tenant      uuid,
+  party_kind  text,
+  party_id    text,
+  scheme      text default null,
+  endpoint_id text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."e_invoice_endpoints";
@@ -3599,18 +4150,26 @@ begin
   return jsonb_build_object('scheme', v_row."scheme", 'id', v_row."endpoint_id");
 end;
 $$;
-revoke execute on function "better_supabase"."set_invoice_e_endpoint"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."set_invoice_e_endpoint"(uuid, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_invoice_e_endpoint"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_invoice_e_endpoint"(uuid, text, text, text, text)
+  to authenticated, service_role;
 
 -- The Peppol participant ids of an invoice: the seller (its legal entity, else
 -- the organization) and the buyer (its company). Each is null when none is set.
-create or replace function "better_supabase"."e_invoice_endpoints"(invoice uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."e_invoice_endpoints" (
+  invoice uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_seller jsonb;
@@ -3629,20 +4188,28 @@ begin
   return jsonb_build_object('seller', v_seller, 'buyer', v_buyer);
 end;
 $$;
+
 revoke execute on function "better_supabase"."e_invoice_endpoints"(uuid) from public, anon;
-grant execute on function "better_supabase"."e_invoice_endpoints"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."e_invoice_endpoints"(uuid)
+  to authenticated, service_role;
 
 -- The party that has a participant id: { organizationId, partyKind, partyId },
 -- or null. A received document's supplier is found by it. A null tenant
 -- searches every organization and needs the service role: a webhook finds the
 -- organization a document was sent to by its receiver's participant id.
-create or replace function "better_supabase"."find_e_endpoint_party"(tenant uuid, scheme text, endpoint_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_e_endpoint_party" (
+  tenant      uuid,
+  scheme      text,
+  endpoint_id text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or (find_e_endpoint_party.tenant is not null and coalesce(better_supabase.can('tenant', find_e_endpoint_party.tenant, 'invoices.read'), false))) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -3658,20 +4225,36 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."find_e_endpoint_party"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."find_e_endpoint_party"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."find_e_endpoint_party"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."find_e_endpoint_party"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Records a document a channel took from the app (outbound, queued by
 -- default; ready without a message id before the hand-over) or delivered to it
 -- (inbound, received with an invoice, else unmatched). A repeat of the same
 -- channel and message id changes nothing and returns created = false. Needs
 -- invoices.send. Returns { created, delivery }.
-create or replace function "better_supabase"."record_e_invoice_delivery"(tenant uuid, direction text, channel text, message_id text default null, format text default null, state text default null, invoice uuid default null, reason text default null, document_hash text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_e_invoice_delivery" (
+  tenant        uuid,
+  direction     text,
+  channel       text,
+  message_id    text default null,
+  format        text default null,
+  state         text default null,
+  invoice       uuid default null,
+  reason        text default null,
+  document_hash text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."invoices";
@@ -3748,8 +4331,18 @@ begin
   return jsonb_build_object('created', v_created, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text,
+    text)
+  to authenticated, service_role;
 
 -- Moves a delivery on along E_INVOICE_DELIVERY_TRANSITIONS: ready to queued
 -- (with the message id the channel gave it) or rejected; queued to pending,
@@ -3759,12 +4352,18 @@ grant execute on function "better_supabase"."record_e_invoice_delivery"(uuid, te
 -- Needs invoices.send; only a person approves or rejects a received one.
 -- Returns the delivery.
 
-create or replace function "better_supabase"."set_e_invoice_delivery_state"(delivery uuid, state text, reason text default null, invoice uuid default null, message_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_e_invoice_delivery_state" (
+  delivery   uuid,
+  state      text,
+  reason     text default null,
+  invoice    uuid default null,
+  message_id text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_delivery "better_supabase"."e_invoice_deliveries";
   v_row "better_supabase"."invoices";
@@ -3900,8 +4499,14 @@ begin
   return jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text)
+  to authenticated, service_role;
 
 -- Records an invoice response on a delivery: the buyer's on a sent document,
 -- ours on a received one. CA, AP and PD approve it, RE rejects it, and AB, IP
@@ -3909,12 +4514,16 @@ grant execute on function "better_supabase"."set_e_invoice_delivery_state"(uuid,
 -- code, and one that contradicts an approval or a rejection, changes nothing.
 -- It ends the reservation of reserve_e_invoice_response. Needs invoices.send.
 -- Returns { changed, delivery }.
-create or replace function "better_supabase"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_e_invoice_response" (
+  delivery      uuid,
+  response_code text,
+  reason        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_delivery "better_supabase"."e_invoice_deliveries";
@@ -4028,8 +4637,14 @@ begin
   return jsonb_build_object('changed', true, 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_e_invoice_response"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_e_invoice_response"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Reserves the answer to a received document before it is sent, with every
 -- check record_e_invoice_response makes, so a caller it would refuse sends
@@ -4038,12 +4653,16 @@ grant execute on function "better_supabase"."record_e_invoice_response"(uuid, te
 -- it, so the same code is reserved again with the same id, and another one only
 -- with replace_unsent. Needs invoices.send. Returns { reserved, responseId,
 -- delivery }; reserved is false when the answer would change nothing.
-create or replace function "better_supabase"."reserve_e_invoice_response"(delivery uuid, response_code text, replace_unsent boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reserve_e_invoice_response" (
+  delivery       uuid,
+  response_code  text,
+  replace_unsent boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_delivery "better_supabase"."e_invoice_deliveries";
@@ -4102,17 +4721,26 @@ begin
   return jsonb_build_object('reserved', true, 'responseId', v_delivery."pending_response_id", 'delivery', jsonb_build_object('id', v_delivery."id", 'organizationId', v_delivery."tenant_id", 'invoiceId', v_delivery."invoice_id", 'direction', v_delivery."direction", 'format', v_delivery."format", 'channel', v_delivery."channel", 'messageId', v_delivery."message_id", 'state', v_delivery."state", 'reason', v_delivery."reason", 'responseCode', v_delivery."response_code", 'documentHash', v_delivery."document_hash", 'retentionRequired', v_delivery."retention_required", 'createdAt', v_delivery."created_at", 'updatedAt', v_delivery."updated_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reserve_e_invoice_response"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Says the sending of a reserved answer failed, so it can be tried again at
 -- once. Needs invoices.send.
-create or replace function "better_supabase"."release_e_invoice_response"(delivery uuid, response_id uuid)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_e_invoice_response" (
+  delivery    uuid,
+  response_id uuid
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select better_supabase.raise_actor_readonly() where not (better_supabase.actor_may_write());
 
   update "better_supabase"."e_invoice_deliveries" x set "pending_response_at" = null
@@ -4120,19 +4748,28 @@ as $$
     and x."pending_response_id" = release_e_invoice_response.response_id
     and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'invoices.send'), false));
 $$;
-revoke execute on function "better_supabase"."release_e_invoice_response"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."release_e_invoice_response"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_e_invoice_response"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_e_invoice_response"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Accepts a purchase bill that arrived over the network: issues the draft and
 -- moves its document to approved, both or neither. Needs what issue_invoice and
 -- set_e_invoice_delivery_state need. Returns { invoice, delivery }.
 -- @bsb-human-only
-create or replace function "better_supabase"."accept_e_invoice"(delivery uuid, issued_on date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accept_e_invoice" (
+  delivery  uuid,
+  issued_on date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_delivery "better_supabase"."e_invoice_deliveries";
   v_invoice jsonb;
@@ -4149,19 +4786,27 @@ begin
   return jsonb_build_object('invoice', v_invoice, 'delivery', "better_supabase"."set_e_invoice_delivery_state"(v_delivery."id", 'approved'));
 end;
 $$;
+
 revoke execute on function "better_supabase"."accept_e_invoice"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."accept_e_invoice"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."accept_e_invoice"(uuid, date)
+  to authenticated, service_role;
 
 -- The delivery a channel knows by a message id, or null. A null tenant searches
 -- every organization and needs the service role: a status webhook names the
 -- message, not the organization.
-create or replace function "better_supabase"."find_e_invoice_delivery"(channel text, message_id text, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_e_invoice_delivery" (
+  channel    text,
+  message_id text,
+  tenant     uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or (find_e_invoice_delivery.tenant is not null and coalesce(better_supabase.can('tenant', find_e_invoice_delivery.tenant, 'invoices.read'), false))) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4177,19 +4822,32 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."find_e_invoice_delivery"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."find_e_invoice_delivery"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."find_e_invoice_delivery"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."find_e_invoice_delivery"(text, text, uuid)
+  to authenticated, service_role;
 
 -- Records where a party with a participant id stands at its access point's SMP:
 -- not_registered, sender, smp_registration, receiver or rejected. Needs
 -- invoices.manage and an endpoint set with set_invoice_e_endpoint. Returns the
 -- registration.
-create or replace function "better_supabase"."set_e_invoice_registration"(tenant uuid, party_kind text, party_id text, channel text, registration text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_e_invoice_registration" (
+  tenant       uuid,
+  party_kind   text,
+  party_id     text,
+  channel      text,
+  registration text,
+  reason       text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."e_invoice_endpoints";
@@ -4221,18 +4879,26 @@ begin
   return jsonb_build_object('partyKind', v_row."party_kind", 'partyId', v_row."party_id", 'scheme', v_row."scheme", 'id', v_row."endpoint_id", 'registration', coalesce(v_row."registration", 'not_registered'), 'channel', v_row."registration_channel", 'reason', v_row."registration_reason", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_e_invoice_registration"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."set_e_invoice_registration"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_e_invoice_registration"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_e_invoice_registration"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
 
 -- The participant ids of an organization's own parties (the organization and
 -- its legal entities) with where each stands at its SMP.
-create or replace function "better_supabase"."list_e_invoice_registrations"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_e_invoice_registrations" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_e_invoice_registrations.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4245,18 +4911,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_e_invoice_registrations"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_e_invoice_registrations"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_e_invoice_registrations"(uuid)
+  to authenticated, service_role;
 
 -- The deliveries of an organization, newest first, at most 500, filtered by
 -- direction, state or invoice.
-create or replace function "better_supabase"."list_e_invoice_deliveries"(tenant uuid, direction text default null, state text default null, invoice uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_e_invoice_deliveries" (
+  tenant    uuid,
+  direction text default null,
+  state     text default null,
+  invoice   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_e_invoice_deliveries.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4275,41 +4950,65 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_e_invoice_deliveries"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."list_e_invoice_deliveries"(uuid, text, text, uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_e_invoice_deliveries"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_e_invoice_deliveries"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 create table "better_supabase"."invoice_open_items" (
-  "tenant_id" uuid not null,
-  "party_id" text,
-  "side" text not null constraint bsb_invoice_open_items_side_check check ("side" in ('customer', 'supplier')),
-  "document_type" text not null default 'invoice' constraint bsb_invoice_open_items_document_type_check check ("document_type" in ('invoice', 'unallocated_payment')),
-  "document_id" uuid not null,
-  "currency" text not null constraint "bsb_invoices_open_items_currency" check ("currency" ~ '^[A-Z]{3}$'),
-  "due_on" date,
-  "issued_on" date,
-  "gross" bigint not null,
-  "balance" bigint not null,
+  "tenant_id"     uuid   not null,
+  "party_id"      text,
+  "side"          text   not null constraint bsb_invoice_open_items_side_check
+    check ("side" in ('customer', 'supplier')),
+  "document_type" text   not null default 'invoice'
+    constraint bsb_invoice_open_items_document_type_check
+    check ("document_type" in ('invoice', 'unallocated_payment')),
+  "document_id"   uuid   not null,
+  "currency"      text   not null constraint "bsb_invoices_open_items_currency"
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "due_on"        date,
+  "issued_on"     date,
+  "gross"         bigint not null,
+  "balance"       bigint not null,
   primary key ("tenant_id", "document_type", "document_id")
 );
-create index invoice_open_items_document_idx on "better_supabase"."invoice_open_items" ("document_id");
-create index invoice_open_items_party_idx on "better_supabase"."invoice_open_items" ("tenant_id", "party_id", "side");
-create index invoice_open_items_due_idx on "better_supabase"."invoice_open_items" ("tenant_id", "due_on");
-alter table "better_supabase"."invoice_open_items" enable row level security;
+
+create index invoice_open_items_document_idx
+  on "better_supabase"."invoice_open_items" ("document_id");
+
+create index invoice_open_items_party_idx
+  on "better_supabase"."invoice_open_items" ("tenant_id", "party_id", "side");
+
+create index invoice_open_items_due_idx
+  on "better_supabase"."invoice_open_items" ("tenant_id", "due_on");
+
+alter table "better_supabase"."invoice_open_items"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_open_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_open_items" to authenticated;
+
 grant all on "better_supabase"."invoice_open_items" to service_role;
+
 create policy bsb_invoice_open_items_read on "better_supabase"."invoice_open_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
 
 -- Writes the stored row of one invoice again from the invoice as it stands.
-create or replace function "better_supabase"."refresh_open_item_of"(invoice uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refresh_open_item_of" (
+  invoice uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."invoice_open_items" e
   where e."document_id" = refresh_open_item_of.invoice and e."document_type" = 'invoice';
@@ -4324,14 +5023,17 @@ begin
     and (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <> 0;
 end;
 $$;
-revoke execute on function "better_supabase"."refresh_open_item_of"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."refresh_open_item_of"(uuid)
+  from public, anon, authenticated;
 
 create or replace function "better_supabase"."refresh_open_item"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' then
     delete from "better_supabase"."invoice_open_items" e
@@ -4342,18 +5044,25 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."refresh_open_item"() from public, anon, authenticated;
+
 create trigger "bsb_invoice_open_items_refresh"
-after insert or delete or update of "status", "paid_total", "total", "credited_total", "due_on", "issued_on", "kind", "currency", "company_id", "contact_id", "direction"
+  after insert or delete or update of "status",
+    "paid_total",
+    "total",
+    "credited_total",
+    "due_on", "issued_on", "kind", "currency", "company_id", "contact_id", "direction"
 on "better_supabase"."invoices"
-for each row execute function "better_supabase"."refresh_open_item"();
+  for each row
+  execute function "better_supabase"."refresh_open_item"();
 
 create or replace function "better_supabase"."refresh_open_item_charge"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op in ('UPDATE', 'DELETE') then
     perform "better_supabase"."refresh_open_item_of"(old."invoice_id");
@@ -4364,18 +5073,23 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."refresh_open_item_charge"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."refresh_open_item_charge"()
+  from public, anon, authenticated;
+
 create trigger "bsb_invoice_open_items_charge"
-after insert or update or delete on "better_supabase"."invoice_charges"
-for each row execute function "better_supabase"."refresh_open_item_charge"();
+  after insert or update or delete on "better_supabase"."invoice_charges"
+  for each row
+  execute function "better_supabase"."refresh_open_item_charge"();
 
 -- Keeps the unallocated row of a party credit account next to its balance.
 create or replace function "better_supabase"."refresh_open_credit"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not exists (
     select 1 from "better_supabase"."ledger_accounts" a
@@ -4398,20 +5112,26 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."refresh_open_credit"() from public, anon, authenticated;
-create trigger "bsb_invoice_open_items_credit"
-after insert or update of "balance" on "better_supabase"."ledger_balances"
-for each row execute function "better_supabase"."refresh_open_credit"();
 
+revoke execute
+  on function "better_supabase"."refresh_open_credit"()
+  from public, anon, authenticated;
+
+create trigger "bsb_invoice_open_items_credit"
+  after insert or update of "balance" on "better_supabase"."ledger_balances"
+  for each row
+  execute function "better_supabase"."refresh_open_credit"();
 
 -- Writes every stored row of one organization again. No permission check:
 -- rebuild_open_items and the module's data migration call it.
-create or replace function "better_supabase"."rebuild_open_items_of"(tenant uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rebuild_open_items_of" (
+  tenant uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -4438,16 +5158,21 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."rebuild_open_items_of"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rebuild_open_items_of"(uuid)
+  from public, anon, authenticated;
 
 -- Rebuilds the open items of one organization. An import calls it once after
 -- the documents are in, and doctor names it as the fix for drift.
-create or replace function "better_supabase"."rebuild_open_items"(tenant uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rebuild_open_items" (
+  tenant uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', rebuild_open_items.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4455,18 +5180,24 @@ begin
   return "better_supabase"."rebuild_open_items_of"(rebuild_open_items.tenant);
 end;
 $$;
-revoke execute on function "better_supabase"."rebuild_open_items"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rebuild_open_items"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."rebuild_open_items"(uuid) to service_role;
 
 -- The stored rows that differ from the fold, at most 100. No permission
 -- check: open_items_drift and import_integrity call it.
-create or replace function "better_supabase"."open_items_drift_rows"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_items_drift_rows" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := open_items_drift_rows.tenant;
 begin
@@ -4505,17 +5236,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."open_items_drift_rows"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."open_items_drift_rows"(uuid)
+  from public, anon, authenticated;
 
 -- Where the stored open items of one organization differ from the fold over
 -- invoices and ledger entries. An empty array means none.
-create or replace function "better_supabase"."open_items_drift"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_items_drift" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_items_drift.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4523,7 +5259,9 @@ begin
   return "better_supabase"."open_items_drift_rows"(open_items_drift.tenant);
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_items_drift"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."open_items_drift"(uuid) to authenticated, service_role;
 
 -- One page of today's open items, with a total that stops at count_cap, by due
@@ -4531,20 +5269,20 @@ grant execute on function "better_supabase"."open_items_drift"(uuid) to authenti
 -- page, [dueOn, documentId, documentType], and the page continues strictly
 -- after it (keyset, no offset).
 
-create or replace function "better_supabase"."open_items_page"(
-  tenant uuid,
-  side text default null,
-  party_id text default null,
-  "limit" integer default 50,
-  after jsonb default null,
+create or replace function "better_supabase"."open_items_page" (
+  tenant    uuid,
+  side      text    default null,
+  party_id  text    default null,
+  "limit"   integer default 50,
+  after     jsonb   default null,
   count_cap integer default 10000
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_total integer;
   v_rows jsonb;
@@ -4600,8 +5338,14 @@ begin
     'nextCursor', case when v_more then jsonb_build_array(v_rows -> -1 -> 'dueOn', v_rows -> -1 -> 'documentId', v_rows -> -1 -> 'documentType') end);
 end;
 $$;
-revoke execute on function "better_supabase"."open_items_page"(uuid, text, text, integer, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."open_items_page"(uuid, text, text, integer, jsonb, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_items_page"(uuid, text, text, integer, jsonb, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_items_page"(uuid, text, text, integer, jsonb, integer)
+  to authenticated, service_role;
 
 -- Everything a party still owes or is owed on an invoice date: open invoices
 -- and bills with their balance as of the day (payments dated later don't
@@ -4609,13 +5353,18 @@ grant execute on function "better_supabase"."open_items_page"(uuid, text, text, 
 -- has a bucket by days past due: current, days1To30, days31To60, days61To90,
 -- over90 or unallocated. party_id and side (customer or supplier) narrow it.
 -- Credit notes are counted as they stand today.
-create or replace function "better_supabase"."open_items_for_party"(tenant uuid, party_id text default null, as_of date default null, side text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_items_for_party" (
+  tenant   uuid,
+  party_id text default null,
+  as_of    date default null,
+  side     text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_as_of date := coalesce(open_items_for_party.as_of, current_date);
 begin
@@ -4705,18 +5454,28 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."open_items_for_party"(uuid, text, date, text) from public, anon;
-grant execute on function "better_supabase"."open_items_for_party"(uuid, text, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."open_items_for_party"(uuid, text, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_items_for_party"(uuid, text, date, text)
+  to authenticated, service_role;
 
 -- The open items of an organization summed per party and currency in the ageing
 -- buckets, with what is outstanding after unallocated payments.
-create or replace function "better_supabase"."open_item_ageing"(tenant uuid, side text default null, as_of date default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_item_ageing" (
+  tenant uuid,
+  side   text default null,
+  as_of  date default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return coalesce((
     select jsonb_agg(jsonb_build_object('side', k.side, 'partyId', k.party, 'currency', k.currency,
@@ -4739,17 +5498,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_item_ageing"(uuid, text, date) from public, anon;
-grant execute on function "better_supabase"."open_item_ageing"(uuid, text, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."open_item_ageing"(uuid, text, date)
+  to authenticated, service_role;
 
 -- What allocate_payment covered, per payment reference.
-create or replace function "better_supabase"."list_invoice_allocations"(tenant uuid, reference text default null, invoice_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invoice_allocations" (
+  tenant     uuid,
+  reference  text default null,
+  invoice_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_invoice_allocations.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read this organization''s invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -4766,8 +5533,14 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_invoice_allocations"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."list_invoice_allocations"(uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_invoice_allocations"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_invoice_allocations"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Allocates one payment (or party credit) to several invoices or bills.
 -- payment: { partyId, side (customer or supplier, default customer), amount,
@@ -4781,12 +5554,17 @@ grant execute on function "better_supabase"."list_invoice_allocations"(uuid, tex
 -- transaction and booked in accounting. source credit draws on the party's
 -- credit instead of receiving cash. The reference is required and unique per
 -- organization; repeating a call returns what it allocated.
-create or replace function "better_supabase"."allocate_payment"(tenant uuid, payment jsonb, allocations jsonb, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."allocate_payment" (
+  tenant      uuid,
+  payment     jsonb,
+  allocations jsonb,
+  actor       jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := allocate_payment.tenant;
   v_party text := nullif(trim(allocate_payment.payment ->> 'partyId'), '');
@@ -5062,20 +5840,30 @@ begin
         from "better_supabase"."invoice_allocations" b where b."tenant_id" = v_tenant and b."reference" = v_reference), '[]'::jsonb)) || jsonb_build_object('credited', v_credited::text);
 end;
 $$;
-revoke execute on function "better_supabase"."allocate_payment"(uuid, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."allocate_payment"(uuid, jsonb, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."allocate_payment"(uuid, jsonb, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."allocate_payment"(uuid, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Undoes allocate_payment for a reference: each cash payment, credit draw and
 -- discount of it is reversed on the ledger, so the invoices reopen with their
 -- balance and the credit is restored. The unallocated rest of a customer
 -- payment stays the party's credit, and a reference can't be allocated again.
 -- Needs the permission to reverse payments.
-create or replace function "better_supabase"."unallocate_payment"(tenant uuid, reference text, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unallocate_payment" (
+  tenant    uuid,
+  reference text,
+  actor     jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := unallocate_payment.tenant;
   v_alloc "better_supabase"."invoice_allocations"%rowtype;
@@ -5179,17 +5967,31 @@ begin
   return jsonb_build_object('reference', unallocate_payment.reference, 'unallocated', v_count);
 end;
 $$;
-revoke execute on function "better_supabase"."unallocate_payment"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."unallocate_payment"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."unallocate_payment"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."unallocate_payment"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Links an existing ledger line, or an imported receipt, to an invoice.
 -- It writes the allocation and the paid total and posts nothing.
-create or replace function "better_supabase"."allocate_existing"(tenant uuid, invoice uuid, reference text, amount bigint, party text, allocated_on date default current_date, ledger_entry uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."allocate_existing" (
+  tenant       uuid,
+  invoice      uuid,
+  reference    text,
+  amount       bigint,
+  party        text,
+  allocated_on date   default current_date,
+  ledger_entry uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_reference text := nullif(btrim(allocate_existing.reference), '');
@@ -5227,17 +6029,27 @@ begin
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
 $$;
-revoke execute on function "better_supabase"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid) from public, anon;
-grant execute on function "better_supabase"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid)
+  to authenticated, service_role;
 
 -- The import target of an allocation that already exists on the ledger.
 -- item.data is { invoiceId, reference, amount, party, allocatedOn?, ledgerEntryId? }.
-create or replace function "better_supabase"."import_allocation"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_allocation" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_allocation.item ->> 'tenant')::uuid;
   v_data jsonb := import_allocation.item -> 'data';
@@ -5256,7 +6068,11 @@ begin
   return jsonb_build_object('subjectId', v_result ->> 'id', 'updatedAt', now(), 'warnings', '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."import_allocation"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_allocation"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_allocation"(uuid, jsonb, text) to service_role;
 
 -- Recounts the totals of issued invoices (not drafts or voided ones) with the
@@ -5270,12 +6086,16 @@ grant execute on function "better_supabase"."import_allocation"(uuid, jsonb, tex
 -- touched, and it needs a correcting entry. Each corrected invoice gets an
 -- audit entry as a system correction; options.correctionEvents also sends an
 -- event. Needs invoices.manage.
-create or replace function "better_supabase"."recompute_invoice_totals"(tenant uuid, invoice_ids uuid[] default null, dry_run boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."recompute_invoice_totals" (
+  tenant      uuid,
+  invoice_ids uuid[]  default null,
+  dry_run     boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_old jsonb;
@@ -5360,14 +6180,24 @@ begin
     'applied', case when recompute_invoice_totals.dry_run then 0 else v_changed end, 'invoices', v_items);
 end;
 $$;
-revoke execute on function "better_supabase"."recompute_invoice_totals"(uuid, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."recompute_invoice_totals"(uuid, uuid[], boolean) to authenticated, service_role;
-create or replace function "better_supabase"."clone_invoice"(source uuid, overrides jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."recompute_invoice_totals"(uuid, uuid[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."recompute_invoice_totals"(uuid, uuid[], boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."clone_invoice" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."invoices";
   v_created jsonb;
@@ -5429,8 +6259,13 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."clone_invoice"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."clone_invoice"(uuid, jsonb)
+  to authenticated, service_role;
+
 -- Bills a work item's materials on a draft sales invoice: each billable,
 -- uninvoiced material line with a unit amount and a positive quantity (or
 -- only those in line_ids) becomes an invoice line in the invoice's currency,
@@ -5439,12 +6274,16 @@ grant execute on function "better_supabase"."clone_invoice"(uuid, jsonb) to auth
 -- the invoice and the tasks write permission on the work item, which must be
 -- in the invoice's organization. Returns the invoice and the pairs of
 -- { materialLineId, invoiceLineId }.
-create or replace function "better_supabase"."invoice_task_materials"(invoice uuid, task uuid, line_ids uuid[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_task_materials" (
+  invoice  uuid,
+  task     uuid,
+  line_ids uuid[] default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invoices";
   v_material record;
@@ -5515,8 +6354,14 @@ begin
         where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), '[]'::jsonb)) from "better_supabase"."invoices" x where x."id" = v_row."id"), 'lines', v_pairs);
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_task_materials"(uuid, uuid, uuid[])
+  to authenticated, service_role;
 
 -- Invoices several delivered sources for one billing party. party is { type, id }
 -- (the company or contact invoiced). source_refs is a list of
@@ -5533,12 +6378,17 @@ grant execute on function "better_supabase"."invoice_task_materials"(uuid, uuid,
 -- in skipped with their quantity (overlap), as do units shipped above what was ordered
 -- (not_ordered). A voided invoice releases its sources. options: title, attrs (to create_invoice: termsDays, note,
 -- legalEntityId and the extra columns; payment terms follow the party's). Not in import mode.
-create or replace function "better_supabase"."invoice_from_sources"(tenant uuid, party jsonb, source_refs jsonb, options jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_from_sources" (
+  tenant      uuid,
+  party       jsonb,
+  source_refs jsonb,
+  options     jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_refs jsonb := invoice_from_sources.source_refs;
   v_options jsonb := coalesce(invoice_from_sources.options, '{}'::jsonb);
@@ -5838,20 +6688,29 @@ begin
   return jsonb_build_object('invoices', v_invoices, 'skipped', v_skipped);
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- The sources an organization can invoice now: delivered order lines and
 -- shipments with quantity left, and unbilled time, each with the amount before
 -- tax. party is { type, id } and keeps the orders whose buyer matches it and the
 -- time on that subject; without it every source is listed.
-create or replace function "better_supabase"."sources_ready_to_invoice"(tenant uuid, party jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sources_ready_to_invoice" (
+  tenant uuid,
+  party  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', sources_ready_to_invoice.tenant, 'invoices.read'), false)) then
     raise exception 'not allowed to read invoices' using errcode = '42501', hint = 'INVOICE_FORBIDDEN';
@@ -5966,8 +6825,14 @@ begin
       from jsonb_array_elements("better_supabase"."time_lines_for_invoice"(sources_ready_to_invoice.tenant, case when sources_ready_to_invoice.party is null then null else jsonb_build_object('subject', sources_ready_to_invoice.party) end, 'subject')) with ordinality x(value, ordinality)), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sources_ready_to_invoice"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The draft invoice of one order: the delivered, unreturned quantity of its
 -- lines that no live invoice has yet, through invoice_from_sources, with the
@@ -5975,12 +6840,15 @@ grant execute on function "better_supabase"."sources_ready_to_invoice"(uuid, jso
 -- or contact of the quote it came from. attrs: party, lines ([{ id, quantity }], a part of it), title and the keys of
 -- create_invoice. An order whose quote was invoiced is refused. Needs the
 -- invoices create and the orders read permission.
-create or replace function "better_supabase"."invoice_from_order"(order_id uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_from_order" (
+  order_id uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_attrs jsonb := coalesce(invoice_from_order.attrs, '{}'::jsonb);
@@ -6014,8 +6882,12 @@ begin
     jsonb_strip_nulls(jsonb_build_object('title', v_attrs ->> 'title', 'attrs', v_attrs - 'party' - 'lines' - 'title')));
 end;
 $$;
+
 revoke execute on function "better_supabase"."invoice_from_order"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."invoice_from_order"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."invoice_from_order"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A draft invoice for a part of an active contract's value. attrs.amount
 -- (minor units as text) is what this invoice bills, before tax, and what is
@@ -6024,12 +6896,15 @@ grant execute on function "better_supabase"."invoice_from_order"(uuid, jsonb) to
 -- per term, and a voided invoice hands its amount back. A contract without a
 -- value has no cap and needs an amount. Needs the invoices create and the
 -- contracts read permission.
-create or replace function "better_supabase"."invoice_from_contract"(contract uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_from_contract" (
+  contract uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_contract record;
   v_attrs jsonb := coalesce(invoice_from_contract.attrs, '{}'::jsonb);
@@ -6071,8 +6946,12 @@ begin
   return v_invoice;
 end;
 $$;
+
 revoke execute on function "better_supabase"."invoice_from_contract"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."invoice_from_contract"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."invoice_from_contract"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The draft purchase bill of a purchase order: what it received and no live
 -- bill has yet, at the order's unit costs, or the quantities in attrs.lines
@@ -6080,12 +6959,15 @@ grant execute on function "better_supabase"."invoice_from_contract"(uuid, jsonb)
 -- were entered by hand count by product. attrs takes supplierReference,
 -- termsDays and the other keys of create_invoice. Needs the invoices purchase
 -- and the inventory read permission.
-create or replace function "better_supabase"."invoice_from_purchase_order"(purchase_order uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_from_purchase_order" (
+  purchase_order uuid,
+  attrs          jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_attrs jsonb := coalesce(invoice_from_purchase_order.attrs, '{}'::jsonb);
@@ -6150,8 +7032,14 @@ begin
   return v_invoice;
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_from_purchase_order"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The shared body of the invoice and credit_note import targets (ADR 0141).
 -- item.data is { number, issuedOn, dueOn?, status?, title?, currency, termsDays?, note?,
@@ -6162,12 +7050,16 @@ grant execute on function "better_supabase"."invoice_from_purchase_order"(uuid, 
 -- The document is created and issued with its number as is, takes the stored
 -- tax and totals, then its payments with their original dates. A document that
 -- is already imported is kept as it is: the item reports a warning.
-create or replace function "better_supabase"."import_invoice_document"(item jsonb, subject_id text, v_credit boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_invoice_document" (
+  item       jsonb,
+  subject_id text,
+  v_credit   boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_invoice_document.item ->> 'tenant')::uuid;
   v_data jsonb := import_invoice_document.item -> 'data';
@@ -6403,28 +7295,47 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_row."updated_at", 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_invoice_document"(jsonb, text, boolean) from public, anon, authenticated;
 
-create or replace function "better_supabase"."import_invoice"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_invoice_document"(jsonb, text, boolean)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."import_invoice" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."import_invoice_document"(import_invoice.item, import_invoice.subject_id, false)
 $$;
-revoke execute on function "better_supabase"."import_invoice"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_invoice"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_invoice"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."import_credit_note"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_credit_note" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."import_invoice_document"(import_credit_note.item, import_credit_note.subject_id, true)
 $$;
-revoke execute on function "better_supabase"."import_credit_note"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_credit_note"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_credit_note"(uuid, jsonb, text) to service_role;
 
 -- The open_item import target: an opening open-item list. item.data is
@@ -6433,12 +7344,16 @@ grant execute on function "better_supabase"."import_credit_note"(uuid, jsonb, te
 -- imports as an issued document of one line for the open balance with its
 -- original number and dates, so ageing and allocation work on it. Importing the
 -- same row again writes nothing.
-create or replace function "better_supabase"."import_open_item"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_open_item" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_open_item.item -> 'data';
   v_balance bigint;
@@ -6462,31 +7377,43 @@ begin
     import_open_item.subject_id, false);
 end;
 $$;
-revoke execute on function "better_supabase"."import_open_item"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_open_item"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_open_item"(uuid, jsonb, text) to service_role;
 
 -- When an invoice last changed, for the conflict check of imports.
-create or replace function "better_supabase"."invoice_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."invoices" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."invoice_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."invoice_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."invoice_updated_at"(text) to service_role;
 
 -- Totals and cost of one record's lines per billing party (ADR 0141). It runs
 -- as the caller, so only lines the caller can read count.
-create or replace function "better_supabase"."document_totals_by_billing_party"(document uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."document_totals_by_billing_party" (
+  document uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(g.row order by g.party, g.party_id, g.account_id), '[]'::jsonb)
   from (
     select l."billing_party" as party, l."billing_party_id" as party_id, l."billing_account_id"::text as account_id,
@@ -6499,20 +7426,28 @@ as $$
     group by 1, 2, 3
   ) g
 $$;
-revoke execute on function "better_supabase"."document_totals_by_billing_party"(uuid) from public, anon;
-grant execute on function "better_supabase"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."document_totals_by_billing_party"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."document_totals_by_billing_party"(uuid)
+  to authenticated, service_role;
 
 -- The entry of an issued invoice or credit note for accounting: the receivable
 -- against revenue and tax per rate, mirrored for a credit note. A purchase bill
 -- credits the supplier's payable against expense (one line per set of line
 -- dimensions) and deductible tax.
-create or replace function "better_supabase"."accounting_invoice_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with inv as (
     select x."id" as id, x."tenant_id" as tenant, x."issued_on" as issued_on, x."currency" as currency,
       x."identifier" as identifier, x."title" as title, x."subtotal" as subtotal, x."tax_total" as tax_total,
@@ -6557,18 +7492,23 @@ as $$
   ) || case when inv.purchase then jsonb_build_object('journal', 'purchase') else '{}'::jsonb end
   from inv
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of an invoice payment for accounting: bank against the receivable,
 -- the other way round for a refund. Paying a purchase bill debits the payable
 -- and credits bank.
-create or replace function "better_supabase"."accounting_invoice_payment_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_payment_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', inv."tenant_id",
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
@@ -6588,17 +7528,22 @@ as $$
   ) p
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices' and p.amount <> 0
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_payment_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_payment_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of an invoice charge for accounting: the receivable against
 -- revenue, with no tax.
-create or replace function "better_supabase"."accounting_invoice_charge_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_charge_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', inv."tenant_id",
     'entryDate', (c."created_at" at time zone 'UTC')::date,
@@ -6613,17 +7558,22 @@ as $$
   join "better_supabase"."invoices" inv on inv."id" = c."invoice_id"
   where c."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoice_charges")."id") and c."amount" <> 0 and not (inv."direction" = 'purchase')
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_charge_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_charge_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of an early payment discount for accounting: the receivable against
 -- revenue for a sale, the payable against expense for a bill.
-create or replace function "better_supabase"."accounting_invoice_discount_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_discount_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', y."tenant_id",
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
@@ -6647,17 +7597,22 @@ as $$
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."kind" = 'invoice.discount' and d.amount > 0
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_discount_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_discount_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of a written-off invoice for accounting: the open balance against
 -- expenses, the receivable cleared.
-create or replace function "better_supabase"."accounting_invoice_write_off_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_write_off_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', inv."tenant_id",
     'currency', inv."currency",
@@ -6671,17 +7626,22 @@ as $$
   cross join lateral (select inv."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = inv."id"), 0) - inv."credited_total" - inv."paid_total" as balance) b
   where inv."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoices")."id") and b.balance > 0 and not (inv."direction" = 'purchase')
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_write_off_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_write_off_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of a party payment's unallocated rest for accounting: bank against
 -- the party's receivable.
-create or replace function "better_supabase"."accounting_invoice_party_payment_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_party_payment_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', y."tenant_id",
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
@@ -6701,17 +7661,22 @@ as $$
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."metadata" ? 'partyId' and not y."metadata" ? 'invoiceId' and p.amount <> 0
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_party_payment_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_party_payment_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of party credit applied to an invoice for accounting: the party's
 -- receivable that holds the credit against the invoice's receivable.
-create or replace function "better_supabase"."accounting_invoice_credit_application_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_credit_application_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', inv."tenant_id",
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
@@ -6732,17 +7697,22 @@ as $$
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."metadata" ->> 'method' = 'credit' and y."metadata" ? 'partyId' and y."reverses" is null and p.amount > 0
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_credit_application_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_credit_application_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of a reversed invoice payment for accounting: the entry of the
 -- payment it reverses with debit and credit swapped, linked to it.
-create or replace function "better_supabase"."accounting_invoice_payment_reversal_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_invoice_payment_reversal_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (o.doc - 'lines') || jsonb_build_object(
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
     'memo', 'Reversal of payment of ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_payment_reversal', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
@@ -6757,16 +7727,19 @@ as $$
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."reverses" is not null and o.doc is not null
 $$;
-revoke execute on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text)
+  from public, anon, authenticated;
 
 -- The invoice status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_invoice_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -6800,20 +7773,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_invoice_status"() from public, anon, authenticated;
-create trigger "bsb_invoice_status_guard" after update on "better_supabase"."invoices"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_invoice_status"();
-create trigger "bsb_invoice_status_insert_guard" after insert on "better_supabase"."invoices"
-for each row when (new."status"::text in ('void', 'uncollectible'))
-execute function "better_supabase"."guard_invoice_status"();
+
+revoke execute
+  on function "better_supabase"."guard_invoice_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_invoice_status_guard"
+  after update on "better_supabase"."invoices"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_invoice_status"();
+
+create trigger "bsb_invoice_status_insert_guard"
+  after insert on "better_supabase"."invoices"
+  for each row
+  when (new."status"::text in ('void', 'uncollectible'))
+  execute function "better_supabase"."guard_invoice_status"();
+
 -- Records each invoice status change. An import records none.
 create or replace function "better_supabase"."record_invoice_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -6827,881 +7810,1589 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_invoice_status"() from public, anon, authenticated;
-create trigger "bsb_invoice_status_record" after update on "better_supabase"."invoices"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_invoice_status"();
+
+revoke execute
+  on function "better_supabase"."record_invoice_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_invoice_status_record"
+  after update on "better_supabase"."invoices"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_invoice_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."invoices" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."invoices"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))) or (("tenant_id")::text, ('invoice')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) or (("tenant_id")::text, ("company_type")::text, ("company_id"::text)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or (("tenant_id")::text, ("contact_type")::text, ("contact_id"::text)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))) or
+      (("tenant_id")::text, ('invoice')::text, ("id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)
+      or (("tenant_id")::text, ("company_type")::text, ("company_id"::text)::text) in
+      (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or
+      (("tenant_id")::text, ("contact_type")::text, ("contact_id"::text)::text) in
+      (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoices" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoices"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoices" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoices"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoices" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoices"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."invoices" x where x."id" = "parent_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_charges" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_charges"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."invoices" x where x."id" = "invoice_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_charges" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_charges"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_charges" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_charges"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_charges" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_charges"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_levels" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_levels"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_levels" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_levels"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_levels" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_levels"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_levels" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_levels"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_runs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_run_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_run_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_run_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_run_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_run_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_run_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_run_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_run_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_history" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_history"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_history" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_history"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_history" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_history"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_history" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_history"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_allocations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_allocations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_allocations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_allocations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_allocations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_allocations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_allocations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_allocations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_open_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_open_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_open_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_open_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_open_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_open_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_open_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_open_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_line_sources" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_line_sources"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_line_sources" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_line_sources"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_line_sources" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_line_sources"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_line_sources" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_line_sources"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."e_invoice_endpoints" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."e_invoice_endpoints"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."e_invoice_endpoints" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."e_invoice_endpoints"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_endpoints" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_endpoints"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_endpoints" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_endpoints"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."e_invoice_deliveries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."e_invoice_deliveries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."e_invoice_deliveries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."e_invoice_deliveries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_deliveries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_deliveries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
-create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
-create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
-create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."invoices"
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+
+create index "invoice_dunning_run_items_tenant_idx"
+  on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+
+create index "invoice_dunning_history_tenant_idx"
+  on "better_supabase"."invoice_dunning_history" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."invoices"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."invoice_dunning_levels"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."invoice_dunning_levels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."e_invoice_endpoints"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."e_invoice_endpoints"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."e_invoice_deliveries"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."e_invoice_deliveries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_invoice_index"
   after insert or delete on "better_supabase"."invoices"
-  for each row execute function "better_supabase"."search_index_row"('invoice', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('invoice', 'id');
+
 create trigger "bsb_search_invoice_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."invoices"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('invoice', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.invoices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"invoice","event_prefix":"invoice","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.invoices deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"invoice","event_prefix":"invoice","archive_column":"archived_at"}');
 
 -- blocks.invoices.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_invoice"(tenant uuid, attrs jsonb, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_invoice"($1, $2, $3) $$;
+create or replace function "api"."create_invoice" (
+  tenant uuid,
+  attrs  jsonb,
+  lines  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_invoice"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_invoice"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."create_invoice"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_invoice"(invoice uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_invoice"($1, $2) $$;
+create or replace function "api"."update_invoice" (
+  invoice uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_invoice"($1, $2) $$;
+
 revoke execute on function "api"."update_invoice"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_invoice"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_invoice"(invoice uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_invoice"($1) $$;
+create or replace function "api"."delete_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_invoice"($1) $$;
+
 revoke execute on function "api"."delete_invoice"(uuid) from public, anon;
+
 grant execute on function "api"."delete_invoice"(uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_invoice"(invoice uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_invoice"($1) $$;
+create or replace function "api"."archive_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_invoice"($1) $$;
+
 revoke execute on function "api"."archive_invoice"(uuid) from public, anon;
+
 grant execute on function "api"."archive_invoice"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_invoice"(invoice uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_invoice"($1) $$;
+create or replace function "api"."restore_invoice" (
+  invoice uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_invoice"($1) $$;
+
 revoke execute on function "api"."restore_invoice"(uuid) from public, anon;
+
 grant execute on function "api"."restore_invoice"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_invoice_lines"(parent uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_invoice_lines"($1, $2) $$;
+create or replace function "api"."set_invoice_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_invoice_lines"($1, $2) $$;
+
 revoke execute on function "api"."set_invoice_lines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_invoice_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."issue_invoice"(invoice uuid, issued_on date, due_on date default null, actor jsonb default null, fixed_number text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."issue_invoice"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."issue_invoice" (
+  invoice      uuid,
+  issued_on    date,
+  due_on       date  default null,
+  actor        jsonb default null,
+  fixed_number text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."issue_invoice"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."issue_invoice"(uuid, date, date, jsonb, text) from public, anon;
-grant execute on function "api"."issue_invoice"(uuid, date, date, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."record_invoice_payment"(invoice uuid, amount bigint, currency text, paid_at timestamptz, method text, reference text, note text default null, actor jsonb default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_invoice_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text) to authenticated, service_role;
+grant execute
+  on function "api"."issue_invoice"(uuid, date, date, jsonb, text)
+  to authenticated, service_role;
 
-create or replace function "api"."list_invoice_payments"(invoice uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_payments"($1) $$;
+create or replace function "api"."record_invoice_payment" (
+  invoice   uuid,
+  amount    bigint,
+  currency  text,
+  paid_at   timestamptz,
+  method    text,
+  reference text,
+  note      text        default null,
+  actor     jsonb       default null,
+  reason    text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_invoice_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function
+    "api"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."record_invoice_payment"(uuid, bigint, text, timestamptz, text, text, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invoice_payments" (
+  invoice uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_payments"($1) $$;
+
 revoke execute on function "api"."list_invoice_payments"(uuid) from public, anon;
+
 grant execute on function "api"."list_invoice_payments"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_invoices"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_invoices"($1, $2) $$;
+create or replace function "api"."page_invoices" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_invoices"($1, $2) $$;
+
 revoke execute on function "api"."page_invoices"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_invoices"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_invoice"(invoice_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_invoice"($1) $$;
+create or replace function "api"."get_invoice" (
+  invoice_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_invoice"($1) $$;
+
 revoke execute on function "api"."get_invoice"(uuid) from public, anon;
+
 grant execute on function "api"."get_invoice"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_invoices_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoices_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_invoices_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_invoices_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_invoices_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoices_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."credit_invoice"(invoice uuid, lines jsonb, note text, fixed_number text default null, issued_on date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."credit_invoice"($1, $2, $3, $4, $5) $$;
+revoke execute
+  on function "api"."list_invoices_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_invoices_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."credit_invoice" (
+  invoice      uuid,
+  lines        jsonb,
+  note         text,
+  fixed_number text  default null,
+  issued_on    date  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."credit_invoice"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."credit_invoice"(uuid, jsonb, text, text, date) from public, anon;
-grant execute on function "api"."credit_invoice"(uuid, jsonb, text, text, date) to authenticated, service_role;
 
-create or replace function "api"."void_invoice"(invoice uuid, reason text, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."void_invoice"($1, $2, $3) $$;
+grant execute
+  on function "api"."credit_invoice"(uuid, jsonb, text, text, date)
+  to authenticated, service_role;
+
+create or replace function "api"."void_invoice" (
+  invoice uuid,
+  reason  text,
+  actor   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."void_invoice"($1, $2, $3) $$;
+
 revoke execute on function "api"."void_invoice"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."void_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."write_off_invoice"(invoice uuid, reason text default null, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."write_off_invoice"($1, $2, $3) $$;
+create or replace function "api"."write_off_invoice" (
+  invoice uuid,
+  reason  text  default null,
+  actor   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."write_off_invoice"($1, $2, $3) $$;
+
 revoke execute on function "api"."write_off_invoice"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reverse_invoice_payment"($1, $2, $3) $$;
+grant execute
+  on function "api"."write_off_invoice"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."reverse_invoice_payment" (
+  payment uuid,
+  reason  text  default null,
+  actor   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reverse_invoice_payment"($1, $2, $3) $$;
+
 revoke execute on function "api"."reverse_invoice_payment"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."reverse_invoice_payment"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."recompute_invoice_status"(invoice uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."recompute_invoice_status"($1) $$;
+grant execute
+  on function "api"."reverse_invoice_payment"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."recompute_invoice_status" (
+  invoice uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."recompute_invoice_status"($1) $$;
+
 revoke execute on function "api"."recompute_invoice_status"(uuid) from public, anon;
+
 grant execute on function "api"."recompute_invoice_status"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_invoice_charge"(invoice uuid, amount bigint, currency text, description text, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_invoice_charge"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_invoice_charge"(uuid, bigint, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_invoice_charge"(uuid, bigint, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_invoice_charge" (
+  invoice     uuid,
+  amount      bigint,
+  currency    text,
+  description text,
+  actor       jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_invoice_charge"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."delete_invoice_charge"(charge uuid, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_invoice_charge"($1, $2) $$;
+revoke execute
+  on function "api"."create_invoice_charge"(uuid, bigint, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_invoice_charge"(uuid, bigint, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_invoice_charge" (
+  charge uuid,
+  actor  jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_invoice_charge"($1, $2) $$;
+
 revoke execute on function "api"."delete_invoice_charge"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."delete_invoice_charge"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invoice_aging"(tenant uuid, currency text, as_of date, direction text default 'sales')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_aging"($1, $2, $3, $4) $$;
+create or replace function "api"."invoice_aging" (
+  tenant    uuid,
+  currency  text,
+  as_of     date,
+  direction text default 'sales'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_aging"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."invoice_aging"(uuid, text, date, text) from public, anon;
-grant execute on function "api"."invoice_aging"(uuid, text, date, text) to authenticated, service_role;
 
-create or replace function "api"."invoice_from_quote"(quote uuid, deposit_bps integer, deposit_amount bigint default null, deposit_description text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_from_quote"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."invoice_aging"(uuid, text, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."invoice_from_quote" (
+  quote               uuid,
+  deposit_bps         integer,
+  deposit_amount      bigint  default null,
+  deposit_description text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_from_quote"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."invoice_from_quote"(uuid, integer, bigint, text) from public, anon;
-grant execute on function "api"."invoice_from_quote"(uuid, integer, bigint, text) to authenticated, service_role;
 
-create or replace function "api"."purchase_bill_match"(invoice uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purchase_bill_match"($1) $$;
+grant execute
+  on function "api"."invoice_from_quote"(uuid, integer, bigint, text)
+  to authenticated, service_role;
+
+create or replace function "api"."purchase_bill_match" (
+  invoice uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purchase_bill_match"($1) $$;
+
 revoke execute on function "api"."purchase_bill_match"(uuid) from public, anon;
+
 grant execute on function "api"."purchase_bill_match"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_party_credits"(tenant uuid, party_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_party_credits"($1, $2) $$;
+create or replace function "api"."list_party_credits" (
+  tenant   uuid,
+  party_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_party_credits"($1, $2) $$;
+
 revoke execute on function "api"."list_party_credits"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_party_credits"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_party_payment"(tenant uuid, party_id text, amount bigint, currency text, allocations jsonb, received_on date, reference text, method text default null, note text default null, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_party_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."record_party_payment" (
+  tenant      uuid,
+  party_id    text,
+  amount      bigint,
+  currency    text,
+  allocations jsonb,
+  received_on date,
+  reference   text,
+  method      text   default null,
+  note        text   default null,
+  actor       jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_party_payment"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_party_credit"($1, $2, $3, $4) $$;
+revoke execute
+  on function
+    "api"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."record_party_payment"(uuid, text, bigint, text, jsonb, date, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."apply_party_credit" (
+  party_id text,
+  invoice  uuid,
+  amount   bigint,
+  actor    jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_party_credit"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
-grant execute on function "api"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_invoice_dunning_levels"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_dunning_levels"($1) $$;
+grant execute
+  on function "api"."apply_party_credit"(text, uuid, bigint, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invoice_dunning_levels" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_dunning_levels"($1) $$;
+
 revoke execute on function "api"."list_invoice_dunning_levels"(uuid) from public, anon;
+
 grant execute on function "api"."list_invoice_dunning_levels"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_invoice_dunning_levels"(tenant uuid, levels jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_invoice_dunning_levels"($1, $2) $$;
-revoke execute on function "api"."set_invoice_dunning_levels"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_invoice_dunning_levels"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."set_invoice_dunning_levels" (
+  tenant uuid,
+  levels jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_invoice_dunning_levels"($1, $2) $$;
 
-create or replace function "api"."run_invoice_dunning"(tenant uuid default null, as_of date default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_invoice_dunning"($1, $2) $$;
+revoke execute on function "api"."set_invoice_dunning_levels"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."set_invoice_dunning_levels"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."run_invoice_dunning" (
+  tenant uuid default null,
+  as_of  date default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_invoice_dunning"($1, $2) $$;
+
 revoke execute on function "api"."run_invoice_dunning"(uuid, date) from public, anon, authenticated;
+
 grant execute on function "api"."run_invoice_dunning"(uuid, date) to service_role;
 
-create or replace function "api"."pause_invoice_dunning"(invoice uuid, until date, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pause_invoice_dunning"($1, $2, $3) $$;
+create or replace function "api"."pause_invoice_dunning" (
+  invoice uuid,
+  until   date,
+  reason  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pause_invoice_dunning"($1, $2, $3) $$;
+
 revoke execute on function "api"."pause_invoice_dunning"(uuid, date, text) from public, anon;
-grant execute on function "api"."pause_invoice_dunning"(uuid, date, text) to authenticated, service_role;
 
-create or replace function "api"."list_invoice_dunning_runs"(tenant uuid, max integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_dunning_runs"($1, $2) $$;
+grant execute
+  on function "api"."pause_invoice_dunning"(uuid, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invoice_dunning_runs" (
+  tenant uuid,
+  max    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_dunning_runs"($1, $2) $$;
+
 revoke execute on function "api"."list_invoice_dunning_runs"(uuid, integer) from public, anon;
-grant execute on function "api"."list_invoice_dunning_runs"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."list_invoice_dunning_run_items"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_dunning_run_items"($1) $$;
+grant execute
+  on function "api"."list_invoice_dunning_runs"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invoice_dunning_run_items" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_dunning_run_items"($1) $$;
+
 revoke execute on function "api"."list_invoice_dunning_run_items"(uuid) from public, anon;
-grant execute on function "api"."list_invoice_dunning_run_items"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_invoice_dunning_history"(invoice uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_dunning_history"($1) $$;
+grant execute
+  on function "api"."list_invoice_dunning_run_items"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invoice_dunning_history" (
+  invoice uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_dunning_history"($1) $$;
+
 revoke execute on function "api"."list_invoice_dunning_history"(uuid) from public, anon;
+
 grant execute on function "api"."list_invoice_dunning_history"(uuid) to authenticated, service_role;
 
-create or replace function "api"."hand_over_to_collection"(invoice_ids uuid[], agency_party_id text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hand_over_to_collection"($1, $2, $3) $$;
+create or replace function "api"."hand_over_to_collection" (
+  invoice_ids     uuid[],
+  agency_party_id text,
+  note            text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hand_over_to_collection"($1, $2, $3) $$;
+
 revoke execute on function "api"."hand_over_to_collection"(uuid[], text, text) from public, anon;
-grant execute on function "api"."hand_over_to_collection"(uuid[], text, text) to authenticated, service_role;
 
-create or replace function "api"."set_invoice_e_endpoint"(tenant uuid, party_kind text, party_id text, scheme text default null, endpoint_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_invoice_e_endpoint"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_invoice_e_endpoint"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."set_invoice_e_endpoint"(uuid, text, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."hand_over_to_collection"(uuid[], text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."e_invoice_endpoints"(invoice uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."e_invoice_endpoints"($1) $$;
+create or replace function "api"."set_invoice_e_endpoint" (
+  tenant      uuid,
+  party_kind  text,
+  party_id    text,
+  scheme      text default null,
+  endpoint_id text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_invoice_e_endpoint"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_invoice_e_endpoint"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."set_invoice_e_endpoint"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."e_invoice_endpoints" (
+  invoice uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."e_invoice_endpoints"($1) $$;
+
 revoke execute on function "api"."e_invoice_endpoints"(uuid) from public, anon;
+
 grant execute on function "api"."e_invoice_endpoints"(uuid) to authenticated, service_role;
 
-create or replace function "api"."find_e_endpoint_party"(tenant uuid, scheme text, endpoint_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_e_endpoint_party"($1, $2, $3) $$;
+create or replace function "api"."find_e_endpoint_party" (
+  tenant      uuid,
+  scheme      text,
+  endpoint_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_e_endpoint_party"($1, $2, $3) $$;
+
 revoke execute on function "api"."find_e_endpoint_party"(uuid, text, text) from public, anon;
-grant execute on function "api"."find_e_endpoint_party"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."record_e_invoice_delivery"(tenant uuid, direction text, channel text, message_id text default null, format text default null, state text default null, invoice uuid default null, reason text default null, document_hash text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_e_invoice_delivery"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) from public, anon;
-grant execute on function "api"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."find_e_endpoint_party"(uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."set_e_invoice_delivery_state"(delivery uuid, state text, reason text default null, invoice uuid default null, message_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_e_invoice_delivery_state"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) from public, anon;
-grant execute on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text) to authenticated, service_role;
+create or replace function "api"."record_e_invoice_delivery" (
+  tenant        uuid,
+  direction     text,
+  channel       text,
+  message_id    text default null,
+  format        text default null,
+  state         text default null,
+  invoice       uuid default null,
+  reason        text default null,
+  document_hash text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_e_invoice_delivery"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."record_e_invoice_response"(delivery uuid, response_code text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_e_invoice_response"($1, $2, $3) $$;
+revoke execute
+  on function
+    "api"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."record_e_invoice_delivery"(uuid, text, text, text, text, text, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_e_invoice_delivery_state" (
+  delivery   uuid,
+  state      text,
+  reason     text default null,
+  invoice    uuid default null,
+  message_id text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_e_invoice_delivery_state"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."set_e_invoice_delivery_state"(uuid, text, text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_e_invoice_response" (
+  delivery      uuid,
+  response_code text,
+  reason        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_e_invoice_response"($1, $2, $3) $$;
+
 revoke execute on function "api"."record_e_invoice_response"(uuid, text, text) from public, anon;
-grant execute on function "api"."record_e_invoice_response"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."reserve_e_invoice_response"(delivery uuid, response_code text, replace_unsent boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reserve_e_invoice_response"($1, $2, $3) $$;
+grant execute
+  on function "api"."record_e_invoice_response"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."reserve_e_invoice_response" (
+  delivery       uuid,
+  response_code  text,
+  replace_unsent boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reserve_e_invoice_response"($1, $2, $3) $$;
+
 revoke execute on function "api"."reserve_e_invoice_response"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."reserve_e_invoice_response"(uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."release_e_invoice_response"(delivery uuid, response_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_e_invoice_response"($1, $2) $$;
+grant execute
+  on function "api"."reserve_e_invoice_response"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."release_e_invoice_response" (
+  delivery    uuid,
+  response_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_e_invoice_response"($1, $2) $$;
+
 revoke execute on function "api"."release_e_invoice_response"(uuid, uuid) from public, anon;
-grant execute on function "api"."release_e_invoice_response"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."accept_e_invoice"(delivery uuid, issued_on date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accept_e_invoice"($1, $2) $$;
+grant execute
+  on function "api"."release_e_invoice_response"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."accept_e_invoice" (
+  delivery  uuid,
+  issued_on date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accept_e_invoice"($1, $2) $$;
+
 revoke execute on function "api"."accept_e_invoice"(uuid, date) from public, anon;
+
 grant execute on function "api"."accept_e_invoice"(uuid, date) to authenticated, service_role;
 
-create or replace function "api"."find_e_invoice_delivery"(channel text, message_id text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_e_invoice_delivery"($1, $2, $3) $$;
+create or replace function "api"."find_e_invoice_delivery" (
+  channel    text,
+  message_id text,
+  tenant     uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_e_invoice_delivery"($1, $2, $3) $$;
+
 revoke execute on function "api"."find_e_invoice_delivery"(text, text, uuid) from public, anon;
-grant execute on function "api"."find_e_invoice_delivery"(text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_e_invoice_registration"(tenant uuid, party_kind text, party_id text, channel text, registration text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_e_invoice_registration"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_e_invoice_registration"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "api"."set_e_invoice_registration"(uuid, text, text, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."find_e_invoice_delivery"(text, text, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."list_e_invoice_registrations"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_e_invoice_registrations"($1) $$;
+create or replace function "api"."set_e_invoice_registration" (
+  tenant       uuid,
+  party_kind   text,
+  party_id     text,
+  channel      text,
+  registration text,
+  reason       text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_e_invoice_registration"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."set_e_invoice_registration"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."set_e_invoice_registration"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_e_invoice_registrations" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_e_invoice_registrations"($1) $$;
+
 revoke execute on function "api"."list_e_invoice_registrations"(uuid) from public, anon;
+
 grant execute on function "api"."list_e_invoice_registrations"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_e_invoice_deliveries"(tenant uuid, direction text default null, state text default null, invoice uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_e_invoice_deliveries"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_e_invoice_deliveries"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."list_e_invoice_deliveries"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."list_e_invoice_deliveries" (
+  tenant    uuid,
+  direction text default null,
+  state     text default null,
+  invoice   uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_e_invoice_deliveries"($1, $2, $3, $4) $$;
 
-create or replace function "api"."rebuild_open_items"(tenant uuid)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rebuild_open_items"($1) $$;
+revoke execute
+  on function "api"."list_e_invoice_deliveries"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."list_e_invoice_deliveries"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."rebuild_open_items" (
+  tenant uuid
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rebuild_open_items"($1) $$;
+
 revoke execute on function "api"."rebuild_open_items"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."rebuild_open_items"(uuid) to service_role;
 
-create or replace function "api"."open_items_drift"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_items_drift"($1) $$;
+create or replace function "api"."open_items_drift" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_items_drift"($1) $$;
+
 revoke execute on function "api"."open_items_drift"(uuid) from public, anon;
+
 grant execute on function "api"."open_items_drift"(uuid) to authenticated, service_role;
 
-create or replace function "api"."open_items_page"(tenant uuid, side text default null, party_id text default null, "limit" integer default 50, after jsonb default null, count_cap integer default 10000)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_items_page"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."open_items_page"(uuid, text, text, integer, jsonb, integer) from public, anon;
-grant execute on function "api"."open_items_page"(uuid, text, text, integer, jsonb, integer) to authenticated, service_role;
+create or replace function "api"."open_items_page" (
+  tenant    uuid,
+  side      text    default null,
+  party_id  text    default null,
+  "limit"   integer default 50,
+  after     jsonb   default null,
+  count_cap integer default 10000
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_items_page"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."open_items_for_party"(tenant uuid, party_id text default null, as_of date default null, side text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_items_for_party"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."open_items_page"(uuid, text, text, integer, jsonb, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."open_items_page"(uuid, text, text, integer, jsonb, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."open_items_for_party" (
+  tenant   uuid,
+  party_id text default null,
+  as_of    date default null,
+  side     text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_items_for_party"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."open_items_for_party"(uuid, text, date, text) from public, anon;
-grant execute on function "api"."open_items_for_party"(uuid, text, date, text) to authenticated, service_role;
 
-create or replace function "api"."open_item_ageing"(tenant uuid, side text default null, as_of date default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_item_ageing"($1, $2, $3) $$;
+grant execute
+  on function "api"."open_items_for_party"(uuid, text, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."open_item_ageing" (
+  tenant uuid,
+  side   text default null,
+  as_of  date default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_item_ageing"($1, $2, $3) $$;
+
 revoke execute on function "api"."open_item_ageing"(uuid, text, date) from public, anon;
+
 grant execute on function "api"."open_item_ageing"(uuid, text, date) to authenticated, service_role;
 
-create or replace function "api"."list_invoice_allocations"(tenant uuid, reference text default null, invoice_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invoice_allocations"($1, $2, $3) $$;
+create or replace function "api"."list_invoice_allocations" (
+  tenant     uuid,
+  reference  text default null,
+  invoice_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invoice_allocations"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_invoice_allocations"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."list_invoice_allocations"(uuid, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."allocate_payment"(tenant uuid, payment jsonb, allocations jsonb, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."allocate_payment"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."list_invoice_allocations"(uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."allocate_payment" (
+  tenant      uuid,
+  payment     jsonb,
+  allocations jsonb,
+  actor       jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."allocate_payment"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."allocate_payment"(uuid, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "api"."allocate_payment"(uuid, jsonb, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."unallocate_payment"(tenant uuid, reference text, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unallocate_payment"($1, $2, $3) $$;
+grant execute
+  on function "api"."allocate_payment"(uuid, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."unallocate_payment" (
+  tenant    uuid,
+  reference text,
+  actor     jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unallocate_payment"($1, $2, $3) $$;
+
 revoke execute on function "api"."unallocate_payment"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."unallocate_payment"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."allocate_existing"(tenant uuid, invoice uuid, reference text, amount bigint, party text, allocated_on date default current_date, ledger_entry uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."allocate_existing"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid) from public, anon;
-grant execute on function "api"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."unallocate_payment"(uuid, text, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."import_allocation"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_allocation"($1, $2, $3) $$;
-revoke execute on function "api"."import_allocation"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."allocate_existing" (
+  tenant       uuid,
+  invoice      uuid,
+  reference    text,
+  amount       bigint,
+  party        text,
+  allocated_on date   default current_date,
+  ledger_entry uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."allocate_existing"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."allocate_existing"(uuid, uuid, text, bigint, text, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."import_allocation" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_allocation"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_allocation"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_allocation"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."recompute_invoice_totals"(tenant uuid, invoice_ids uuid[] default null, dry_run boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."recompute_invoice_totals"($1, $2, $3) $$;
-revoke execute on function "api"."recompute_invoice_totals"(uuid, uuid[], boolean) from public, anon;
-grant execute on function "api"."recompute_invoice_totals"(uuid, uuid[], boolean) to authenticated, service_role;
+create or replace function "api"."recompute_invoice_totals" (
+  tenant      uuid,
+  invoice_ids uuid[]  default null,
+  dry_run     boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."recompute_invoice_totals"($1, $2, $3) $$;
 
-create or replace function "api"."clone_invoice"(source uuid, overrides jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_invoice"($1, $2) $$;
+revoke execute on function "api"."recompute_invoice_totals"(uuid, uuid[], boolean) from public, anon;
+
+grant execute
+  on function "api"."recompute_invoice_totals"(uuid, uuid[], boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."clone_invoice" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_invoice"($1, $2) $$;
+
 revoke execute on function "api"."clone_invoice"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."clone_invoice"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invoice_task_materials"(invoice uuid, task uuid, line_ids uuid[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_task_materials"($1, $2, $3) $$;
+create or replace function "api"."invoice_task_materials" (
+  invoice  uuid,
+  task     uuid,
+  line_ids uuid[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_task_materials"($1, $2, $3) $$;
+
 revoke execute on function "api"."invoice_task_materials"(uuid, uuid, uuid[]) from public, anon;
-grant execute on function "api"."invoice_task_materials"(uuid, uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."invoice_from_sources"(tenant uuid, party jsonb, source_refs jsonb, options jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_from_sources"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."invoice_task_materials"(uuid, uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."invoice_from_sources" (
+  tenant      uuid,
+  party       jsonb,
+  source_refs jsonb,
+  options     jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_from_sources"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "api"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."sources_ready_to_invoice"(tenant uuid, party jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sources_ready_to_invoice"($1, $2) $$;
+grant execute
+  on function "api"."invoice_from_sources"(uuid, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."sources_ready_to_invoice" (
+  tenant uuid,
+  party  jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sources_ready_to_invoice"($1, $2) $$;
+
 revoke execute on function "api"."sources_ready_to_invoice"(uuid, jsonb) from public, anon;
-grant execute on function "api"."sources_ready_to_invoice"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invoice_from_order"(order_id uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_from_order"($1, $2) $$;
+grant execute
+  on function "api"."sources_ready_to_invoice"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."invoice_from_order" (
+  order_id uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_from_order"($1, $2) $$;
+
 revoke execute on function "api"."invoice_from_order"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."invoice_from_order"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invoice_from_contract"(contract uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_from_contract"($1, $2) $$;
+create or replace function "api"."invoice_from_contract" (
+  contract uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_from_contract"($1, $2) $$;
+
 revoke execute on function "api"."invoice_from_contract"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."invoice_from_contract"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invoice_from_purchase_order"(purchase_order uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_from_purchase_order"($1, $2) $$;
-revoke execute on function "api"."invoice_from_purchase_order"(uuid, jsonb) from public, anon;
-grant execute on function "api"."invoice_from_purchase_order"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."invoice_from_purchase_order" (
+  purchase_order uuid,
+  attrs          jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_from_purchase_order"($1, $2) $$;
 
-create or replace function "api"."import_invoice"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_invoice"($1, $2, $3) $$;
-revoke execute on function "api"."import_invoice"(uuid, jsonb, text) from public, anon, authenticated;
+revoke execute on function "api"."invoice_from_purchase_order"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."invoice_from_purchase_order"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."import_invoice" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_invoice"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_invoice"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_invoice"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."import_credit_note"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_credit_note"($1, $2, $3) $$;
-revoke execute on function "api"."import_credit_note"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_credit_note" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_credit_note"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_credit_note"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_credit_note"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."import_open_item"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_open_item"($1, $2, $3) $$;
-revoke execute on function "api"."import_open_item"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_open_item" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_open_item"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_open_item"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_open_item"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."invoice_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_updated_at"($1) $$;
+create or replace function "api"."invoice_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_updated_at"($1) $$;
+
 revoke execute on function "api"."invoice_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."invoice_updated_at"(text) to service_role;
 
-create or replace function "api"."document_totals_by_billing_party"(document uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."document_totals_by_billing_party"($1) $$;
+create or replace function "api"."document_totals_by_billing_party" (
+  document uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."document_totals_by_billing_party"($1) $$;
+
 revoke execute on function "api"."document_totals_by_billing_party"(uuid) from public, anon;
-grant execute on function "api"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."document_totals_by_billing_party"(uuid)
+  to authenticated, service_role;

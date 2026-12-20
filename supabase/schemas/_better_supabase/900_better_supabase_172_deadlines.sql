@@ -1,6 +1,6 @@
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:8f2b75ca61d8a0fbac4a0d43e58772e9812b92aa68b483dc3d9463b8f1dbcb3e
+-- @bsb-hash sha256:801d712cad6b24e16b4a664e6625dfd03f73c74384dd26874c7a0fbe182b4e45
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,54 +13,78 @@
 -- date, unknown with the facts it waits for, pending, undated, or refused as
 -- not covered, not applicable, not required or barred.
 create table "better_supabase"."deadline_rule_sets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "jurisdiction" text not null constraint bsb_deadline_rule_sets_jurisdiction_check check ("jurisdiction" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "kind" text not null constraint bsb_deadline_rule_sets_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "title" text constraint bsb_deadline_rule_sets_title_check check ("title" is null or length("title") <= 200),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "jurisdiction" text        not null constraint bsb_deadline_rule_sets_jurisdiction_check
+    check ("jurisdiction" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "kind"         text        not null constraint bsb_deadline_rule_sets_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "title"        text        constraint bsb_deadline_rule_sets_title_check
+    check ("title" is null or length("title") <= 200),
+  "created_at"   timestamptz not null default now(),
   constraint "deadline_rule_sets_key" unique ("jurisdiction", "kind")
 );
-alter table "better_supabase"."deadline_rule_sets" enable row level security;
+
+alter table "better_supabase"."deadline_rule_sets"
+  enable row level security;
+
 revoke all on "better_supabase"."deadline_rule_sets" from public, anon, authenticated;
+
 grant select on "better_supabase"."deadline_rule_sets" to authenticated;
+
 grant all on "better_supabase"."deadline_rule_sets" to service_role;
+
 create policy bsb_deadline_rule_sets_read on "better_supabase"."deadline_rule_sets"
-  for select to authenticated
+  for select
+  to authenticated
   using (true);
 
 create table "better_supabase"."deadline_rule_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "rule_set_id" uuid not null references "better_supabase"."deadline_rule_sets" ("id") on delete cascade,
-  "version" integer not null constraint bsb_deadline_rule_versions_version_check check ("version" >= 1),
-  "status" text not null default 'draft' constraint bsb_deadline_rule_versions_status_check check ("status" in ('draft', 'approved')),
-  "rules" jsonb not null,
-  "groups" jsonb not null default '[]'::jsonb,
-  "counting" jsonb,
-  "meta" jsonb,
-  "content_hash" text,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "rule_set_id"    uuid        not null references "better_supabase"."deadline_rule_sets" ("id")
+    on delete cascade,
+  "version"        integer     not null constraint bsb_deadline_rule_versions_version_check
+    check ("version" >= 1),
+  "status"         text        not null default 'draft'
+    constraint bsb_deadline_rule_versions_status_check check ("status" in ('draft', 'approved')),
+  "rules"          jsonb       not null,
+  "groups"         jsonb       not null default '[]'::jsonb,
+  "counting"       jsonb,
+  "meta"           jsonb,
+  "content_hash"   text,
   "effective_from" date,
-  "approved_by" uuid,
-  "approved_at" timestamptz,
-  "approval_id" uuid,
-  "created_at" timestamptz not null default now(),
+  "approved_by"    uuid,
+  "approved_at"    timestamptz,
+  "approval_id"    uuid,
+  "created_at"     timestamptz not null default now(),
   unique ("rule_set_id", "version"),
-  constraint bsb_deadline_rule_versions_check check ("status" = 'draft' or ("content_hash" is not null and "effective_from" is not null and "approved_at" is not null))
+  constraint bsb_deadline_rule_versions_check check ("status" = 'draft' or ("content_hash" is
+    not null and "effective_from" is not null and "approved_at" is not null))
 );
-create index "deadline_rule_versions_effective_idx" on "better_supabase"."deadline_rule_versions" ("rule_set_id", "effective_from" desc) where "status" = 'approved';
-alter table "better_supabase"."deadline_rule_versions" enable row level security;
+
+create index "deadline_rule_versions_effective_idx"
+  on "better_supabase"."deadline_rule_versions" ("rule_set_id", "effective_from" desc)
+  where "status" = 'approved';
+
+alter table "better_supabase"."deadline_rule_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."deadline_rule_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."deadline_rule_versions" to authenticated;
+
 grant all on "better_supabase"."deadline_rule_versions" to service_role;
+
 create policy bsb_deadline_rule_versions_read on "better_supabase"."deadline_rule_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("status" = 'approved');
 
 -- An approved version never changes and is never deleted.
 create or replace function "better_supabase"."deadline_version_frozen"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if old."status" = 'approved' then
     raise exception 'an approved rule set version never changes' using errcode = '23000', hint = 'DEADLINE_RULE_VERSION_FROZEN';
@@ -71,49 +95,74 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_version_frozen"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_version_frozen"()
+  from public, anon, authenticated;
+
 create trigger bsb_deadlines_version_frozen
   before update or delete on "better_supabase"."deadline_rule_versions"
-  for each row execute function "better_supabase"."deadline_version_frozen"();
+  for each row
+  execute function "better_supabase"."deadline_version_frozen"();
 
 create table "better_supabase"."deadlines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null constraint bsb_deadlines_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "subject_id" text not null constraint bsb_deadlines_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "jurisdiction" text not null,
-  "kind" text not null,
-  "group_key" text not null,
-  "rule_key" text,
-  "period" text constraint bsb_deadlines_period_check check ("period" ~ '^[0-9]{4}-[0-9]{2}$'),
-  "rule_version_id" uuid not null references "better_supabase"."deadline_rule_versions" ("id") on delete restrict,
-  "facts" jsonb not null default '{}'::jsonb,
-  "result" text not null,
-  "due_on" date,
-  "provisional" boolean not null default false,
-  "missing" text[] not null default '{}',
-  "exception" jsonb,
-  "review" jsonb not null default '[]'::jsonb,
-  "basis" jsonb,
-  "deadline" jsonb,
-  "citation" jsonb not null,
-  "as_of" date not null default current_date,
-  "state" text not null default 'pending' constraint bsb_deadlines_state_check check ("state" in ('pending', 'satisfied')),
-  "satisfied_at" timestamptz,
-  "satisfied_by" uuid,
-  "satisfied_action" text constraint bsb_deadlines_satisfied_action_check check ("satisfied_action" is null or length("satisfied_action") <= 200),
-  "computed_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now(),
-  constraint bsb_deadlines_result_check check ("result" in ('due', 'unknown', 'pending', 'undated', 'not_covered', 'not_applicable', 'not_required', 'barred')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "subject_type"     text        not null constraint bsb_deadlines_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_id"       text        not null constraint bsb_deadlines_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "jurisdiction"     text        not null,
+  "kind"             text        not null,
+  "group_key"        text        not null,
+  "rule_key"         text,
+  "period"           text        constraint bsb_deadlines_period_check
+    check ("period" ~ '^[0-9]{4}-[0-9]{2}$'),
+  "rule_version_id"  uuid        not null
+    references "better_supabase"."deadline_rule_versions" ("id") on delete restrict,
+  "facts"            jsonb       not null default '{}'::jsonb,
+  "result"           text        not null,
+  "due_on"           date,
+  "provisional"      boolean     not null default false,
+  "missing"          text[]      not null default '{}',
+  "exception"        jsonb,
+  "review"           jsonb       not null default '[]'::jsonb,
+  "basis"            jsonb,
+  "deadline"         jsonb,
+  "citation"         jsonb       not null,
+  "as_of"            date        not null default current_date,
+  "state"            text        not null default 'pending' constraint bsb_deadlines_state_check
+    check ("state" in ('pending', 'satisfied')),
+  "satisfied_at"     timestamptz,
+  "satisfied_by"     uuid,
+  "satisfied_action" text        constraint bsb_deadlines_satisfied_action_check
+    check ("satisfied_action" is null or length("satisfied_action") <= 200),
+  "computed_at"      timestamptz not null default now(),
+  "created_at"       timestamptz not null default now(),
+  constraint bsb_deadlines_result_check
+    check
+    ("result" in ('due', 'unknown', 'pending', 'undated', 'not_covered', 'not_applicable',
+    'not_required', 'barred')),
   constraint bsb_deadlines_check check (("result" = 'due') = ("due_on" is not null)),
   constraint bsb_deadlines_period_due_check check ("period" is null or "result" = 'due')
 );
-create unique index "bsb_deadlines_subject_group_period_key" on "better_supabase"."deadlines" ("tenant_id", "subject_type", "subject_id", "group_key", (coalesce("period", '')));
+
+create unique index "bsb_deadlines_subject_group_period_key"
+  on "better_supabase"."deadlines"
+  ("tenant_id", "subject_type", "subject_id", "group_key", (coalesce("period", '')));
+
 create index "deadlines_version_idx" on "better_supabase"."deadlines" ("rule_version_id");
-create index "deadlines_due_idx" on "better_supabase"."deadlines" ("tenant_id", "due_on") where "state" = 'pending';
-alter table "better_supabase"."deadlines" enable row level security;
+
+create index "deadlines_due_idx" on "better_supabase"."deadlines" ("tenant_id", "due_on")
+  where "state" = 'pending';
+
+alter table "better_supabase"."deadlines"
+  enable row level security;
+
 revoke all on "better_supabase"."deadlines" from public, anon, authenticated;
+
 grant select on "better_supabase"."deadlines" to authenticated;
+
 grant all on "better_supabase"."deadlines" to service_role;
 
 -- Whether the caller may read the subject a deadline belongs to: its row is
@@ -121,13 +170,17 @@ grant all on "better_supabase"."deadlines" to service_role;
 -- read permission, as blocks.deadlines.on or config.recordTypes declares it.
 -- Without subjects every subject passes; with them an unlisted type fails.
 -- plpgsql, so a subject table a later module creates binds late.
-create or replace function "better_supabase"."deadline_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return coalesce(case deadline_subject_readable.subject_type
     when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (deadline_subject_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_readable.tenant) and coalesce(better_supabase.can('tenant', deadline_subject_readable.tenant, 'messages.read'), false)
@@ -203,21 +256,32 @@ begin
   end, false);
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."deadline_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."deadline_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 -- Whether the caller may read the subject a row of deadlines names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."deadline_subject_row_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_subject_row_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case deadline_subject_row_readable.subject_type
     when 'message' then return coalesce(exists (select 1 from "better_supabase"."messages" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant), false);
@@ -285,27 +349,200 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_subject_row_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."deadline_subject_row_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."deadline_subject_row_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."deadline_subject_row_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and case "better_supabase"."deadlines"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" = "better_supabase"."deadlines"."tenant_id" and ("better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."id" = "better_supabase"."deadlines"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
-    else (coalesce("better_supabase"."deadlines"."subject_type" = any(array['message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'rfq', 'till', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'warranty_claim', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'maintenance_plan', 'dam_usage_right', 'lims_sample', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'content_entry', 'document', 'application']), false) = false or ("better_supabase"."deadlines"."tenant_id", "better_supabase"."deadlines"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant) cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join unnest(array['course']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join unnest(array['post']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join unnest(array['employee']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('rfqs.read') as t(tenant) cross join unnest(array['rfq']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tills.read') as t(tenant) cross join unnest(array['till']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join unnest(array['lease']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join unnest(array['donation_fund']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('warranty.read') as t(tenant) cross join unnest(array['warranty_claim']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join unnest(array['work_order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join unnest(array['shipment']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join unnest(array['contract']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join unnest(array['qualification_type']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join unnest(array['risk']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('inspections.read') as t(tenant) cross join unnest(array['inspection', 'inspection_program', 'inspection_finding']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('meetings.read') as t(tenant) cross join unnest(array['meeting', 'meeting_decision']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('maintenance.read') as t(tenant) cross join unnest(array['maintenance_plan']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dam.read') as t(tenant) cross join unnest(array['dam_usage_right']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('lims.read') as t(tenant) cross join unnest(array['lims_sample']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join unnest(array['tax_code']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('manufacturing.read') as t(tenant) cross join unnest(array['production_order', 'work_center']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('banking.read') as t(tenant) cross join unnest(array['bank_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('care_plans.read') as t(tenant) cross join unnest(array['care_plan']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join unnest(array['incident']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join unnest(array['content_entry']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."deadline_subject_row_readable"("better_supabase"."deadlines"."subject_type", "better_supabase"."deadlines"."subject_id", "better_supabase"."deadlines"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and case
+    "better_supabase"."deadlines"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."deadlines"."tenant_id" and
+      ("better_supabase"."deadlines"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."id" =
+      "better_supabase"."deadlines"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."deadlines"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."deadlines"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."deadlines"."tenant_id")
+    else
+      (coalesce("better_supabase"."deadlines"."subject_type" = any(array['message', 'conversation',
+      'channel',
+      'company',
+      'person',
+      'deal',
+      'course',
+      'post',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'employee',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'rfq',
+      'till',
+      'order',
+      'calendar_event',
+      'booking',
+      'asset',
+      'asset_location',
+      'lease',
+      'expense_report',
+      'expense_line',
+      'donation_fund',
+      'warranty_claim',
+      'work_order',
+      'shipment',
+      'contract',
+      'control',
+      'compliance_policy',
+      'qualification_type',
+      'risk',
+      'case',
+      'inspection',
+      'inspection_program',
+      'inspection_finding',
+      'form',
+      'meeting',
+      'meeting_decision',
+      'maintenance_plan',
+      'dam_usage_right',
+      'lims_sample',
+      'tax_code',
+      'production_order',
+      'work_center',
+      'bank_account',
+      'care_plan',
+      'incident',
+      'content_entry',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."deadlines"."tenant_id", "better_supabase"."deadlines"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant)
+      cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select
+      t.tenant,
+      g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join
+      unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join
+      unnest(array['course']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join
+      unnest(array['post']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join
+      unnest(array['employee']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('rfqs.read') as t(tenant) cross join
+      unnest(array['rfq']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tills.read') as t(tenant) cross join
+      unnest(array['till']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join
+      unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join
+      unnest(array['lease']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join
+      unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join
+      unnest(array['donation_fund']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('warranty.read') as t(tenant) cross join
+      unnest(array['warranty_claim']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join
+      unnest(array['work_order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join
+      unnest(array['shipment']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join
+      unnest(array['contract']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join
+      unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join
+      unnest(array['qualification_type']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join
+      unnest(array['risk']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('inspections.read') as t(tenant) cross join
+      unnest(array['inspection', 'inspection_program', 'inspection_finding']) as g(type) union all
+      select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('meetings.read') as t(tenant) cross join
+      unnest(array['meeting', 'meeting_decision']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('maintenance.read') as t(tenant) cross join
+      unnest(array['maintenance_plan']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dam.read') as t(tenant) cross join
+      unnest(array['dam_usage_right']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('lims.read') as t(tenant) cross join
+      unnest(array['lims_sample']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join
+      unnest(array['tax_code']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('manufacturing.read') as t(tenant) cross join
+      unnest(array['production_order', 'work_center']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('banking.read') as t(tenant) cross join
+      unnest(array['bank_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('care_plans.read') as t(tenant) cross join
+      unnest(array['care_plan']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join
+      unnest(array['incident']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join
+      unnest(array['content_entry']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."deadline_subject_row_readable"("better_supabase"."deadlines"."subject_type", "better_supabase"."deadlines"."subject_id", "better_supabase"."deadlines"."tenant_id")
   end);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
-create or replace function "better_supabase"."deadline_date"(value jsonb)
-returns date
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_date" (
+  value jsonb
+)
+  returns date
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_text text := value #>> '{}';
 begin
@@ -317,40 +554,56 @@ exception when others then
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."deadline_date"(jsonb) from public, anon, authenticated;
 
 -- Distinct text values in byte order, as a jsonb array.
-create or replace function "better_supabase"."deadline_sorted"(names text[])
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_sorted" (
+  names text[]
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(s.x order by s.x collate "C"), '[]'::jsonb)
   from (select distinct u.x from unnest(names) u(x) where u.x is not null) s
 $$;
-revoke execute on function "better_supabase"."deadline_sorted"(text[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_sorted"(text[])
+  from public, anon, authenticated;
 
 -- A whole number from min to max held in jsonb.
-create or replace function "better_supabase"."deadline_whole"(value jsonb, min_value integer, max_value integer)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_whole" (
+  value     jsonb,
+  min_value integer,
+  max_value integer
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_typeof(value) is not distinct from 'number'
     and (value #>> '{}')::numeric % 1 = 0
     and (value #>> '{}')::numeric between min_value and max_value
 $$;
-revoke execute on function "better_supabase"."deadline_whole"(jsonb, integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_whole"(jsonb, integer, integer)
+  from public, anon, authenticated;
 
 -- The days a counting block's holidays fall on for the dates listed in a year.
-create or replace function "better_supabase"."deadline_holidays_of"(holidays jsonb, year integer)
-returns date[]
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_holidays_of" (
+  holidays jsonb,
+  year     integer
+)
+  returns date[]
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_holiday jsonb;
   v_observed jsonb;
@@ -409,16 +662,22 @@ begin
   return v_days;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_holidays_of"(jsonb, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_holidays_of"(jsonb, integer)
+  from public, anon, authenticated;
 
 -- Whether a day is a holiday of a counting block: listed in its year, or
 -- observed from a date listed in the year before or after.
-create or replace function "better_supabase"."deadline_is_holiday"(counting jsonb, day date)
-returns boolean
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_is_holiday" (
+  counting jsonb,
+  day      date
+)
+  returns boolean
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_holidays jsonb := case when jsonb_typeof(counting) = 'object' then counting -> 'holidays' end;
   v_year integer := extract(year from day)::integer;
@@ -429,29 +688,42 @@ begin
   return day = any ("better_supabase"."deadline_holidays_of"(v_holidays, v_year - 1) || "better_supabase"."deadline_holidays_of"(v_holidays, v_year) || "better_supabase"."deadline_holidays_of"(v_holidays, v_year + 1));
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_is_holiday"(jsonb, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_is_holiday"(jsonb, date)
+  from public, anon, authenticated;
 
 -- Not a weekend, and not a holiday of an approved counting block.
-create or replace function "better_supabase"."deadline_business_day"(counting jsonb, day date)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_business_day" (
+  counting jsonb,
+  day      date
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select extract(isodow from day) < 6
     and not (jsonb_typeof(counting) is not distinct from 'object'
       and coalesce(counting ->> 'status', 'approved') = 'approved'
       and "better_supabase"."deadline_is_holiday"(counting, day))
 $$;
-revoke execute on function "better_supabase"."deadline_business_day"(jsonb, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_business_day"(jsonb, date)
+  from public, anon, authenticated;
 
 -- The date a count yields from an anchor date, before any roll.
-create or replace function "better_supabase"."deadline_add"(anchor date, count jsonb, counting jsonb default null)
-returns date
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_add" (
+  anchor   date,
+  count    jsonb,
+  counting jsonb default null
+)
+  returns date
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_n integer := coalesce((count ->> 'n')::integer, 0) * case when count ->> 'before' is null then 1 else -1 end;
   v_day date := anchor;
@@ -487,16 +759,24 @@ begin
   return anchor + v_n;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_add"(date, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_add"(date, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- A last day rolled past the days an approved counting block names (when the
 -- deadline rolls), then moved off a non-business day by the rule's adjust.
-create or replace function "better_supabase"."deadline_roll"(counting jsonb, day date, rolls boolean, adjust text)
-returns date
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_roll" (
+  counting jsonb,
+  day      date,
+  rolls    boolean,
+  adjust   text
+)
+  returns date
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_day date := day;
   v_when jsonb := counting -> 'roll_when';
@@ -518,17 +798,24 @@ begin
   return v_day;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_roll"(jsonb, date, boolean, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_roll"(jsonb, date, boolean, text)
+  from public, anon, authenticated;
 
 -- One count against the facts: { state: dated, due, fact, anchor } when its
 -- fact holds a date, { state: skipped } when the fact is null, and
 -- { state: unanswered, asks } otherwise.
-create or replace function "better_supabase"."deadline_candidate"(count jsonb, facts jsonb, counting jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_candidate" (
+  count    jsonb,
+  facts    jsonb,
+  counting jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_fact text := coalesce(count ->> 'from', count ->> 'before', '');
   v_anchor date;
@@ -546,16 +833,23 @@ begin
   return jsonb_build_object('state', 'dated', 'due', "better_supabase"."deadline_add"(v_anchor, count, counting), 'fact', v_fact, 'anchor', v_anchor);
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_candidate"(jsonb, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_candidate"(jsonb, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- A rule's deadline against the facts, before any roll: { result: due |
 -- unknown | pending | undated, due, asks, basis }.
-create or replace function "better_supabase"."deadline_outcome"(deadline jsonb, facts jsonb, counting jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_outcome" (
+  deadline jsonb,
+  facts    jsonb,
+  counting jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_counts jsonb;
@@ -623,17 +917,23 @@ begin
     'basis', jsonb_build_object('anchor', jsonb_build_object('fact', v_taken -> 'fact', 'date', v_taken -> 'anchor'), 'without', '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_outcome"(jsonb, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_outcome"(jsonb, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- A monthly count's months as their first days, or what it waits for: from
 -- the first furnishing month through the last, or while furnishing goes on
 -- through the month of as_of and one ahead.
-create or replace function "better_supabase"."deadline_periods"(facts jsonb, as_of date)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_periods" (
+  facts jsonb,
+  as_of date
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_first date;
   v_last date;
@@ -664,17 +964,23 @@ begin
   return jsonb_build_object('months', to_jsonb(v_months), 'asks', '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_periods"(jsonb, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_periods"(jsonb, date)
+  from public, anon, authenticated;
 
 -- A three-valued AND of a condition's entries: { verdict: true | false |
 -- unknown, asks }. A missing fact is unknown; null is absent for present and
 -- absent, and unknown otherwise.
-create or replace function "better_supabase"."deadline_judge"(condition jsonb, facts jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_judge" (
+  condition jsonb,
+  facts     jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_fact text;
   v_expected jsonb;
@@ -713,17 +1019,23 @@ begin
   return jsonb_build_object('verdict', case when cardinality(v_asks) > 0 then 'unknown' else 'true' end, 'asks', to_jsonb(v_asks));
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_judge"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_judge"(jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- The first rule of a group that applies, unless an earlier one is open:
 -- { kind: rule, rule, regime }, { kind: asks, asks } or { kind: not_covered }.
 -- A date regime whose date is unknown applies and names the fact.
-create or replace function "better_supabase"."deadline_select_rule"(rules jsonb, facts jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_select_rule" (
+  rules jsonb,
+  facts jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_rule jsonb;
   v_membership jsonb;
@@ -766,16 +1078,24 @@ begin
   return jsonb_build_object('kind', 'not_covered');
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_select_rule"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_select_rule"(jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- One group of a version for the facts: one result, or one per month for a
 -- periodic rule.
-create or replace function "better_supabase"."deadline_group"(content jsonb, deadline_group jsonb, facts jsonb, as_of date)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_group" (
+  content        jsonb,
+  deadline_group jsonb,
+  facts          jsonb,
+  as_of          date
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_counting jsonb := case when jsonb_typeof(content -> 'counting') = 'object' then content -> 'counting' end;
   v_selection jsonb;
@@ -890,17 +1210,23 @@ begin
     'review', v_regime_marks || v_unsettled || case when v_result = 'due' then v_counting_marks else '[]'::jsonb end || v_rule_marks));
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_group"(jsonb, jsonb, jsonb, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_group"(jsonb, jsonb, jsonb, date)
+  from public, anon, authenticated;
 
 -- Bars a group that requires a barred group, to a fixed point. results is an
 -- object of group key to its results; only a group without a refusal of its
 -- own falls.
-create or replace function "better_supabase"."deadline_cascade"(results jsonb, groups jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_cascade" (
+  results jsonb,
+  groups  jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_results jsonb := results;
   v_group jsonb;
@@ -934,19 +1260,27 @@ begin
   return v_results;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_cascade"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_cascade"(jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- Evaluates a rule set version for a subject's facts: an array of results,
 -- one per group in the version's order (one per month for a periodic rule),
 -- or only group_key's. as_of ends a periodic rule's months while furnishing
 -- goes on.
-create or replace function "better_supabase"."evaluate_deadlines"(content jsonb, facts jsonb, as_of date default current_date, group_key text default null)
-returns jsonb
-language plpgsql
-immutable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."evaluate_deadlines" (
+  content   jsonb,
+  facts     jsonb,
+  as_of     date  default current_date,
+  group_key text  default null
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_groups jsonb;
   v_results jsonb := '{}'::jsonb;
@@ -978,53 +1312,76 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."evaluate_deadlines"(jsonb, jsonb, date, text) from public, anon;
-grant execute on function "better_supabase"."evaluate_deadlines"(jsonb, jsonb, date, text) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."evaluate_deadlines"(jsonb, jsonb, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."evaluate_deadlines"(jsonb, jsonb, date, text)
+  to authenticated, service_role;
 
 -- Validation helpers: a citation without a reference, a meta that is not an
 -- object of at most 32768 bytes, a list of distinct codes, a condition.
-create or replace function "better_supabase"."deadline_citation_bad"(value jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_citation_bad" (
+  value jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_typeof(value) is distinct from 'object'
     or jsonb_typeof(value -> 'reference') is distinct from 'string'
     or (value ->> 'reference') !~ '[^[:space:]]'
 $$;
-revoke execute on function "better_supabase"."deadline_citation_bad"(jsonb) from public, anon, authenticated;
 
-create or replace function "better_supabase"."deadline_meta_bad"(value jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."deadline_citation_bad"(jsonb)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."deadline_meta_bad" (
+  value jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_typeof(value) is distinct from 'object' or octet_length(value::text) > 32768
 $$;
-revoke execute on function "better_supabase"."deadline_meta_bad"(jsonb) from public, anon, authenticated;
 
-create or replace function "better_supabase"."deadline_codes"(value jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."deadline_meta_bad"(jsonb)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."deadline_codes" (
+  value jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_typeof(value) is not distinct from 'array'
     and jsonb_array_length(value) > 0
     and not exists (select 1 from jsonb_array_elements(value) e where jsonb_typeof(e) <> 'string' or e = '""'::jsonb)
     and (select count(distinct e) from jsonb_array_elements(value) e) = jsonb_array_length(value)
 $$;
-revoke execute on function "better_supabase"."deadline_codes"(jsonb) from public, anon, authenticated;
 
-create or replace function "better_supabase"."deadline_condition_bad"(value jsonb, non_empty boolean)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."deadline_codes"(jsonb)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."deadline_condition_bad" (
+  value     jsonb,
+  non_empty boolean
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_typeof(value) is distinct from 'object'
     or (non_empty and value = '{}'::jsonb)
     or exists (
@@ -1035,14 +1392,21 @@ as $$
           or "better_supabase"."deadline_codes"(e.value))
     )
 $$;
-revoke execute on function "better_supabase"."deadline_condition_bad"(jsonb, boolean) from public, anon, authenticated;
 
-create or replace function "better_supabase"."deadline_count_issues"(count jsonb, at text, inside boolean)
-returns text[]
-language plpgsql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."deadline_condition_bad"(jsonb, boolean)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."deadline_count_issues" (
+  count  jsonb,
+  at     text,
+  inside boolean
+)
+  returns text[]
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_issues text[] := '{}';
   v_name constant text := '^[a-z][a-z0-9_]{0,62}$';
@@ -1080,17 +1444,22 @@ begin
   return v_issues;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_count_issues"(jsonb, text, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_count_issues"(jsonb, text, boolean)
+  from public, anon, authenticated;
 
 -- The problems of a rule set version's content, as text, empty when it can be
 -- saved. validateRuleVersion finds the same ones in the same order.
-create or replace function "better_supabase"."validate_deadline_rules"(content jsonb)
-returns text[]
-language plpgsql
-immutable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."validate_deadline_rules" (
+  content jsonb
+)
+  returns text[]
+  language plpgsql
+  immutable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_issues text[] := '{}';
   v_name constant text := '^[a-z][a-z0-9_]{0,62}$';
@@ -1390,30 +1759,44 @@ begin
   return v_issues;
 end;
 $$;
+
 revoke execute on function "better_supabase"."validate_deadline_rules"(jsonb) from public, anon;
-grant execute on function "better_supabase"."validate_deadline_rules"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."validate_deadline_rules"(jsonb)
+  to authenticated, service_role;
 
 -- The SHA-256 content hash of a rule set version: its rules, groups,
 -- counting block and meta.
-create or replace function "better_supabase"."version_content_hash"(rules jsonb, groups jsonb, counting jsonb, meta jsonb)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."version_content_hash" (
+  rules    jsonb,
+  groups   jsonb,
+  counting jsonb,
+  meta     jsonb
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select encode(extensions.digest(convert_to(jsonb_build_object('rules', rules, 'groups', groups, 'counting', counting, 'meta', meta)::text, 'UTF8'), 'sha256'), 'hex')
 $$;
-revoke execute on function "better_supabase"."version_content_hash"(jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."version_content_hash"(jsonb, jsonb, jsonb, jsonb)
+  from public, anon, authenticated;
 
 -- A rule of the version 1 shape (anchor, offset, requires) as a rule of
 -- its own group: the offset counts from the anchor, or before it when it is
 -- negative, and each required fact must be present.
-create or replace function "better_supabase"."deadline_rule_from_v1"(rule jsonb)
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_rule_from_v1" (
+  rule jsonb
+)
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
       'key', rule -> 'key',
       'group', rule -> 'key',
@@ -1430,17 +1813,26 @@ as $$
       having count(*) > 0
     ), '{}'::jsonb)
 $$;
-revoke execute on function "better_supabase"."deadline_rule_from_v1"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_rule_from_v1"(jsonb)
+  from public, anon, authenticated;
 
 -- Saves a rule set version's content ({ rules, groups, counting?, meta? }) as
 -- a new draft version, creating the rule set on first use. A draft is replaced
 -- by the next save until it is approved. Service role only.
-create or replace function "better_supabase"."upsert_rule_version"(jurisdiction text, kind text, content jsonb, effective_from date default null, title text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_rule_version" (
+  jurisdiction   text,
+  kind           text,
+  content        jsonb,
+  effective_from date  default null,
+  title          text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_set "better_supabase"."deadline_rule_sets";
@@ -1480,17 +1872,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'jurisdiction', (select z."jurisdiction" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'kind', (select z."kind" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'version', v_row."version", 'status', v_row."status", 'rules', v_row."rules", 'groups', v_row."groups", 'counting', v_row."counting", 'meta', v_row."meta", 'contentHash', v_row."content_hash", 'effectiveFrom', v_row."effective_from", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_rule_version"(text, text, jsonb, date, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_rule_version"(text, text, jsonb, date, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_rule_version"(text, text, jsonb, date, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."upsert_rule_version"(text, text, jsonb, date, text)
+  to service_role;
 
 -- Approves a draft version: freezes its content with a SHA-256 content hash and
 -- records who approved it and from which date it applies. The approval request (subject type deadline_rule_version, subject id the version id) must be approved. Service role only.
-create or replace function "better_supabase"."approve_rule_version"(version_id uuid, approval_id uuid default null, effective_from date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_rule_version" (
+  version_id     uuid,
+  approval_id    uuid default null,
+  effective_from date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."deadline_rule_versions";
@@ -1532,18 +1934,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'jurisdiction', (select z."jurisdiction" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'kind', (select z."kind" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'version', v_row."version", 'status', v_row."status", 'rules', v_row."rules", 'groups', v_row."groups", 'counting', v_row."counting", 'meta', v_row."meta", 'contentHash', v_row."content_hash", 'effectiveFrom', v_row."effective_from", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."approve_rule_version"(uuid, uuid, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approve_rule_version"(uuid, uuid, date)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."approve_rule_version"(uuid, uuid, date) to service_role;
 
 -- The approved version of a rule set that applies on a date: the latest one
 -- that takes effect on or before it, or null.
-create or replace function "better_supabase"."rule_version_at"(jurisdiction text, kind text, on_date date default current_date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_version_at" (
+  jurisdiction text,
+  kind         text,
+  on_date      date default current_date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."deadline_rule_versions";
@@ -1559,20 +1969,35 @@ begin
   return jsonb_build_object('id', v_row."id", 'jurisdiction', (select z."jurisdiction" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'kind', (select z."kind" from "better_supabase"."deadline_rule_sets" z where z."id" = v_row."rule_set_id"), 'version', v_row."version", 'status', v_row."status", 'rules', v_row."rules", 'groups', v_row."groups", 'counting', v_row."counting", 'meta', v_row."meta", 'contentHash', v_row."content_hash", 'effectiveFrom', v_row."effective_from", 'approvedBy', v_row."approved_by", 'approvedAt', v_row."approved_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."rule_version_at"(text, text, date) from public, anon;
-grant execute on function "better_supabase"."rule_version_at"(text, text, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_version_at"(text, text, date)
+  to authenticated, service_role;
 
 -- Stores evaluated results for a subject: one row per group and period,
 -- upserted on the unique index. A satisfied row stays as it is; a pending row
 -- of the groups whose results these are and that has no result any more is
 -- deleted. Records deadline.computed for every row it inserts or changes, and
 -- returns { rows, changed }. The callers check permissions.
-create or replace function "better_supabase"."deadline_store"(p_tenant uuid, p_subject_type text, p_subject_id text, p_jurisdiction text, p_kind text, p_version_id uuid, p_facts jsonb, p_as_of date, p_results jsonb, p_group_keys text[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_store" (
+  p_tenant       uuid,
+  p_subject_type text,
+  p_subject_id   text,
+  p_jurisdiction text,
+  p_kind         text,
+  p_version_id   uuid,
+  p_facts        jsonb,
+  p_as_of        date,
+  p_results      jsonb,
+  p_group_keys   text[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_result jsonb;
   v_row "better_supabase"."deadlines";
@@ -1639,7 +2064,12 @@ begin
   return jsonb_build_object('rows', v_rows, 'changed', v_changed + v_deleted);
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_store"(uuid, text, text, text, text, uuid, jsonb, date, jsonb, text[]) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."deadline_store"(uuid, text, text, text, text, uuid, jsonb, date, jsonb,
+    text[])
+  from public, anon, authenticated;
 
 -- Computes a subject's deadlines from its facts with the rule set version that
 -- applies on as_of (today by default): every group of the version, or only
@@ -1648,12 +2078,21 @@ revoke execute on function "better_supabase"."deadline_store"(uuid, text, text, 
 -- history. Without group_key, a pending row of this jurisdiction and kind
 -- that the evaluation no longer yields (its group was dropped or yields no
 -- row) is deleted. Needs deadlines.write and read access to the subject.
-create or replace function "better_supabase"."compute_deadlines"(tenant uuid, subject_type text, subject_id text, jurisdiction text, kind text, facts jsonb default '{}', as_of date default current_date, group_key text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compute_deadlines" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  jurisdiction text,
+  kind         text,
+  facts        jsonb default '{}',
+  as_of        date  default current_date,
+  group_key    text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_version jsonb;
@@ -1696,20 +2135,31 @@ begin
       else array[compute_deadlines.group_key] end) -> 'rows';
 end;
 $$;
-revoke execute on function "better_supabase"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text) from public, anon;
-grant execute on function "better_supabase"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text)
+  to authenticated, service_role;
 
 -- Re-evaluates the pending deadlines of a subject after new facts arrived,
 -- against the rule set version they were computed with (never a newer one),
 -- for the groups the subject has rows of, and returns how many rows changed.
 -- The facts are the latest stored ones merged with p_facts. Runs without a
 -- permission check; the facts trigger and recompute_deadlines call it.
-create or replace function "better_supabase"."deadline_recompute"(tenant text, subject_type text, subject_id text, p_facts jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deadline_recompute" (
+  tenant       text,
+  subject_type text,
+  subject_id   text,
+  p_facts      jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_set record;
@@ -1747,16 +2197,24 @@ begin
   return v_changed;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_recompute"(text, text, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_recompute"(text, text, text, jsonb)
+  from public, anon, authenticated;
 
 -- Re-evaluates a subject's pending deadlines with extra facts. Needs
 -- deadlines.write and read access to the subject.
-create or replace function "better_supabase"."recompute_deadlines"(tenant uuid, subject_type text, subject_id text, facts jsonb default '{}')
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."recompute_deadlines" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  facts        jsonb default '{}'
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (recompute_deadlines.tenant is not null and coalesce(better_supabase.can('tenant', recompute_deadlines.tenant, 'deadlines.write'), false))) then
@@ -1768,8 +2226,14 @@ begin
   return "better_supabase"."deadline_recompute"(recompute_deadlines.tenant::text, recompute_deadlines.subject_type, recompute_deadlines.subject_id, recompute_deadlines.facts);
 end;
 $$;
-revoke execute on function "better_supabase"."recompute_deadlines"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."recompute_deadlines"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."recompute_deadlines"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."recompute_deadlines"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- A trigger function for the table that holds a subject's facts, one row per
 -- fact. Attach it with an after insert row trigger and pass the subject type,
@@ -1778,11 +2242,11 @@ grant execute on function "better_supabase"."recompute_deadlines"(uuid, text, te
 -- as text, so a condition on a boolean fact needs recompute_deadlines with
 -- typed facts instead.
 create or replace function "better_supabase"."deadline_fact_trigger"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row jsonb := to_jsonb(new);
 begin
@@ -1793,16 +2257,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."deadline_fact_trigger"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadline_fact_trigger"()
+  from public, anon, authenticated;
 
 -- Records the action that satisfied a deadline (one period of a periodic rule
 -- on its own). Needs deadlines.write and read access to the subject.
-create or replace function "better_supabase"."satisfy_deadline"(deadline_id uuid, action text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."satisfy_deadline" (
+  deadline_id uuid,
+  action      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."deadlines";
@@ -1838,20 +2308,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'jurisdiction', v_row."jurisdiction", 'kind', v_row."kind", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'ruleVersionId', v_row."rule_version_id", 'ruleVersion', (select x."version" from "better_supabase"."deadline_rule_versions" x where x."id" = v_row."rule_version_id"), 'facts', v_row."facts", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional", 'missing', to_jsonb(v_row."missing"), 'exception', v_row."exception", 'review', v_row."review", 'basis', v_row."basis", 'deadline', v_row."deadline", 'citation', v_row."citation", 'asOf', v_row."as_of", 'state', v_row."state", 'satisfiedAt', v_row."satisfied_at", 'satisfiedBy', v_row."satisfied_by", 'satisfiedAction', v_row."satisfied_action", 'computedAt', v_row."computed_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."satisfy_deadline"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."satisfy_deadline"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."satisfy_deadline"(uuid, text)
+  to authenticated, service_role;
 
 -- An organization's deadlines on the subjects the caller may read, soonest
 -- first. Security invoker, so the read policy and the subject tables' own
 -- policies decide which rows it returns. filters is { subjectType,
 -- subjectId, groupKey, period, state, result, provisional, dueBefore, limit }.
-create or replace function "better_supabase"."list_deadlines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_deadlines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_deadlines.filters, '{}'::jsonb);
@@ -1878,21 +2355,28 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_deadlines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_deadlines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_deadlines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An organization's deadlines as a keyset page (ADR 0749, 0949), soonest first.
 -- Security invoker, as list_deadlines is. filters is { subjectType, subjectId,
 -- groupKey, period, state, result, provisional (each a value or a list of
 -- them), dueBefore (a date), search (kind, jurisdiction, subject id, group), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_deadlines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_deadlines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_deadlines.filters, '{}'::jsonb);
@@ -2164,17 +2648,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_deadlines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_deadlines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_deadlines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One deadline by id. Security invoker: the read policy decides what it sees.
-create or replace function "better_supabase"."get_deadline"(deadline_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_deadline" (
+  deadline_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."deadlines";
@@ -2186,9 +2676,10 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'jurisdiction', v_row."jurisdiction", 'kind', v_row."kind", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'ruleVersionId', v_row."rule_version_id", 'ruleVersion', (select x."version" from "better_supabase"."deadline_rule_versions" x where x."id" = v_row."rule_version_id"), 'facts', v_row."facts", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional", 'missing', to_jsonb(v_row."missing"), 'exception', v_row."exception", 'review', v_row."review", 'basis', v_row."basis", 'deadline', v_row."deadline", 'citation', v_row."citation", 'asOf', v_row."as_of", 'state', v_row."state", 'satisfiedAt', v_row."satisfied_at", 'satisfiedBy', v_row."satisfied_by", 'satisfiedAction', v_row."satisfied_action", 'computedAt', v_row."computed_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_deadline"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_deadline"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_deadline"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_deadline"(uuid) to authenticated, service_role;
 
 -- Deletes a subject's deadlines and returns how many: the pending ones of every
 -- jurisdiction but keep_jurisdiction (all pending ones without it), or with
@@ -2196,12 +2687,18 @@ grant execute on function "better_supabase"."get_deadline"(uuid) to authenticate
 -- subject goes. Needs deadlines.write and read access to the subject, and
 -- the prune key (deadlines.manage unless permissions.prune names another) to
 -- delete more than the pending ones.
-create or replace function "better_supabase"."prune_deadlines"(tenant uuid, subject_type text, subject_id text, keep_jurisdiction text default null, pending_only boolean default true)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prune_deadlines" (
+  tenant            uuid,
+  subject_type      text,
+  subject_id        text,
+  keep_jurisdiction text    default null,
+  pending_only      boolean default true
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_count integer;
@@ -2228,20 +2725,30 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."prune_deadlines"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."prune_deadlines"(uuid, text, text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."prune_deadlines"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."prune_deadlines"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
 
 -- compute_deadlines for up to 1000 subjects in one call. items is a list of
 -- { subjectType, subjectId, jurisdiction, kind, facts, asOf, group }; with prune,
 -- each subject's pending deadlines of other jurisdictions go first. One failed
 -- item doesn't undo the others: it answers { ok: false, hint, message }, the
 -- rest { ok: true, deadlines }, in the order given.
-create or replace function "better_supabase"."compute_deadlines_many"(tenant uuid, items jsonb, prune boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compute_deadlines_many" (
+  tenant uuid,
+  items  jsonb,
+  prune  boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_item jsonb;
@@ -2286,16 +2793,22 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."compute_deadlines_many"(uuid, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compute_deadlines_many"(uuid, jsonb, boolean)
+  to authenticated, service_role;
 
 -- on with cascade: deleting a subject row deletes its deadlines rows.
 create or replace function "better_supabase"."deadlines_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -2309,17 +2822,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."deadlines_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadlines_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_deadlines_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."deadlines_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."deadlines_subject_deleted_product"();
 
 create or replace function "better_supabase"."deadlines_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -2333,42 +2851,68 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."deadlines_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deadlines_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_deadlines_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."deadlines_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."deadlines_subject_deleted_product_variant"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."deadlines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."deadlines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."deadlines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."deadlines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.deadlines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deadline","event_prefix":"deadline"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.deadlines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deadline","event_prefix":"deadline"}');
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
-create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
-returns jsonb
-language plpgsql
-immutable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."evaluate_deadline_rule" (
+  rule  jsonb,
+  facts jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rule jsonb := case when rule ? 'anchor' then "better_supabase"."deadline_rule_from_v1"(rule) else rule end;
   v_result jsonb;
@@ -2383,149 +2927,276 @@ begin
   return jsonb_build_object('status', 'unknown', 'missing', v_result -> 'missing');
 end;
 $$;
-comment on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb) is 'deprecated: use evaluate_deadlines';
-revoke execute on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb) to authenticated, service_role;
+
+comment on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb) is
+  'deprecated: use evaluate_deadlines';
+
+revoke execute
+  on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."evaluate_deadline_rule"(jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Deprecated since 0.56.0: use better_supabase.compute_deadlines(..., group_key); removed in 0.58.
-create or replace function "better_supabase"."compute_deadline"(tenant uuid, subject_type text, subject_id text, jurisdiction text, kind text, rule_key text, facts jsonb default '{}', as_of date default current_date)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compute_deadline" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  jurisdiction text,
+  kind         text,
+  rule_key     text,
+  facts        jsonb default '{}',
+  as_of        date  default current_date
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."compute_deadlines"(tenant, subject_type, subject_id, jurisdiction, kind, facts, as_of, rule_key) -> 0
 $$;
-comment on function "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date) is 'deprecated: use compute_deadlines';
-revoke execute on function "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date) from public, anon;
-grant execute on function "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date) to authenticated, service_role;
+
+comment on function
+  "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date) is
+  'deprecated: use compute_deadlines';
+
+revoke execute
+  on function "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compute_deadline"(uuid, text, text, text, text, text, jsonb, date)
+  to authenticated, service_role;
 
 -- blocks.deadlines.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."evaluate_deadlines"(content jsonb, facts jsonb, as_of date default current_date, group_key text default null)
-returns jsonb
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."evaluate_deadlines"($1, $2, $3, $4) $$;
-revoke execute on function "api"."evaluate_deadlines"(jsonb, jsonb, date, text) from public, anon;
-grant execute on function "api"."evaluate_deadlines"(jsonb, jsonb, date, text) to authenticated, service_role;
+create or replace function "api"."evaluate_deadlines" (
+  content   jsonb,
+  facts     jsonb,
+  as_of     date  default current_date,
+  group_key text  default null
+)
+  returns jsonb
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."evaluate_deadlines"($1, $2, $3, $4) $$;
 
-create or replace function "api"."validate_deadline_rules"(content jsonb)
-returns text[]
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."validate_deadline_rules"($1) $$;
+revoke execute on function "api"."evaluate_deadlines"(jsonb, jsonb, date, text) from public, anon;
+
+grant execute
+  on function "api"."evaluate_deadlines"(jsonb, jsonb, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."validate_deadline_rules" (
+  content jsonb
+)
+  returns text[]
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."validate_deadline_rules"($1) $$;
+
 revoke execute on function "api"."validate_deadline_rules"(jsonb) from public, anon;
+
 grant execute on function "api"."validate_deadline_rules"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_rule_version"(jurisdiction text, kind text, content jsonb, effective_from date default null, title text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_rule_version"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_rule_version"(text, text, jsonb, date, text) from public, anon, authenticated;
+create or replace function "api"."upsert_rule_version" (
+  jurisdiction   text,
+  kind           text,
+  content        jsonb,
+  effective_from date  default null,
+  title          text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_rule_version"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."upsert_rule_version"(text, text, jsonb, date, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_rule_version"(text, text, jsonb, date, text) to service_role;
 
-create or replace function "api"."approve_rule_version"(version_id uuid, approval_id uuid default null, effective_from date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_rule_version"($1, $2, $3) $$;
-revoke execute on function "api"."approve_rule_version"(uuid, uuid, date) from public, anon, authenticated;
+create or replace function "api"."approve_rule_version" (
+  version_id     uuid,
+  approval_id    uuid default null,
+  effective_from date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."approve_rule_version"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."approve_rule_version"(uuid, uuid, date)
+  from public, anon, authenticated;
+
 grant execute on function "api"."approve_rule_version"(uuid, uuid, date) to service_role;
 
-create or replace function "api"."rule_version_at"(jurisdiction text, kind text, on_date date default current_date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rule_version_at"($1, $2, $3) $$;
+create or replace function "api"."rule_version_at" (
+  jurisdiction text,
+  kind         text,
+  on_date      date default current_date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rule_version_at"($1, $2, $3) $$;
+
 revoke execute on function "api"."rule_version_at"(text, text, date) from public, anon;
+
 grant execute on function "api"."rule_version_at"(text, text, date) to authenticated, service_role;
 
-create or replace function "api"."compute_deadlines"(tenant uuid, subject_type text, subject_id text, jurisdiction text, kind text, facts jsonb default '{}', as_of date default current_date, group_key text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compute_deadlines"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text) from public, anon;
-grant execute on function "api"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text) to authenticated, service_role;
+create or replace function "api"."compute_deadlines" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  jurisdiction text,
+  kind         text,
+  facts        jsonb default '{}',
+  as_of        date  default current_date,
+  group_key    text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compute_deadlines"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."recompute_deadlines"(tenant uuid, subject_type text, subject_id text, facts jsonb default '{}')
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."recompute_deadlines"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text)
+  from public, anon;
+
+grant execute
+  on function "api"."compute_deadlines"(uuid, text, text, text, text, jsonb, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."recompute_deadlines" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  facts        jsonb default '{}'
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."recompute_deadlines"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."recompute_deadlines"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."recompute_deadlines"(uuid, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."satisfy_deadline"(deadline_id uuid, action text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."satisfy_deadline"($1, $2) $$;
+grant execute
+  on function "api"."recompute_deadlines"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."satisfy_deadline" (
+  deadline_id uuid,
+  action      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."satisfy_deadline"($1, $2) $$;
+
 revoke execute on function "api"."satisfy_deadline"(uuid, text) from public, anon;
+
 grant execute on function "api"."satisfy_deadline"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_deadlines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_deadlines"($1, $2) $$;
+create or replace function "api"."list_deadlines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_deadlines"($1, $2) $$;
+
 revoke execute on function "api"."list_deadlines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_deadlines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_deadlines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_deadlines"($1, $2) $$;
+create or replace function "api"."page_deadlines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_deadlines"($1, $2) $$;
+
 revoke execute on function "api"."page_deadlines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_deadlines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_deadline"(deadline_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_deadline"($1) $$;
+create or replace function "api"."get_deadline" (
+  deadline_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_deadline"($1) $$;
+
 revoke execute on function "api"."get_deadline"(uuid) from public, anon;
+
 grant execute on function "api"."get_deadline"(uuid) to authenticated, service_role;
 
-create or replace function "api"."prune_deadlines"(tenant uuid, subject_type text, subject_id text, keep_jurisdiction text default null, pending_only boolean default true)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."prune_deadlines"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."prune_deadlines"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "api"."prune_deadlines"(uuid, text, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."prune_deadlines" (
+  tenant            uuid,
+  subject_type      text,
+  subject_id        text,
+  keep_jurisdiction text    default null,
+  pending_only      boolean default true
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."prune_deadlines"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."compute_deadlines_many"(tenant uuid, items jsonb, prune boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compute_deadlines_many"($1, $2, $3) $$;
+revoke execute
+  on function "api"."prune_deadlines"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."prune_deadlines"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."compute_deadlines_many" (
+  tenant uuid,
+  items  jsonb,
+  prune  boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compute_deadlines_many"($1, $2, $3) $$;
+
 revoke execute on function "api"."compute_deadlines_many"(uuid, jsonb, boolean) from public, anon;
-grant execute on function "api"."compute_deadlines_many"(uuid, jsonb, boolean) to authenticated, service_role;
+
+grant execute
+  on function "api"."compute_deadlines_many"(uuid, jsonb, boolean)
+  to authenticated, service_role;

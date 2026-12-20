@@ -1,6 +1,6 @@
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:ce9330b14ef4be26b23a6b02959224b48dfe23f9d4c6fdba4f08c54bf907968c
+-- @bsb-hash sha256:bf2b8cde3be77fea7d6c68cf42db70aed7e16095a2cb4154a71f23293e64a8be
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,150 +10,257 @@
 -- batches for a sender to deliver, bounce, complaint and unsubscribe feedback,
 -- and conversions attributed to the last campaign that reached the record.
 create table "better_supabase"."campaigns" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_campaigns_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_campaigns_name_check check (length("name") >= 1 and length("name") <= 200),
-  "channel" text not null constraint bsb_campaigns_channel_check check ("channel" in ('email', 'sms', 'whatsapp')),
-  "status" text not null default 'draft' constraint bsb_campaigns_status_check check ("status" in ('draft', 'scheduled', 'sending', 'sent', 'cancelled')),
-  "segment_id" uuid references "better_supabase"."segments" ("id") on delete set null,
-  "subject_type" text,
-  "subject_line" text constraint bsb_campaigns_subject_line_check check (length("subject_line") <= 998),
-  "body_text" text not null constraint bsb_campaigns_body_text_check check (length("body_text") >= 1 and length("body_text") <= 100000),
-  "body_html" text constraint bsb_campaigns_body_html_check check (length("body_html") <= 500000),
-  "template_id" uuid,
-  "consent_purpose" text constraint bsb_campaigns_consent_purpose_check check ("consent_purpose" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
-  "throttle_per_minute" integer not null default 60 constraint bsb_campaigns_throttle_per_minute_check check ("throttle_per_minute" >= 1 and "throttle_per_minute" <= 10000),
-  "scheduled_at" timestamptz,
-  "launched_at" timestamptz,
-  "completed_at" timestamptz,
-  "recipient_count" integer not null default 0,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "key"                 text        not null constraint bsb_campaigns_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"                text        not null constraint bsb_campaigns_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "channel"             text        not null constraint bsb_campaigns_channel_check
+    check ("channel" in ('email', 'sms', 'whatsapp')),
+  "status"              text        not null default 'draft' constraint bsb_campaigns_status_check
+    check ("status" in ('draft', 'scheduled', 'sending', 'sent', 'cancelled')),
+  "segment_id"          uuid        references "better_supabase"."segments" ("id") on delete
+    set null,
+  "subject_type"        text,
+  "subject_line"        text        constraint bsb_campaigns_subject_line_check
+    check (length("subject_line") <= 998),
+  "body_text"           text        not null constraint bsb_campaigns_body_text_check
+    check (length("body_text") >= 1 and length("body_text") <= 100000),
+  "body_html"           text        constraint bsb_campaigns_body_html_check
+    check (length("body_html") <= 500000),
+  "template_id"         uuid,
+  "consent_purpose"     text        constraint bsb_campaigns_consent_purpose_check
+    check ("consent_purpose" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
+  "throttle_per_minute" integer     not null default 60
+    constraint bsb_campaigns_throttle_per_minute_check
+    check ("throttle_per_minute" >= 1 and "throttle_per_minute" <= 10000),
+  "scheduled_at"        timestamptz,
+  "launched_at"         timestamptz,
+  "completed_at"        timestamptz,
+  "recipient_count"     integer     not null default 0,
+  "created_by"          uuid        references auth.users (id) on delete set null,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
-create index campaigns_status_idx on "better_supabase"."campaigns" ("status", "scheduled_at") where "status" in ('scheduled', 'sending');
-create index campaigns_segment_idx on "better_supabase"."campaigns" ("segment_id") where "segment_id" is not null;
-create index campaigns_created_by_idx on "better_supabase"."campaigns" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."campaigns" enable row level security;
+
+create index campaigns_status_idx on "better_supabase"."campaigns" ("status", "scheduled_at")
+  where "status" in ('scheduled', 'sending');
+
+create index campaigns_segment_idx on "better_supabase"."campaigns" ("segment_id")
+  where "segment_id" is not null;
+
+create index campaigns_created_by_idx on "better_supabase"."campaigns" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."campaigns"
+  enable row level security;
+
 revoke all on "better_supabase"."campaigns" from public, anon, authenticated;
+
 grant select on "better_supabase"."campaigns" to authenticated;
+
 grant all on "better_supabase"."campaigns" to service_role;
+
 create table "better_supabase"."campaign_recipients" (
-  "id" uuid primary key default gen_random_uuid(),
-  "campaign_id" uuid not null references "better_supabase"."campaigns" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "address" text,
-  "variables" jsonb not null default '{}'::jsonb,
-  "status" text not null default 'queued' constraint bsb_campaign_recipients_status_check check ("status" in ('queued', 'sending', 'sent', 'failed', 'skipped', 'bounced', 'complained', 'unsubscribed')),
-  "reason" text constraint bsb_campaign_recipients_reason_check check (length("reason") <= 200),
-  "provider" text,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "campaign_id"         uuid        not null references "better_supabase"."campaigns" ("id")
+    on delete cascade,
+  "tenant_id"           uuid        not null,
+  "subject_type"        text        not null,
+  "subject_id"          text        not null,
+  "address"             text,
+  "variables"           jsonb       not null default '{}'::jsonb,
+  "status"              text        not null default 'queued'
+    constraint bsb_campaign_recipients_status_check
+    check
+    ("status" in ('queued', 'sending', 'sent', 'failed', 'skipped', 'bounced', 'complained',
+    'unsubscribed')),
+  "reason"              text        constraint bsb_campaign_recipients_reason_check
+    check (length("reason") <= 200),
+  "provider"            text,
   "provider_message_id" text,
-  "error" text constraint bsb_campaign_recipients_error_check check (length("error") <= 2000),
-  "claimed_at" timestamptz,
-  "sent_at" timestamptz,
-  "opened_at" timestamptz,
-  "clicked_at" timestamptz,
-  "replied_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "error"               text        constraint bsb_campaign_recipients_error_check
+    check (length("error") <= 2000),
+  "claimed_at"          timestamptz,
+  "sent_at"             timestamptz,
+  "opened_at"           timestamptz,
+  "clicked_at"          timestamptz,
+  "replied_at"          timestamptz,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   unique ("campaign_id", "subject_type", "subject_id")
 );
-create index campaign_recipients_queue_idx on "better_supabase"."campaign_recipients" ("campaign_id", "status", "id");
-create index campaign_recipients_message_idx on "better_supabase"."campaign_recipients" ("provider", "provider_message_id") where "provider_message_id" is not null;
-create index campaign_recipients_subject_idx on "better_supabase"."campaign_recipients" ("tenant_id", "subject_type", "subject_id", "sent_at" desc);
-create index campaign_recipients_address_idx on "better_supabase"."campaign_recipients" ("tenant_id", "address");
-create index campaign_recipients_sending_idx on "better_supabase"."campaign_recipients" ("campaign_id", "claimed_at") where "claimed_at" is not null;
-alter table "better_supabase"."campaign_recipients" enable row level security;
+
+create index campaign_recipients_queue_idx
+  on "better_supabase"."campaign_recipients" ("campaign_id", "status", "id");
+
+create index campaign_recipients_message_idx
+  on "better_supabase"."campaign_recipients" ("provider", "provider_message_id")
+  where "provider_message_id" is not null;
+
+create index campaign_recipients_subject_idx
+  on "better_supabase"."campaign_recipients"
+  ("tenant_id", "subject_type", "subject_id", "sent_at" desc);
+
+create index campaign_recipients_address_idx
+  on "better_supabase"."campaign_recipients" ("tenant_id", "address");
+
+create index campaign_recipients_sending_idx
+  on "better_supabase"."campaign_recipients" ("campaign_id", "claimed_at")
+  where "claimed_at" is not null;
+
+alter table "better_supabase"."campaign_recipients"
+  enable row level security;
+
 revoke all on "better_supabase"."campaign_recipients" from public, anon, authenticated;
+
 grant select on "better_supabase"."campaign_recipients" to authenticated;
+
 grant all on "better_supabase"."campaign_recipients" to service_role;
+
 create table "better_supabase"."campaign_suppressions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "channel" text not null default '*' constraint bsb_campaign_suppressions_channel_check check ("channel" in ('*', 'email', 'sms', 'whatsapp')),
-  "address" text not null constraint bsb_campaign_suppressions_address_check check ("address" = lower(btrim("address")) and length("address") >= 1 and length("address") <= 320),
-  "reason" text not null constraint bsb_campaign_suppressions_reason_check check ("reason" in ('unsubscribed', 'bounce', 'complaint', 'manual')),
-  "source" text constraint bsb_campaign_suppressions_source_check check (length("source") <= 100),
-  "campaign_id" uuid references "better_supabase"."campaigns" ("id") on delete set null,
-  "detail" jsonb not null default '{}'::jsonb,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "channel"     text        not null default '*' constraint bsb_campaign_suppressions_channel_check
+    check ("channel" in ('*', 'email', 'sms', 'whatsapp')),
+  "address"     text        not null constraint bsb_campaign_suppressions_address_check
+    check
+    ("address" = lower(btrim("address")) and length("address") >= 1 and length("address") <= 320),
+  "reason"      text        not null constraint bsb_campaign_suppressions_reason_check
+    check ("reason" in ('unsubscribed', 'bounce', 'complaint', 'manual')),
+  "source"      text        constraint bsb_campaign_suppressions_source_check
+    check (length("source") <= 100),
+  "campaign_id" uuid        references "better_supabase"."campaigns" ("id") on delete set null,
+  "detail"      jsonb       not null default '{}'::jsonb,
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
   unique ("tenant_id", "channel", "address")
 );
-create index campaign_suppressions_campaign_idx on "better_supabase"."campaign_suppressions" ("campaign_id") where "campaign_id" is not null;
-create index campaign_suppressions_created_by_idx on "better_supabase"."campaign_suppressions" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."campaign_suppressions" enable row level security;
+
+create index campaign_suppressions_campaign_idx
+  on "better_supabase"."campaign_suppressions" ("campaign_id")
+  where "campaign_id" is not null;
+
+create index campaign_suppressions_created_by_idx
+  on "better_supabase"."campaign_suppressions" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."campaign_suppressions"
+  enable row level security;
+
 revoke all on "better_supabase"."campaign_suppressions" from public, anon, authenticated;
+
 grant select on "better_supabase"."campaign_suppressions" to authenticated;
+
 grant all on "better_supabase"."campaign_suppressions" to service_role;
+
 create table "better_supabase"."campaign_conversions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "campaign_id" uuid not null references "better_supabase"."campaigns" ("id") on delete cascade,
-  "recipient_id" uuid not null references "better_supabase"."campaign_recipients" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "reference" text constraint bsb_campaign_conversions_reference_check check (length("reference") <= 200),
-  "value" bigint constraint bsb_campaign_conversions_value_check check ("value" >= 0),
-  "currency" text constraint bsb_campaign_conversions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "occurred_at" timestamptz not null default now(),
-  "detail" jsonb not null default '{}'::jsonb,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "campaign_id"  uuid        not null references "better_supabase"."campaigns" ("id")
+    on delete cascade,
+  "recipient_id" uuid        not null references "better_supabase"."campaign_recipients" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "reference"    text        constraint bsb_campaign_conversions_reference_check
+    check (length("reference") <= 200),
+  "value"        bigint      constraint bsb_campaign_conversions_value_check check ("value" >= 0),
+  "currency"     text        constraint bsb_campaign_conversions_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "occurred_at"  timestamptz not null default now(),
+  "detail"       jsonb       not null default '{}'::jsonb,
   constraint bsb_campaign_conversions_check check (("value" is null) = ("currency" is null))
 );
-create unique index "bsb_campaign_conversions_reference_key" on "better_supabase"."campaign_conversions" ("campaign_id", "reference") where "reference" is not null;
-create index campaign_conversions_recipient_idx on "better_supabase"."campaign_conversions" ("recipient_id");
-alter table "better_supabase"."campaign_conversions" enable row level security;
+
+create unique index "bsb_campaign_conversions_reference_key"
+  on "better_supabase"."campaign_conversions" ("campaign_id", "reference")
+  where "reference" is not null;
+
+create index campaign_conversions_recipient_idx
+  on "better_supabase"."campaign_conversions" ("recipient_id");
+
+alter table "better_supabase"."campaign_conversions"
+  enable row level security;
+
 revoke all on "better_supabase"."campaign_conversions" from public, anon, authenticated;
+
 grant select on "better_supabase"."campaign_conversions" to authenticated;
+
 grant all on "better_supabase"."campaign_conversions" to service_role;
+
 -- One row per address a test send went to. They count against the hourly
 -- test limit of the campaign and never become recipients, so stats and
 -- suppressions ignore them.
 create table "better_supabase"."campaign_test_sends" (
-  "id" uuid primary key default gen_random_uuid(),
-  "campaign_id" uuid not null references "better_supabase"."campaigns" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "address" text not null constraint bsb_campaign_test_sends_address_check check (length("address") >= 1 and length("address") <= 320),
-  "sent_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "campaign_id" uuid        not null references "better_supabase"."campaigns" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "address"     text        not null constraint bsb_campaign_test_sends_address_check
+    check (length("address") >= 1 and length("address") <= 320),
+  "sent_by"     uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now()
 );
-create index campaign_test_sends_campaign_idx on "better_supabase"."campaign_test_sends" ("campaign_id", "created_at");
-create index campaign_test_sends_tenant_idx on "better_supabase"."campaign_test_sends" ("tenant_id", "created_at");
-create index campaign_test_sends_sent_by_idx on "better_supabase"."campaign_test_sends" ("sent_by") where "sent_by" is not null;
-alter table "better_supabase"."campaign_test_sends" enable row level security;
+
+create index campaign_test_sends_campaign_idx
+  on "better_supabase"."campaign_test_sends" ("campaign_id", "created_at");
+
+create index campaign_test_sends_tenant_idx
+  on "better_supabase"."campaign_test_sends" ("tenant_id", "created_at");
+
+create index campaign_test_sends_sent_by_idx on "better_supabase"."campaign_test_sends" ("sent_by")
+  where "sent_by" is not null;
+
+alter table "better_supabase"."campaign_test_sends"
+  enable row level security;
+
 revoke all on "better_supabase"."campaign_test_sends" from public, anon, authenticated;
+
 grant select on "better_supabase"."campaign_test_sends" to authenticated;
+
 grant all on "better_supabase"."campaign_test_sends" to service_role;
+
 create policy bsb_campaigns_read on "better_supabase"."campaigns"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
+
 create policy bsb_campaign_recipients_read on "better_supabase"."campaign_recipients"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
+
 create policy bsb_campaign_suppressions_read on "better_supabase"."campaign_suppressions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
+
 create policy bsb_campaign_conversions_read on "better_supabase"."campaign_conversions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
+
 create policy bsb_campaign_test_sends_read on "better_supabase"."campaign_test_sends"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))));
 
 -- Creates or changes a draft campaign: campaign is { id?, key, name, channel
 -- (email, sms, whatsapp), segmentId?, subjectLine? (email needs one), bodyText,
 -- bodyHtml?, templateId?, consentPurpose?, throttlePerMinute?, scheduledAt? }.
 -- Needs campaigns.write. Only a draft changes.
-create or replace function "better_supabase"."upsert_campaign"(tenant uuid, campaign jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_campaign" (
+  tenant   uuid,
+  campaign jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."campaigns";
   v_row "better_supabase"."campaigns";
@@ -268,33 +375,44 @@ exception when unique_violation then
   raise exception 'Another campaign in this organization has this key' using errcode = '23505', hint = 'CAMPAIGN_KEY_TAKEN';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_campaign"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_campaign"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_campaign"(campaign uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."upsert_campaign"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_campaign"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_campaign" (
+  campaign uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'channel', x."channel", 'status', x."status", 'segmentId', x."segment_id", 'subjectType', x."subject_type", 'subjectLine', x."subject_line", 'bodyText', x."body_text", 'bodyHtml', x."body_html", 'templateId', x."template_id", 'consentPurpose', x."consent_purpose", 'throttlePerMinute', x."throttle_per_minute", 'scheduledAt', x."scheduled_at", 'launchedAt', x."launched_at", 'completedAt', x."completed_at", 'recipientCount', x."recipient_count", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."campaigns" x
   where x."id" = get_campaign.campaign and coalesce(better_supabase.can('tenant', x."tenant_id", 'campaigns.read'), false)
 $$;
+
 revoke execute on function "better_supabase"."get_campaign"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_campaign"(uuid) to authenticated, service_role;
 
 -- The organization's campaigns as a keyset page, newest first. filters is {
 -- status, channel (a value or a list), search (name, key), sort (createdAt,
 -- name, launchedAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs campaigns.read.
-create or replace function "better_supabase"."page_campaigns"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_campaigns" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_campaigns.filters, '{}'::jsonb);
@@ -545,16 +663,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_campaigns"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_campaigns"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_campaigns"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Settles a campaign whose recipients are all done: sent, with campaign.sent.
-create or replace function "better_supabase"."campaign_settle"(campaign uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."campaign_settle" (
+  campaign uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
 begin
@@ -570,20 +694,29 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."campaign_settle"(uuid) from public, anon, authenticated;
 
+revoke execute
+  on function "better_supabase"."campaign_settle"(uuid)
+  from public, anon, authenticated;
 
 -- Internal: the records the campaign's segment holds now, each with its address
 -- on the campaign's channel, its merge values and why it would be held back:
 -- no_address, suppressed or no_consent, null when it would be sent. Launches,
 -- previews and launch approvals read it; it writes nothing.
-create or replace function "better_supabase"."campaign_audience"(campaign uuid)
-returns table (subject_id text, address text, variables jsonb, reason text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."campaign_audience" (
+  campaign uuid
+)
+  RETURNS TABLE (
+    subject_id text,
+    address    text,
+    variables  jsonb,
+    reason     text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."campaigns";
@@ -601,7 +734,10 @@ begin
   raise exception 'No campaign audience is configured for the segment''s subject type; set blocks.campaigns.options.addresses' using errcode = '22023', hint = 'CAMPAIGN_AUDIENCE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."campaign_audience"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."campaign_audience"(uuid)
+  from public, anon, authenticated;
 
 -- Refreshes the campaign's segment, turns its members into recipients (a record
 -- without an address is skipped as no_address) and moves the campaign to
@@ -611,12 +747,16 @@ revoke execute on function "better_supabase"."campaign_audience"(uuid) from publ
 -- With options.launchApproval and the approvals block, the latest launch
 -- request must be approved for the campaign as it is now. Needs campaigns.send.
 
-create or replace function "better_supabase"."launch_campaign"(campaign uuid, at timestamptz default null, confirmed_count integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."launch_campaign" (
+  campaign        uuid,
+  at              timestamptz default null,
+  confirmed_count integer     default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
   v_type text;
@@ -690,8 +830,14 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'subjectLine', v_row."subject_line", 'bodyText', v_row."body_text", 'bodyHtml', v_row."body_html", 'templateId', v_row."template_id", 'consentPurpose', v_row."consent_purpose", 'throttlePerMinute', v_row."throttle_per_minute", 'scheduledAt', v_row."scheduled_at", 'launchedAt', v_row."launched_at", 'completedAt', v_row."completed_at", 'recipientCount', v_row."recipient_count", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."launch_campaign"(uuid, timestamptz, integer)
+  to authenticated, service_role;
 
 -- The audience a launch would build, without writing recipients: how many
 -- records the segment holds, how many would be sent (reachable), how many
@@ -699,12 +845,16 @@ grant execute on function "better_supabase"."launch_campaign"(uuid, timestamptz,
 -- refresh re-evaluates the segment first, as a launch does, and needs
 -- campaigns.send; without it the segment's current members are read. Needs
 -- campaigns.read.
-create or replace function "better_supabase"."preview_campaign_audience"(campaign uuid, sample_size integer default 5, refresh boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."preview_campaign_audience" (
+  campaign    uuid,
+  sample_size integer default 5,
+  refresh     boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
   v_type text;
@@ -744,8 +894,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."preview_campaign_audience"(uuid, integer, boolean)
+  to authenticated, service_role;
 
 -- Claims a test send of the campaign's message: to addresses (at most 5), or to
 -- the caller's own email address or phone number on the campaign's channel.
@@ -753,12 +909,15 @@ grant execute on function "better_supabase"."preview_campaign_audience"(uuid, in
 -- and the organization's 100 (CAMPAIGN_TEST_RATE_LIMITED). Nothing becomes
 -- a recipient, so stats, feedback and suppressions never see a test. Returns
 -- the message to render and the addresses. Needs campaigns.write.
-create or replace function "better_supabase"."claim_campaign_test_send"(campaign uuid, addresses text[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_campaign_test_send" (
+  campaign  uuid,
+  addresses text[] default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
   v_to text[];
@@ -826,8 +985,14 @@ begin
     'bodyHtml', v_row."body_html", 'addresses', to_jsonb(v_to));
 end;
 $$;
-revoke execute on function "better_supabase"."claim_campaign_test_send"(uuid, text[]) from public, anon;
-grant execute on function "better_supabase"."claim_campaign_test_send"(uuid, text[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."claim_campaign_test_send"(uuid, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."claim_campaign_test_send"(uuid, text[])
+  to authenticated, service_role;
 
 -- Asks for approval to launch a draft campaign (options.launchApproval with the
 -- approvals block), under the organization's policy for campaign launch or the
@@ -835,12 +1000,16 @@ grant execute on function "better_supabase"."claim_campaign_test_send"(uuid, tex
 -- request carries the reachable audience, the confirmed count and a hash of
 -- the message, so a campaign changed after approval needs a new one. Needs
 -- campaigns.send.
-create or replace function "better_supabase"."request_campaign_launch_approval"(campaign uuid, confirmed_count integer default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_campaign_launch_approval" (
+  campaign        uuid,
+  confirmed_count integer default null,
+  reason          text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
 begin
@@ -860,18 +1029,25 @@ begin
   raise exception 'Launches need no approval: set blocks.campaigns.options.launchApproval and add the approvals block' using errcode = '22023', hint = 'CAMPAIGN_APPROVAL_NOT_REQUIRED';
 end;
 $$;
-revoke execute on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text) from public, anon;
-grant execute on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_campaign_launch_approval"(uuid, integer, text)
+  to authenticated, service_role;
 
 -- Cancels a draft, scheduled or sending campaign: its queued recipients are
 -- skipped as cancelled. Needs campaigns.send.
-create or replace function "better_supabase"."cancel_campaign"(campaign uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_campaign" (
+  campaign uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
 begin
@@ -909,18 +1085,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'subjectLine', v_row."subject_line", 'bodyText', v_row."body_text", 'bodyHtml', v_row."body_html", 'templateId', v_row."template_id", 'consentPurpose', v_row."consent_purpose", 'throttlePerMinute', v_row."throttle_per_minute", 'scheduledAt', v_row."scheduled_at", 'launchedAt', v_row."launched_at", 'completedAt', v_row."completed_at", 'recipientCount', v_row."recipient_count", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_campaign"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."cancel_campaign"(uuid) to authenticated, service_role;
 
 -- Counts of a campaign's recipients by status, opens, clicks, replies, and the
 -- conversions attributed to it with their value per currency.
-create or replace function "better_supabase"."campaign_stats"(campaign uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."campaign_stats" (
+  campaign uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
 begin
@@ -945,17 +1125,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."campaign_stats"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."campaign_stats"(uuid) to authenticated, service_role;
 
 -- A page of a campaign's recipients by id, optionally of one status.
-create or replace function "better_supabase"."list_campaign_recipients"(campaign uuid, status text default null, max_count integer default null, after uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_campaign_recipients" (
+  campaign  uuid,
+  status    text    default null,
+  max_count integer default null,
+  after     uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaigns";
 begin
@@ -976,17 +1163,29 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_campaign_recipients"(uuid, text, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."list_campaign_recipients"(uuid, text, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_campaign_recipients"(uuid, text, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_campaign_recipients"(uuid, text, integer, uuid)
+  to authenticated, service_role;
 
 -- Holds an address back on a channel ('*' is every channel). Needs
 -- campaigns.manage. An address already held keeps its first reason.
-create or replace function "better_supabase"."add_campaign_suppression"(tenant uuid, address text, channel text default '*', reason text default 'manual', source text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."add_campaign_suppression" (
+  tenant  uuid,
+  address text,
+  channel text default '*',
+  reason  text default 'manual',
+  source  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."campaign_suppressions";
@@ -1020,16 +1219,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'channel', v_row."channel", 'address', v_row."address", 'reason', v_row."reason", 'source', v_row."source", 'campaignId', v_row."campaign_id", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."add_campaign_suppression"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."add_campaign_suppression"(uuid, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."add_campaign_suppression"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."add_campaign_suppression"(uuid, text, text, text, text)
+  to authenticated, service_role;
 
 -- Lifts a suppression. Needs campaigns.manage.
-create or replace function "better_supabase"."remove_campaign_suppression"(suppression uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_campaign_suppression" (
+  suppression uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."campaign_suppressions";
 begin
@@ -1051,18 +1258,28 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."remove_campaign_suppression"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_campaign_suppression"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."remove_campaign_suppression"(uuid)
+  to authenticated, service_role;
 
 -- A page of the suppressions of an organization, newest first, optionally of
 -- one channel or one address. after is the last page's last id.
-create or replace function "better_supabase"."list_campaign_suppressions"(tenant uuid, channel text default null, max_count integer default null, after uuid default null, address text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_campaign_suppressions" (
+  tenant    uuid,
+  channel   text    default null,
+  max_count integer default null,
+  after     uuid    default null,
+  address   text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', list_campaign_suppressions.tenant, 'campaigns.read'), false) then
     raise exception 'You need campaigns.read to list suppressions' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
@@ -1081,8 +1298,14 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_campaign_suppressions"(uuid, text, integer, uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_campaign_suppressions"(uuid, text, integer, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_campaign_suppressions"(uuid, text, integer, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_campaign_suppressions"(uuid, text, integer, uuid, text)
+  to authenticated, service_role;
 
 -- Service role: claims the next recipients to send, at most max_count per
 -- campaign and within each campaign's throttle_per_minute. Due scheduled
@@ -1090,12 +1313,15 @@ grant execute on function "better_supabase"."list_campaign_suppressions"(uuid, t
 -- campaign's channel or on every channel) or whose record has no consent for
 -- the campaign's purpose is skipped with an event instead of claimed. Returns
 -- the claimed recipients with their campaign's message.
-create or replace function "better_supabase"."claim_campaign_batch"(campaign uuid default null, max_count integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_campaign_batch" (
+  campaign  uuid    default null,
+  max_count integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_camp "better_supabase"."campaigns";
   v_rec "better_supabase"."campaign_recipients";
@@ -1158,17 +1384,27 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."claim_campaign_batch"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."claim_campaign_batch"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."claim_campaign_batch"(uuid, integer) to service_role;
 
 -- Service role: records how a claimed recipient went. status is sent or
 -- failed. Settles the campaign when it was the last one.
-create or replace function "better_supabase"."record_campaign_delivery"(recipient uuid, status text, provider_message_id text default null, provider text default null, error text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_campaign_delivery" (
+  recipient           uuid,
+  status              text,
+  provider_message_id text default null,
+  provider            text default null,
+  error               text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rec "better_supabase"."campaign_recipients";
 begin
@@ -1191,20 +1427,31 @@ begin
   return jsonb_build_object('id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'address', v_rec."address", 'status', v_rec."status", 'reason', v_rec."reason", 'provider', v_rec."provider", 'providerMessageId', v_rec."provider_message_id", 'error', v_rec."error", 'sentAt', v_rec."sent_at", 'openedAt', v_rec."opened_at", 'clickedAt', v_rec."clicked_at", 'repliedAt', v_rec."replied_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_campaign_delivery"(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_campaign_delivery"(uuid, text, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_campaign_delivery"(uuid, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_campaign_delivery"(uuid, text, text, text, text)
+  to service_role;
 
 -- Service role: applies a provider's feedback on a sent message, found by the
 -- provider and its message id. kind is bounce, complaint, unsubscribe, open,
 -- click or reply. A bounce or an unsubscribe suppresses the address on the
 -- campaign's channel and a complaint on every channel. Returns the recipient,
 -- or null when no recipient has the message.
-create or replace function "better_supabase"."record_campaign_feedback"(provider text, message_id text, kind text, detail jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_campaign_feedback" (
+  provider   text,
+  message_id text,
+  kind       text,
+  detail     jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rec "better_supabase"."campaign_recipients";
@@ -1259,18 +1506,30 @@ begin
   return jsonb_build_object('id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'address', v_rec."address", 'status', v_rec."status", 'reason', v_rec."reason", 'provider', v_rec."provider", 'providerMessageId', v_rec."provider_message_id", 'error', v_rec."error", 'sentAt', v_rec."sent_at", 'openedAt', v_rec."opened_at", 'clickedAt', v_rec."clicked_at", 'repliedAt', v_rec."replied_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_campaign_feedback"(text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_campaign_feedback"(text, text, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_campaign_feedback"(text, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_campaign_feedback"(text, text, text, jsonb)
+  to service_role;
 
 -- Service role: an address unsubscribed itself, for example through a one-click
 -- link. It is suppressed on the channel ('*' for every one) and the campaign,
 -- when known, is credited with the unsubscribe.
-create or replace function "better_supabase"."unsubscribe_campaign_address"(tenant uuid, address text, channel text default '*', campaign uuid default null, source text default 'unsubscribe')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unsubscribe_campaign_address" (
+  tenant   uuid,
+  address  text,
+  channel  text default '*',
+  campaign uuid default null,
+  source   text default 'unsubscribe'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."campaign_suppressions";
@@ -1295,20 +1554,36 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'channel', v_row."channel", 'address', v_row."address", 'reason', v_row."reason", 'source', v_row."source", 'campaignId', v_row."campaign_id", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."unsubscribe_campaign_address"(uuid, text, text, uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."unsubscribe_campaign_address"(uuid, text, text, uuid, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."unsubscribe_campaign_address"(uuid, text, text, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."unsubscribe_campaign_address"(uuid, text, text, uuid, text)
+  to service_role;
 
 -- Credits a conversion (an order, a signup, a payment) to the last campaign
 -- that reached the record: the record's most recent sent recipient within
 -- window_days, of the campaign key when given. reference makes a retry a no-op.
 -- Returns the conversion, or null when no campaign reached the record. Needs
 -- campaigns.write, or the service role.
-create or replace function "better_supabase"."record_campaign_conversion"(tenant uuid, subject_type text, subject_id text, reference text default null, value bigint default null, currency text default null, campaign_key text default null, window_days integer default 30, detail jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_campaign_conversion" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  reference    text    default null,
+  value        bigint  default null,
+  currency     text    default null,
+  campaign_key text    default null,
+  window_days  integer default 30,
+  detail       jsonb   default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rec "better_supabase"."campaign_recipients";
@@ -1349,277 +1624,539 @@ begin
   return jsonb_build_object('id', v_row."id", 'campaignId', v_row."campaign_id", 'recipientId', v_row."recipient_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'reference', v_row."reference", 'value', v_row."value", 'currency', v_row."currency", 'occurredAt', v_row."occurred_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text,
+    integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text,
+    integer, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."campaigns" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."campaigns"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."campaigns" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."campaigns"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."campaigns" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."campaigns"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."campaigns" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."campaigns"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."campaign_recipients" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."campaign_recipients"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."campaign_recipients" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."campaign_recipients"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."campaign_recipients" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."campaign_recipients"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."campaign_recipients" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."campaign_recipients"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."campaign_suppressions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."campaign_suppressions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."campaign_suppressions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."campaign_suppressions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."campaign_suppressions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."campaign_suppressions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."campaign_suppressions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."campaign_suppressions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."campaign_conversions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."campaign_conversions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."campaign_conversions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."campaign_conversions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."campaign_conversions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."campaign_conversions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."campaign_conversions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."campaign_conversions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."campaign_test_sends" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."campaign_test_sends"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('campaigns.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."campaign_test_sends" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."campaign_test_sends"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."campaign_test_sends" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."campaign_test_sends"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."campaign_test_sends" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."campaign_test_sends"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "campaign_conversions_tenant_idx" on "better_supabase"."campaign_conversions" ("tenant_id");
+create index "campaign_conversions_tenant_idx"
+  on "better_supabase"."campaign_conversions" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."campaigns"
+create trigger bsb_updated_at
+  before update on "better_supabase"."campaigns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."campaign_recipients"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."campaign_recipients"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaigns deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign","event_prefix":"campaign"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaign_recipients deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_recipient","event_prefix":"campaign_recipient"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaign_suppressions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_suppression","event_prefix":"campaign_suppression"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.campaign_conversions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_conversion","event_prefix":"campaign_conversion"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.campaigns deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign","event_prefix":"campaign"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.campaign_recipients deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_recipient","event_prefix":"campaign_recipient"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.campaign_suppressions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_suppression","event_prefix":"campaign_suppression"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.campaign_conversions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"campaign_conversion","event_prefix":"campaign_conversion"}');
 
 -- blocks.campaigns.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_campaign"(tenant uuid, campaign jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_campaign"($1, $2) $$;
+create or replace function "api"."upsert_campaign" (
+  tenant   uuid,
+  campaign jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_campaign"($1, $2) $$;
+
 revoke execute on function "api"."upsert_campaign"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_campaign"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_campaign"(campaign uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_campaign"($1) $$;
+create or replace function "api"."get_campaign" (
+  campaign uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_campaign"($1) $$;
+
 revoke execute on function "api"."get_campaign"(uuid) from public, anon;
+
 grant execute on function "api"."get_campaign"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_campaigns"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_campaigns"($1, $2) $$;
+create or replace function "api"."page_campaigns" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_campaigns"($1, $2) $$;
+
 revoke execute on function "api"."page_campaigns"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_campaigns"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."launch_campaign"(campaign uuid, at timestamptz default null, confirmed_count integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."launch_campaign"($1, $2, $3) $$;
+create or replace function "api"."launch_campaign" (
+  campaign        uuid,
+  at              timestamptz default null,
+  confirmed_count integer     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."launch_campaign"($1, $2, $3) $$;
+
 revoke execute on function "api"."launch_campaign"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."launch_campaign"(uuid, timestamptz, integer) to authenticated, service_role;
 
-create or replace function "api"."preview_campaign_audience"(campaign uuid, sample_size integer default 5, refresh boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."preview_campaign_audience"($1, $2, $3) $$;
-revoke execute on function "api"."preview_campaign_audience"(uuid, integer, boolean) from public, anon;
-grant execute on function "api"."preview_campaign_audience"(uuid, integer, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."launch_campaign"(uuid, timestamptz, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."claim_campaign_test_send"(campaign uuid, addresses text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_campaign_test_send"($1, $2) $$;
+create or replace function "api"."preview_campaign_audience" (
+  campaign    uuid,
+  sample_size integer default 5,
+  refresh     boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."preview_campaign_audience"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."preview_campaign_audience"(uuid, integer, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."preview_campaign_audience"(uuid, integer, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."claim_campaign_test_send" (
+  campaign  uuid,
+  addresses text[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_campaign_test_send"($1, $2) $$;
+
 revoke execute on function "api"."claim_campaign_test_send"(uuid, text[]) from public, anon;
-grant execute on function "api"."claim_campaign_test_send"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "api"."request_campaign_launch_approval"(campaign uuid, confirmed_count integer default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_campaign_launch_approval"($1, $2, $3) $$;
-revoke execute on function "api"."request_campaign_launch_approval"(uuid, integer, text) from public, anon;
-grant execute on function "api"."request_campaign_launch_approval"(uuid, integer, text) to authenticated, service_role;
+grant execute
+  on function "api"."claim_campaign_test_send"(uuid, text[])
+  to authenticated, service_role;
 
-create or replace function "api"."cancel_campaign"(campaign uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_campaign"($1) $$;
+create or replace function "api"."request_campaign_launch_approval" (
+  campaign        uuid,
+  confirmed_count integer default null,
+  reason          text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_campaign_launch_approval"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."request_campaign_launch_approval"(uuid, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."request_campaign_launch_approval"(uuid, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_campaign" (
+  campaign uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_campaign"($1) $$;
+
 revoke execute on function "api"."cancel_campaign"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_campaign"(uuid) to authenticated, service_role;
 
-create or replace function "api"."campaign_stats"(campaign uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."campaign_stats"($1) $$;
+create or replace function "api"."campaign_stats" (
+  campaign uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."campaign_stats"($1) $$;
+
 revoke execute on function "api"."campaign_stats"(uuid) from public, anon;
+
 grant execute on function "api"."campaign_stats"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_campaign_recipients"(campaign uuid, status text default null, max_count integer default null, after uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_campaign_recipients"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_campaign_recipients"(uuid, text, integer, uuid) from public, anon;
-grant execute on function "api"."list_campaign_recipients"(uuid, text, integer, uuid) to authenticated, service_role;
+create or replace function "api"."list_campaign_recipients" (
+  campaign  uuid,
+  status    text    default null,
+  max_count integer default null,
+  after     uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_campaign_recipients"($1, $2, $3, $4) $$;
 
-create or replace function "api"."add_campaign_suppression"(tenant uuid, address text, channel text default '*', reason text default 'manual', source text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_campaign_suppression"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."add_campaign_suppression"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."add_campaign_suppression"(uuid, text, text, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."list_campaign_recipients"(uuid, text, integer, uuid)
+  from public, anon;
 
-create or replace function "api"."remove_campaign_suppression"(suppression uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_campaign_suppression"($1) $$;
+grant execute
+  on function "api"."list_campaign_recipients"(uuid, text, integer, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."add_campaign_suppression" (
+  tenant  uuid,
+  address text,
+  channel text default '*',
+  reason  text default 'manual',
+  source  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_campaign_suppression"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."add_campaign_suppression"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."add_campaign_suppression"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."remove_campaign_suppression" (
+  suppression uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_campaign_suppression"($1) $$;
+
 revoke execute on function "api"."remove_campaign_suppression"(uuid) from public, anon;
+
 grant execute on function "api"."remove_campaign_suppression"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_campaign_suppressions"(tenant uuid, channel text default null, max_count integer default null, after uuid default null, address text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_campaign_suppressions"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_campaign_suppressions"(uuid, text, integer, uuid, text) from public, anon;
-grant execute on function "api"."list_campaign_suppressions"(uuid, text, integer, uuid, text) to authenticated, service_role;
+create or replace function "api"."list_campaign_suppressions" (
+  tenant    uuid,
+  channel   text    default null,
+  max_count integer default null,
+  after     uuid    default null,
+  address   text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_campaign_suppressions"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."claim_campaign_batch"(campaign uuid default null, max_count integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_campaign_batch"($1, $2) $$;
-revoke execute on function "api"."claim_campaign_batch"(uuid, integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."list_campaign_suppressions"(uuid, text, integer, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_campaign_suppressions"(uuid, text, integer, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."claim_campaign_batch" (
+  campaign  uuid    default null,
+  max_count integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_campaign_batch"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_campaign_batch"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_campaign_batch"(uuid, integer) to service_role;
 
-create or replace function "api"."record_campaign_delivery"(recipient uuid, status text, provider_message_id text default null, provider text default null, error text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_campaign_delivery"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_campaign_delivery"(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."record_campaign_delivery"(uuid, text, text, text, text) to service_role;
+create or replace function "api"."record_campaign_delivery" (
+  recipient           uuid,
+  status              text,
+  provider_message_id text default null,
+  provider            text default null,
+  error               text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_campaign_delivery"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."record_campaign_feedback"(provider text, message_id text, kind text, detail jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_campaign_feedback"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_campaign_feedback"(text, text, text, jsonb) from public, anon, authenticated;
+revoke execute
+  on function "api"."record_campaign_delivery"(uuid, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_campaign_delivery"(uuid, text, text, text, text)
+  to service_role;
+
+create or replace function "api"."record_campaign_feedback" (
+  provider   text,
+  message_id text,
+  kind       text,
+  detail     jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_campaign_feedback"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."record_campaign_feedback"(text, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_campaign_feedback"(text, text, text, jsonb) to service_role;
 
-create or replace function "api"."unsubscribe_campaign_address"(tenant uuid, address text, channel text default '*', campaign uuid default null, source text default 'unsubscribe')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unsubscribe_campaign_address"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."unsubscribe_campaign_address"(uuid, text, text, uuid, text) from public, anon, authenticated;
-grant execute on function "api"."unsubscribe_campaign_address"(uuid, text, text, uuid, text) to service_role;
+create or replace function "api"."unsubscribe_campaign_address" (
+  tenant   uuid,
+  address  text,
+  channel  text default '*',
+  campaign uuid default null,
+  source   text default 'unsubscribe'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unsubscribe_campaign_address"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."record_campaign_conversion"(tenant uuid, subject_type text, subject_id text, reference text default null, value bigint default null, currency text default null, campaign_key text default null, window_days integer default 30, detail jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_campaign_conversion"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) from public, anon;
-grant execute on function "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb) to authenticated, service_role;
+revoke execute
+  on function "api"."unsubscribe_campaign_address"(uuid, text, text, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."unsubscribe_campaign_address"(uuid, text, text, uuid, text)
+  to service_role;
+
+create or replace function "api"."record_campaign_conversion" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  reference    text    default null,
+  value        bigint  default null,
+  currency     text    default null,
+  campaign_key text    default null,
+  window_days  integer default 30,
+  detail       jsonb   default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_campaign_conversion"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function
+    "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."record_campaign_conversion"(uuid, text, text, text, bigint, text, text, integer, jsonb)
+  to authenticated, service_role;

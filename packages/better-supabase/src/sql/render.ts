@@ -92,15 +92,20 @@ function splitToStructuredFiles(
       continue;
     }
 
-    const objects = file.objects ?? extractSqlObjects(file.contents);
+    const header = stripHeader(file.contents);
+
+    const bodyStart = header === "" ? -1 : file.contents.indexOf("\n\n");
+
+    const bodyOnly =
+      bodyStart === -1 ? file.contents : file.contents.slice(bodyStart + 2);
+
+    const objects = extractSqlObjects(bodyOnly);
     const groups = groupStatementsByOwner(objects);
 
     if (groups.length === 0) {
       output.push(file);
       continue;
     }
-
-    const header = stripHeader(file.contents);
 
     for (const group of groups) {
       const body = `${group.statements.map((stmt) => stmt.sql).join("\n\n")}\n`;

@@ -1,120 +1,181 @@
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:d3ccb3efde5c5bdef954714be20aef346d299d6265d42ba21ad53e426ae2257a
+-- @bsb-hash sha256:58f3b2aed15a55f6a90c03982da8475a831491b507d607e68c4135175c147ea7
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."ledger_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_ledger_accounts_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "code" text not null constraint bsb_ledger_accounts_code_check check (length("code") >= 1 and length("code") <= 200),
-  "name" text not null constraint bsb_ledger_accounts_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "kind"           text        not null constraint bsb_ledger_accounts_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "code"           text        not null constraint bsb_ledger_accounts_code_check
+    check (length("code") >= 1 and length("code") <= 200),
+  "name"           text        not null constraint bsb_ledger_accounts_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- An ISO 4217 code for money, or a custom unit such as item, days or points.
-  "unit" text not null constraint bsb_ledger_accounts_unit_check check ("unit" ~ '^([A-Z]{3}|[a-z][a-z0-9_]{0,31})$'),
+  "unit" text not null constraint bsb_ledger_accounts_unit_check
+    check ("unit" ~ '^([A-Z]{3}|[a-z][a-z0-9_]{0,31})$'),
   -- Decimal places of a custom unit: amounts are integers, 150 at scale 2 is 1.5.
-  "scale" smallint not null default 0 constraint bsb_ledger_accounts_scale_check check ("scale" >= 0 and "scale" <= 6),
-  "holder_type" text,
-  "holder_id" text,
+  "scale" smallint not null default 0 constraint bsb_ledger_accounts_scale_check
+    check ("scale" >= 0 and "scale" <= 6),
+  "holder_type"    text,
+  "holder_id"      text,
   -- The member the account belongs to, who can read it without a permission.
   "owner_id" uuid,
-  "allow_negative" boolean not null default false,
+  "allow_negative" boolean     not null default false,
   -- A permission key that also grants reading the account.
   "read_permission" text,
   -- The module that posts to the account; post_ledger_transaction refuses it.
   "managed_by" text,
-  "metadata" jsonb not null default '{}'::jsonb,
-  "closed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "metadata"       jsonb       not null default '{}'::jsonb,
+  "closed_at"      timestamptz,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "code"),
   constraint bsb_ledger_accounts_check check (("holder_type" is null) = ("holder_id" is null))
 );
-create index "ledger_accounts_holder_idx" on "better_supabase"."ledger_accounts" ("tenant_id", "holder_type", "holder_id") where "holder_type" is not null;
+
+create index "ledger_accounts_holder_idx"
+  on "better_supabase"."ledger_accounts" ("tenant_id", "holder_type", "holder_id")
+  where "holder_type" is not null;
+
 create index "ledger_accounts_kind_idx" on "better_supabase"."ledger_accounts" ("tenant_id", "kind");
-create index "ledger_accounts_owner_idx" on "better_supabase"."ledger_accounts" ("owner_id") where "owner_id" is not null;
+
+create index "ledger_accounts_owner_idx" on "better_supabase"."ledger_accounts" ("owner_id")
+  where "owner_id" is not null;
 
 create table "better_supabase"."ledger_transactions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_ledger_transactions_kind_check check ("kind" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'),
-  "reference_type" text,
-  "reference_id" text,
-  "memo" text constraint bsb_ledger_transactions_memo_check check ("memo" is null or length("memo") <= 2000),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "kind"            text        not null constraint bsb_ledger_transactions_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$'),
+  "reference_type"  text,
+  "reference_id"    text,
+  "memo"            text        constraint bsb_ledger_transactions_memo_check
+    check ("memo" is null or length("memo") <= 2000),
   "idempotency_key" text,
-  "reverses" uuid references "better_supabase"."ledger_transactions" ("id") on delete restrict,
-  "metadata" jsonb not null default '{}'::jsonb,
-  "effective_at" timestamptz not null default now(),
-  "actor_id" uuid,
-  "created_at" timestamptz not null default now()
+  "reverses"        uuid        references "better_supabase"."ledger_transactions" ("id")
+    on delete restrict,
+  "metadata"        jsonb       not null default '{}'::jsonb,
+  "effective_at"    timestamptz not null default now(),
+  "actor_id"        uuid,
+  "created_at"      timestamptz not null default now()
 );
-alter table "better_supabase"."ledger_transactions" add column "memo_key" text;
-alter table "better_supabase"."ledger_transactions" add column "memo_params" jsonb;
-create unique index "bsb_ledger_transactions_tenant_id_key" on "better_supabase"."ledger_transactions" ("tenant_id", "id");
-create unique index "ledger_transactions_key_idx" on "better_supabase"."ledger_transactions" ("tenant_id", "idempotency_key") where "idempotency_key" is not null;
-create unique index "ledger_transactions_reverses_idx" on "better_supabase"."ledger_transactions" ("reverses") where "reverses" is not null;
-create index "ledger_transactions_reference_idx" on "better_supabase"."ledger_transactions" ("tenant_id", "reference_type", "reference_id") where "reference_type" is not null;
-create index "ledger_transactions_tenant_idx" on "better_supabase"."ledger_transactions" ("tenant_id", "effective_at" desc);
+
+alter table "better_supabase"."ledger_transactions"
+  add column "memo_key" text;
+
+alter table "better_supabase"."ledger_transactions"
+  add column "memo_params" jsonb;
+
+create unique index "bsb_ledger_transactions_tenant_id_key"
+  on "better_supabase"."ledger_transactions" ("tenant_id", "id");
+
+create unique index "ledger_transactions_key_idx"
+  on "better_supabase"."ledger_transactions" ("tenant_id", "idempotency_key")
+  where "idempotency_key" is not null;
+
+create unique index "ledger_transactions_reverses_idx"
+  on "better_supabase"."ledger_transactions" ("reverses")
+  where "reverses" is not null;
+
+create index "ledger_transactions_reference_idx"
+  on "better_supabase"."ledger_transactions" ("tenant_id", "reference_type", "reference_id")
+  where "reference_type" is not null;
+
+create index "ledger_transactions_tenant_idx"
+  on "better_supabase"."ledger_transactions" ("tenant_id", "effective_at" desc);
 
 create table "better_supabase"."ledger_entries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "transaction_id" uuid not null references "better_supabase"."ledger_transactions" ("id") on delete restrict,
-  "account_id" uuid not null references "better_supabase"."ledger_accounts" ("id") on delete restrict,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "transaction_id" uuid        not null references "better_supabase"."ledger_transactions" ("id")
+    on delete restrict,
+  "account_id"     uuid        not null references "better_supabase"."ledger_accounts" ("id")
+    on delete restrict,
   -- Signed, in the account's unit: the entries of a transaction sum to zero per unit.
   "amount" bigint not null constraint bsb_ledger_entries_amount_check check ("amount" <> 0),
-  "unit" text not null,
-  "effective_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now()
+  "unit"           text        not null,
+  "effective_at"   timestamptz not null default now(),
+  "created_at"     timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
-create index "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
-create index "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
+
+create index "ledger_entries_account_idx"
+  on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
+
+create index "ledger_entries_transaction_idx"
+  on "better_supabase"."ledger_entries" ("transaction_id");
+
+create index "ledger_entries_tenant_idx"
+  on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
 
 create table "better_supabase"."ledger_balances" (
-  "account_id" uuid primary key references "better_supabase"."ledger_accounts" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "balance" bigint not null default 0,
+  "account_id" uuid        primary key references "better_supabase"."ledger_accounts" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "balance"    bigint      not null default 0,
   -- The sum of the account's active holds.
   "held" bigint not null default 0 constraint bsb_ledger_balances_held_check check ("held" >= 0),
-  "available" bigint generated always as ("balance" - "held") stored,
+  "available"  bigint      generated always as ("balance" - "held") stored,
   "updated_at" timestamptz not null default now()
 );
+
 create index "ledger_balances_tenant_idx" on "better_supabase"."ledger_balances" ("tenant_id");
 
 create table "better_supabase"."ledger_holds" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid not null references "better_supabase"."ledger_accounts" ("id") on delete restrict,
-  "amount" bigint not null constraint bsb_ledger_holds_amount_check check ("amount" > 0),
-  "status" text not null default 'active' constraint bsb_ledger_holds_status_check check ("status" in ('active', 'captured', 'released', 'expired')),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "account_id"     uuid        not null references "better_supabase"."ledger_accounts" ("id")
+    on delete restrict,
+  "amount"         bigint      not null constraint bsb_ledger_holds_amount_check
+    check ("amount" > 0),
+  "status"         text        not null default 'active' constraint bsb_ledger_holds_status_check
+    check ("status" in ('active', 'captured', 'released', 'expired')),
   "reference_type" text,
-  "reference_id" text,
-  "expires_at" timestamptz,
-  "transaction_id" uuid references "better_supabase"."ledger_transactions" ("id") on delete restrict,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "reference_id"   text,
+  "expires_at"     timestamptz,
+  "transaction_id" uuid        references "better_supabase"."ledger_transactions" ("id")
+    on delete restrict,
+  "created_by"     uuid,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now()
 );
-create index "ledger_holds_account_idx" on "better_supabase"."ledger_holds" ("account_id", "status");
-create index "ledger_holds_transaction_idx" on "better_supabase"."ledger_holds" ("transaction_id") where "transaction_id" is not null;
-create index "ledger_holds_expiry_idx" on "better_supabase"."ledger_holds" ("expires_at") where "status" = 'active' and "expires_at" is not null;
 
-alter table "better_supabase"."ledger_accounts" enable row level security;
+create index "ledger_holds_account_idx" on "better_supabase"."ledger_holds" ("account_id", "status");
+
+create index "ledger_holds_transaction_idx" on "better_supabase"."ledger_holds" ("transaction_id")
+  where "transaction_id" is not null;
+
+create index "ledger_holds_expiry_idx" on "better_supabase"."ledger_holds" ("expires_at")
+  where "status" = 'active' and "expires_at" is not null;
+
+alter table "better_supabase"."ledger_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."ledger_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."ledger_accounts" to authenticated;
+
 grant all on "better_supabase"."ledger_accounts" to service_role;
-create index "ledger_accounts_read_permission_idx" on "better_supabase"."ledger_accounts" ("tenant_id", "read_permission") where "read_permission" is not null;
+
+create index "ledger_accounts_read_permission_idx"
+  on "better_supabase"."ledger_accounts" ("tenant_id", "read_permission")
+  where "read_permission" is not null;
+
 -- The (tenant, permission) pairs of account read permissions the caller
 -- holds, so the policy checks each pair once per statement, not per row.
 create or replace function "better_supabase"."ledger_read_grants"()
-returns table (tenant uuid, permission text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    tenant     uuid,
+    permission text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return query
   select p.tenant, p.permission from (
@@ -125,49 +186,83 @@ begin
   where coalesce(better_supabase.can('tenant', p.tenant, p.permission), false);
 end;
 $$;
+
 revoke execute on function "better_supabase"."ledger_read_grants"() from public, anon;
+
 grant execute on function "better_supabase"."ledger_read_grants"() to authenticated, service_role;
+
 create policy bsb_ledger_accounts_read on "better_supabase"."ledger_accounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
     or "owner_id" = (select auth.uid())
-    or ("tenant_id", "read_permission") in (select g.tenant, g.permission from "better_supabase"."ledger_read_grants"() g));
-alter table "better_supabase"."ledger_transactions" enable row level security;
+    or ("tenant_id", "read_permission") in
+      (select g.tenant, g.permission from "better_supabase"."ledger_read_grants"() g));
+
+alter table "better_supabase"."ledger_transactions"
+  enable row level security;
+
 revoke all on "better_supabase"."ledger_transactions" from public, anon, authenticated;
+
 grant select on "better_supabase"."ledger_transactions" to authenticated;
+
 grant all on "better_supabase"."ledger_transactions" to service_role;
+
 create policy bsb_ledger_transactions_read on "better_supabase"."ledger_transactions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
-    or exists (select 1 from "better_supabase"."ledger_entries" y where y."transaction_id" = "better_supabase"."ledger_transactions"."id"));
-alter table "better_supabase"."ledger_entries" enable row level security;
+    or exists (select 1 from "better_supabase"."ledger_entries" y
+      where y."transaction_id" = "better_supabase"."ledger_transactions"."id"));
+
+alter table "better_supabase"."ledger_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."ledger_entries" from public, anon, authenticated;
+
 grant select on "better_supabase"."ledger_entries" to authenticated;
+
 grant all on "better_supabase"."ledger_entries" to service_role;
+
 create policy bsb_ledger_entries_read on "better_supabase"."ledger_entries"
-  for select to authenticated
+  for select
+  to authenticated
   using ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y));
-alter table "better_supabase"."ledger_balances" enable row level security;
+
+alter table "better_supabase"."ledger_balances"
+  enable row level security;
+
 revoke all on "better_supabase"."ledger_balances" from public, anon, authenticated;
+
 grant select on "better_supabase"."ledger_balances" to authenticated;
+
 grant all on "better_supabase"."ledger_balances" to service_role;
+
 create policy bsb_ledger_balances_read on "better_supabase"."ledger_balances"
-  for select to authenticated
+  for select
+  to authenticated
   using ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y));
-alter table "better_supabase"."ledger_holds" enable row level security;
+
+alter table "better_supabase"."ledger_holds"
+  enable row level security;
+
 revoke all on "better_supabase"."ledger_holds" from public, anon, authenticated;
+
 grant select on "better_supabase"."ledger_holds" to authenticated;
+
 grant all on "better_supabase"."ledger_holds" to service_role;
+
 create policy bsb_ledger_holds_read on "better_supabase"."ledger_holds"
-  for select to authenticated
+  for select
+  to authenticated
   using ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y));
 
 -- Entries and transactions are append-only: a reversal posts the opposite.
 create or replace function "better_supabase"."ledger_append_only"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
     if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
@@ -181,20 +276,27 @@ begin
   raise exception 'ledger entries and transactions can''t be changed or deleted; post a reversal' using errcode = '55000', hint = 'LEDGER_APPEND_ONLY';
 end;
 $$;
+
 revoke execute on function "better_supabase"."ledger_append_only"() from public, anon, authenticated;
-create trigger "bsb_ledger_entries_append_only" before update or delete on "better_supabase"."ledger_entries"
-  for each row execute function "better_supabase"."ledger_append_only"('tenant_id');
-create trigger "bsb_ledger_transactions_append_only" before update or delete on "better_supabase"."ledger_transactions"
-  for each row execute function "better_supabase"."ledger_append_only"('tenant_id');
+
+create trigger "bsb_ledger_entries_append_only"
+  before update or delete on "better_supabase"."ledger_entries"
+  for each row
+  execute function "better_supabase"."ledger_append_only"('tenant_id');
+
+create trigger "bsb_ledger_transactions_append_only"
+  before update or delete on "better_supabase"."ledger_transactions"
+  for each row
+  execute function "better_supabase"."ledger_append_only"('tenant_id');
 
 -- Keeps the account's balance and refuses to take an account that doesn't
 -- allow it below zero (counting its holds).
 create or replace function "better_supabase"."ledger_apply_entry"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_available bigint;
 begin
@@ -210,17 +312,21 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."ledger_apply_entry"() from public, anon, authenticated;
-create trigger "bsb_ledger_entries_apply" after insert on "better_supabase"."ledger_entries"
-  for each row execute function "better_supabase"."ledger_apply_entry"();
+
+create trigger "bsb_ledger_entries_apply"
+  after insert on "better_supabase"."ledger_entries"
+  for each row
+  execute function "better_supabase"."ledger_apply_entry"();
 
 -- At commit, the entries of each transaction sum to zero per unit.
 create or replace function "better_supabase"."ledger_check_balanced"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."ledger_entries" y where y."transaction_id" = new."transaction_id"
@@ -231,19 +337,39 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_check_balanced"() from public, anon, authenticated;
-create constraint trigger "bsb_ledger_entries_balanced" after insert on "better_supabase"."ledger_entries"
+
+revoke execute
+  on function "better_supabase"."ledger_check_balanced"()
+  from public, anon, authenticated;
+
+create constraint trigger "bsb_ledger_entries_balanced"
+  after insert on "better_supabase"."ledger_entries"
   deferrable initially deferred
-  for each row execute function "better_supabase"."ledger_check_balanced"();
+  for each row
+  execute function "better_supabase"."ledger_check_balanced"();
 
 -- The account with code, opened with the rest when it doesn't exist yet.
 -- Modules that post to the ledger call it; it isn't granted to anyone.
-create or replace function "better_supabase"."ledger_account_for"(tenant uuid, kind text, code text, name text, unit text, scale smallint default 0, holder_type text default null, holder_id text default null, owner_id uuid default null, allow_negative boolean default false, read_permission text default null, managed_by text default null, metadata jsonb default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_account_for" (
+  tenant          uuid,
+  kind            text,
+  code            text,
+  name            text,
+  unit            text,
+  scale           smallint default 0,
+  holder_type     text     default null,
+  holder_id       text     default null,
+  owner_id        uuid     default null,
+  allow_negative  boolean  default false,
+  read_permission text     default null,
+  managed_by      text     default null,
+  metadata        jsonb    default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -267,7 +393,12 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_for"(uuid, text, text, text, text, smallint, text, text, uuid, boolean, text, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."ledger_account_for"(uuid, text, text, text, text, smallint, text, text, uuid,
+    boolean, text, text, jsonb)
+  from public, anon, authenticated;
 
 -- Posts a balanced transaction: lines is an array of {account, amount} with
 -- signed integer amounts in each account's unit, summing to zero per unit.
@@ -276,12 +407,25 @@ revoke execute on function "better_supabase"."ledger_account_for"(uuid, text, te
 -- memo_params name the memo for a translation catalog; memo stays its English
 -- text.
 
-create or replace function "better_supabase"."ledger_post"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null, reverses uuid default null, memo_key text default null, memo_params jsonb default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_post" (
+  tenant          uuid,
+  kind            text,
+  lines           jsonb,
+  reference_type  text        default null,
+  reference_id    text        default null,
+  memo            text        default null,
+  idempotency_key text        default null,
+  effective_at    timestamptz default null,
+  metadata        jsonb       default null,
+  reverses        uuid        default null,
+  memo_key        text        default null,
+  memo_params     jsonb       default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -353,16 +497,24 @@ begin
   return v_row."id";
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_post"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb, uuid, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."ledger_post"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb,
+    uuid, text, jsonb)
+  from public, anon, authenticated;
 
 -- The entries of this organization whose ids are in the list.
-create or replace function "better_supabase"."get_many"(tenant uuid, ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_many" (
+  tenant uuid,
+  ids    uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', e."id",
     'transactionId', e."transaction_id",
@@ -374,17 +526,32 @@ as $$
   from "better_supabase"."ledger_entries" e
   where e."tenant_id" = get_many.tenant and e."id" = any (get_many.ids)
 $$;
+
 revoke execute on function "better_supabase"."get_many"(uuid, uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."get_many"(uuid, uuid[]) to authenticated, service_role;
 
 -- Opens an account for the app's own use (credits, loyalty points, gift
 -- cards, trust balances). code is unique per organization.
-create or replace function "better_supabase"."open_ledger_account"(tenant uuid, kind text, code text, name text, unit text, scale smallint default 0, holder_type text default null, holder_id text default null, owner_id uuid default null, allow_negative boolean default false, read_permission text default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_ledger_account" (
+  tenant          uuid,
+  kind            text,
+  code            text,
+  name            text,
+  unit            text,
+  scale           smallint default 0,
+  holder_type     text     default null,
+  holder_id       text     default null,
+  owner_id        uuid     default null,
+  allow_negative  boolean  default false,
+  read_permission text     default null,
+  metadata        jsonb    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_accounts"%rowtype;
@@ -419,16 +586,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'code', v_row."code", 'name', v_row."name", 'unit', v_row."unit", 'scale', v_row."scale", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'ownerId', v_row."owner_id", 'allowNegative', v_row."allow_negative", 'readPermission', v_row."read_permission", 'managedBy', v_row."managed_by", 'metadata', v_row."metadata", 'closedAt', v_row."closed_at", 'createdAt', v_row."created_at", 'balance', coalesce(v_balance."balance", 0)::text, 'held', coalesce(v_balance."held", 0)::text, 'available', coalesce(v_balance."balance" - v_balance."held", 0)::text);
 end;
 $$;
-revoke execute on function "better_supabase"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text,
+    uuid, boolean, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text,
+    uuid, boolean, text, jsonb)
+  to authenticated, service_role;
 
 -- Closes an account with a zero balance and no active holds.
-create or replace function "better_supabase"."close_ledger_account"(account_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_ledger_account" (
+  account_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_accounts"%rowtype;
@@ -471,18 +650,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'code', v_row."code", 'name', v_row."name", 'unit', v_row."unit", 'scale', v_row."scale", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'ownerId', v_row."owner_id", 'allowNegative', v_row."allow_negative", 'readPermission', v_row."read_permission", 'managedBy', v_row."managed_by", 'metadata', v_row."metadata", 'closedAt', v_row."closed_at", 'createdAt', v_row."created_at", 'balance', coalesce(v_balance."balance", 0)::text, 'held', coalesce(v_balance."held", 0)::text, 'available', coalesce(v_balance."balance" - v_balance."held", 0)::text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_ledger_account"(uuid) from public, anon;
-grant execute on function "better_supabase"."close_ledger_account"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_ledger_account"(uuid)
+  to authenticated, service_role;
 
 -- Posts a balanced transaction to the app's own accounts. Accounts a block
 -- manages (stock, leave, receivables) only move through that block.
 -- @bsb-human-only
-create or replace function "better_supabase"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_ledger_transaction" (
+  tenant          uuid,
+  kind            text,
+  lines           jsonb,
+  reference_type  text        default null,
+  reference_id    text        default null,
+  memo            text        default null,
+  idempotency_key text        default null,
+  effective_at    timestamptz default null,
+  metadata        jsonb       default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -511,18 +704,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'memo', v_row."memo", 'memoKey', v_row."memo_key", 'memoParams', v_row."memo_params", 'idempotencyKey', v_row."idempotency_key", 'reverses', v_row."reverses", 'metadata', v_row."metadata", 'effectiveAt', v_row."effective_at", 'actorId', v_row."actor_id", 'createdAt', v_row."created_at", 'entries', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'accountId', y."account_id", 'amount', y."amount"::text, 'unit', y."unit") order by y."created_at", y."id") from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb) from public, anon;
-grant execute on function "better_supabase"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text,
+    timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text,
+    timestamptz, jsonb)
+  to authenticated, service_role;
 
 -- Posts the opposite of a transaction. A transaction is reversed at most
 -- once, and a reversal can't be reversed.
 -- @bsb-human-only
-create or replace function "better_supabase"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reverse_ledger_transaction" (
+  transaction_id uuid,
+  memo           text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_old "better_supabase"."ledger_transactions"%rowtype;
@@ -580,18 +786,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'memo', v_row."memo", 'memoKey', v_row."memo_key", 'memoParams', v_row."memo_params", 'idempotencyKey', v_row."idempotency_key", 'reverses', v_row."reverses", 'metadata', v_row."metadata", 'effectiveAt', v_row."effective_at", 'actorId', v_row."actor_id", 'createdAt', v_row."created_at", 'entries', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'accountId', y."account_id", 'amount', y."amount"::text, 'unit', y."unit") order by y."created_at", y."id") from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."reverse_ledger_transaction"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."reverse_ledger_transaction"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reverse_ledger_transaction"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reverse_ledger_transaction"(uuid, text)
+  to authenticated, service_role;
 
 -- Sets aside part of an account's available balance until it is captured,
 -- released or expires, without checking the caller. Modules that hold
 -- amounts on their own accounts call it; it isn't granted to anyone.
-create or replace function "better_supabase"."ledger_hold"(account_id uuid, amount bigint, reference_type text default null, reference_id text default null, expires_at timestamptz default null)
-returns "better_supabase"."ledger_holds"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_hold" (
+  account_id     uuid,
+  amount         bigint,
+  reference_type text        default null,
+  reference_id   text        default null,
+  expires_at     timestamptz default null
+)
+  returns "better_supabase"."ledger_holds"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
@@ -620,14 +838,23 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_hold"(uuid, bigint, text, text, timestamptz) from public, anon, authenticated;
 
-create or replace function "better_supabase"."place_ledger_hold"(account_id uuid, amount bigint, reference_type text default null, reference_id text default null, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."ledger_hold"(uuid, bigint, text, text, timestamptz)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."place_ledger_hold" (
+  account_id     uuid,
+  amount         bigint,
+  reference_type text        default null,
+  reference_id   text        default null,
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
@@ -650,16 +877,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'expiresAt', v_row."expires_at", 'transactionId', v_row."transaction_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."place_ledger_hold"(uuid, bigint, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."place_ledger_hold"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."place_ledger_hold"(uuid, bigint, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."place_ledger_hold"(uuid, bigint, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Frees an active hold: release by a caller, expire from expire_ledger_holds.
-create or replace function "better_supabase"."ledger_unhold"(hold_id uuid, status text)
-returns "better_supabase"."ledger_holds"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_unhold" (
+  hold_id uuid,
+  status  text
+)
+  returns "better_supabase"."ledger_holds"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
@@ -679,17 +915,26 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_unhold"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ledger_unhold"(uuid, text)
+  from public, anon, authenticated;
 
 -- Captures a hold without checking the caller: frees it and posts amount
 -- (default all of it) from the held account to to_account. Modules call it;
 -- it isn't granted to anyone.
-create or replace function "better_supabase"."ledger_capture"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
-returns "better_supabase"."ledger_holds"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_capture" (
+  hold_id    uuid,
+  to_account uuid,
+  amount     bigint default null,
+  kind       text   default 'ledger.capture',
+  memo       text   default null
+)
+  returns "better_supabase"."ledger_holds"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
@@ -715,15 +960,24 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ledger_capture"(uuid, uuid, bigint, text, text)
+  from public, anon, authenticated;
 
 -- @bsb-human-only
-create or replace function "better_supabase"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."capture_ledger_hold" (
+  hold_id    uuid,
+  to_account uuid,
+  amount     bigint default null,
+  kind       text   default 'ledger.capture',
+  memo       text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
@@ -751,17 +1005,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'expiresAt', v_row."expires_at", 'transactionId', v_row."transaction_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."capture_ledger_hold"(uuid, uuid, bigint, text, text) from public, anon;
-grant execute on function "better_supabase"."capture_ledger_hold"(uuid, uuid, bigint, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."capture_ledger_hold"(uuid, uuid, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."capture_ledger_hold"(uuid, uuid, bigint, text, text)
+  to authenticated, service_role;
 
 -- Releases an active hold without checking the caller. Modules call it; it
 -- isn't granted to anyone.
-create or replace function "better_supabase"."ledger_release"(hold_id uuid)
-returns "better_supabase"."ledger_holds"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_release" (
+  hold_id uuid
+)
+  returns "better_supabase"."ledger_holds"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
@@ -770,14 +1032,17 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."ledger_release"(uuid) from public, anon, authenticated;
 
-create or replace function "better_supabase"."release_ledger_hold"(hold_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_ledger_hold" (
+  hold_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_holds"%rowtype;
@@ -799,17 +1064,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'expiresAt', v_row."expires_at", 'transactionId', v_row."transaction_id", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."release_ledger_hold"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_ledger_hold"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."release_ledger_hold"(uuid)
+  to authenticated, service_role;
 
 -- Releases the active holds past expires_at; a scheduled job runs it.
 -- Returns how many it expired.
-create or replace function "better_supabase"."expire_ledger_holds"(max_rows integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_ledger_holds" (
+  max_rows integer default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -830,20 +1101,30 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_ledger_holds"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_ledger_holds"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_ledger_holds"(integer) to service_role;
 
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
 -- every tenant the caller is a member of and can read them in.
-create or replace function "better_supabase"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ledger_accounts" (
+  tenant      uuid,
+  kind        text    default null,
+  holder_type text    default null,
+  holder_id   text    default null,
+  page_size   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.item order by z.code), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'kind', x."kind", 'code', x."code", 'name', x."name", 'unit', x."unit", 'scale', x."scale", 'holderType', x."holder_type", 'holderId', x."holder_id", 'ownerId', x."owner_id", 'allowNegative', x."allow_negative", 'readPermission', x."read_permission", 'managedBy', x."managed_by", 'metadata', x."metadata", 'closedAt', x."closed_at", 'createdAt', x."created_at", 'balance', coalesce(y."balance", 0)::text, 'held', coalesce(y."held", 0)::text, 'available', coalesce(y."balance" - y."held", 0)::text) as item, x."code" as code
@@ -859,19 +1140,30 @@ as $$
     limit least(greatest(coalesce(list_ledger_accounts.page_size, 100), 1), 1000)
   ) z
 $$;
-revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer)
+  to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
 -- before and before_id (the last entry's created_at and id) page back.
 
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ledger_account_entries" (
+  account_id uuid,
+  before     timestamptz default null,
+  before_id  uuid        default null,
+  page_size  integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account "better_supabase"."ledger_accounts"%rowtype;
@@ -897,18 +1189,26 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
-create or replace function "better_supabase"."get_ledger_transaction"(transaction_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ledger_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ledger_transactions"%rowtype;
@@ -923,237 +1223,454 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'memo', v_row."memo", 'memoKey', v_row."memo_key", 'memoParams', v_row."memo_params", 'idempotencyKey', v_row."idempotency_key", 'reverses', v_row."reverses", 'metadata', v_row."metadata", 'effectiveAt', v_row."effective_at", 'actorId', v_row."actor_id", 'createdAt', v_row."created_at", 'entries', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'accountId', y."account_id", 'amount', y."amount"::text, 'unit', y."unit") order by y."created_at", y."id") from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_ledger_transaction"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_ledger_transaction"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_ledger_transaction"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."ledger_accounts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."ledger_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
     or "owner_id" = (select auth.uid())
-    or ("tenant_id", "read_permission") in (select g.tenant, g.permission from "better_supabase"."ledger_read_grants"() g))
+    or ("tenant_id", "read_permission") in
+      (select g.tenant, g.permission from "better_supabase"."ledger_read_grants"() g))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ledger_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ledger_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ledger_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ledger_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ledger_accounts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ledger_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ledger_transactions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ledger_transactions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
-    or exists (select 1 from "better_supabase"."ledger_entries" y where y."transaction_id" = "better_supabase"."ledger_transactions"."id"))
+    or exists (select 1 from "better_supabase"."ledger_entries" y
+      where y."transaction_id" = "better_supabase"."ledger_transactions"."id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ledger_transactions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ledger_transactions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ledger_transactions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ledger_transactions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ledger_transactions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ledger_transactions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ledger_entries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ledger_entries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ledger_entries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ledger_entries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ledger_entries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ledger_entries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ledger_entries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ledger_entries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ledger_balances" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ledger_balances"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ledger_balances" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ledger_balances"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ledger_balances" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ledger_balances"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ledger_balances" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ledger_balances"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ledger_holds" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ledger_holds"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("account_id" in (select y."id" from "better_supabase"."ledger_accounts" y))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ledger_holds" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ledger_holds"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ledger_holds" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ledger_holds"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+create trigger bsb_updated_at
+  before update on "better_supabase"."ledger_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ledger_balances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_ledger_account_index"
   after insert or delete on "better_supabase"."ledger_accounts"
-  for each row execute function "better_supabase"."search_index_row"('ledger_account', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('ledger_account', 'id');
+
 create trigger "bsb_search_ledger_account_index_u"
   after update of "id", "tenant_id", "name" on "better_supabase"."ledger_accounts"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name")
   execute function "better_supabase"."search_index_row"('ledger_account', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_account","event_prefix":"ledger_account"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_transaction","event_prefix":"ledger_transaction"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_holds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_hold","event_prefix":"ledger_hold"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ledger_accounts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_account","event_prefix":"ledger_account"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ledger_transactions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_transaction","event_prefix":"ledger_transaction"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ledger_holds deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_hold","event_prefix":"ledger_hold"}');
 
 -- blocks.ledger.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."get_many"(tenant uuid, ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_many"($1, $2) $$;
+create or replace function "api"."get_many" (
+  tenant uuid,
+  ids    uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_many"($1, $2) $$;
+
 revoke execute on function "api"."get_many"(uuid, uuid[]) from public, anon;
+
 grant execute on function "api"."get_many"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."open_ledger_account"(tenant uuid, kind text, code text, name text, unit text, scale smallint default 0, holder_type text default null, holder_id text default null, owner_id uuid default null, allow_negative boolean default false, read_permission text default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_ledger_account"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
-revoke execute on function "api"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean, text, jsonb) from public, anon;
-grant execute on function "api"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean, text, jsonb) to authenticated, service_role;
+create or replace function "api"."open_ledger_account" (
+  tenant          uuid,
+  kind            text,
+  code            text,
+  name            text,
+  unit            text,
+  scale           smallint default 0,
+  holder_type     text     default null,
+  holder_id       text     default null,
+  owner_id        uuid     default null,
+  allow_negative  boolean  default false,
+  read_permission text     default null,
+  metadata        jsonb    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_ledger_account"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) $$;
 
-create or replace function "api"."close_ledger_account"(account_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_ledger_account"($1) $$;
+revoke execute
+  on function
+    "api"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean,
+    text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."open_ledger_account"(uuid, text, text, text, text, smallint, text, text, uuid, boolean,
+    text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."close_ledger_account" (
+  account_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_ledger_account"($1) $$;
+
 revoke execute on function "api"."close_ledger_account"(uuid) from public, anon;
+
 grant execute on function "api"."close_ledger_account"(uuid) to authenticated, service_role;
 
-create or replace function "api"."post_ledger_transaction"(tenant uuid, kind text, lines jsonb, reference_type text default null, reference_id text default null, memo text default null, idempotency_key text default null, effective_at timestamptz default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_ledger_transaction"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb) from public, anon;
-grant execute on function "api"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb) to authenticated, service_role;
+create or replace function "api"."post_ledger_transaction" (
+  tenant          uuid,
+  kind            text,
+  lines           jsonb,
+  reference_type  text        default null,
+  reference_id    text        default null,
+  memo            text        default null,
+  idempotency_key text        default null,
+  effective_at    timestamptz default null,
+  metadata        jsonb       default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_ledger_transaction"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."reverse_ledger_transaction"(transaction_id uuid, memo text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reverse_ledger_transaction"($1, $2) $$;
+revoke execute
+  on function
+    "api"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."post_ledger_transaction"(uuid, text, jsonb, text, text, text, text, timestamptz, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."reverse_ledger_transaction" (
+  transaction_id uuid,
+  memo           text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reverse_ledger_transaction"($1, $2) $$;
+
 revoke execute on function "api"."reverse_ledger_transaction"(uuid, text) from public, anon;
-grant execute on function "api"."reverse_ledger_transaction"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."place_ledger_hold"(account_id uuid, amount bigint, reference_type text default null, reference_id text default null, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."place_ledger_hold"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."place_ledger_hold"(uuid, bigint, text, text, timestamptz) from public, anon;
-grant execute on function "api"."place_ledger_hold"(uuid, bigint, text, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."reverse_ledger_transaction"(uuid, text)
+  to authenticated, service_role;
 
-create or replace function "api"."capture_ledger_hold"(hold_id uuid, to_account uuid, amount bigint default null, kind text default 'ledger.capture', memo text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."capture_ledger_hold"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."capture_ledger_hold"(uuid, uuid, bigint, text, text) from public, anon;
-grant execute on function "api"."capture_ledger_hold"(uuid, uuid, bigint, text, text) to authenticated, service_role;
+create or replace function "api"."place_ledger_hold" (
+  account_id     uuid,
+  amount         bigint,
+  reference_type text        default null,
+  reference_id   text        default null,
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."place_ledger_hold"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."release_ledger_hold"(hold_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_ledger_hold"($1) $$;
+revoke execute
+  on function "api"."place_ledger_hold"(uuid, bigint, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."place_ledger_hold"(uuid, bigint, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."capture_ledger_hold" (
+  hold_id    uuid,
+  to_account uuid,
+  amount     bigint default null,
+  kind       text   default 'ledger.capture',
+  memo       text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."capture_ledger_hold"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."capture_ledger_hold"(uuid, uuid, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."capture_ledger_hold"(uuid, uuid, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."release_ledger_hold" (
+  hold_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_ledger_hold"($1) $$;
+
 revoke execute on function "api"."release_ledger_hold"(uuid) from public, anon;
+
 grant execute on function "api"."release_ledger_hold"(uuid) to authenticated, service_role;
 
-create or replace function "api"."expire_ledger_holds"(max_rows integer default 500)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_ledger_holds"($1) $$;
+create or replace function "api"."expire_ledger_holds" (
+  max_rows integer default 500
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_ledger_holds"($1) $$;
+
 revoke execute on function "api"."expire_ledger_holds"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."expire_ledger_holds"(integer) to service_role;
 
-create or replace function "api"."list_ledger_accounts"(tenant uuid, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ledger_accounts"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_ledger_accounts"(uuid, text, text, text, integer) from public, anon;
-grant execute on function "api"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_ledger_accounts" (
+  tenant      uuid,
+  kind        text    default null,
+  holder_type text    default null,
+  holder_id   text    default null,
+  page_size   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ledger_accounts"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ledger_account_entries"($1, $2, $3, $4) $$;
-revoke execute on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
+revoke execute
+  on function "api"."list_ledger_accounts"(uuid, text, text, text, integer)
+  from public, anon;
 
-create or replace function "api"."get_ledger_transaction"(transaction_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ledger_transaction"($1) $$;
+grant execute
+  on function "api"."list_ledger_accounts"(uuid, text, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."ledger_account_entries" (
+  account_id uuid,
+  before     timestamptz default null,
+  before_id  uuid        default null,
+  page_size  integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ledger_account_entries"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."get_ledger_transaction" (
+  transaction_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ledger_transaction"($1) $$;
+
 revoke execute on function "api"."get_ledger_transaction"(uuid) from public, anon;
+
 grant execute on function "api"."get_ledger_transaction"(uuid) to authenticated, service_role;

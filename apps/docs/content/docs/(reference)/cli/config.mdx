@@ -346,7 +346,7 @@ passed to the provider's `permissionFilters`) and `calls`. It needs an
 
 ## Custom generators
 
-A generator is a plugin at `apiVersion: 2`. Build it with `defineGenerator` from
+A generator is a plugin at `apiVersion: 3`. Build it with `defineGenerator` from
 [`better-supabase/generators`](/docs/extending/generators):
 
 ```ts
@@ -378,19 +378,21 @@ unions. Everything in the input is frozen data that `structuredClone` copies. Th
 generator returns files, and `gen --check` covers them too.
 
 `gen` refuses a generator that targets another `apiVersion`, and the message
-names what changed from version 1: `config` is a view instead of the resolved
-config, `imports.runtime` replaces `runtimeImport`, `relativeImport` replaces
-`importPath`, and `provides: ["validators"]` replaces the `validators` flag on a
-file. A `pure` generator's files are cached in
+names what changed between versions (from version 2 to 3: schema-scoped
+metadata, `config.defaultSchema`, `provenance`, and domain element constraints
+`elementNotNull` and `elementBounds`). A `pure` generator's files are cached in
 `node_modules/.cache/better-supabase/generators` under its name, version, options
 and input, so a second `gen` with the same schema doesn't run it again.
 
-`gen` records the files it wrote in
-`node_modules/.cache/better-supabase/gen-manifest.json`. When a later run no
-longer writes one of them (you removed a generator or changed `output`), it
-deletes the file and lists it as removed, and `gen --check` reports it as no
-longer generated. Files that no earlier run wrote are never touched. Prove a
-generator with [`testGeneratorPlugin`](/docs/extending/conformance).
+`gen` records every generated file, its content hash and its producing task in
+`.better-supabase/gen-manifest.json` (format version 2, migrating automatically
+from the earlier `node_modules/.cache/better-supabase/gen-manifest.json`). When
+a later run no longer writes one of a task's files (you removed a generator or
+changed `output`), `gen` deletes the unmodified file and lists it as removed,
+and `gen --check` reports it as no longer generated. Partial `--only` runs
+preserve entries owned by unselected tasks, and files that no earlier run wrote
+or that you edited by hand are never overwritten or deleted. Prove a generator
+with [`testGeneratorPlugin`](/docs/extending/conformance).
 
 ## List the operations
 

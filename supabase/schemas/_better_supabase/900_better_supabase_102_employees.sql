@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:5910ea3f14a4ac1efec9e57a28bf86f937a6770b7f0e963ea09cd57bf62e7b44
+-- @bsb-hash sha256:438284834860b20c62ea55cd8ecbcaa2aa0cf27fd2efc50dcfdbdd00c2d68d78
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,112 +10,182 @@
 -- behind employees.view_sensitive.
 
 create table "better_supabase"."employees" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "name" text not null constraint bsb_employees_name_check check (length(trim("name")) between 1 and 200),
-  "email" text constraint bsb_employees_email_check check ("email" is null or length("email") <= 320),
-  "job_title" text constraint bsb_employees_job_title_check check ("job_title" is null or length("job_title") <= 200),
-  "team_id" uuid,
-  "manager_id" uuid references "better_supabase"."employees" ("id") on delete set null,
-  "employment_type" text not null default 'employee',
-  "status" text not null default 'preboarding' constraint bsb_employees_status_check check ("status" in ('preboarding', 'active', 'on_leave', 'offboarded')),
-  "start_date" date,
-  "end_date" date,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "user_id"         uuid        references auth.users (id) on delete set null,
+  "name"            text        not null constraint bsb_employees_name_check
+    check (length(trim("name")) between 1 and 200),
+  "email"           text        constraint bsb_employees_email_check
+    check ("email" is null or length("email") <= 320),
+  "job_title"       text        constraint bsb_employees_job_title_check
+    check ("job_title" is null or length("job_title") <= 200),
+  "team_id"         uuid,
+  "manager_id"      uuid        references "better_supabase"."employees" ("id") on delete set null,
+  "employment_type" text        not null default 'employee',
+  "status"          text        not null default 'preboarding' constraint bsb_employees_status_check
+    check ("status" in ('preboarding', 'active', 'on_leave', 'offboarded')),
+  "start_date"      date,
+  "end_date"        date,
   "offboard_reason" text,
-  "origin_type" text,
-  "origin_id" text,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "origin_type"     text,
+  "origin_id"       text,
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   constraint bsb_employees_check check ("manager_id" is null or "manager_id" <> "id"),
-  constraint bsb_employees_check1 check ("end_date" is null or "start_date" is null or "end_date" >= "start_date"),
+  constraint bsb_employees_check1
+    check ("end_date" is null or "start_date" is null or "end_date" >= "start_date"),
   constraint bsb_employees_check2 check (("origin_type" is null) = ("origin_id" is null))
 );
-create unique index employees_user_idx on "better_supabase"."employees" ("tenant_id", "user_id") where "user_id" is not null;
-create index employees_account_idx on "better_supabase"."employees" ("user_id") where "user_id" is not null;
-create unique index employees_origin_idx on "better_supabase"."employees" ("tenant_id", "origin_type", "origin_id") where "origin_id" is not null;
+
+create unique index employees_user_idx on "better_supabase"."employees" ("tenant_id", "user_id")
+  where "user_id" is not null;
+
+create index employees_account_idx on "better_supabase"."employees" ("user_id")
+  where "user_id" is not null;
+
+create unique index employees_origin_idx
+  on "better_supabase"."employees" ("tenant_id", "origin_type", "origin_id")
+  where "origin_id" is not null;
+
 create index employees_tenant_status_idx on "better_supabase"."employees" ("tenant_id", "status");
-create index employees_manager_idx on "better_supabase"."employees" ("manager_id") where "manager_id" is not null;
-alter table "better_supabase"."employees" enable row level security;
+
+create index employees_manager_idx on "better_supabase"."employees" ("manager_id")
+  where "manager_id" is not null;
+
+alter table "better_supabase"."employees"
+  enable row level security;
+
 revoke all on "better_supabase"."employees" from public, anon, authenticated;
+
 grant select on "better_supabase"."employees" to authenticated;
+
 grant all on "better_supabase"."employees" to service_role;
+
 create policy bsb_employees_read on "better_supabase"."employees"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))) or "user_id" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))) or "user_id"
+    = (select auth.uid()));
 
 -- Private details stay out of the directory: readable with
 -- employees.view_sensitive and by the employee.
 create table "better_supabase"."employee_private_details" (
-  "employee_id" uuid primary key references "better_supabase"."employees" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "user_id" uuid,
-  "national_id" text constraint bsb_employee_private_details_national_id_check check ("national_id" is null or length("national_id") <= 64),
-  "iban" text,
-  "birth_date" date,
-  "personal_email" text constraint bsb_employee_private_details_personal_email_check check ("personal_email" is null or length("personal_email") <= 320),
-  "phone" text constraint bsb_employee_private_details_phone_check check ("phone" is null or length("phone") <= 40),
-  "address" jsonb constraint bsb_employee_private_details_address_check check ("address" is null or jsonb_typeof("address") = 'object'),
-  "emergency_contacts" jsonb not null default '[]' constraint bsb_employee_private_details_emergency_contacts_check check (jsonb_typeof("emergency_contacts") = 'array'),
-  "offboarded_at" timestamptz,
-  "anonymized_at" timestamptz,
-  "updated_at" timestamptz not null default now(),
-  "updated_by" uuid
+  "employee_id"        uuid        primary key references "better_supabase"."employees" ("id")
+    on delete cascade,
+  "tenant_id"          uuid        not null,
+  "user_id"            uuid,
+  "national_id"        text        constraint bsb_employee_private_details_national_id_check
+    check ("national_id" is null or length("national_id") <= 64),
+  "iban"               text,
+  "birth_date"         date,
+  "personal_email"     text        constraint bsb_employee_private_details_personal_email_check
+    check ("personal_email" is null or length("personal_email") <= 320),
+  "phone"              text        constraint bsb_employee_private_details_phone_check
+    check ("phone" is null or length("phone") <= 40),
+  "address"            jsonb       constraint bsb_employee_private_details_address_check
+    check ("address" is null or jsonb_typeof("address") = 'object'),
+  "emergency_contacts" jsonb       not null default '[]'
+    constraint bsb_employee_private_details_emergency_contacts_check
+    check (jsonb_typeof("emergency_contacts") = 'array'),
+  "offboarded_at"      timestamptz,
+  "anonymized_at"      timestamptz,
+  "updated_at"         timestamptz not null default now(),
+  "updated_by"         uuid
 );
-create index employee_private_details_user_idx on "better_supabase"."employee_private_details" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."employee_private_details" enable row level security;
+
+create index employee_private_details_user_idx
+  on "better_supabase"."employee_private_details" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."employee_private_details"
+  enable row level security;
+
 revoke all on "better_supabase"."employee_private_details" from public, anon, authenticated;
+
 grant select on "better_supabase"."employee_private_details" to authenticated;
+
 grant all on "better_supabase"."employee_private_details" to service_role;
+
 create policy bsb_employee_private_details_read on "better_supabase"."employee_private_details"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or "user_id" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or
+    "user_id" = (select auth.uid()));
 
 -- Contract history: a new contract ends the one before it, and rows are
 -- never edited. Salary is in minor units of its currency.
 create table "better_supabase"."employee_contracts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "employee_id" uuid not null references "better_supabase"."employees" ("id") on delete cascade,
-  "starts_on" date not null,
-  "ends_on" date,
-  "hours_per_week" numeric(5, 2) constraint bsb_employee_contracts_hours_per_week_check check ("hours_per_week" is null or ("hours_per_week" > 0 and "hours_per_week" <= 168)),
-  "salary" bigint constraint bsb_employee_contracts_salary_check check ("salary" is null or "salary" >= 0),
-  "currency" text constraint bsb_employee_contracts_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "salary_period" text constraint bsb_employee_contracts_salary_period_check check ("salary_period" is null or "salary_period" in ('hour', 'week', 'month', 'year')),
-  "note" text,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "id"             uuid          primary key default gen_random_uuid(),
+  "tenant_id"      uuid          not null,
+  "employee_id"    uuid          not null references "better_supabase"."employees" ("id")
+    on delete cascade,
+  "starts_on"      date          not null,
+  "ends_on"        date,
+  "hours_per_week" numeric(5, 2) constraint bsb_employee_contracts_hours_per_week_check
+    check ("hours_per_week" is null or ("hours_per_week" > 0 and "hours_per_week" <= 168)),
+  "salary"         bigint        constraint bsb_employee_contracts_salary_check
+    check ("salary" is null or "salary" >= 0),
+  "currency"       text          constraint bsb_employee_contracts_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "salary_period"  text          constraint bsb_employee_contracts_salary_period_check
+    check ("salary_period" is null or "salary_period" in ('hour', 'week', 'month', 'year')),
+  "note"           text,
+  "created_by"     uuid,
+  "created_at"     timestamptz   not null default now(),
   constraint bsb_employee_contracts_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_employee_contracts_check1 check (("salary" is null) = ("currency" is null))
 );
-create index employee_contracts_employee_idx on "better_supabase"."employee_contracts" ("employee_id", "starts_on" desc);
-alter table "better_supabase"."employee_contracts" enable row level security;
-revoke all on "better_supabase"."employee_contracts" from public, anon, authenticated;
-grant select on "better_supabase"."employee_contracts" to authenticated;
-grant all on "better_supabase"."employee_contracts" to service_role;
-create policy bsb_employee_contracts_read on "better_supabase"."employee_contracts"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or exists (
-  select 1 from "better_supabase"."employees" x where x."id" = "employee_id" and x."user_id" = (select auth.uid())));
 
-alter table "better_supabase"."employees" add constraint "bsb_employees_email_lower"
+create index employee_contracts_employee_idx
+  on "better_supabase"."employee_contracts" ("employee_id", "starts_on" desc);
+
+alter table "better_supabase"."employee_contracts"
+  enable row level security;
+
+revoke all on "better_supabase"."employee_contracts" from public, anon, authenticated;
+
+grant select on "better_supabase"."employee_contracts" to authenticated;
+
+grant all on "better_supabase"."employee_contracts" to service_role;
+
+create policy bsb_employee_contracts_read on "better_supabase"."employee_contracts"
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or
+    exists (
+  select 1 from "better_supabase"."employees" x
+    where x."id" = "employee_id" and x."user_id" = (select auth.uid())));
+
+alter table "better_supabase"."employees"
+  add constraint "bsb_employees_email_lower"
   check ("email" = lower("email"));
-alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_personal_email_lower"
+
+alter table "better_supabase"."employee_private_details"
+  add constraint "bsb_employees_personal_email_lower"
   check ("personal_email" = lower("personal_email"));
-alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_phone_e164"
+
+alter table "better_supabase"."employee_private_details"
+  add constraint "bsb_employees_phone_e164"
   check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
-alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_iban_valid"
-  check ("iban" is null or ("iban" = upper("iban") and "iban" !~ '\s' and better_supabase.validate_iban("iban")));
+
+alter table "better_supabase"."employee_private_details"
+  add constraint "bsb_employees_iban_valid"
+  check
+    ("iban" is null or ("iban" = upper("iban") and "iban" !~ '\s' and
+    better_supabase.validate_iban("iban")));
+
 -- A manager is an employee of the same organization and never one of the
 -- employee's own reports, so the org chart stays a tree.
 create or replace function better_supabase.bsb_employee_manager_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."manager_id" is null then
     return new;
@@ -139,17 +209,23 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_employee_manager_guard() from public, anon, authenticated;
-create trigger bsb_employee_manager_guard before insert or update of "manager_id" on "better_supabase"."employees"
-for each row execute function better_supabase.bsb_employee_manager_guard();
+
+revoke execute
+  on function better_supabase.bsb_employee_manager_guard()
+  from public, anon, authenticated;
+
+create trigger bsb_employee_manager_guard
+  before insert or update of "manager_id" on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.bsb_employee_manager_guard();
 
 -- The private details carry the employee's user, so the employee reads them.
 create or replace function better_supabase.bsb_employee_user_mirror()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."employee_private_details" x set "user_id" = new."user_id"
   where x."employee_id" = new."id"
@@ -157,23 +233,35 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_employee_user_mirror() from public, anon, authenticated;
-create trigger bsb_employee_user_mirror after update of "user_id" on "better_supabase"."employees"
-for each row execute function better_supabase.bsb_employee_user_mirror();
-create trigger "bsb_approval_memo" after insert or update or delete on "better_supabase"."employees"
-  for each statement execute function "better_supabase"."approval_memo_bump"();
+
+revoke execute
+  on function better_supabase.bsb_employee_user_mirror()
+  from public, anon, authenticated;
+
+create trigger bsb_employee_user_mirror
+  after update of "user_id" on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.bsb_employee_user_mirror();
+
+create trigger "bsb_approval_memo"
+  after insert or update or delete on "better_supabase"."employees"
+  for each statement
+  execute function "better_supabase"."approval_memo_bump"();
 
 -- The organization's employees as a keyset page, by name (ADR 1077). Needs
 -- employees.read. filters is { status, employmentType, teamId, managerId,
 -- userId (each a value or a list), search, sort (name, startDate), direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_employees"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_employees" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_employees.filters, '{}'::jsonb);
@@ -409,18 +497,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_employees"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_employees"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_employees"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One employee by id. Needs employees.read, or being the employee or one of
 -- their managers.
-create or replace function "better_supabase"."get_employee"(employee uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_employee" (
+  employee uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."employees";
 begin
@@ -437,7 +531,9 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_employee"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_employee"(uuid) to authenticated, service_role;
 
 -- Creates an employee. attrs: name (required), email, userId, jobTitle,
@@ -445,12 +541,15 @@ grant execute on function "better_supabase"."get_employee"(uuid) to authenticate
 -- ({ type, id }) and the extra columns. With an origin, creating again
 -- returns the same employee. The status defaults to preboarding before the
 -- start date and active from it.
-create or replace function "better_supabase"."create_employee"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_employee" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."employees";
   v_status text;
@@ -528,8 +627,12 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_employee"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_employee"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_employee"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Applies a batch of { employeeId, field, value, expectedUpdatedAt }
 -- changes, each on its own: a change that fails is rejected with its reason
@@ -540,12 +643,15 @@ grant execute on function "better_supabase"."create_employee"(uuid, jsonb) to au
 -- rehires them. Returns { accepted: [{ employeeId, field }], rejected:
 -- [{ employeeId, field, hint, reason }] }.
 
-create or replace function "better_supabase"."update_employees"(changes jsonb, atomic boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_employees" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_change jsonb;
   v_id uuid;
@@ -672,19 +778,27 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_employees"(jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."update_employees"(jsonb, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_employees"(jsonb, boolean)
+  to authenticated, service_role;
 
 -- Ends an employment: the status becomes offboarded and the end date is
 -- set (today by default). With offboarding.reports "manager", the
 -- employee's reports move to their manager. Offboarding an offboarded
 -- employee returns them unchanged.
-create or replace function "better_supabase"."offboard_employee"(employee uuid, end_date date, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."offboard_employee" (
+  employee uuid,
+  end_date date,
+  reason   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."employees";
   v_report "better_supabase"."employees";
@@ -735,8 +849,12 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."offboard_employee"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."offboard_employee"(uuid, date, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."offboard_employee"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Removes an employee for good, with their private details and contracts, for
 -- one created by mistake: offboard_employee is how an employment ends. Needs
@@ -744,12 +862,14 @@ grant execute on function "better_supabase"."offboard_employee"(uuid, date, text
 -- offboarding.reports "manager", their reports move to the employee's
 -- manager; otherwise they are left without one. Fails with EMPLOYEE_IN_USE
 -- while another block's rows still refer to the employee.
-create or replace function "better_supabase"."purge_employee"(employee uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_employee" (
+  employee uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."employees";
   v_report "better_supabase"."employees";
@@ -795,20 +915,25 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_employee"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_employee"(uuid) to authenticated, service_role;
 
 -- The org chart under root, or under every employee without a manager when
 -- root is null: current employees with their depth and number of direct
 -- reports, ordered for display. Without employees.read the caller sees
 -- the chart under themselves or under one of their reports.
-create or replace function "better_supabase"."org_chart"(tenant uuid, root uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."org_chart" (
+  tenant uuid,
+  root   uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', org_chart.tenant, 'employees.read'), false) or (org_chart.root is not null and exists (
     with recursive up (id, manager) as (
@@ -835,19 +960,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."org_chart"(uuid, uuid) from public, anon;
+
 grant execute on function "better_supabase"."org_chart"(uuid, uuid) to authenticated, service_role;
 
 -- A manager's current reports: direct ones (depth 1), or everyone under
 -- them with indirect. Managers read their own reports without
 -- employees.read.
-create or replace function "better_supabase"."reports_of"(manager uuid, indirect boolean)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reports_of" (
+  manager  uuid,
+  indirect boolean
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -876,20 +1006,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."reports_of"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."reports_of"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reports_of"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The employee for a hired application, in preboarding: the name comes from
 -- the candidate's record in config.recordTypes, and the job title, team and
 -- employment type from the job. attrs overrides any of them. Calling it
 -- again returns the same employee, and with the relations module the
 -- employee is created_from the application.
-create or replace function "better_supabase"."employee_from_application"(application uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."employee_from_application" (
+  application uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_application "better_supabase"."applications";
   v_job "better_supabase"."job_openings";
@@ -988,20 +1125,31 @@ begin
     || jsonb_build_object('origin', jsonb_build_object('type', 'application', 'id', v_application."id"::text)));
 end;
 $$;
-revoke execute on function "better_supabase"."employee_from_application"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."employee_from_application"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."employee_from_application"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."employee_from_application"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Offboards the employee, cancels their active enrollments and releases their
 -- open shift assignments that start from today to window_days days ahead, in
 -- one transaction. Steps that are already done change nothing, so it can run
 -- again. Returns the employee, and how many enrollments and assignments it
 -- ended.
-create or replace function "better_supabase"."offboard_with_work"(employee uuid, end_date date, reason text, window_days integer default 30)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."offboard_with_work" (
+  employee    uuid,
+  end_date    date,
+  reason      text,
+  window_days integer default 30
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_employee jsonb;
   v_user uuid;
@@ -1035,19 +1183,29 @@ begin
   return jsonb_build_object('employee', v_employee, 'enrollments', v_enrollments, 'assignments', v_assignments);
 end;
 $$;
-revoke execute on function "better_supabase"."offboard_with_work"(uuid, date, text, integer) from public, anon;
-grant execute on function "better_supabase"."offboard_with_work"(uuid, date, text, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."offboard_with_work"(uuid, date, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."offboard_with_work"(uuid, date, text, integer)
+  to authenticated, service_role;
 
 -- Creates the employee (attrs as create_employee), enrolls them in the program
 -- and sets the enrollment dates ({ startsAt?, endsAt? }, optional), in one
 -- transaction. Returns { employee, enrollment }.
-create or replace function "better_supabase"."onboard_with_program"(tenant uuid, attrs jsonb, program text, dates jsonb default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."onboard_with_program" (
+  tenant  uuid,
+  attrs   jsonb,
+  program text,
+  dates   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_employee jsonb;
   v_enrollment jsonb;
@@ -1060,17 +1218,25 @@ begin
   return jsonb_build_object('employee', v_employee, 'enrollment', v_enrollment);
 end;
 $$;
-revoke execute on function "better_supabase"."onboard_with_program"(uuid, jsonb, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."onboard_with_program"(uuid, jsonb, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."onboard_with_program"(uuid, jsonb, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."onboard_with_program"(uuid, jsonb, text, jsonb)
+  to authenticated, service_role;
 
 -- An employee's private details, or null when none are saved.
-create or replace function "better_supabase"."employee_private_details"(employee uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."employee_private_details" (
+  employee uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_employee "better_supabase"."employees";
   v_row "better_supabase"."employee_private_details";
@@ -1086,18 +1252,25 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."employee_private_details"(uuid) from public, anon;
-grant execute on function "better_supabase"."employee_private_details"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."employee_private_details"(uuid)
+  to authenticated, service_role;
 
 -- Saves the keys attrs sets: nationalId, iban, birthDate, personalEmail,
 -- phone, address (an object) and emergencyContacts (a list); null clears
 -- one. The employee edits their own details too.
-create or replace function "better_supabase"."upsert_employee_private_details"(employee uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_employee_private_details" (
+  employee uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_employee "better_supabase"."employees";
   v_row "better_supabase"."employee_private_details";
@@ -1133,18 +1306,26 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_employee_private_details"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_employee_private_details"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_employee_private_details"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_employee_private_details"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An employee's contracts, the newest first. Salaries are minor units as
 -- text.
-create or replace function "better_supabase"."employee_contracts"(employee uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."employee_contracts" (
+  employee uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_employee "better_supabase"."employees";
 begin
@@ -1156,19 +1337,26 @@ begin
     from "better_supabase"."employee_contracts" x where x."employee_id" = v_employee."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."employee_contracts"(uuid) from public, anon;
-grant execute on function "better_supabase"."employee_contracts"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."employee_contracts"(uuid)
+  to authenticated, service_role;
 
 -- Adds a contract: startsOn (required), endsOn, hoursPerWeek, salary
 -- (minor units) with currency, salaryPeriod (hour, week, month or year)
 -- and note. It starts after the latest contract, which ends the day
 -- before. Needs employees.write and employees.view_sensitive.
-create or replace function "better_supabase"."create_employee_contract"(employee uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_employee_contract" (
+  employee uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_employee "better_supabase"."employees";
   v_row "better_supabase"."employee_contracts";
@@ -1201,20 +1389,29 @@ begin
   return to_jsonb(v_row) || jsonb_build_object('salary', v_row."salary"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."create_employee_contract"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_employee_contract"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_employee_contract"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_employee_contract"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- time_entries.employee_id: the employee behind the row's user, kept in step with
 -- employees by the two triggers below.
-alter table "better_supabase"."time_entries" add column employee_id uuid references "better_supabase"."employees" ("id") on delete set null;
-create index "time_entries_employee_idx" on "better_supabase"."time_entries" (employee_id) where employee_id is not null;
+alter table "better_supabase"."time_entries"
+  add column employee_id uuid references "better_supabase"."employees" ("id") on delete set null;
+
+create index "time_entries_employee_idx" on "better_supabase"."time_entries" (employee_id)
+  where employee_id is not null;
 
 create or replace function better_supabase.bsb_time_entries_employee()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   new.employee_id := (
     select x."id" from "better_supabase"."employees" x
@@ -1223,16 +1420,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_time_entries_employee() from public, anon, authenticated;
-create trigger bsb_time_entries_employee before insert or update of "user_id" on "better_supabase"."time_entries"
-for each row execute function better_supabase.bsb_time_entries_employee();
+
+revoke execute
+  on function better_supabase.bsb_time_entries_employee()
+  from public, anon, authenticated;
+
+create trigger bsb_time_entries_employee
+  before insert or update of "user_id" on "better_supabase"."time_entries"
+  for each row
+  execute function better_supabase.bsb_time_entries_employee();
 
 create or replace function better_supabase.bsb_time_entries_employee_sync()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' and old."user_id" is not null then
     update "better_supabase"."time_entries" set employee_id = null
@@ -1246,22 +1449,29 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_time_entries_employee_sync() from public, anon, authenticated;
-create trigger bsb_time_entries_employee_sync after insert or update of "user_id" on "better_supabase"."employees"
-for each row execute function better_supabase.bsb_time_entries_employee_sync();
 
-alter table "better_supabase"."team_members" add constraint "team_members_employee_fkey"
+revoke execute
+  on function better_supabase.bsb_time_entries_employee_sync()
+  from public, anon, authenticated;
+
+create trigger bsb_time_entries_employee_sync
+  after insert or update of "user_id" on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.bsb_time_entries_employee_sync();
+
+alter table "better_supabase"."team_members"
+  add constraint "team_members_employee_fkey"
   foreign key ("employee_id") references "better_supabase"."employees" ("id") on delete cascade;
 
 -- The employee's team rows carry the employee's account while it is a member
 -- of the organization; linking an account merges that user's own rows.
 -- Setting the team adds a row for it; the row of the previous team stays.
 create or replace function better_supabase.bsb_employee_team_members()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid;
 begin
@@ -1296,18 +1506,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_employee_team_members() from public, anon, authenticated;
-create trigger bsb_employee_team_members after insert or update of "user_id", "team_id" on "better_supabase"."employees"
-for each row execute function better_supabase.bsb_employee_team_members();
+
+revoke execute
+  on function better_supabase.bsb_employee_team_members()
+  from public, anon, authenticated;
+
+create trigger bsb_employee_team_members
+  after insert or update of "user_id", "team_id" on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.bsb_employee_team_members();
 
 -- The employee status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_employee_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1329,17 +1545,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_employee_status"() from public, anon, authenticated;
-create trigger "bsb_employee_status_guard" after update on "better_supabase"."employees"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_employee_status"();
+
+revoke execute
+  on function "better_supabase"."guard_employee_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_employee_status_guard"
+  after update on "better_supabase"."employees"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_employee_status"();
+
 -- Records each employee status change. An import records none.
 create or replace function "better_supabase"."record_employee_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1353,227 +1576,381 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_employee_status"() from public, anon, authenticated;
-create trigger "bsb_employee_status_record" after update on "better_supabase"."employees"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_employee_status"();
+
+revoke execute
+  on function "better_supabase"."record_employee_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_employee_status_record"
+  after update on "better_supabase"."employees"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_employee_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."employees" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."employees"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))) or "user_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read'))) or
+      "user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."employees" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."employees"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."employees" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."employees"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."employees" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."employees"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."employee_private_details" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."employee_private_details"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or "user_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive')))
+      or "user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."employee_private_details" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."employee_private_details"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."employee_private_details" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."employee_private_details"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."employee_private_details" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."employee_private_details"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."employee_contracts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."employee_contracts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or exists (
-  select 1 from "better_supabase"."employees" x where x."id" = "employee_id" and x."user_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive')))
+      or exists (
+  select 1 from "better_supabase"."employees" x
+    where x."id" = "employee_id" and x."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."employee_contracts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."employee_contracts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."employee_contracts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."employee_contracts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("tenant_id");
+create index "employee_private_details_tenant_idx"
+  on "better_supabase"."employee_private_details" ("tenant_id");
+
 create index "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."employees"
+create trigger bsb_updated_at
+  before update on "better_supabase"."employees"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."employee_private_details"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."employee_private_details"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_employee_index"
   after insert or delete on "better_supabase"."employees"
-  for each row execute function "better_supabase"."search_index_row"('employee', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('employee', 'id');
+
 create trigger "bsb_search_employee_index_u"
   after update of "id", "tenant_id", "name", "email", "job_title" on "better_supabase"."employees"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."email" is distinct from new."email" or old."job_title" is distinct from new."job_title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."email" is distinct from new."email" or
+    old."job_title" is distinct from new."job_title")
   execute function "better_supabase"."search_index_row"('employee', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.employees deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"employee","event_prefix":"employee"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.employees deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"employee","event_prefix":"employee"}');
 
 -- blocks.employees.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."page_employees"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_employees"($1, $2) $$;
+create or replace function "api"."page_employees" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_employees"($1, $2) $$;
+
 revoke execute on function "api"."page_employees"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_employees"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_employee"(employee uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_employee"($1) $$;
+create or replace function "api"."get_employee" (
+  employee uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_employee"($1) $$;
+
 revoke execute on function "api"."get_employee"(uuid) from public, anon;
+
 grant execute on function "api"."get_employee"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_employee"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_employee"($1, $2) $$;
+create or replace function "api"."create_employee" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_employee"($1, $2) $$;
+
 revoke execute on function "api"."create_employee"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_employee"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_employees"(changes jsonb, atomic boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_employees"($1, $2) $$;
+create or replace function "api"."update_employees" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_employees"($1, $2) $$;
+
 revoke execute on function "api"."update_employees"(jsonb, boolean) from public, anon;
+
 grant execute on function "api"."update_employees"(jsonb, boolean) to authenticated, service_role;
 
-create or replace function "api"."offboard_employee"(employee uuid, end_date date, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."offboard_employee"($1, $2, $3) $$;
+create or replace function "api"."offboard_employee" (
+  employee uuid,
+  end_date date,
+  reason   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."offboard_employee"($1, $2, $3) $$;
+
 revoke execute on function "api"."offboard_employee"(uuid, date, text) from public, anon;
+
 grant execute on function "api"."offboard_employee"(uuid, date, text) to authenticated, service_role;
 
-create or replace function "api"."purge_employee"(employee uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_employee"($1) $$;
+create or replace function "api"."purge_employee" (
+  employee uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_employee"($1) $$;
+
 revoke execute on function "api"."purge_employee"(uuid) from public, anon;
+
 grant execute on function "api"."purge_employee"(uuid) to authenticated, service_role;
 
-create or replace function "api"."org_chart"(tenant uuid, root uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."org_chart"($1, $2) $$;
+create or replace function "api"."org_chart" (
+  tenant uuid,
+  root   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."org_chart"($1, $2) $$;
+
 revoke execute on function "api"."org_chart"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."org_chart"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."reports_of"(manager uuid, indirect boolean)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reports_of"($1, $2) $$;
+create or replace function "api"."reports_of" (
+  manager  uuid,
+  indirect boolean
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reports_of"($1, $2) $$;
+
 revoke execute on function "api"."reports_of"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."reports_of"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."employee_from_application"(application uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."employee_from_application"($1, $2) $$;
+create or replace function "api"."employee_from_application" (
+  application uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."employee_from_application"($1, $2) $$;
+
 revoke execute on function "api"."employee_from_application"(uuid, jsonb) from public, anon;
-grant execute on function "api"."employee_from_application"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."offboard_with_work"(employee uuid, end_date date, reason text, window_days integer default 30)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."offboard_with_work"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."employee_from_application"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."offboard_with_work" (
+  employee    uuid,
+  end_date    date,
+  reason      text,
+  window_days integer default 30
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."offboard_with_work"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."offboard_with_work"(uuid, date, text, integer) from public, anon;
-grant execute on function "api"."offboard_with_work"(uuid, date, text, integer) to authenticated, service_role;
 
-create or replace function "api"."onboard_with_program"(tenant uuid, attrs jsonb, program text, dates jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."onboard_with_program"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."offboard_with_work"(uuid, date, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."onboard_with_program" (
+  tenant  uuid,
+  attrs   jsonb,
+  program text,
+  dates   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."onboard_with_program"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."onboard_with_program"(uuid, jsonb, text, jsonb) from public, anon;
-grant execute on function "api"."onboard_with_program"(uuid, jsonb, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."employee_private_details"(employee uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."employee_private_details"($1) $$;
+grant execute
+  on function "api"."onboard_with_program"(uuid, jsonb, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."employee_private_details" (
+  employee uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."employee_private_details"($1) $$;
+
 revoke execute on function "api"."employee_private_details"(uuid) from public, anon;
+
 grant execute on function "api"."employee_private_details"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_employee_private_details"(employee uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_employee_private_details"($1, $2) $$;
-revoke execute on function "api"."upsert_employee_private_details"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_employee_private_details"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_employee_private_details" (
+  employee uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_employee_private_details"($1, $2) $$;
 
-create or replace function "api"."employee_contracts"(employee uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."employee_contracts"($1) $$;
+revoke execute on function "api"."upsert_employee_private_details"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_employee_private_details"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."employee_contracts" (
+  employee uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."employee_contracts"($1) $$;
+
 revoke execute on function "api"."employee_contracts"(uuid) from public, anon;
+
 grant execute on function "api"."employee_contracts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_employee_contract"(employee uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_employee_contract"($1, $2) $$;
+create or replace function "api"."create_employee_contract" (
+  employee uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_employee_contract"($1, $2) $$;
+
 revoke execute on function "api"."create_employee_contract"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_employee_contract"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "api"."create_employee_contract"(uuid, jsonb)
+  to authenticated, service_role;

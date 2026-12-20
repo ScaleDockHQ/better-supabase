@@ -451,7 +451,7 @@ const DROP_POLICY = new RegExp(
 );
 
 const CREATE_TRIGGER = new RegExp(
-  String.raw`^create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+(${IDENT})[\s\S]*?\son\s+${QUALIFIED}\b`,
+  String.raw`^create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+(${IDENT})[\s\S]*?\son\s+${QUALIFIED}(?=\s|;|$)`,
   "iu",
 );
 

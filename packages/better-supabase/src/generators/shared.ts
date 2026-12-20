@@ -693,6 +693,12 @@ function fieldOf(column: ColumnMeta): FieldSpec {
     ...spec,
     ...(column.nullable ? { nullable: true } : {}),
     ...(column.array ? { array: true } : {}),
+    ...(column.elementNotNull === undefined
+      ? {}
+      : { elementNotNull: column.elementNotNull }),
+    ...(column.elementBounds === undefined
+      ? {}
+      : { elementBounds: pick(column.elementBounds, FIELD_BOUNDS) }),
     ...pick(column, FIELD_BOUNDS),
   };
 }
@@ -712,6 +718,12 @@ export function fieldSpec(plan: FieldPlan, docs: FieldDocs): FieldSpec {
     ...(plan.nullable ? { nullable: true } : {}),
     ...(plan.optional ? { optional: true } : {}),
     ...(plan.column.array ? { array: true } : {}),
+    ...(plan.column.elementNotNull === undefined
+      ? {}
+      : { elementNotNull: plan.column.elementNotNull }),
+    ...(plan.column.elementBounds === undefined
+      ? {}
+      : { elementBounds: pick(plan.column.elementBounds, FIELD_BOUNDS) }),
     ...(plan.managed ? { readOnly: true } : {}),
     ...pick(plan.column, FIELD_BOUNDS),
     ...docs,

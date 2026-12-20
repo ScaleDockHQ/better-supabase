@@ -1,6 +1,6 @@
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:3b5e8e80b35907001ad6907e462b4292fad316cbeac5e7b08955e4976a54ab08
+-- @bsb-hash sha256:62665fcc56df37090cc68252f3b5a7124dcd0008381ddca61818402b0e292e1e
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,110 +9,158 @@
 -- interviews, and a hire event the app turns into an employee.
 
 create table "better_supabase"."job_openings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_job_openings_title_check check (length("title") >= 1 and length("title") <= 200),
-  "team_id" uuid,
-  "location" text,
-  "employment_type" text,
-  "description" text,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "title"             text        not null constraint bsb_job_openings_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "team_id"           uuid,
+  "location"          text,
+  "employment_type"   text,
+  "description"       text,
   "hiring_manager_id" uuid,
-  "status" text not null default 'draft' constraint bsb_job_openings_status_check check ("status" in ('draft', 'open', 'closed')),
-  "opened_at" timestamptz,
-  "closed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "status"            text        not null default 'draft' constraint bsb_job_openings_status_check
+    check ("status" in ('draft', 'open', 'closed')),
+  "opened_at"         timestamptz,
+  "closed_at"         timestamptz,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now()
 );
+
 create index jobs_tenant_status_idx on "better_supabase"."job_openings" ("tenant_id", "status");
-alter table "better_supabase"."job_openings" enable row level security;
+
+alter table "better_supabase"."job_openings"
+  enable row level security;
+
 revoke all on "better_supabase"."job_openings" from public, anon, authenticated;
+
 grant select on "better_supabase"."job_openings" to authenticated;
+
 grant all on "better_supabase"."job_openings" to service_role;
+
 create policy bsb_jobs_read on "better_supabase"."job_openings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 create table "better_supabase"."applications" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "job_id" uuid not null references "better_supabase"."job_openings" ("id") on delete cascade,
-  "candidate_type" text not null,
-  "candidate_id" text not null,
-  "source" text,
-  "owner_id" uuid,
-  "pipeline_id" uuid,
-  "stage_id" uuid,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "job_id"           uuid        not null references "better_supabase"."job_openings" ("id")
+    on delete cascade,
+  "candidate_type"   text        not null,
+  "candidate_id"     text        not null,
+  "source"           text,
+  "owner_id"         uuid,
+  "pipeline_id"      uuid,
+  "stage_id"         uuid,
   "stage_entered_at" timestamptz,
-  "state" text not null default 'active' constraint bsb_applications_state_check check ("state" in ('active', 'hired', 'rejected', 'withdrawn')),
+  "state"            text        not null default 'active' constraint bsb_applications_state_check
+    check ("state" in ('active', 'hired', 'rejected', 'withdrawn')),
   "rejection_reason" text,
-  "hired_at" timestamptz,
-  "rank" text collate "C" not null default 'V',
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "hired_at"         timestamptz,
+  "rank"             text        collate "C" not null default 'V',
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   unique ("job_id", "candidate_type", "candidate_id")
 );
-create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+
+create index applications_board_idx
+  on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+
 create index applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
-create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
-alter table "better_supabase"."applications" enable row level security;
+
+create index applications_candidate_idx
+  on "better_supabase"."applications" ("candidate_type", "candidate_id");
+
+alter table "better_supabase"."applications"
+  enable row level security;
+
 revoke all on "better_supabase"."applications" from public, anon, authenticated;
+
 grant select on "better_supabase"."applications" to authenticated;
+
 grant all on "better_supabase"."applications" to service_role;
+
 create policy bsb_applications_read on "better_supabase"."applications"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 create table "better_supabase"."application_scorecards" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "application_id" uuid not null references "better_supabase"."applications" ("id") on delete cascade,
-  "stage_id" uuid,
-  "reviewer_id" uuid not null,
-  "rating" smallint not null constraint bsb_application_scorecards_rating_check check ("rating" >= 1 and "rating" <= 4),
-  "recommendation" text not null constraint bsb_application_scorecards_recommendation_check check ("recommendation" in ('strong_no', 'no', 'yes', 'strong_yes')),
-  "notes" text,
-  "submitted_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "application_id" uuid        not null references "better_supabase"."applications" ("id")
+    on delete cascade,
+  "stage_id"       uuid,
+  "reviewer_id"    uuid        not null,
+  "rating"         smallint    not null constraint bsb_application_scorecards_rating_check
+    check ("rating" >= 1 and "rating" <= 4),
+  "recommendation" text        not null constraint bsb_application_scorecards_recommendation_check
+    check ("recommendation" in ('strong_no', 'no', 'yes', 'strong_yes')),
+  "notes"          text,
+  "submitted_at"   timestamptz not null default now(),
   unique nulls not distinct ("application_id", "stage_id", "reviewer_id")
 );
-create index application_scorecards_reviewer_idx on "better_supabase"."application_scorecards" ("reviewer_id");
-alter table "better_supabase"."application_scorecards" enable row level security;
+
+create index application_scorecards_reviewer_idx
+  on "better_supabase"."application_scorecards" ("reviewer_id");
+
+alter table "better_supabase"."application_scorecards"
+  enable row level security;
+
 revoke all on "better_supabase"."application_scorecards" from public, anon, authenticated;
+
 grant select on "better_supabase"."application_scorecards" to authenticated;
+
 grant all on "better_supabase"."application_scorecards" to service_role;
+
 create policy bsb_application_scorecards_read on "better_supabase"."application_scorecards"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 create table "better_supabase"."interviews" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "application_id" uuid not null references "better_supabase"."applications" ("id") on delete cascade,
-  "kind" text,
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
-  "location" text,
-  "interviewer_user_ids" uuid[] not null default '{}',
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
+  "application_id"       uuid        not null references "better_supabase"."applications" ("id")
+    on delete cascade,
+  "kind"                 text,
+  "starts_at"            timestamptz not null,
+  "ends_at"              timestamptz not null,
+  "location"             text,
+  "interviewer_user_ids" uuid[]      not null default '{}',
+  "created_by"           uuid,
+  "created_at"           timestamptz not null default now(),
   constraint bsb_interviews_check check ("ends_at" > "starts_at")
 );
-create index interviews_application_idx on "better_supabase"."interviews" ("application_id", "starts_at");
-alter table "better_supabase"."interviews" enable row level security;
+
+create index interviews_application_idx
+  on "better_supabase"."interviews" ("application_id", "starts_at");
+
+alter table "better_supabase"."interviews"
+  enable row level security;
+
 revoke all on "better_supabase"."interviews" from public, anon, authenticated;
+
 grant select on "better_supabase"."interviews" to authenticated;
+
 grant all on "better_supabase"."interviews" to service_role;
+
 create policy bsb_interviews_read on "better_supabase"."interviews"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))) or (select auth.uid()) = any ("interviewer_user_ids"));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))) or (select
+    auth.uid()) = any ("interviewer_user_ids"));
 
 -- A rejected, withdrawn or hired application records its event and its
 -- time; reopening clears them.
 create or replace function better_supabase.bsb_application_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."state" is not distinct from old."state" then
     new."updated_at" := now();
@@ -132,19 +180,27 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_application_guard() from public, anon, authenticated;
-create trigger bsb_application_guard before update of "state" on "better_supabase"."applications"
-for each row execute function better_supabase.bsb_application_guard();
+
+create trigger bsb_application_guard
+  before update of "state" on "better_supabase"."applications"
+  for each row
+  execute function better_supabase.bsb_application_guard();
 
 -- Creates or changes a job: title, teamId, location, employmentType,
 -- description, hiringManagerId, fields (the extra columns by name); and
 -- status draft, open or closed.
-create or replace function "better_supabase"."upsert_job"(tenant uuid, job uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_job" (
+  tenant uuid,
+  job    uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_job "better_supabase"."job_openings";
   v_was text;
@@ -200,18 +256,27 @@ begin
   return to_jsonb(v_job);
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_job"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_job"(uuid, uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_job"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- An application of a candidate (a record in config.recordTypes, a person by
 -- default) to an open job. Applying again returns the same application.
 
-create or replace function "better_supabase"."apply_to_job"(job uuid, candidate jsonb, source text, owner uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_to_job" (
+  job       uuid,
+  candidate jsonb,
+  source    text,
+  owner     uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_job "better_supabase"."job_openings";
   v_row "better_supabase"."applications";
@@ -317,18 +382,28 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uuid) from public, anon;
-grant execute on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."apply_to_job"(uuid, jsonb, text, uuid)
+  to authenticated, service_role;
 
 -- Ends an application: hired, rejected (with a reason) or withdrawn. It
 -- moves to the job pipeline's first stage of that category.
 -- @bsb-human-only
-create or replace function "better_supabase"."close_application"(application uuid, outcome text, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_application" (
+  application uuid,
+  outcome     text,
+  reason      text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."applications";
   v_stage uuid;
@@ -402,19 +477,28 @@ begin
   return (select to_jsonb(x) from "better_supabase"."applications" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_application"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."close_application"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_application"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The caller's scorecard on an application at its current stage: a rating
 -- from 1 to 4 and a recommendation. Submitting again replaces it.
 -- An interviewer scores only while a member of the organization.
 -- @bsb-human-only
-create or replace function "better_supabase"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_scorecard" (
+  application    uuid,
+  rating         integer,
+  recommendation text,
+  notes          text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."applications";
   v_card "better_supabase"."application_scorecards";
@@ -447,17 +531,30 @@ begin
   return to_jsonb(v_card);
 end;
 $$;
-revoke execute on function "better_supabase"."submit_scorecard"(uuid, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."submit_scorecard"(uuid, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."submit_scorecard"(uuid, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."submit_scorecard"(uuid, integer, text, text)
+  to authenticated, service_role;
 
 -- Schedules an interview; the interviewers can read it and score the
 -- application.
-create or replace function "better_supabase"."schedule_interview"(application uuid, starts_at timestamptz, ends_at timestamptz, interviewers uuid[], kind text, location text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_interview" (
+  application  uuid,
+  starts_at    timestamptz,
+  ends_at      timestamptz,
+  interviewers uuid[],
+  kind         text,
+  location     text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."applications";
   v_interview "better_supabase"."interviews";
@@ -484,148 +581,221 @@ begin
   return to_jsonb(v_interview);
 end;
 $$;
-revoke execute on function "better_supabase"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text)
+  to authenticated, service_role;
 
 -- An application with its scorecards and interviews, and the average
 -- rating and recommendations per stage.
-create or replace function "better_supabase"."application_detail"(application uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."application_detail" (
+  application uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object(
     'scorecards', coalesce((select jsonb_agg(to_jsonb(c) order by c."submitted_at") from "better_supabase"."application_scorecards" c where c."application_id" = x."id"), '[]'::jsonb),
     'interviews', coalesce((select jsonb_agg(to_jsonb(i) order by i."starts_at") from "better_supabase"."interviews" i where i."application_id" = x."id"), '[]'::jsonb),
     'averageRating', (select round(avg(c."rating"), 2) from "better_supabase"."application_scorecards" c where c."application_id" = x."id"))
   from "better_supabase"."applications" x where x."id" = application_detail.application
 $$;
+
 revoke execute on function "better_supabase"."application_detail"(uuid) from public, anon;
-grant execute on function "better_supabase"."application_detail"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."application_detail"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's jobs, newest first, as the caller (the table's policy decides
 -- who sees them). status keeps one status.
-create or replace function "better_supabase"."list_jobs"(tenant uuid, status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_jobs" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x."created_at" desc, x."id"), '[]'::jsonb)
   from "better_supabase"."job_openings" x
   where x."tenant_id" = list_jobs.tenant
     and (list_jobs.status is null or x."status" = list_jobs.status)
 $$;
+
 revoke execute on function "better_supabase"."list_jobs"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."list_jobs"(uuid, text) to authenticated, service_role;
 
 -- A job's applications in board order, as the caller. state keeps one state.
-create or replace function "better_supabase"."list_applications"(job uuid, state text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_applications" (
+  job   uuid,
+  state text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x."stage_id", x."rank" collate "C", x."id"), '[]'::jsonb)
   from "better_supabase"."applications" x
   where x."job_id" = list_applications.job
     and (list_applications.state is null or x."state" = list_applications.state)
 $$;
+
 revoke execute on function "better_supabase"."list_applications"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_applications"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_applications"(uuid, text)
+  to authenticated, service_role;
 
 -- The applications of many jobs in one read, as the caller: the jobs in the
 -- order given, each in board order. state keeps one state.
-create or replace function "better_supabase"."list_applications_for_jobs"(jobs uuid[], state text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_applications_for_jobs" (
+  jobs  uuid[],
+  state text   default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by array_position(list_applications_for_jobs.jobs, x."job_id"), x."stage_id", x."rank" collate "C", x."id"), '[]'::jsonb)
   from "better_supabase"."applications" x
   where x."job_id" = any (list_applications_for_jobs.jobs)
     and (list_applications_for_jobs.state is null or x."state" = list_applications_for_jobs.state)
 $$;
-revoke execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) from public, anon;
-grant execute on function "better_supabase"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_applications_for_jobs"(uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_applications_for_jobs"(uuid[], text)
+  to authenticated, service_role;
 
 -- Knockout questions of a job: an answer outside accepted rejects the
 -- application.
 create table "better_supabase"."job_knockout_questions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "job_id" uuid not null,
-  "position" integer not null constraint bsb_job_knockout_questions_position_check check ("position" >= 0 and "position" <= 50),
-  "question" text not null constraint bsb_job_knockout_questions_question_check check (char_length("question") >= 1 and char_length("question") <= 500),
-  "accepted" jsonb not null constraint bsb_job_knockout_questions_accepted_check check (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and jsonb_array_length("accepted") <= 20),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "job_id"     uuid        not null,
+  "position"   integer     not null constraint bsb_job_knockout_questions_position_check
+    check ("position" >= 0 and "position" <= 50),
+  "question"   text        not null constraint bsb_job_knockout_questions_question_check
+    check (char_length("question") >= 1 and char_length("question") <= 500),
+  "accepted"   jsonb       not null constraint bsb_job_knockout_questions_accepted_check
+    check
+    (jsonb_typeof("accepted") = 'array' and jsonb_array_length("accepted") >= 1 and
+    jsonb_array_length("accepted") <= 20),
   "created_at" timestamptz not null default now(),
   foreign key ("job_id") references "better_supabase"."job_openings" ("id") on delete cascade
 );
-create index "job_knockout_questions_job_idx" on "better_supabase"."job_knockout_questions" ("job_id", "position");
-alter table "better_supabase"."job_knockout_questions" enable row level security;
+
+create index "job_knockout_questions_job_idx"
+  on "better_supabase"."job_knockout_questions" ("job_id", "position");
+
+alter table "better_supabase"."job_knockout_questions"
+  enable row level security;
+
 revoke all on "better_supabase"."job_knockout_questions" from public, anon, authenticated;
+
 grant select on "better_supabase"."job_knockout_questions" to authenticated;
+
 grant all on "better_supabase"."job_knockout_questions" to service_role;
+
 create policy bsb_job_knockout_questions_read on "better_supabase"."job_knockout_questions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 -- A candidate's answer to one knockout question, and whether it passed.
 create table "better_supabase"."application_knockout_answers" (
-  "tenant_id" uuid not null,
-  "application_id" uuid not null,
-  "question_id" uuid not null,
-  "answer" jsonb not null,
-  "passed" boolean not null,
-  "recorded_at" timestamptz not null default now(),
+  "tenant_id"      uuid        not null,
+  "application_id" uuid        not null,
+  "question_id"    uuid        not null,
+  "answer"         jsonb       not null,
+  "passed"         boolean     not null,
+  "recorded_at"    timestamptz not null default now(),
   primary key ("application_id", "question_id"),
-  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade,
-  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id") on delete cascade
+  foreign key ("application_id") references "better_supabase"."applications" ("id")
+    on delete cascade,
+  foreign key ("question_id") references "better_supabase"."job_knockout_questions" ("id")
+    on delete cascade
 );
-create index "application_knockout_answers_question_idx" on "better_supabase"."application_knockout_answers" ("question_id");
-alter table "better_supabase"."application_knockout_answers" enable row level security;
+
+create index "application_knockout_answers_question_idx"
+  on "better_supabase"."application_knockout_answers" ("question_id");
+
+alter table "better_supabase"."application_knockout_answers"
+  enable row level security;
+
 revoke all on "better_supabase"."application_knockout_answers" from public, anon, authenticated;
+
 grant select on "better_supabase"."application_knockout_answers" to authenticated;
+
 grant all on "better_supabase"."application_knockout_answers" to service_role;
-create policy bsb_application_knockout_answers_read on "better_supabase"."application_knockout_answers"
-  for select to authenticated
+
+create policy bsb_application_knockout_answers_read
+  on "better_supabase"."application_knockout_answers"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 -- How long a closed application is kept: retain_until, extended when the
 -- candidate consents, and when the candidate was asked.
 create table "better_supabase"."application_retention" (
-  "application_id" uuid primary key,
-  "tenant_id" uuid not null,
-  "retain_until" timestamptz not null,
-  "consent_at" timestamptz,
-  "asked_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  foreign key ("application_id") references "better_supabase"."applications" ("id") on delete cascade
+  "application_id" uuid        primary key,
+  "tenant_id"      uuid        not null,
+  "retain_until"   timestamptz not null,
+  "consent_at"     timestamptz,
+  "asked_at"       timestamptz,
+  "created_at"     timestamptz not null default now(),
+  foreign key ("application_id") references "better_supabase"."applications" ("id")
+    on delete cascade
 );
-create index "application_retention_due_idx" on "better_supabase"."application_retention" ("tenant_id", "retain_until");
-alter table "better_supabase"."application_retention" enable row level security;
+
+create index "application_retention_due_idx"
+  on "better_supabase"."application_retention" ("tenant_id", "retain_until");
+
+alter table "better_supabase"."application_retention"
+  enable row level security;
+
 revoke all on "better_supabase"."application_retention" from public, anon, authenticated;
+
 grant select on "better_supabase"."application_retention" to authenticated;
+
 grant all on "better_supabase"."application_retention" to service_role;
+
 create policy bsb_application_retention_read on "better_supabase"."application_retention"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))));
 
 -- The active applications that stayed in their stage longer than the stage's
 -- rotting_after_days, oldest first: the digest of what is late.
-create or replace function "better_supabase"."overdue_applications"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."overdue_applications" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', overdue_applications.tenant, 'hiring.read'), false)) then
@@ -645,18 +815,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."overdue_applications"(uuid) from public, anon;
-grant execute on function "better_supabase"."overdue_applications"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."overdue_applications"(uuid)
+  to authenticated, service_role;
 
 -- Replaces a job's knockout questions with questions, a list of
 -- { question, accepted } where accepted lists the answers that pass. Needs
 -- hiring.manage.
-create or replace function "better_supabase"."save_knockout_questions"(job uuid, questions jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_knockout_questions" (
+  job       uuid,
+  questions jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_job "better_supabase"."job_openings";
@@ -686,34 +863,49 @@ exception
     raise exception 'each knockout question has 1 to 500 characters and 1 to 20 accepted answers' using errcode = '22023', hint = 'HIRING_SCREENING_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."save_knockout_questions"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_knockout_questions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A job's knockout questions in order.
-create or replace function "better_supabase"."knockout_questions"(job uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."knockout_questions" (
+  job uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'jobId', x."job_id", 'position', x."position", 'question', x."question", 'accepted', x."accepted") order by x."position"), '[]'::jsonb)
   from "better_supabase"."job_knockout_questions" x
   where x."job_id" = knockout_questions.job and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'hiring.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."knockout_questions"(uuid) from public, anon;
-grant execute on function "better_supabase"."knockout_questions"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."knockout_questions"(uuid)
+  to authenticated, service_role;
 
 -- Records the answers ({ questionId: answer }) to an application's knockout
 -- questions. An answer outside a question's accepted list, or a missing one,
 -- fails it; any failure rejects the application with the reason "knockout".
 -- Returns { passed, failed: [questionId], application }.
-create or replace function "better_supabase"."answer_knockout_questions"(application uuid, answers jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."answer_knockout_questions" (
+  application uuid,
+  answers     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."applications";
@@ -756,18 +948,28 @@ begin
   return jsonb_build_object('passed', jsonb_array_length(v_failed) = 0, 'failed', v_failed, 'application', v_app);
 end;
 $$;
-revoke execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."answer_knockout_questions"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."answer_knockout_questions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The closed applications whose retention runs out within within_days (or has
 -- run out), oldest first, with when the candidate was asked to consent. A closed
 -- application without a retention row is kept for default_days after it closed.
-create or replace function "better_supabase"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."applications_due_for_retention" (
+  tenant       uuid,
+  default_days integer default 28,
+  within_days  integer default 7
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -798,17 +1000,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
-grant execute on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."applications_due_for_retention"(uuid, integer, integer)
+  to authenticated, service_role;
 
 -- Records that the candidate was asked to consent (asked) or consented to keep
 -- the application until until. Needs hiring.manage.
-create or replace function "better_supabase"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_application_retention" (
+  application uuid,
+  until       timestamptz default null,
+  asked       boolean     default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."applications";
@@ -840,18 +1052,26 @@ begin
     'consentAt', v_kept."consent_at", 'askedAt', v_kept."asked_at", 'expired', v_kept."retain_until" <= now());
 end;
 $$;
-revoke execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
-grant execute on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_application_retention"(uuid, timestamptz, boolean)
+  to authenticated, service_role;
 
 -- Deletes the closed applications whose retention ran out, with their
 -- scorecards, interviews and answers. Returns how many it deleted. Needs
 -- hiring.manage.
-create or replace function "better_supabase"."erase_expired_applications"(tenant uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."erase_expired_applications" (
+  tenant uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_count integer;
@@ -874,17 +1094,21 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."erase_expired_applications"(uuid) from public, anon;
-grant execute on function "better_supabase"."erase_expired_applications"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."erase_expired_applications"(uuid)
+  to authenticated, service_role;
 
 -- The application state moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_application_state"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -918,20 +1142,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_application_state"() from public, anon, authenticated;
-create trigger "bsb_application_state_guard" after update on "better_supabase"."applications"
-for each row when (old."state" is distinct from new."state")
-execute function "better_supabase"."guard_application_state"();
-create trigger "bsb_application_state_insert_guard" after insert on "better_supabase"."applications"
-for each row when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
-execute function "better_supabase"."guard_application_state"();
+
+revoke execute
+  on function "better_supabase"."guard_application_state"()
+  from public, anon, authenticated;
+
+create trigger "bsb_application_state_guard"
+  after update on "better_supabase"."applications"
+  for each row
+  when (old."state" is distinct from new."state")
+  execute function "better_supabase"."guard_application_state"();
+
+create trigger "bsb_application_state_insert_guard"
+  after insert on "better_supabase"."applications"
+  for each row
+  when (new."state"::text in ('hired', 'rejected', 'withdrawn'))
+  execute function "better_supabase"."guard_application_state"();
+
 -- Records each application state change. An import records none.
 create or replace function "better_supabase"."record_application_state"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."state"::text;
   v_to text := new."state"::text;
@@ -945,19 +1179,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_application_state"() from public, anon, authenticated;
-create trigger "bsb_application_state_record" after update on "better_supabase"."applications"
-for each row when (old."state" is distinct from new."state")
-execute function "better_supabase"."record_application_state"();
+
+revoke execute
+  on function "better_supabase"."record_application_state"()
+  from public, anon, authenticated;
+
+create trigger "bsb_application_state_record"
+  after update on "better_supabase"."applications"
+  for each row
+  when (old."state" is distinct from new."state")
+  execute function "better_supabase"."record_application_state"();
 
 -- The job_opening status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_job_opening_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -979,17 +1219,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_job_opening_status"() from public, anon, authenticated;
-create trigger "bsb_job_opening_status_guard" after update on "better_supabase"."job_openings"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_job_opening_status"();
+
+revoke execute
+  on function "better_supabase"."guard_job_opening_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_job_opening_status_guard"
+  after update on "better_supabase"."job_openings"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_job_opening_status"();
+
 -- Records each job_opening status change. An import records none.
 create or replace function "better_supabase"."record_job_opening_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1003,296 +1250,530 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_job_opening_status"() from public, anon, authenticated;
-create trigger "bsb_job_opening_status_record" after update on "better_supabase"."job_openings"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_job_opening_status"();
+
+revoke execute
+  on function "better_supabase"."record_job_opening_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_job_opening_status_record"
+  after update on "better_supabase"."job_openings"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_job_opening_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."job_openings" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."job_openings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."job_openings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."job_openings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."job_openings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."job_openings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."job_openings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."job_openings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."applications" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."applications"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."applications" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."applications"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."applications" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."applications"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."applications" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."applications"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."application_scorecards" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."application_scorecards"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."application_scorecards" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."application_scorecards"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."application_scorecards" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."application_scorecards"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."application_scorecards" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."application_scorecards"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."interviews" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."interviews"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))) or (select auth.uid()) = any ("interviewer_user_ids"))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))) or (select
+      auth.uid()) = any ("interviewer_user_ids"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."interviews" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."interviews"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."interviews"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."interviews"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."application_retention" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."job_knockout_questions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."application_retention" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."job_knockout_questions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."application_retention" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."job_knockout_questions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."application_retention" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."job_knockout_questions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."application_knockout_answers"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."application_knockout_answers"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."application_knockout_answers"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."application_knockout_answers"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."application_retention"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('hiring.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."application_retention"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."application_retention"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."application_retention"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
-create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
-create index "job_knockout_questions_tenant_idx" on "better_supabase"."job_knockout_questions" ("tenant_id");
-create index "application_knockout_answers_tenant_idx" on "better_supabase"."application_knockout_answers" ("tenant_id");
+create index "application_scorecards_tenant_idx"
+  on "better_supabase"."application_scorecards" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."job_openings"
+create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
+create index "job_knockout_questions_tenant_idx"
+  on "better_supabase"."job_knockout_questions" ("tenant_id");
+
+create index "application_knockout_answers_tenant_idx"
+  on "better_supabase"."application_knockout_answers" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."job_openings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."applications"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.job_openings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"job_opening","event_prefix":"job_opening"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.applications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"application","event_prefix":"application"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.interviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"interview","event_prefix":"interview"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.job_openings deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"job_opening","event_prefix":"job_opening"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.applications deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"application","event_prefix":"application"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.interviews deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"interview","event_prefix":"interview"}');
 
 -- blocks.hiring.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_job"(tenant uuid, job uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_job"($1, $2, $3) $$;
+create or replace function "api"."upsert_job" (
+  tenant uuid,
+  job    uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_job"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_job"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_job"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."apply_to_job"(job uuid, candidate jsonb, source text, owner uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_to_job"($1, $2, $3, $4) $$;
-revoke execute on function "api"."apply_to_job"(uuid, jsonb, text, uuid) from public, anon;
-grant execute on function "api"."apply_to_job"(uuid, jsonb, text, uuid) to authenticated, service_role;
+create or replace function "api"."apply_to_job" (
+  job       uuid,
+  candidate jsonb,
+  source    text,
+  owner     uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_to_job"($1, $2, $3, $4) $$;
 
-create or replace function "api"."close_application"(application uuid, outcome text, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_application"($1, $2, $3) $$;
+revoke execute on function "api"."apply_to_job"(uuid, jsonb, text, uuid) from public, anon;
+
+grant execute
+  on function "api"."apply_to_job"(uuid, jsonb, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."close_application" (
+  application uuid,
+  outcome     text,
+  reason      text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_application"($1, $2, $3) $$;
+
 revoke execute on function "api"."close_application"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."close_application"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."submit_scorecard"(application uuid, rating integer, recommendation text, notes text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_scorecard"($1, $2, $3, $4) $$;
+create or replace function "api"."submit_scorecard" (
+  application    uuid,
+  rating         integer,
+  recommendation text,
+  notes          text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_scorecard"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."submit_scorecard"(uuid, integer, text, text) from public, anon;
-grant execute on function "api"."submit_scorecard"(uuid, integer, text, text) to authenticated, service_role;
 
-create or replace function "api"."schedule_interview"(application uuid, starts_at timestamptz, ends_at timestamptz, interviewers uuid[], kind text, location text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_interview"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text) from public, anon;
-grant execute on function "api"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text) to authenticated, service_role;
+grant execute
+  on function "api"."submit_scorecard"(uuid, integer, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."application_detail"(application uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."application_detail"($1) $$;
+create or replace function "api"."schedule_interview" (
+  application  uuid,
+  starts_at    timestamptz,
+  ends_at      timestamptz,
+  interviewers uuid[],
+  kind         text,
+  location     text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_interview"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."schedule_interview"(uuid, timestamptz, timestamptz, uuid[], text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."application_detail" (
+  application uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."application_detail"($1) $$;
+
 revoke execute on function "api"."application_detail"(uuid) from public, anon;
+
 grant execute on function "api"."application_detail"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_jobs"(tenant uuid, status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_jobs"($1, $2) $$;
+create or replace function "api"."list_jobs" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_jobs"($1, $2) $$;
+
 revoke execute on function "api"."list_jobs"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_jobs"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_applications"(job uuid, state text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_applications"($1, $2) $$;
+create or replace function "api"."list_applications" (
+  job   uuid,
+  state text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_applications"($1, $2) $$;
+
 revoke execute on function "api"."list_applications"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_applications"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_applications_for_jobs"(jobs uuid[], state text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_applications_for_jobs"($1, $2) $$;
-revoke execute on function "api"."list_applications_for_jobs"(uuid[], text) from public, anon;
-grant execute on function "api"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
+create or replace function "api"."list_applications_for_jobs" (
+  jobs  uuid[],
+  state text   default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_applications_for_jobs"($1, $2) $$;
 
-create or replace function "api"."overdue_applications"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."overdue_applications"($1) $$;
+revoke execute on function "api"."list_applications_for_jobs"(uuid[], text) from public, anon;
+
+grant execute
+  on function "api"."list_applications_for_jobs"(uuid[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."overdue_applications" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."overdue_applications"($1) $$;
+
 revoke execute on function "api"."overdue_applications"(uuid) from public, anon;
+
 grant execute on function "api"."overdue_applications"(uuid) to authenticated, service_role;
 
-create or replace function "api"."save_knockout_questions"(job uuid, questions jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_knockout_questions"($1, $2) $$;
-revoke execute on function "api"."save_knockout_questions"(uuid, jsonb) from public, anon;
-grant execute on function "api"."save_knockout_questions"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."save_knockout_questions" (
+  job       uuid,
+  questions jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_knockout_questions"($1, $2) $$;
 
-create or replace function "api"."knockout_questions"(job uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."knockout_questions"($1) $$;
+revoke execute on function "api"."save_knockout_questions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."save_knockout_questions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."knockout_questions" (
+  job uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."knockout_questions"($1) $$;
+
 revoke execute on function "api"."knockout_questions"(uuid) from public, anon;
+
 grant execute on function "api"."knockout_questions"(uuid) to authenticated, service_role;
 
-create or replace function "api"."answer_knockout_questions"(application uuid, answers jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."answer_knockout_questions"($1, $2) $$;
+create or replace function "api"."answer_knockout_questions" (
+  application uuid,
+  answers     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."answer_knockout_questions"($1, $2) $$;
+
 revoke execute on function "api"."answer_knockout_questions"(uuid, jsonb) from public, anon;
-grant execute on function "api"."answer_knockout_questions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."applications_due_for_retention"(tenant uuid, default_days integer default 28, within_days integer default 7)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."applications_due_for_retention"($1, $2, $3) $$;
-revoke execute on function "api"."applications_due_for_retention"(uuid, integer, integer) from public, anon;
-grant execute on function "api"."applications_due_for_retention"(uuid, integer, integer) to authenticated, service_role;
+grant execute
+  on function "api"."answer_knockout_questions"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."set_application_retention"(application uuid, until timestamptz default null, asked boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_application_retention"($1, $2, $3) $$;
-revoke execute on function "api"."set_application_retention"(uuid, timestamptz, boolean) from public, anon;
-grant execute on function "api"."set_application_retention"(uuid, timestamptz, boolean) to authenticated, service_role;
+create or replace function "api"."applications_due_for_retention" (
+  tenant       uuid,
+  default_days integer default 28,
+  within_days  integer default 7
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."applications_due_for_retention"($1, $2, $3) $$;
 
-create or replace function "api"."erase_expired_applications"(tenant uuid)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."erase_expired_applications"($1) $$;
+revoke execute
+  on function "api"."applications_due_for_retention"(uuid, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."applications_due_for_retention"(uuid, integer, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."set_application_retention" (
+  application uuid,
+  until       timestamptz default null,
+  asked       boolean     default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_application_retention"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_application_retention"(uuid, timestamptz, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."set_application_retention"(uuid, timestamptz, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."erase_expired_applications" (
+  tenant uuid
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."erase_expired_applications"($1) $$;
+
 revoke execute on function "api"."erase_expired_applications"(uuid) from public, anon;
+
 grant execute on function "api"."erase_expired_applications"(uuid) to authenticated, service_role;

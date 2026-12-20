@@ -1,6 +1,6 @@
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
--- @bsb-hash sha256:1cb10135fd1d6004a9f82141bdd4be161e2caeee22fe4796efabdf0f40564ef1
+-- @bsb-hash sha256:eeda6e6f2f93cafd6cd98e7959cb0666ada1efe37ed2b6bb150d167770334d91
 -- Ordered byte chunks a writer appends and any reader resumes from an index: idempotent batches, a cancel flag the writer reads on its next append, owner reads through RLS, a payload-free Realtime ping on a private topic per stream, and a purge for expired streams.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,39 +9,58 @@
 -- resumes from a chunk index. The service role writes; the owner reads
 -- through RLS.
 create table "better_supabase"."streams" (
-  "id" text primary key constraint bsb_streams_id_check check (length("id") >= 1 and length("id") <= 200),
-  "tenant_id" uuid,
-  "owner_id" uuid references auth.users (id) on delete cascade,
-  "kind" text not null default 'default' constraint bsb_streams_kind_check check (length("kind") >= 1 and length("kind") <= 100),
-  "wake" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "closed_at" timestamptz,
+  "id"                  text        primary key constraint bsb_streams_id_check
+    check (length("id") >= 1 and length("id") <= 200),
+  "tenant_id"           uuid,
+  "owner_id"            uuid        references auth.users (id) on delete cascade,
+  "kind"                text        not null default 'default' constraint bsb_streams_kind_check
+    check (length("kind") >= 1 and length("kind") <= 100),
+  "wake"                boolean     not null default true,
+  "created_at"          timestamptz not null default now(),
+  "closed_at"           timestamptz,
   "cancel_requested_at" timestamptz,
-  "expires_at" timestamptz not null default now() + interval '1 day'
+  "expires_at"          timestamptz not null default now() + interval '1 day'
 );
+
 create index streams_owner_idx on "better_supabase"."streams" ("owner_id");
+
 create index streams_tenant_idx on "better_supabase"."streams" ("tenant_id");
+
 create index streams_expires_idx on "better_supabase"."streams" ("expires_at");
-alter table "better_supabase"."streams" enable row level security;
+
+alter table "better_supabase"."streams"
+  enable row level security;
+
 revoke all on "better_supabase"."streams" from public, anon, authenticated;
+
 grant select on "better_supabase"."streams" to authenticated;
+
 grant all on "better_supabase"."streams" to service_role;
+
 create policy bsb_streams_owner_read on "better_supabase"."streams"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 create table "better_supabase"."stream_chunks" (
-  "stream_id" text not null references "better_supabase"."streams" ("id") on delete cascade,
-  "idx" integer not null constraint bsb_stream_chunks_idx_check check ("idx" >= 0),
-  "data" bytea not null,
+  "stream_id" text    not null references "better_supabase"."streams" ("id") on delete cascade,
+  "idx"       integer not null constraint bsb_stream_chunks_idx_check check ("idx" >= 0),
+  "data"      bytea   not null,
   primary key ("stream_id", "idx")
 );
-alter table "better_supabase"."stream_chunks" enable row level security;
+
+alter table "better_supabase"."stream_chunks"
+  enable row level security;
+
 revoke all on "better_supabase"."stream_chunks" from public, anon, authenticated;
+
 grant select on "better_supabase"."stream_chunks" to authenticated;
+
 grant all on "better_supabase"."stream_chunks" to service_role;
+
 create policy bsb_stream_chunks_owner_read on "better_supabase"."stream_chunks"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (
     select 1 from "better_supabase"."streams" st
     where st."id" = "stream_id" and st."owner_id" = (select auth.uid())
@@ -52,33 +71,48 @@ create policy bsb_stream_chunks_owner_read on "better_supabase"."stream_chunks"
 -- not an integer makes stream_kv_incr fail with Redis's own error text, which
 -- is how the package learns a stream is DONE. The service role only.
 create table "better_supabase"."stream_entries" (
-  "key" text primary key constraint bsb_stream_entries_key_check check (length("key") >= 1 and length("key") <= 400),
-  "value" text not null,
+  "key"        text        primary key constraint bsb_stream_entries_key_check
+    check (length("key") >= 1 and length("key") <= 400),
+  "value"      text        not null,
   "expires_at" timestamptz
 );
-create index stream_entries_expires_idx on "better_supabase"."stream_entries" ("expires_at") where "expires_at" is not null;
-alter table "better_supabase"."stream_entries" enable row level security;
+
+create index stream_entries_expires_idx on "better_supabase"."stream_entries" ("expires_at")
+  where "expires_at" is not null;
+
+alter table "better_supabase"."stream_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."stream_entries" from public, anon, authenticated;
+
 grant all on "better_supabase"."stream_entries" to service_role;
 
-create or replace function "better_supabase"."stream_kv_get"(key text)
-returns text
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_kv_get" (
+  key text
+)
+  returns text
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select k."value" from "better_supabase"."stream_entries" k
   where k."key" = stream_kv_get.key
     and (k."expires_at" is null or k."expires_at" > now());
 $$;
+
 revoke execute on function "better_supabase"."stream_kv_get"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_kv_get"(text) to service_role;
 
-create or replace function "better_supabase"."stream_kv_set"(key text, value text, ex integer default null)
-returns text
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_kv_set" (
+  key   text,
+  value text,
+  ex    integer default null
+)
+  returns text
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   insert into "better_supabase"."stream_entries" ("key", "value", "expires_at")
@@ -88,14 +122,20 @@ begin
   return 'OK';
 end;
 $$;
-revoke execute on function "better_supabase"."stream_kv_set"(text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."stream_kv_set"(text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_kv_set"(text, text, integer) to service_role;
 
-create or replace function "better_supabase"."stream_kv_incr"(key text)
-returns bigint
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_kv_incr" (
+  key text
+)
+  returns bigint
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_value text;
@@ -117,16 +157,21 @@ begin
   return v_next;
 end;
 $$;
+
 revoke execute on function "better_supabase"."stream_kv_incr"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_kv_incr"(text) to service_role;
 
 -- Sends message on a private Realtime topic; the subscriber joins it with a
 -- service-role client. Returns the number of listeners it can't know: 0.
-create or replace function "better_supabase"."stream_kv_publish"(channel text, message text)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_kv_publish" (
+  channel text,
+  message text
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is null then
     raise exception 'stream_kv_publish needs Supabase Realtime (realtime.send)';
@@ -135,17 +180,28 @@ begin
   return 0;
 end;
 $$;
-revoke execute on function "better_supabase"."stream_kv_publish"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."stream_kv_publish"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_kv_publish"(text, text) to service_role;
 
 -- Opens a stream; true when it was created, false when it already existed.
 -- wake = false skips the Realtime ping after each batch, for apps near the
 -- Realtime message quota; readers then poll.
-create or replace function "better_supabase"."stream_open"(stream_id text, owner uuid default null, tenant uuid default null, kind text default 'default', ttl interval default '1 day', wake boolean default true)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_open" (
+  stream_id text,
+  owner     uuid     default null,
+  tenant    uuid     default null,
+  kind      text     default 'default',
+  ttl       interval default '1 day',
+  wake      boolean  default true
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_created boolean;
@@ -157,17 +213,27 @@ begin
   return coalesce(v_created, false);
 end;
 $$;
-revoke execute on function "better_supabase"."stream_open"(text, uuid, uuid, text, interval, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."stream_open"(text, uuid, uuid, text, interval, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."stream_open"(text, uuid, uuid, text, interval, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."stream_open"(text, uuid, uuid, text, interval, boolean)
+  to service_role;
 
 -- Appends chunks from from_idx on. A retried batch is a no-op for the indexes
 -- already stored, so a writer can resend after a timeout. Returns
 -- { next, cancelled } so the writer learns of a stop without another call.
-create or replace function "better_supabase"."stream_append"(stream_id text, from_idx integer, chunks bytea[])
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_append" (
+  stream_id text,
+  from_idx  integer,
+  chunks    bytea[]
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_stream "better_supabase"."streams"%rowtype;
@@ -201,18 +267,26 @@ begin
   return jsonb_build_object('next', v_next, 'cancelled', v_stream."cancel_requested_at" is not null);
 end;
 $$;
-revoke execute on function "better_supabase"."stream_append"(text, integer, bytea[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."stream_append"(text, integer, bytea[])
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_append"(text, integer, bytea[]) to service_role;
 
 -- Up to max chunks from from_idx: { found, chunks, next, done, cancelled }.
 -- done is true once the stream is closed and every chunk was read. Runs as the
 -- caller, so a user only reads the streams they own.
-create or replace function "better_supabase"."stream_read"(stream_id text, from_idx integer default 0, max integer default 1000)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_read" (
+  stream_id text,
+  from_idx  integer default 0,
+  max       integer default 1000
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_stream "better_supabase"."streams"%rowtype;
@@ -243,17 +317,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."stream_read"(text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."stream_read"(text, integer, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."stream_read"(text, integer, integer)
+  to authenticated, service_role;
 
 -- { next, closed, cancelled, expires_at } for a stream the caller can read,
 -- or null.
-create or replace function "better_supabase"."stream_status"(stream_id text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_status" (
+  stream_id text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'next', (select coalesce(max(ch."idx") + 1, 0) from "better_supabase"."stream_chunks" ch where ch."stream_id" = st."id"),
     'closed', st."closed_at" is not null,
@@ -264,15 +344,19 @@ as $$
   from "better_supabase"."streams" st
   where st."id" = stream_status.stream_id;
 $$;
+
 revoke execute on function "better_supabase"."stream_status"(text) from public, anon;
+
 grant execute on function "better_supabase"."stream_status"(text) to authenticated, service_role;
 
 -- Marks the stream finished; readers end once they reach the last chunk.
-create or replace function "better_supabase"."stream_close"(stream_id text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_close" (
+  stream_id text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wake boolean;
@@ -290,17 +374,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."stream_close"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."stream_close"(text) to service_role;
 
 -- Asks the writer to stop; it sees the flag on its next append. The service
 -- role or the stream's owner may call it.
-create or replace function "better_supabase"."stream_cancel"(stream_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stream_cancel" (
+  stream_id text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_wake boolean;
@@ -324,16 +412,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."stream_cancel"(text) from public, anon;
+
 grant execute on function "better_supabase"."stream_cancel"(text) to authenticated, service_role;
 
 -- Deletes expired streams and closed ones older than older_than, at most
 -- batch per call; their chunks go with them.
-create or replace function "better_supabase"."purge_streams"(older_than interval default '1 day', batch integer default 1000)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_streams" (
+  older_than interval default '1 day',
+  batch      integer  default 1000
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_count integer;
@@ -350,13 +443,18 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_streams"(interval, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_streams"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_streams"(interval, integer) to service_role;
 
 -- The owner may join the stream's private topic to hear the payload-free
 -- pings; the chunks themselves are read through RLS.
 create policy bsb_streams_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'stream:%'
         and exists (
@@ -368,125 +466,202 @@ create policy bsb_streams_receive on realtime.messages
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."streams" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."streams"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."streams" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."streams"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."streams" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."streams"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."streams" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."streams"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.streams.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."stream_kv_get"(key text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_kv_get"($1) $$;
+create or replace function "api"."stream_kv_get" (
+  key text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_kv_get"($1) $$;
+
 revoke execute on function "api"."stream_kv_get"(text) from public, anon, authenticated;
+
 grant execute on function "api"."stream_kv_get"(text) to service_role;
 
-create or replace function "api"."stream_kv_set"(key text, value text, ex integer default null)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_kv_set"($1, $2, $3) $$;
-revoke execute on function "api"."stream_kv_set"(text, text, integer) from public, anon, authenticated;
+create or replace function "api"."stream_kv_set" (
+  key   text,
+  value text,
+  ex    integer default null
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_kv_set"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."stream_kv_set"(text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."stream_kv_set"(text, text, integer) to service_role;
 
-create or replace function "api"."stream_kv_incr"(key text)
-returns bigint
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_kv_incr"($1) $$;
+create or replace function "api"."stream_kv_incr" (
+  key text
+)
+  returns bigint
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_kv_incr"($1) $$;
+
 revoke execute on function "api"."stream_kv_incr"(text) from public, anon, authenticated;
+
 grant execute on function "api"."stream_kv_incr"(text) to service_role;
 
-create or replace function "api"."stream_kv_publish"(channel text, message text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_kv_publish"($1, $2) $$;
+create or replace function "api"."stream_kv_publish" (
+  channel text,
+  message text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_kv_publish"($1, $2) $$;
+
 revoke execute on function "api"."stream_kv_publish"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."stream_kv_publish"(text, text) to service_role;
 
-create or replace function "api"."stream_open"(stream_id text, owner uuid default null, tenant uuid default null, kind text default 'default', ttl interval default '1 day', wake boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_open"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."stream_open"(text, uuid, uuid, text, interval, boolean) from public, anon, authenticated;
-grant execute on function "api"."stream_open"(text, uuid, uuid, text, interval, boolean) to service_role;
+create or replace function "api"."stream_open" (
+  stream_id text,
+  owner     uuid     default null,
+  tenant    uuid     default null,
+  kind      text     default 'default',
+  ttl       interval default '1 day',
+  wake      boolean  default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_open"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."stream_append"(stream_id text, from_idx integer, chunks bytea[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_append"($1, $2, $3) $$;
-revoke execute on function "api"."stream_append"(text, integer, bytea[]) from public, anon, authenticated;
+revoke execute
+  on function "api"."stream_open"(text, uuid, uuid, text, interval, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."stream_open"(text, uuid, uuid, text, interval, boolean)
+  to service_role;
+
+create or replace function "api"."stream_append" (
+  stream_id text,
+  from_idx  integer,
+  chunks    bytea[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_append"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."stream_append"(text, integer, bytea[])
+  from public, anon, authenticated;
+
 grant execute on function "api"."stream_append"(text, integer, bytea[]) to service_role;
 
-create or replace function "api"."stream_read"(stream_id text, from_idx integer default 0, max integer default 1000)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_read"($1, $2, $3) $$;
+create or replace function "api"."stream_read" (
+  stream_id text,
+  from_idx  integer default 0,
+  max       integer default 1000
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_read"($1, $2, $3) $$;
+
 revoke execute on function "api"."stream_read"(text, integer, integer) from public, anon;
+
 grant execute on function "api"."stream_read"(text, integer, integer) to authenticated, service_role;
 
-create or replace function "api"."stream_status"(stream_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_status"($1) $$;
+create or replace function "api"."stream_status" (
+  stream_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_status"($1) $$;
+
 revoke execute on function "api"."stream_status"(text) from public, anon;
+
 grant execute on function "api"."stream_status"(text) to authenticated, service_role;
 
-create or replace function "api"."stream_close"(stream_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_close"($1) $$;
+create or replace function "api"."stream_close" (
+  stream_id text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_close"($1) $$;
+
 revoke execute on function "api"."stream_close"(text) from public, anon, authenticated;
+
 grant execute on function "api"."stream_close"(text) to service_role;
 
-create or replace function "api"."stream_cancel"(stream_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stream_cancel"($1) $$;
+create or replace function "api"."stream_cancel" (
+  stream_id text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stream_cancel"($1) $$;
+
 revoke execute on function "api"."stream_cancel"(text) from public, anon;
+
 grant execute on function "api"."stream_cancel"(text) to authenticated, service_role;
 
-create or replace function "api"."purge_streams"(older_than interval default '1 day', batch integer default 1000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_streams"($1, $2) $$;
+create or replace function "api"."purge_streams" (
+  older_than interval default '1 day',
+  batch      integer  default 1000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_streams"($1, $2) $$;
+
 revoke execute on function "api"."purge_streams"(interval, integer) from public, anon, authenticated;
+
 grant execute on function "api"."purge_streams"(interval, integer) to service_role;

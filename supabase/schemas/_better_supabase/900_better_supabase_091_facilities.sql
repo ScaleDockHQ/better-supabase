@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:4c2d6db1badd09bd098332c98117747602063006dc6ef52143ce783c1c4b1951
+-- @bsb-hash sha256:7ee1c62d62f45e0ecee438cd78a849d9a5bf7c3cab361be88177fea56e114b8d
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -10,149 +10,265 @@
 -- assignees, a priority, dates, projects and iterations.
 
 create table "better_supabase"."maintenance_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" bigint not null,
-  "identifier" text not null,
-  "title" text not null constraint bsb_maintenance_requests_title_check check (length("title") >= 1 and length("title") <= 500),
-  "body" text,
-  "parent_id" uuid references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "team_id" uuid,
+  "id"                     uuid           primary key default gen_random_uuid(),
+  "tenant_id"              uuid           not null,
+  "number"                 bigint         not null,
+  "identifier"             text           not null,
+  "title"                  text           not null constraint bsb_maintenance_requests_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "body"                   text,
+  "parent_id"              uuid           references "better_supabase"."maintenance_requests" ("id")
+    on delete cascade,
+  "team_id"                uuid,
   "maintenance_project_id" uuid,
-  "iteration_id" uuid,
-  "priority" smallint not null default 0 constraint bsb_maintenance_requests_priority_check check ("priority" >= 0 and "priority" <= 4),
-  "estimate" numeric(10, 2) constraint bsb_maintenance_requests_estimate_check check ("estimate" >= 0),
-  "estimated_minutes" integer constraint bsb_maintenance_requests_estimated_minutes_check check ("estimated_minutes" >= 0),
-  "progress" smallint constraint bsb_maintenance_requests_progress_check check ("progress" >= 0 and "progress" <= 100),
-  "start_at" timestamptz,
-  "end_at" timestamptz,
-  "due_at" timestamptz,
-  "due_on" date,
-  "pipeline_id" uuid,
-  "stage_id" uuid,
-  "stage_entered_at" timestamptz,
-  "state" text not null default 'backlog' constraint bsb_maintenance_requests_state_check check ("state" in ('triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled')),
-  "close_reason" text constraint bsb_maintenance_requests_close_reason_check check ("close_reason" in ('completed', 'not_planned', 'duplicate', 'failed')),
-  "closed_at" timestamptz,
-  "locked" boolean not null default false,
-  "rank" text collate "C" not null default 'V',
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "iteration_id"           uuid,
+  "priority"               smallint       not null default 0
+    constraint bsb_maintenance_requests_priority_check check ("priority" >= 0 and "priority" <= 4),
+  "estimate"               numeric(10, 2) constraint bsb_maintenance_requests_estimate_check
+    check ("estimate" >= 0),
+  "estimated_minutes"      integer
+    constraint bsb_maintenance_requests_estimated_minutes_check check ("estimated_minutes" >= 0),
+  "progress"               smallint       constraint bsb_maintenance_requests_progress_check
+    check ("progress" >= 0 and "progress" <= 100),
+  "start_at"               timestamptz,
+  "end_at"                 timestamptz,
+  "due_at"                 timestamptz,
+  "due_on"                 date,
+  "pipeline_id"            uuid,
+  "stage_id"               uuid,
+  "stage_entered_at"       timestamptz,
+  "state"                  text           not null default 'backlog'
+    constraint bsb_maintenance_requests_state_check
+    check ("state" in ('triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled')),
+  "close_reason"           text           constraint bsb_maintenance_requests_close_reason_check
+    check ("close_reason" in ('completed', 'not_planned', 'duplicate', 'failed')),
+  "closed_at"              timestamptz,
+  "locked"                 boolean        not null default false,
+  "rank"                   text           collate "C" not null default 'V',
+  "archived_at"            timestamptz,
+  "created_by"             uuid,
+  "created_at"             timestamptz    not null default now(),
+  "updated_at"             timestamptz    not null default now(),
   unique ("tenant_id", "number"),
-  constraint bsb_maintenance_requests_check check ("end_at" is null or "start_at" is null or "end_at" >= "start_at")
+  constraint bsb_maintenance_requests_check
+    check ("end_at" is null or "start_at" is null or "end_at" >= "start_at")
 );
-create index "maintenance_requests_board_idx" on "better_supabase"."maintenance_requests" ("pipeline_id", "stage_id", "rank");
-create index "maintenance_requests_parent_idx" on "better_supabase"."maintenance_requests" ("parent_id");
-create index "maintenance_requests_maintenance_project_idx" on "better_supabase"."maintenance_requests" ("maintenance_project_id");
-create index "maintenance_requests_iteration_idx" on "better_supabase"."maintenance_requests" ("iteration_id");
-create index "maintenance_requests_due_idx" on "better_supabase"."maintenance_requests" ("tenant_id", "due_at") where "closed_at" is null;
-alter table "better_supabase"."maintenance_requests" enable row level security;
+
+create index "maintenance_requests_board_idx"
+  on "better_supabase"."maintenance_requests" ("pipeline_id", "stage_id", "rank");
+
+create index "maintenance_requests_parent_idx"
+  on "better_supabase"."maintenance_requests" ("parent_id");
+
+create index "maintenance_requests_maintenance_project_idx"
+  on "better_supabase"."maintenance_requests" ("maintenance_project_id");
+
+create index "maintenance_requests_iteration_idx"
+  on "better_supabase"."maintenance_requests" ("iteration_id");
+
+create index "maintenance_requests_due_idx"
+  on "better_supabase"."maintenance_requests" ("tenant_id", "due_at")
+  where "closed_at" is null;
+
+alter table "better_supabase"."maintenance_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_requests" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_requests" to authenticated;
+
 grant all on "better_supabase"."maintenance_requests" to service_role;
+
 create policy bsb_maintenance_requests_read on "better_supabase"."maintenance_requests"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" =
+    any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read')
+    r)));
 
 create table "better_supabase"."maintenance_request_assignees" (
-  "tenant_id" uuid not null,
-  "maintenance_request_id" uuid not null references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "user_id" uuid not null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"              uuid        not null,
+  "maintenance_request_id" uuid        not null
+    references "better_supabase"."maintenance_requests" ("id") on delete cascade,
+  "user_id"                uuid        not null,
+  "created_at"             timestamptz not null default now(),
   primary key ("maintenance_request_id", "user_id")
 );
-create index "maintenance_request_assignees_user_idx" on "better_supabase"."maintenance_request_assignees" ("user_id");
-alter table "better_supabase"."maintenance_request_assignees" enable row level security;
+
+create index "maintenance_request_assignees_user_idx"
+  on "better_supabase"."maintenance_request_assignees" ("user_id");
+
+alter table "better_supabase"."maintenance_request_assignees"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_request_assignees" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_request_assignees" to authenticated;
+
 grant all on "better_supabase"."maintenance_request_assignees" to service_role;
-create policy bsb_maintenance_request_assignees_read on "better_supabase"."maintenance_request_assignees"
-  for select to authenticated
+
+create policy bsb_maintenance_request_assignees_read
+  on "better_supabase"."maintenance_request_assignees"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
 
-alter table "better_supabase"."maintenance_requests" add column "recurs_from" uuid references "better_supabase"."maintenance_requests" ("id") on delete set null;
-create unique index "maintenance_requests_recurs_from_idx" on "better_supabase"."maintenance_requests" ("recurs_from");
+alter table "better_supabase"."maintenance_requests"
+  add column "recurs_from" uuid references "better_supabase"."maintenance_requests" ("id") on delete
+    set null;
+
+create unique index "maintenance_requests_recurs_from_idx"
+  on "better_supabase"."maintenance_requests" ("recurs_from");
 
 create table "better_supabase"."maintenance_request_checklist_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "maintenance_request_id" uuid not null references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "title" text not null constraint bsb_maintenance_request_checklist_items_title_check check (length("title") >= 1 and length("title") <= 500),
-  "done" boolean not null default false,
-  "done_at" timestamptz,
-  "done_by" uuid,
-  "rank" text collate "C" not null constraint bsb_maintenance_request_checklist_items_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now()
+  "id"                     uuid        primary key default gen_random_uuid(),
+  "tenant_id"              uuid        not null,
+  "maintenance_request_id" uuid        not null
+    references "better_supabase"."maintenance_requests" ("id") on delete cascade,
+  "title"                  text        not null
+    constraint bsb_maintenance_request_checklist_items_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "done"                   boolean     not null default false,
+  "done_at"                timestamptz,
+  "done_by"                uuid,
+  "rank"                   text        collate "C" not null
+    constraint bsb_maintenance_request_checklist_items_rank_check
+    check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_by"             uuid,
+  "created_at"             timestamptz not null default now()
 );
-create index "maintenance_request_checklist_item_idx" on "better_supabase"."maintenance_request_checklist_items" ("maintenance_request_id", "rank");
-alter table "better_supabase"."maintenance_request_checklist_items" enable row level security;
-revoke all on "better_supabase"."maintenance_request_checklist_items" from public, anon, authenticated;
+
+create index "maintenance_request_checklist_item_idx"
+  on "better_supabase"."maintenance_request_checklist_items" ("maintenance_request_id", "rank");
+
+alter table "better_supabase"."maintenance_request_checklist_items"
+  enable row level security;
+
+revoke all
+  on "better_supabase"."maintenance_request_checklist_items"
+  from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_request_checklist_items" to authenticated;
+
 grant all on "better_supabase"."maintenance_request_checklist_items" to service_role;
-create policy bsb_maintenance_request_checklist_items_read on "better_supabase"."maintenance_request_checklist_items"
-  for select to authenticated
+
+create policy bsb_maintenance_request_checklist_items_read
+  on "better_supabase"."maintenance_request_checklist_items"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
 
-
 create table "better_supabase"."maintenance_request_specification_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "maintenance_request_id" uuid not null references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "description" text not null constraint bsb_maintenance_request_specification_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
-  "quantity" numeric(12, 3) constraint bsb_maintenance_request_specification_lines_quantity_check check ("quantity" >= 0),
-  "unit" text constraint bsb_maintenance_request_specification_lines_unit_check check (char_length("unit") >= 1 and char_length("unit") <= 30),
-  "estimate" numeric(10, 2) constraint bsb_maintenance_request_specification_lines_estimate_check check ("estimate" >= 0),
-  "rank" text collate "C" not null constraint bsb_maintenance_request_specification_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now()
+  "id"                     uuid           primary key default gen_random_uuid(),
+  "tenant_id"              uuid           not null,
+  "maintenance_request_id" uuid           not null
+    references "better_supabase"."maintenance_requests" ("id") on delete cascade,
+  "description"            text           not null
+    constraint bsb_maintenance_request_specification_lines_description_check
+    check (char_length("description") >= 1 and char_length("description") <= 500),
+  "quantity"               numeric(12, 3)
+    constraint bsb_maintenance_request_specification_lines_quantity_check check ("quantity" >= 0),
+  "unit"                   text
+    constraint bsb_maintenance_request_specification_lines_unit_check
+    check (char_length("unit") >= 1 and char_length("unit") <= 30),
+  "estimate"               numeric(10, 2)
+    constraint bsb_maintenance_request_specification_lines_estimate_check check ("estimate" >= 0),
+  "rank"                   text           collate "C" not null
+    constraint bsb_maintenance_request_specification_lines_rank_check
+    check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"             timestamptz    not null default now()
 );
-create index "bsb_maintenance_request_specification_lines_item_idx" on "better_supabase"."maintenance_request_specification_lines" ("maintenance_request_id", "rank");
-alter table "better_supabase"."maintenance_request_specification_lines" enable row level security;
-revoke all on "better_supabase"."maintenance_request_specification_lines" from public, anon, authenticated;
+
+create index "bsb_maintenance_request_specification_lines_item_idx"
+  on "better_supabase"."maintenance_request_specification_lines" ("maintenance_request_id", "rank");
+
+alter table "better_supabase"."maintenance_request_specification_lines"
+  enable row level security;
+
+revoke all
+  on "better_supabase"."maintenance_request_specification_lines"
+  from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_request_specification_lines" to authenticated;
+
 grant all on "better_supabase"."maintenance_request_specification_lines" to service_role;
-create policy bsb_maintenance_request_specification_lines_read on "better_supabase"."maintenance_request_specification_lines"
-  for select to authenticated
+
+create policy bsb_maintenance_request_specification_lines_read
+  on "better_supabase"."maintenance_request_specification_lines"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
 
 create table "better_supabase"."maintenance_request_material_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "maintenance_request_id" uuid not null references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "description" text constraint bsb_maintenance_request_material_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
-  "quantity" numeric(12, 3) not null constraint bsb_maintenance_request_material_lines_quantity_check check ("quantity" >= 0),
-  "unit" text constraint bsb_maintenance_request_material_lines_unit_check check (char_length("unit") >= 1 and char_length("unit") <= 30),
-  "unit_amount" bigint constraint bsb_maintenance_request_material_lines_unit_amount_check check ("unit_amount" >= 0),
-  "unit_cost" bigint constraint bsb_maintenance_request_material_lines_unit_cost_check check ("unit_cost" >= 0),
-  "tax_rate_bps" integer constraint bsb_maintenance_request_material_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 10000),
-  "billable" boolean not null default true,
-  "invoiced_at" timestamptz,
-  "invoice_ref" text constraint bsb_maintenance_request_material_lines_invoice_ref_check check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200),
-  "rank" text collate "C" not null constraint bsb_maintenance_request_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now()
+  "id"                     uuid           primary key default gen_random_uuid(),
+  "tenant_id"              uuid           not null,
+  "maintenance_request_id" uuid           not null
+    references "better_supabase"."maintenance_requests" ("id") on delete cascade,
+  "variant_id"             uuid           references "better_supabase"."product_variants" ("id")
+    on delete set null,
+  "description"            text
+    constraint bsb_maintenance_request_material_lines_description_check
+    check (char_length("description") >= 1 and char_length("description") <= 500),
+  "quantity"               numeric(12, 3) not null
+    constraint bsb_maintenance_request_material_lines_quantity_check check ("quantity" >= 0),
+  "unit"                   text
+    constraint bsb_maintenance_request_material_lines_unit_check
+    check (char_length("unit") >= 1 and char_length("unit") <= 30),
+  "unit_amount"            bigint
+    constraint bsb_maintenance_request_material_lines_unit_amount_check check ("unit_amount" >= 0),
+  "unit_cost"              bigint
+    constraint bsb_maintenance_request_material_lines_unit_cost_check check ("unit_cost" >= 0),
+  "tax_rate_bps"           integer
+    constraint bsb_maintenance_request_material_lines_tax_rate_bps_check
+    check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 10000),
+  "billable"               boolean        not null default true,
+  "invoiced_at"            timestamptz,
+  "invoice_ref"            text
+    constraint bsb_maintenance_request_material_lines_invoice_ref_check
+    check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200),
+  "rank"                   text           collate "C" not null
+    constraint bsb_maintenance_request_material_lines_rank_check
+    check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"             timestamptz    not null default now()
 );
-create index "bsb_maintenance_request_material_lines_item_idx" on "better_supabase"."maintenance_request_material_lines" ("maintenance_request_id", "rank");
-create index "bsb_maintenance_request_material_lines_variant_idx" on "better_supabase"."maintenance_request_material_lines" ("variant_id") where "variant_id" is not null;
-alter table "better_supabase"."maintenance_request_material_lines" enable row level security;
-revoke all on "better_supabase"."maintenance_request_material_lines" from public, anon, authenticated;
-grant select on "better_supabase"."maintenance_request_material_lines" to authenticated;
-grant all on "better_supabase"."maintenance_request_material_lines" to service_role;
-create policy bsb_maintenance_request_material_lines_read on "better_supabase"."maintenance_request_material_lines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
 
+create index "bsb_maintenance_request_material_lines_item_idx"
+  on "better_supabase"."maintenance_request_material_lines" ("maintenance_request_id", "rank");
+
+create index "bsb_maintenance_request_material_lines_variant_idx"
+  on "better_supabase"."maintenance_request_material_lines" ("variant_id")
+  where "variant_id" is not null;
+
+alter table "better_supabase"."maintenance_request_material_lines"
+  enable row level security;
+
+revoke all
+  on "better_supabase"."maintenance_request_material_lines"
+  from public, anon, authenticated;
+
+grant select on "better_supabase"."maintenance_request_material_lines" to authenticated;
+
+grant all on "better_supabase"."maintenance_request_material_lines" to service_role;
+
+create policy bsb_maintenance_request_material_lines_read
+  on "better_supabase"."maintenance_request_material_lines"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))));
 
 -- Adds a specification line (the line id null) or changes one. A new line
 -- without a rank goes after the last one. Needs tasks.write.
-create or replace function "better_supabase"."upsert_maintenance_request_specification_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_maintenance_request_specification_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_requests";
@@ -191,35 +307,51 @@ begin
   return jsonb_build_object('id', v_line."id", 'taskId', v_line."maintenance_request_id", 'rank', v_line."rank");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The specification lines of one work item, in rank order. Needs tasks.read.
-create or replace function "better_supabase"."list_maintenance_request_specification"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_request_specification" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."maintenance_request_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'estimate', y."estimate", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."maintenance_requests" x
   join "better_supabase"."maintenance_request_specification_lines" y on y."maintenance_request_id" = x."id"
   where x."id" = list_maintenance_request_specification.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false))
 $$;
-revoke execute on function "better_supabase"."list_maintenance_request_specification"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_request_specification"(uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_maintenance_request_specification"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_maintenance_request_specification"(uuid)
+  to authenticated, service_role;
 
 -- Adds a materials line (the line id null) or changes one. A new line
 -- without a rank goes after the last one. Needs tasks.write.
-create or replace function "better_supabase"."upsert_maintenance_request_material_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_maintenance_request_material_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_requests";
@@ -261,35 +393,52 @@ begin
   return jsonb_build_object('id', v_line."id", 'taskId', v_line."maintenance_request_id", 'rank', v_line."rank");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The materials lines of one work item, in rank order. Needs tasks.read.
-create or replace function "better_supabase"."list_maintenance_request_materials"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_request_materials" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."maintenance_request_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."maintenance_requests" x
   join "better_supabase"."maintenance_request_material_lines" y on y."maintenance_request_id" = x."id"
   where x."id" = list_maintenance_request_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false))
 $$;
-revoke execute on function "better_supabase"."list_maintenance_request_materials"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_request_materials"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_maintenance_request_materials"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_maintenance_request_materials"(uuid)
+  to authenticated, service_role;
 
 -- Marks billable, uninvoiced material lines of a work item as invoiced, with
 -- an optional reference such as the invoice line id. Every line must qualify,
 -- or none is marked. Needs tasks.write.
-create or replace function "better_supabase"."mark_maintenance_request_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_maintenance_request_materials_invoiced" (
+  task        uuid,
+  line_ids    uuid[],
+  invoice_ref text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_ids uuid[];
@@ -320,20 +469,28 @@ begin
   return to_jsonb(v_ids);
 end;
 $$;
-revoke execute on function "better_supabase"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text) from public, anon;
-grant execute on function "better_supabase"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text)
+  to authenticated, service_role;
 
 -- The priced material lines of one work item, in cents: amount (quantity times
 -- unit amount), tax, cost and the billable amount not yet invoiced. Lines
 -- without a unit amount count only in lines. Needs tasks.read. It runs as the
 -- caller, so the tables' read policies apply as well.
-create or replace function "better_supabase"."maintenance_request_material_totals"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_request_material_totals" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'lines', count(y."id"),
     'amount', coalesce(sum(round(y."quantity" * y."unit_amount")), 0)::bigint,
@@ -346,80 +503,132 @@ as $$
   where x."id" = maintenance_request_material_totals.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false))
   having count(x."id") > 0
 $$;
-revoke execute on function "better_supabase"."maintenance_request_material_totals"(uuid) from public, anon;
-grant execute on function "better_supabase"."maintenance_request_material_totals"(uuid) to authenticated, service_role;
 
-alter table "better_supabase"."maintenance_requests" add column "milestone_id" uuid;
-alter table "better_supabase"."maintenance_requests" add column "duplicate_of" uuid;
-alter table "better_supabase"."maintenance_requests" add column "snoozed_until" timestamptz;
-alter table "better_supabase"."maintenance_requests" add column "waiting_on" integer not null default 0 constraint bsb_maintenance_requests_waiting_on_check check ("waiting_on" >= 0);
-alter table "better_supabase"."maintenance_requests" add column "held_at" timestamptz;
-alter table "better_supabase"."maintenance_requests" add column "hold_kind" text;
-alter table "better_supabase"."maintenance_requests" add column "hold_return_stage_id" uuid;
-alter table "better_supabase"."maintenance_requests" add column "delegate_profile" jsonb;
-alter table "better_supabase"."maintenance_requests" add column "close_note" text;
-create index maintenance_requests_ready_idx on "better_supabase"."maintenance_requests" ("tenant_id", "number") where "waiting_on" = 0 and "closed_at" is null;
+revoke execute
+  on function "better_supabase"."maintenance_request_material_totals"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."maintenance_request_material_totals"(uuid)
+  to authenticated, service_role;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "milestone_id" uuid;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "duplicate_of" uuid;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "snoozed_until" timestamptz;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "waiting_on" integer not null default 0
+    constraint bsb_maintenance_requests_waiting_on_check check ("waiting_on" >= 0);
+
+alter table "better_supabase"."maintenance_requests"
+  add column "held_at" timestamptz;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "hold_kind" text;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "hold_return_stage_id" uuid;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "delegate_profile" jsonb;
+
+alter table "better_supabase"."maintenance_requests"
+  add column "close_note" text;
+
+create index maintenance_requests_ready_idx
+  on "better_supabase"."maintenance_requests" ("tenant_id", "number")
+  where "waiting_on" = 0 and "closed_at" is null;
+
 create table "better_supabase"."maintenance_request_claims" (
-  "maintenance_request_id" uuid not null references "better_supabase"."maintenance_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "token" uuid not null default gen_random_uuid(),
-  "epoch" bigint not null default 1,
-  "holder_id" uuid,
-  "profile" jsonb,
-  "claimed_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null,
-  "expired_at" timestamptz
+  "maintenance_request_id" uuid        not null
+    references "better_supabase"."maintenance_requests" ("id") on delete cascade,
+  "tenant_id"              uuid        not null,
+  "token"                  uuid        not null default gen_random_uuid(),
+  "epoch"                  bigint      not null default 1,
+  "holder_id"              uuid,
+  "profile"                jsonb,
+  "claimed_at"             timestamptz not null default now(),
+  "expires_at"             timestamptz not null,
+  "expired_at"             timestamptz
 );
-create unique index maintenance_request_claims_unique_idx on "better_supabase"."maintenance_request_claims" ("maintenance_request_id");
-create index maintenance_request_claims_expires_idx on "better_supabase"."maintenance_request_claims" ("expires_at");
-create index maintenance_request_claims_tenant_idx on "better_supabase"."maintenance_request_claims" ("tenant_id", "holder_id");
+
+create unique index maintenance_request_claims_unique_idx
+  on "better_supabase"."maintenance_request_claims" ("maintenance_request_id");
+
+create index maintenance_request_claims_expires_idx
+  on "better_supabase"."maintenance_request_claims" ("expires_at");
+
+create index maintenance_request_claims_tenant_idx
+  on "better_supabase"."maintenance_request_claims" ("tenant_id", "holder_id");
+
 -- The token is a secret, so the table has no read policy: the functions read it.
-alter table "better_supabase"."maintenance_request_claims" enable row level security;
+alter table "better_supabase"."maintenance_request_claims"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_request_claims" from public, anon, authenticated;
+
 grant all on "better_supabase"."maintenance_request_claims" to service_role;
+
 create table "better_supabase"."maintenance_request_blockers" (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  "maintenance_request_id" uuid not null,
-  kind text not null,
-  subject_type text not null,
-  subject_id text not null,
-  note text,
-  created_at timestamptz not null default now(),
-  released_at timestamptz
+  id                       uuid        primary key default gen_random_uuid(),
+  tenant_id                uuid        not null,
+  "maintenance_request_id" uuid        not null,
+  kind                     text        not null,
+  subject_type             text        not null,
+  subject_id               text        not null,
+  note                     text,
+  created_at               timestamptz not null default now(),
+  released_at              timestamptz
 );
-alter table "better_supabase"."maintenance_request_blockers" enable row level security;
-create index bsb_maintenance_request_blockers_tenant_idx on "better_supabase"."maintenance_request_blockers" (tenant_id);
+
+alter table "better_supabase"."maintenance_request_blockers"
+  enable row level security;
+
+create index bsb_maintenance_request_blockers_tenant_idx
+  on "better_supabase"."maintenance_request_blockers" (tenant_id);
+
 create unique index bsb_maintenance_request_blockers_one_open_idx
-  on "better_supabase"."maintenance_request_blockers" ("maintenance_request_id", kind, subject_type, subject_id)
+  on "better_supabase"."maintenance_request_blockers"
+    ("maintenance_request_id", kind, subject_type, subject_id)
   where released_at is null;
+
 create index bsb_maintenance_request_blockers_subject_idx
   on "better_supabase"."maintenance_request_blockers" (subject_type, subject_id)
   where released_at is null;
 
 create table "better_supabase"."maintenance_request_holds" (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  "maintenance_request_id" uuid not null,
-  kind text not null,
-  reason text,
-  held_by uuid,
-  held_at timestamptz not null default now(),
-  released_at timestamptz,
-  created_at timestamptz not null default now()
+  id                       uuid        primary key default gen_random_uuid(),
+  tenant_id                uuid        not null,
+  "maintenance_request_id" uuid        not null,
+  kind                     text        not null,
+  reason                   text,
+  held_by                  uuid,
+  held_at                  timestamptz not null default now(),
+  released_at              timestamptz,
+  created_at               timestamptz not null default now()
 );
-alter table "better_supabase"."maintenance_request_holds" enable row level security;
-create index bsb_maintenance_request_holds_tenant_idx on "better_supabase"."maintenance_request_holds" (tenant_id);
+
+alter table "better_supabase"."maintenance_request_holds"
+  enable row level security;
+
+create index bsb_maintenance_request_holds_tenant_idx
+  on "better_supabase"."maintenance_request_holds" (tenant_id);
+
 create unique index bsb_maintenance_request_holds_one_open_per_kind_idx
   on "better_supabase"."maintenance_request_holds" ("maintenance_request_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_maintenance_request_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."parent_id" is not null and (tg_op = 'INSERT' or new."parent_id" is distinct from old."parent_id") then
     if exists (
@@ -484,16 +693,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_maintenance_request_guard() from public, anon, authenticated;
-create trigger bsb_maintenance_request_guard before insert or update on "better_supabase"."maintenance_requests"
-for each row execute function better_supabase.bsb_maintenance_request_guard();
+
+revoke execute
+  on function better_supabase.bsb_maintenance_request_guard()
+  from public, anon, authenticated;
+
+create trigger bsb_maintenance_request_guard
+  before insert or update on "better_supabase"."maintenance_requests"
+  for each row
+  execute function better_supabase.bsb_maintenance_request_guard();
 
 create or replace function better_supabase.bsb_maintenance_request_close_hook()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_maintenance_request_close"(uuid, text, text)');
@@ -506,38 +721,54 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_maintenance_request_close_hook() from public, anon, authenticated;
-create trigger bsb_maintenance_request_close_hook after update on "better_supabase"."maintenance_requests"
-for each row when (old."closed_at" is null and new."closed_at" is not null)
-execute function better_supabase.bsb_maintenance_request_close_hook();
+
+revoke execute
+  on function better_supabase.bsb_maintenance_request_close_hook()
+  from public, anon, authenticated;
+
+create trigger bsb_maintenance_request_close_hook
+  after update on "better_supabase"."maintenance_requests"
+  for each row
+  when (old."closed_at" is null and new."closed_at" is not null)
+  execute function better_supabase.bsb_maintenance_request_close_hook();
 
 -- The public part of a task's live claim: who holds it and until when. The
 -- token stays out.
-create or replace function "better_supabase"."maintenance_request_claim"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_request_claim" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('epoch', c."epoch", 'holderId', c."holder_id", 'profile', c."profile", 'claimedAt', c."claimed_at", 'expiresAt', c."expires_at")
   from "better_supabase"."maintenance_request_claims" c
   where c."maintenance_request_id" = maintenance_request_claim.task and c."expires_at" > now()
     and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', c."tenant_id", 'facilities.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."maintenance_request_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."maintenance_request_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."maintenance_request_claim"(uuid)
+  to authenticated, service_role;
 
 -- Creates a work item. attrs: title (required), body, parentId, teamId,
 -- projectId, iterationId, priority (0 none, 1 low, 2 medium, 3 high, 4 urgent), estimate,
 -- progress, startAt, endAt, dueAt, dueOn, pipelineId, stageId, and fields (the
 -- extra columns, by name). assignees: user ids.
-create or replace function "better_supabase"."create_maintenance_request"(tenant uuid, attrs jsonb, assignees uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_maintenance_request" (
+  tenant    uuid,
+  attrs     jsonb,
+  assignees uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_seq bigint;
   v_identifier text;
@@ -656,8 +887,14 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_request"(uuid, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_request"(uuid, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_maintenance_request"(uuid, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_maintenance_request"(uuid, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- Applies a batch of { taskId, field, value } changes, each on its
 -- own. Returns { accepted: [{ taskId, field }], rejected: [{ taskId,
@@ -665,12 +902,15 @@ grant execute on function "better_supabase"."create_maintenance_request"(uuid, j
 -- its error and no change is kept. The window field ({ startAt, endAt })
 -- writes both ends in one update, so the end-after-start check sees both.
 
-create or replace function "better_supabase"."update_maintenance_requests"(changes jsonb, atomic boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_maintenance_requests" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_change jsonb;
   v_item uuid;
@@ -802,18 +1042,27 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
-revoke execute on function "better_supabase"."update_maintenance_requests"(jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."update_maintenance_requests"(jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_maintenance_requests"(jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_maintenance_requests"(jsonb, boolean)
+  to authenticated, service_role;
 
 -- Replaces an item's assignees. Each one watches the item, and those who
 -- weren't assigned before are notified. task.assigned is recorded only
 -- when the call adds someone, with addedIds.
-create or replace function "better_supabase"."set_maintenance_request_assignees"(task uuid, users uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_maintenance_request_assignees" (
+  task  uuid,
+  users uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_users uuid[] := array(select distinct x from unnest(coalesce(set_maintenance_request_assignees.users, '{}')) x where x is not null);
@@ -869,15 +1118,24 @@ begin
   return cardinality(v_users);
 end;
 $$;
-revoke execute on function "better_supabase"."set_maintenance_request_assignees"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_maintenance_request_assignees"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_maintenance_request"(task uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_maintenance_request_assignees"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_maintenance_request_assignees"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_maintenance_request" (
+  task     uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_was timestamptz;
@@ -900,18 +1158,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."archive_maintenance_request"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_maintenance_request"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."archive_maintenance_request"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_maintenance_request"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The set form of archive_task: one update for every id, so the access check
 -- runs once per statement. Returns { ids, skipped }: skipped lists the ids
 -- that don't exist or that you can't edit.
-create or replace function "better_supabase"."archive_maintenance_requests"(ids uuid[], archived boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_maintenance_requests" (
+  ids      uuid[],
+  archived boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_ids uuid[] := '{}';
@@ -942,18 +1209,26 @@ begin
     'skipped', to_jsonb(array(select distinct i from unnest(coalesce(archive_maintenance_requests.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
 end;
 $$;
-revoke execute on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_maintenance_requests"(uuid[], boolean)
+  to authenticated, service_role;
 
 -- Purges an item and its children: the hard delete of a record that has an
 -- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
 -- or its author. Records task.purged.
-create or replace function "better_supabase"."purge_maintenance_request"(task uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_maintenance_request" (
+  task uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -971,17 +1246,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_maintenance_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_maintenance_request"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_maintenance_request"(uuid)
+  to authenticated, service_role;
 
 -- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
-create or replace function "better_supabase"."purge_maintenance_requests"(ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_maintenance_requests" (
+  ids uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_ids uuid[] := '{}';
@@ -1006,19 +1287,25 @@ begin
     'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_maintenance_requests.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_maintenance_requests"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."purge_maintenance_requests"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_maintenance_requests"(uuid[])
+  to authenticated, service_role;
 
 -- An item and everything under it with its depth. An item without its own
 -- progress takes the share of its open and completed children that are
 -- completed, so a Gantt group shows a rollup.
-create or replace function "better_supabase"."maintenance_request_tree"(root uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_request_tree" (
+  root uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with recursive tree as (
     select x.*, 0 as depth from "better_supabase"."maintenance_requests" x where x."id" = maintenance_request_tree.root
     union all
@@ -1037,20 +1324,30 @@ as $$
   ) order by tree.depth, tree."rank" collate "C", tree."id"), '[]'::jsonb)
   from tree
 $$;
+
 revoke execute on function "better_supabase"."maintenance_request_tree"(uuid) from public, anon;
-grant execute on function "better_supabase"."maintenance_request_tree"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."maintenance_request_tree"(uuid)
+  to authenticated, service_role;
 
 -- A page of a tenant's active items, newest first. filter keys: teamId,
 -- projectId, iterationId, parentId, assigneeId, states (a list), open
 -- (only unclosed). search matches the title and identifier. after continues
 -- after that item.
-create or replace function "better_supabase"."list_maintenance_requests"(tenant uuid, filter jsonb, search text, after uuid, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_requests" (
+  tenant    uuid,
+  filter    jsonb,
+  search    text,
+  after     uuid,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
     select to_jsonb(x)
@@ -1092,9 +1389,14 @@ as $$
     limit least(greatest(coalesce(list_maintenance_requests.page_size, 50), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer)
+  to authenticated, service_role;
 
 -- A tenant's active items as a keyset page, newest number first (ADR 1077). It
 -- runs as invoker, so the read policy decides which items are visible. filters
@@ -1104,13 +1406,16 @@ grant execute on function "better_supabase"."list_maintenance_requests"(uuid, js
 -- (include, only), search (title, identifier), sort (number, title, dueAt,
 -- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_maintenance_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_maintenance_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_maintenance_requests.filters, '{}'::jsonb);
@@ -1802,17 +2107,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_maintenance_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_maintenance_requests"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_maintenance_requests"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_maintenance_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Copies source into a new task. overrides replaces the fields the caller
 -- edited. A template becomes a live task unless overrides.templateId is set.
-create or replace function "better_supabase"."clone_maintenance_request"(source uuid, overrides jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."clone_maintenance_request" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."maintenance_requests"%rowtype;
   v_id uuid;
@@ -1916,15 +2230,23 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."clone_maintenance_request"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."clone_maintenance_request"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."accept_maintenance_request"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."clone_maintenance_request"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."clone_maintenance_request"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."accept_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -1940,15 +2262,21 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."accept_maintenance_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."accept_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."decline_maintenance_request"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."accept_maintenance_request"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."accept_maintenance_request"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."decline_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -1964,15 +2292,22 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."decline_maintenance_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."decline_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."snooze_maintenance_request"(task uuid, until timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."decline_maintenance_request"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."decline_maintenance_request"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."snooze_maintenance_request" (
+  task  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -1988,15 +2323,24 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."snooze_maintenance_request"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."snooze_maintenance_request"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."facilities_mark_duplicate"(task uuid, original uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."snooze_maintenance_request"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."snooze_maintenance_request"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."facilities_mark_duplicate" (
+  task     uuid,
+  original uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_original "better_supabase"."maintenance_requests";
@@ -2032,17 +2376,27 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."facilities_mark_duplicate"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."facilities_mark_duplicate"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."facilities_mark_duplicate"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."facilities_mark_duplicate"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Adds a checklist item (checklist_item null) or changes one: title, done,
 -- rank. A new item without a rank goes last.
-create or replace function "better_supabase"."upsert_maintenance_request_checklist_item"(task uuid, checklist_item uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_maintenance_request_checklist_item" (
+  task           uuid,
+  checklist_item uuid,
+  attrs          jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_id uuid := upsert_maintenance_request_checklist_item.checklist_item;
@@ -2087,15 +2441,23 @@ begin
   return (select jsonb_build_object('id', y."id", 'maintenanceRequestId', y."maintenance_request_id", 'title', y."title", 'done', y."done", 'doneAt', y."done_at", 'doneBy', y."done_by", 'rank', y."rank", 'createdAt', y."created_at") from "better_supabase"."maintenance_request_checklist_items" y where y."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_maintenance_request_checklist_item"(checklist_item uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_maintenance_request_checklist_item" (
+  checklist_item uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -2112,31 +2474,47 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_maintenance_request_checklist_item"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_maintenance_request_checklist_item"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_maintenance_request_checklist_item"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_maintenance_request_checklist_item"(uuid)
+  to authenticated, service_role;
 
 -- An item's checklist, in rank order.
-create or replace function "better_supabase"."list_maintenance_request_checklist"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_request_checklist" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'maintenanceRequestId', y."maintenance_request_id", 'title', y."title", 'done', y."done", 'doneAt', y."done_at", 'doneBy', y."done_by", 'rank', y."rank", 'createdAt', y."created_at") order by y."rank" collate "C", y."id"), '[]'::jsonb)
   from "better_supabase"."maintenance_request_checklist_items" y where y."maintenance_request_id" = list_maintenance_request_checklist.task
 $$;
-revoke execute on function "better_supabase"."list_maintenance_request_checklist"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_request_checklist"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_maintenance_request_checklist"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_maintenance_request_checklist"(uuid)
+  to authenticated, service_role;
 
 -- One item the caller can read, or null.
-create or replace function "better_supabase"."get_maintenance_request"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -2161,18 +2539,26 @@ as $$
     || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."maintenance_request_checklist_items" rk where rk."maintenance_request_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'maintenance_request' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = get_maintenance_request.task
 $$;
+
 revoke execute on function "better_supabase"."get_maintenance_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_maintenance_request"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_maintenance_request"(uuid)
+  to authenticated, service_role;
 
 -- Makes an item repeat: rrule is an RFC 5545 RRULE starting at the item's
 -- due date (now without one) in tzid. A null rrule stops it. Completing the
 -- item then creates the next one through repeat_task.
-create or replace function "better_supabase"."set_maintenance_request_recurrence"(task uuid, rrule text, tzid text default 'UTC')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_maintenance_request_recurrence" (
+  task  uuid,
+  rrule text,
+  tzid  text default 'UTC'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -2226,18 +2612,27 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) -> 'recurrence' from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."set_maintenance_request_recurrence"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_maintenance_request_recurrence"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_maintenance_request_recurrence"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_maintenance_request_recurrence"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Creates the next item of a repeating item, due at due_at: a copy with its
 -- dates shifted, its assignees and an unchecked checklist. The rule moves to
 -- the copy. Runs once per item; a second call returns the same copy.
-create or replace function "better_supabase"."repeat_maintenance_request"(task uuid, due_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."repeat_maintenance_request" (
+  task   uuid,
+  due_at timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."maintenance_requests";
   v_next jsonb;
@@ -2312,17 +2707,26 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."repeat_maintenance_request"(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."repeat_maintenance_request"(uuid, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."repeat_maintenance_request"(uuid, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."repeat_maintenance_request"(uuid, timestamptz)
+  to service_role;
 
 -- Watches (all), follows (participating) or ignores an item the caller can
 -- read; a null level removes the choice.
-create or replace function "better_supabase"."watch_maintenance_request"(task uuid, level text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."watch_maintenance_request" (
+  task  uuid,
+  level text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
 begin
@@ -2334,37 +2738,52 @@ begin
   return watch_maintenance_request.level is not null;
 end;
 $$;
-revoke execute on function "better_supabase"."watch_maintenance_request"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."watch_maintenance_request"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."watch_maintenance_request"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."watch_maintenance_request"(uuid, text)
+  to authenticated, service_role;
 
 -- Who watches (all) or follows (participating) an item: [{ userId, level }].
-create or replace function "better_supabase"."list_maintenance_request_watchers"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_request_watchers" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('userId', s."user_id", 'level', s."level") order by s."level", s."user_id"), '[]'::jsonb)
   from "better_supabase"."maintenance_requests" x
   join "better_supabase"."notification_subscriptions" s on s."subject_type" = 'maintenance_request' and s."subject_id" = x."id"::text
     and s."tenant_id" = x."tenant_id"
   where x."id" = list_maintenance_request_watchers.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false)) and s."level" in ('all', 'participating')
 $$;
-revoke execute on function "better_supabase"."list_maintenance_request_watchers"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_request_watchers"(uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_maintenance_request_watchers"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_maintenance_request_watchers"(uuid)
+  to authenticated, service_role;
 
 -- Who is acting, as { kind, name } for events and timelines. kind is the
 -- profile's own (a short lowercase word), agent when the token's act claim says
 -- so, service, system without a user, or user. It labels; no check reads it.
-create or replace function "better_supabase"."maintenance_request_actor"(profile jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_request_actor" (
+  profile jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'kind', case
       when maintenance_request_actor.profile ->> 'kind' ~ '^[a-z][a-z_-]{0,31}$' then maintenance_request_actor.profile ->> 'kind'
@@ -2374,19 +2793,24 @@ as $$
       else 'user' end,
     'name', left(coalesce(nullif(maintenance_request_actor.profile ->> 'name', ''), auth.jwt() -> 'act' ->> 'name'), 120))
 $$;
-revoke execute on function "better_supabase"."maintenance_request_actor"(jsonb) from public, anon;
-grant execute on function "better_supabase"."maintenance_request_actor"(jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."maintenance_request_actor"(jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."maintenance_request_actor"(jsonb)
+  to authenticated, service_role;
 
 -- Recounts the open prerequisites and open external blockers of the tasks in
 -- ids and records task.unblocked for each open task whose count reaches zero.
 -- Cancelled and failed prerequisites no longer count.
-create or replace function "better_supabase"."recount_maintenance_request_needs"(ids uuid[])
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."recount_maintenance_request_needs" (
+  ids uuid[]
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_next integer;
@@ -2411,14 +2835,17 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."recount_maintenance_request_needs"(uuid[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."recount_maintenance_request_needs"(uuid[])
+  from public, anon, authenticated;
 
 create or replace function "better_supabase"."maintenance_request_needs_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' and tg_table_name = 'maintenance_requests' then
     perform "better_supabase"."recount_maintenance_request_needs"(array(
@@ -2440,23 +2867,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_request_needs_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."maintenance_request_needs_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_maintenance_request_needs_state"
   after update of "state" or delete on "better_supabase"."maintenance_requests"
-  for each row execute function "better_supabase"."maintenance_request_needs_changed"();
+  for each row
+  execute function "better_supabase"."maintenance_request_needs_changed"();
+
 create trigger "bsb_maintenance_request_needs_relation"
   after insert or delete on "better_supabase"."relations"
-  for each row execute function "better_supabase"."maintenance_request_needs_changed"();
+  for each row
+  execute function "better_supabase"."maintenance_request_needs_changed"();
 
 -- Recounts the tasks whose external blockers a statement added, released or
 -- removed, so a blocker written straight to the table counts too. No role is
 -- granted the table, so only the owner and the block's functions write it, and
 -- the trigger runs as invoker.
 create or replace function "better_supabase"."maintenance_request_blockers_changed"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' then
     perform "better_supabase"."recount_maintenance_request_needs"(array(select c."maintenance_request_id" from changed c union select p."maintenance_request_id" from previous p));
@@ -2466,30 +2900,42 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_request_blockers_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."maintenance_request_blockers_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_maintenance_request_blockers_insert"
   after insert on "better_supabase"."maintenance_request_blockers"
   referencing new table as changed
-  for each statement execute function "better_supabase"."maintenance_request_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."maintenance_request_blockers_changed"();
+
 create trigger "bsb_maintenance_request_blockers_update"
   after update on "better_supabase"."maintenance_request_blockers"
   referencing old table as previous new table as changed
-  for each statement execute function "better_supabase"."maintenance_request_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."maintenance_request_blockers_changed"();
+
 create trigger "bsb_maintenance_request_blockers_delete"
   after delete on "better_supabase"."maintenance_request_blockers"
   referencing old table as changed
-  for each statement execute function "better_supabase"."maintenance_request_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."maintenance_request_blockers_changed"();
 
 -- Replaces the prerequisites of a task: ids is a list of task ids. Each one is
 -- a "blocks" relation from the prerequisite to this task, so the relations
 -- block's permission and cycle checks apply. A prerequisite in another
 -- organization is refused.
-create or replace function "better_supabase"."set_maintenance_request_needs"(task uuid, ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_maintenance_request_needs" (
+  task uuid,
+  ids  uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_ids uuid[] := array(select distinct x from unnest(coalesce(set_maintenance_request_needs.ids, '{}')) x where x is not null);
@@ -2547,19 +2993,28 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."set_maintenance_request_needs"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_maintenance_request_needs"(uuid, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_maintenance_request_needs"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_maintenance_request_needs"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Creates a plan of tasks in one transaction. items is a list of attrs for
 -- create_task, each with an optional key, assignees and needs. parentId and
 -- each needs entry are a task id or { "key": ... } naming another item of the
 -- plan. At most 100 items. Returns { tasks, keys }.
-create or replace function "better_supabase"."create_maintenance_requests"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_maintenance_requests" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item jsonb;
   v_pos integer := 0;
@@ -2653,22 +3108,30 @@ begin
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_requests"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."create_maintenance_requests"(uuid, jsonb)
+  from public, anon;
 
+grant execute
+  on function "better_supabase"."create_maintenance_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes the lease on a task. Returns { task, claim } with the claim's token,
 -- which renew and release need. A live claim of someone else raises
 -- TASK_CLAIMED; the same holder claiming again keeps the token. A task that
 -- waits on prerequisites raises TASK_NOT_READY (with the needs option), a held
 -- one TASK_HELD, a closed one TASK_CLOSED.
-create or replace function "better_supabase"."claim_maintenance_request"(task uuid, lease integer default null, profile jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_maintenance_request" (
+  task    uuid,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_claim "better_supabase"."maintenance_request_claims";
@@ -2744,20 +3207,31 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."claim_maintenance_request"(uuid, integer, jsonb) from public, anon;
-grant execute on function "better_supabase"."claim_maintenance_request"(uuid, integer, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."claim_maintenance_request"(uuid, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."claim_maintenance_request"(uuid, integer, jsonb)
+  to authenticated, service_role;
 
 -- Claims the next ready task of a tenant: assigned to you first, then the
 -- lowest number. With claims.next "assigned" (the default) and for an agent
 -- session, only tasks assigned to you qualify. filter narrows the pick: teamId, maintenanceProjectId, parentId, stageId,
 -- assigneeId. Concurrent callers skip each other's rows. Raises
 -- TASK_NOTHING_READY when no task qualifies.
-create or replace function "better_supabase"."claim_next_maintenance_request"(tenant uuid, filter jsonb default null, lease integer default null, profile jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_next_maintenance_request" (
+  tenant  uuid,
+  filter  jsonb   default null,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_lost uuid[] := '{}';
@@ -2803,17 +3277,27 @@ begin
   return "better_supabase"."claim_maintenance_request"(v_id, claim_next_maintenance_request.lease, claim_next_maintenance_request.profile);
 end;
 $$;
-revoke execute on function "better_supabase"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb) from public, anon;
-grant execute on function "better_supabase"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb)
+  to authenticated, service_role;
 
 -- Extends a live claim to now plus the lease. Raises TASK_CLAIM_LOST when the
 -- token isn't the live claim's, because the lease ran out or someone took over.
-create or replace function "better_supabase"."renew_maintenance_request_claim"(task uuid, token uuid, lease integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_maintenance_request_claim" (
+  task  uuid,
+  token uuid,
+  lease integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."maintenance_request_claims";
 begin
@@ -2830,17 +3314,27 @@ begin
   return jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at");
 end;
 $$;
-revoke execute on function "better_supabase"."renew_maintenance_request_claim"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."renew_maintenance_request_claim"(uuid, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."renew_maintenance_request_claim"(uuid, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."renew_maintenance_request_claim"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Gives a claim up. Raises TASK_CLAIM_NOT_HELD when nobody holds the task and
 -- TASK_CLAIM_LOST when the token isn't the live claim's.
-create or replace function "better_supabase"."release_maintenance_request_claim"(task uuid, token uuid, note text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_maintenance_request_claim" (
+  task  uuid,
+  token uuid,
+  note  text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."maintenance_request_claims";
   v_row "better_supabase"."maintenance_requests";
@@ -2861,8 +3355,14 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."release_maintenance_request_claim"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."release_maintenance_request_claim"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_maintenance_request_claim"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_maintenance_request_claim"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Hands a task to a user: assigns them, notes who delegated, and drops a claim
 -- held by someone else. The user needs tasks.read in the organization. With
@@ -2871,12 +3371,17 @@ grant execute on function "better_supabase"."release_maintenance_request_claim"(
 -- (TASK_RESERVED otherwise). Delegating again, unassigning the user and closing
 -- the task clear the reservation.
 
-create or replace function "better_supabase"."delegate_maintenance_request"(task uuid, to_user uuid, profile jsonb default null, to_profile text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delegate_maintenance_request" (
+  task       uuid,
+  to_user    uuid,
+  profile    jsonb default null,
+  to_profile text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_actor jsonb := "better_supabase"."maintenance_request_actor"(delegate_maintenance_request.profile);
@@ -2936,34 +3441,46 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."delegate_maintenance_request"(uuid, uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."delegate_maintenance_request"(uuid, uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delegate_maintenance_request"(uuid, uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delegate_maintenance_request"(uuid, uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Unassigning the user a task is reserved for ends the reservation.
 create or replace function better_supabase.bsb_maintenance_request_reservation()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."maintenance_requests" x set "delegate_profile" = null
     where x."id" = old."maintenance_request_id" and x."delegate_profile" ->> 'userId' = old."user_id"::text;
   return old;
 end;
 $$;
-revoke execute on function better_supabase.bsb_maintenance_request_reservation() from public, anon, authenticated;
-create trigger bsb_maintenance_request_reservation after delete on "better_supabase"."maintenance_request_assignees"
-for each row execute function better_supabase.bsb_maintenance_request_reservation();
+
+revoke execute
+  on function better_supabase.bsb_maintenance_request_reservation()
+  from public, anon, authenticated;
+
+create trigger bsb_maintenance_request_reservation
+  after delete on "better_supabase"."maintenance_request_assignees"
+  for each row
+  execute function better_supabase.bsb_maintenance_request_reservation();
 
 -- Deletes the claims whose lease ran out, moves each task to the expired stage
 -- (the claims.expiredStage option) and records task.claim_expired.
 create or replace function "better_supabase"."expire_maintenance_request_claims"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."maintenance_request_claims";
   v_row "better_supabase"."maintenance_requests";
@@ -2979,19 +3496,27 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_maintenance_request_claims"() from public, anon, authenticated;
-grant execute on function "better_supabase"."expire_maintenance_request_claims"() to service_role;
 
+revoke execute
+  on function "better_supabase"."expire_maintenance_request_claims"()
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."expire_maintenance_request_claims"() to service_role;
 
 -- Puts a task on hold: kind says what it waits for (a short lowercase word),
 -- note reaches ask_user_ids through the task's conversation with mentions.
 -- A live claim is dropped. Each asked user needs tasks.read.
-create or replace function "better_supabase"."hold_maintenance_request"(task uuid, kind text, note text default null, ask_user_ids uuid[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hold_maintenance_request" (
+  task         uuid,
+  kind         text,
+  note         text   default null,
+  ask_user_ids uuid[] default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_stage uuid;
@@ -3059,18 +3584,26 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."hold_maintenance_request"(uuid, text, text, uuid[]) from public, anon;
-grant execute on function "better_supabase"."hold_maintenance_request"(uuid, text, text, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."hold_maintenance_request"(uuid, text, text, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."hold_maintenance_request"(uuid, text, text, uuid[])
+  to authenticated, service_role;
 
 -- Ends a hold. With the hold stage option the task returns to the stage it
 -- left. A pending approval request of the hold is cancelled, and
 -- task.hold_released says so with approvalCancelled.
-create or replace function "better_supabase"."release_maintenance_request_hold"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_maintenance_request_hold" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_kind text;
@@ -3119,9 +3652,14 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."release_maintenance_request_hold"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_maintenance_request_hold"(uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."release_maintenance_request_hold"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_maintenance_request_hold"(uuid)
+  to authenticated, service_role;
 
 -- Closes or reopens a task with a note. outcome is completed, canceled, failed
 -- or open. stage defaults to the first stage of the matching category in the
@@ -3129,12 +3667,17 @@ grant execute on function "better_supabase"."release_maintenance_request_hold"(u
 -- failed (not_planned where the column can't hold it). The note rides on
 -- task.closed, and failed also records task.failed. The before_task_close hook
 -- runs from the close trigger on the task, so every way of closing reaches it.
-create or replace function "better_supabase"."close_maintenance_request"(task uuid, outcome text, note text default null, stage uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_maintenance_request" (
+  task    uuid,
+  outcome text,
+  note    text default null,
+  stage   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_stage uuid;
@@ -3241,20 +3784,30 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."close_maintenance_request"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."close_maintenance_request"(uuid, text, text, uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."close_maintenance_request"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."close_maintenance_request"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Puts a task at a place in a lane (a stage's column): after afterId, before
 -- beforeId, or at the end. Moving to another stage with stageId changes its
 -- stage. When the neighbours share a rank key the lane is rebalanced and the
 -- move retried once.
-create or replace function "better_supabase"."move_maintenance_request"(task uuid, stage uuid default null, before uuid default null, after uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_maintenance_request" (
+  task   uuid,
+  stage  uuid default null,
+  before uuid default null,
+  after  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."maintenance_requests";
   v_stage uuid;
@@ -3342,17 +3895,25 @@ begin
     || jsonb_build_object('claim', "better_supabase"."maintenance_request_claim"(x."id")) from "better_supabase"."maintenance_requests" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."move_maintenance_request"(uuid, uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."move_maintenance_request"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."move_maintenance_request"(uuid, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."move_maintenance_request"(uuid, uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- Applies a list of { maintenanceRequestId, stageId, beforeId, afterId } moves, each on
 -- its own. Returns { accepted, rejected } like update_tasks.
-create or replace function "better_supabase"."move_maintenance_requests"(moves jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_maintenance_requests" (
+  moves jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_move jsonb;
   v_accepted jsonb := '[]';
@@ -3378,19 +3939,24 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
-revoke execute on function "better_supabase"."move_maintenance_requests"(jsonb) from public, anon;
-grant execute on function "better_supabase"."move_maintenance_requests"(jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."move_maintenance_requests"(jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."move_maintenance_requests"(jsonb)
+  to authenticated, service_role;
 
 -- The stages a task has been in, oldest first, with the seconds spent in each.
 -- The current stage is open: exitedAt is null and seconds run to now.
-create or replace function "better_supabase"."maintenance_request_stage_times"(task uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_request_stage_times" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object(
     'stageId', h."to_stage_id", 'stageName', h."stage_name", 'category', h."category"::text,
@@ -3403,17 +3969,23 @@ begin
     and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'facilities.read'), false)));
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_request_stage_times"(uuid) from public, anon;
-grant execute on function "better_supabase"."maintenance_request_stage_times"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."maintenance_request_stage_times"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."maintenance_request_stage_times"(uuid)
+  to authenticated, service_role;
 
 -- Tells tasks:<tenant> that a task or its claim changed. The payload carries
 -- ids only; readers fetch the rows through the API.
 create or replace function "better_supabase"."maintenance_requests_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text;
   v_task uuid;
@@ -3431,16 +4003,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_requests_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."maintenance_requests_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_maintenance_requests_changed"
   after insert or update or delete on "better_supabase"."maintenance_requests"
-  for each row execute function "better_supabase"."maintenance_requests_changed"();
+  for each row
+  execute function "better_supabase"."maintenance_requests_changed"();
+
 create or replace function "better_supabase"."maintenance_request_claims_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text;
   v_task uuid;
@@ -3458,27 +4036,40 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_request_claims_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."maintenance_request_claims_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_maintenance_request_claims_changed"
   after insert or update or delete on "better_supabase"."maintenance_request_claims"
-  for each row execute function "better_supabase"."maintenance_request_claims_changed"();
+  for each row
+  execute function "better_supabase"."maintenance_request_claims_changed"();
 
 -- Members join tasks:{tenant}.
 create policy bsb_maintenance_requests_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'tasks:%'
-        and substr((select realtime.topic()), 7) in (select x::text from better_supabase.tenant_ids_with('facilities.read') x));
+        and substr((select realtime.topic()), 7) in
+          (select x::text from better_supabase.tenant_ids_with('facilities.read') x));
 
 -- Creates a work item (attrs and assignees as create_task) and starts its SLA
 -- clocks on subject_type, at priority, in one transaction. Returns { task,
 -- clocks }.
-create or replace function "better_supabase"."create_maintenance_request_with_sla"(tenant uuid, attrs jsonb, assignees uuid[], subject_type text, priority text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_maintenance_request_with_sla" (
+  tenant       uuid,
+  attrs        jsonb,
+  assignees    uuid[],
+  subject_type text,
+  priority     text   default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_task jsonb;
   v_clocks jsonb;
@@ -3488,23 +4079,31 @@ begin
   return jsonb_build_object('task', v_task, 'clocks', v_clocks);
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text)
+  to authenticated, service_role;
 
 -- Adds an external blocker on a task; one open row per (task, kind, subject),
 -- so a repeat returns the same blocker id (B6).
-create or replace function "better_supabase"."add_maintenance_request_blocker"(
-  task uuid,
-  kind text,
+create or replace function "better_supabase"."add_maintenance_request_blocker" (
+  task         uuid,
+  kind         text,
   subject_type text,
-  subject_id text,
-  note text default null
+  subject_id   text,
+  note         text default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -3542,16 +4141,24 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."add_maintenance_request_blocker"(uuid, text, text, text, text)
+  to authenticated, service_role;
 
 -- Releases one external blocker and emits task.unblocked when the last clears (B6).
-create or replace function "better_supabase"."release_maintenance_request_blocker"(blocker uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_maintenance_request_blocker" (
+  blocker uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row record;
@@ -3582,16 +4189,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."release_maintenance_request_blocker"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_maintenance_request_blocker"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_maintenance_request_blocker"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_maintenance_request_blocker"(uuid)
+  to authenticated, service_role;
 
 -- Releases every open external blocker referencing a subject (B6).
-create or replace function "better_supabase"."release_maintenance_request_blockers"(subject_type text, subject_id text)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_maintenance_request_blockers" (
+  subject_type text,
+  subject_id   text
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -3610,566 +4226,1041 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."release_maintenance_request_blockers"(text, text) from public, anon;
-grant execute on function "better_supabase"."release_maintenance_request_blockers"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_maintenance_request_blockers"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_maintenance_request_blockers"(text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_requests" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_requests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read') r)))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))) or "id" =
+      any(array(select r::uuid from better_supabase.shared_record_ids('maintenance_request', 'read')
+      r)))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_requests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_requests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_requests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_requests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_requests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_specification_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_specification_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_specification_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_specification_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_specification_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_specification_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_specification_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_specification_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_material_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_material_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_material_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_material_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_material_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_material_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_material_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_material_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_checklist_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_checklist_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_checklist_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_checklist_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_checklist_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_checklist_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_checklist_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_checklist_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_assignees" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_request_assignees"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('facilities.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_assignees" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_request_assignees"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_assignees" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_assignees"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_assignees" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_assignees"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "maintenance_request_specification_lines_tenant_idx" on "better_supabase"."maintenance_request_specification_lines" ("tenant_id");
-create index "maintenance_request_material_lines_tenant_idx" on "better_supabase"."maintenance_request_material_lines" ("tenant_id");
-create index "maintenance_request_checklist_items_tenant_idx" on "better_supabase"."maintenance_request_checklist_items" ("tenant_id");
-create index "maintenance_request_assignees_tenant_idx" on "better_supabase"."maintenance_request_assignees" ("tenant_id");
+create index "maintenance_request_specification_lines_tenant_idx"
+  on "better_supabase"."maintenance_request_specification_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."maintenance_requests"
+create index "maintenance_request_material_lines_tenant_idx"
+  on "better_supabase"."maintenance_request_material_lines" ("tenant_id");
+
+create index "maintenance_request_checklist_items_tenant_idx"
+  on "better_supabase"."maintenance_request_checklist_items" ("tenant_id");
+
+create index "maintenance_request_assignees_tenant_idx"
+  on "better_supabase"."maintenance_request_assignees" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."maintenance_requests"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_request","event_prefix":"maintenance_request","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_request_checklist_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checklist_item","event_prefix":"checklist_item"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_requests deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_request","event_prefix":"maintenance_request","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_request_checklist_items deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checklist_item","event_prefix":"checklist_item"}');
 
 -- Realtime for the module's entities (subject.realtime)
-create trigger bsb_realtime_insert after insert on "better_supabase"."maintenance_requests" referencing new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_update after update on "better_supabase"."maintenance_requests" referencing old table as old_rows new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_delete after delete on "better_supabase"."maintenance_requests" referencing old table as old_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
+create trigger bsb_realtime_insert after insert on "better_supabase"."maintenance_requests"
+  referencing new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_update after update on "better_supabase"."maintenance_requests"
+  referencing old table as old_rows new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_delete after delete on "better_supabase"."maintenance_requests"
+  referencing old table as old_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
 
 -- blocks.tasks.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_maintenance_request_specification_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_maintenance_request_specification_line"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_maintenance_request_specification_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_maintenance_request_specification_line"($1, $2, $3) $$;
 
-create or replace function "api"."list_maintenance_request_specification"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_request_specification"($1) $$;
+revoke execute
+  on function "api"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_maintenance_request_specification_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_maintenance_request_specification" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_request_specification"($1) $$;
+
 revoke execute on function "api"."list_maintenance_request_specification"(uuid) from public, anon;
-grant execute on function "api"."list_maintenance_request_specification"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_maintenance_request_material_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_maintenance_request_material_line"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."list_maintenance_request_specification"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."list_maintenance_request_materials"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_request_materials"($1) $$;
+create or replace function "api"."upsert_maintenance_request_material_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_maintenance_request_material_line"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_maintenance_request_material_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_maintenance_request_materials" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_request_materials"($1) $$;
+
 revoke execute on function "api"."list_maintenance_request_materials"(uuid) from public, anon;
-grant execute on function "api"."list_maintenance_request_materials"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_maintenance_request_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_maintenance_request_materials_invoiced"($1, $2, $3) $$;
-revoke execute on function "api"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text) from public, anon;
-grant execute on function "api"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+grant execute
+  on function "api"."list_maintenance_request_materials"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."maintenance_request_material_totals"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_request_material_totals"($1) $$;
+create or replace function "api"."mark_maintenance_request_materials_invoiced" (
+  task        uuid,
+  line_ids    uuid[],
+  invoice_ref text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_maintenance_request_materials_invoiced"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "api"."mark_maintenance_request_materials_invoiced"(uuid, uuid[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."maintenance_request_material_totals" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_request_material_totals"($1) $$;
+
 revoke execute on function "api"."maintenance_request_material_totals"(uuid) from public, anon;
-grant execute on function "api"."maintenance_request_material_totals"(uuid) to authenticated, service_role;
 
-create or replace function "api"."maintenance_request_claim"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_request_claim"($1) $$;
+grant execute
+  on function "api"."maintenance_request_material_totals"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."maintenance_request_claim" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_request_claim"($1) $$;
+
 revoke execute on function "api"."maintenance_request_claim"(uuid) from public, anon;
+
 grant execute on function "api"."maintenance_request_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_maintenance_request"(tenant uuid, attrs jsonb, assignees uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_maintenance_request"($1, $2, $3) $$;
+create or replace function "api"."create_maintenance_request" (
+  tenant    uuid,
+  attrs     jsonb,
+  assignees uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_maintenance_request"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_maintenance_request"(uuid, jsonb, uuid[]) from public, anon;
-grant execute on function "api"."create_maintenance_request"(uuid, jsonb, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."update_maintenance_requests"(changes jsonb, atomic boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_maintenance_requests"($1, $2) $$;
+grant execute
+  on function "api"."create_maintenance_request"(uuid, jsonb, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."update_maintenance_requests" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_maintenance_requests"($1, $2) $$;
+
 revoke execute on function "api"."update_maintenance_requests"(jsonb, boolean) from public, anon;
-grant execute on function "api"."update_maintenance_requests"(jsonb, boolean) to authenticated, service_role;
 
-create or replace function "api"."set_maintenance_request_assignees"(task uuid, users uuid[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_maintenance_request_assignees"($1, $2) $$;
+grant execute
+  on function "api"."update_maintenance_requests"(jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."set_maintenance_request_assignees" (
+  task  uuid,
+  users uuid[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_maintenance_request_assignees"($1, $2) $$;
+
 revoke execute on function "api"."set_maintenance_request_assignees"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."set_maintenance_request_assignees"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."archive_maintenance_request"(task uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_maintenance_request"($1, $2) $$;
+grant execute
+  on function "api"."set_maintenance_request_assignees"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."archive_maintenance_request" (
+  task     uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_maintenance_request"($1, $2) $$;
+
 revoke execute on function "api"."archive_maintenance_request"(uuid, boolean) from public, anon;
-grant execute on function "api"."archive_maintenance_request"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."archive_maintenance_requests"(ids uuid[], archived boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_maintenance_requests"($1, $2) $$;
+grant execute
+  on function "api"."archive_maintenance_request"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_maintenance_requests" (
+  ids      uuid[],
+  archived boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_maintenance_requests"($1, $2) $$;
+
 revoke execute on function "api"."archive_maintenance_requests"(uuid[], boolean) from public, anon;
-grant execute on function "api"."archive_maintenance_requests"(uuid[], boolean) to authenticated, service_role;
 
-create or replace function "api"."purge_maintenance_request"(task uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_maintenance_request"($1) $$;
+grant execute
+  on function "api"."archive_maintenance_requests"(uuid[], boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."purge_maintenance_request" (
+  task uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_maintenance_request"($1) $$;
+
 revoke execute on function "api"."purge_maintenance_request"(uuid) from public, anon;
+
 grant execute on function "api"."purge_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_maintenance_requests"(ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_maintenance_requests"($1) $$;
+create or replace function "api"."purge_maintenance_requests" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_maintenance_requests"($1) $$;
+
 revoke execute on function "api"."purge_maintenance_requests"(uuid[]) from public, anon;
+
 grant execute on function "api"."purge_maintenance_requests"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."maintenance_request_tree"(root uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_request_tree"($1) $$;
+create or replace function "api"."maintenance_request_tree" (
+  root uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_request_tree"($1) $$;
+
 revoke execute on function "api"."maintenance_request_tree"(uuid) from public, anon;
+
 grant execute on function "api"."maintenance_request_tree"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_maintenance_requests"(tenant uuid, filter jsonb, search text, after uuid, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_requests"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer) from public, anon;
-grant execute on function "api"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_maintenance_requests" (
+  tenant    uuid,
+  filter    jsonb,
+  search    text,
+  after     uuid,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_requests"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."page_maintenance_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_maintenance_requests"($1, $2) $$;
+revoke execute
+  on function "api"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_maintenance_requests"(uuid, jsonb, text, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_maintenance_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_maintenance_requests"($1, $2) $$;
+
 revoke execute on function "api"."page_maintenance_requests"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_maintenance_requests"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."clone_maintenance_request"(source uuid, overrides jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_maintenance_request"($1, $2) $$;
+grant execute
+  on function "api"."page_maintenance_requests"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."clone_maintenance_request" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_maintenance_request"($1, $2) $$;
+
 revoke execute on function "api"."clone_maintenance_request"(uuid, jsonb) from public, anon;
-grant execute on function "api"."clone_maintenance_request"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."accept_maintenance_request"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accept_maintenance_request"($1) $$;
+grant execute
+  on function "api"."clone_maintenance_request"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."accept_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accept_maintenance_request"($1) $$;
+
 revoke execute on function "api"."accept_maintenance_request"(uuid) from public, anon;
+
 grant execute on function "api"."accept_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."decline_maintenance_request"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decline_maintenance_request"($1) $$;
+create or replace function "api"."decline_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decline_maintenance_request"($1) $$;
+
 revoke execute on function "api"."decline_maintenance_request"(uuid) from public, anon;
+
 grant execute on function "api"."decline_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."snooze_maintenance_request"(task uuid, until timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."snooze_maintenance_request"($1, $2) $$;
+create or replace function "api"."snooze_maintenance_request" (
+  task  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."snooze_maintenance_request"($1, $2) $$;
+
 revoke execute on function "api"."snooze_maintenance_request"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."snooze_maintenance_request"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."facilities_mark_duplicate"(task uuid, original uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."facilities_mark_duplicate"($1, $2) $$;
+grant execute
+  on function "api"."snooze_maintenance_request"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."facilities_mark_duplicate" (
+  task     uuid,
+  original uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."facilities_mark_duplicate"($1, $2) $$;
+
 revoke execute on function "api"."facilities_mark_duplicate"(uuid, uuid) from public, anon;
-grant execute on function "api"."facilities_mark_duplicate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_maintenance_request_checklist_item"(task uuid, checklist_item uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_maintenance_request_checklist_item"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."facilities_mark_duplicate"(uuid, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."delete_maintenance_request_checklist_item"(checklist_item uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_maintenance_request_checklist_item"($1) $$;
+create or replace function "api"."upsert_maintenance_request_checklist_item" (
+  task           uuid,
+  checklist_item uuid,
+  attrs          jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_maintenance_request_checklist_item"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_maintenance_request_checklist_item"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_maintenance_request_checklist_item" (
+  checklist_item uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_maintenance_request_checklist_item"($1) $$;
+
 revoke execute on function "api"."delete_maintenance_request_checklist_item"(uuid) from public, anon;
-grant execute on function "api"."delete_maintenance_request_checklist_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_maintenance_request_checklist"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_request_checklist"($1) $$;
+grant execute
+  on function "api"."delete_maintenance_request_checklist_item"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_maintenance_request_checklist" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_request_checklist"($1) $$;
+
 revoke execute on function "api"."list_maintenance_request_checklist"(uuid) from public, anon;
-grant execute on function "api"."list_maintenance_request_checklist"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_maintenance_request"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_maintenance_request"($1) $$;
+grant execute
+  on function "api"."list_maintenance_request_checklist"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_maintenance_request" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_maintenance_request"($1) $$;
+
 revoke execute on function "api"."get_maintenance_request"(uuid) from public, anon;
+
 grant execute on function "api"."get_maintenance_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_maintenance_request_recurrence"(task uuid, rrule text, tzid text default 'UTC')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_maintenance_request_recurrence"($1, $2, $3) $$;
-revoke execute on function "api"."set_maintenance_request_recurrence"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_maintenance_request_recurrence"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_maintenance_request_recurrence" (
+  task  uuid,
+  rrule text,
+  tzid  text default 'UTC'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_maintenance_request_recurrence"($1, $2, $3) $$;
 
-create or replace function "api"."repeat_maintenance_request"(task uuid, due_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."repeat_maintenance_request"($1, $2) $$;
-revoke execute on function "api"."repeat_maintenance_request"(uuid, timestamptz) from public, anon, authenticated;
+revoke execute
+  on function "api"."set_maintenance_request_recurrence"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."set_maintenance_request_recurrence"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."repeat_maintenance_request" (
+  task   uuid,
+  due_at timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."repeat_maintenance_request"($1, $2) $$;
+
+revoke execute
+  on function "api"."repeat_maintenance_request"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."repeat_maintenance_request"(uuid, timestamptz) to service_role;
 
-create or replace function "api"."watch_maintenance_request"(task uuid, level text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."watch_maintenance_request"($1, $2) $$;
+create or replace function "api"."watch_maintenance_request" (
+  task  uuid,
+  level text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."watch_maintenance_request"($1, $2) $$;
+
 revoke execute on function "api"."watch_maintenance_request"(uuid, text) from public, anon;
-grant execute on function "api"."watch_maintenance_request"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_maintenance_request_watchers"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_request_watchers"($1) $$;
+grant execute
+  on function "api"."watch_maintenance_request"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_maintenance_request_watchers" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_request_watchers"($1) $$;
+
 revoke execute on function "api"."list_maintenance_request_watchers"(uuid) from public, anon;
-grant execute on function "api"."list_maintenance_request_watchers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."maintenance_request_actor"(profile jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_request_actor"($1) $$;
+grant execute
+  on function "api"."list_maintenance_request_watchers"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."maintenance_request_actor" (
+  profile jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_request_actor"($1) $$;
+
 revoke execute on function "api"."maintenance_request_actor"(jsonb) from public, anon;
+
 grant execute on function "api"."maintenance_request_actor"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_maintenance_request_needs"(task uuid, ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_maintenance_request_needs"($1, $2) $$;
+create or replace function "api"."set_maintenance_request_needs" (
+  task uuid,
+  ids  uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_maintenance_request_needs"($1, $2) $$;
+
 revoke execute on function "api"."set_maintenance_request_needs"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."set_maintenance_request_needs"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."create_maintenance_requests"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_maintenance_requests"($1, $2) $$;
+grant execute
+  on function "api"."set_maintenance_request_needs"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."create_maintenance_requests" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_maintenance_requests"($1, $2) $$;
+
 revoke execute on function "api"."create_maintenance_requests"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_maintenance_requests"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."claim_maintenance_request"(task uuid, lease integer default null, profile jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_maintenance_request"($1, $2, $3) $$;
+grant execute
+  on function "api"."create_maintenance_requests"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."claim_maintenance_request" (
+  task    uuid,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_maintenance_request"($1, $2, $3) $$;
+
 revoke execute on function "api"."claim_maintenance_request"(uuid, integer, jsonb) from public, anon;
-grant execute on function "api"."claim_maintenance_request"(uuid, integer, jsonb) to authenticated, service_role;
 
-create or replace function "api"."claim_next_maintenance_request"(tenant uuid, filter jsonb default null, lease integer default null, profile jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_next_maintenance_request"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb) from public, anon;
-grant execute on function "api"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."claim_maintenance_request"(uuid, integer, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."renew_maintenance_request_claim"(task uuid, token uuid, lease integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_maintenance_request_claim"($1, $2, $3) $$;
-revoke execute on function "api"."renew_maintenance_request_claim"(uuid, uuid, integer) from public, anon;
-grant execute on function "api"."renew_maintenance_request_claim"(uuid, uuid, integer) to authenticated, service_role;
+create or replace function "api"."claim_next_maintenance_request" (
+  tenant  uuid,
+  filter  jsonb   default null,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_next_maintenance_request"($1, $2, $3, $4) $$;
 
-create or replace function "api"."release_maintenance_request_claim"(task uuid, token uuid, note text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_maintenance_request_claim"($1, $2, $3) $$;
-revoke execute on function "api"."release_maintenance_request_claim"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."release_maintenance_request_claim"(uuid, uuid, text) to authenticated, service_role;
+revoke execute
+  on function "api"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb)
+  from public, anon;
 
-create or replace function "api"."delegate_maintenance_request"(task uuid, to_user uuid, profile jsonb default null, to_profile text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delegate_maintenance_request"($1, $2, $3, $4) $$;
-revoke execute on function "api"."delegate_maintenance_request"(uuid, uuid, jsonb, text) from public, anon;
-grant execute on function "api"."delegate_maintenance_request"(uuid, uuid, jsonb, text) to authenticated, service_role;
+grant execute
+  on function "api"."claim_next_maintenance_request"(uuid, jsonb, integer, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."renew_maintenance_request_claim" (
+  task  uuid,
+  token uuid,
+  lease integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_maintenance_request_claim"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."renew_maintenance_request_claim"(uuid, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."renew_maintenance_request_claim"(uuid, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_claim" (
+  task  uuid,
+  token uuid,
+  note  text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_maintenance_request_claim"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."release_maintenance_request_claim"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."release_maintenance_request_claim"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delegate_maintenance_request" (
+  task       uuid,
+  to_user    uuid,
+  profile    jsonb default null,
+  to_profile text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delegate_maintenance_request"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."delegate_maintenance_request"(uuid, uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."delegate_maintenance_request"(uuid, uuid, jsonb, text)
+  to authenticated, service_role;
 
 create or replace function "api"."expire_maintenance_request_claims"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_maintenance_request_claims"() $$;
-revoke execute on function "api"."expire_maintenance_request_claims"() from public, anon, authenticated;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_maintenance_request_claims"() $$;
+
+revoke execute
+  on function "api"."expire_maintenance_request_claims"()
+  from public, anon, authenticated;
+
 grant execute on function "api"."expire_maintenance_request_claims"() to service_role;
 
-create or replace function "api"."hold_maintenance_request"(task uuid, kind text, note text default null, ask_user_ids uuid[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hold_maintenance_request"($1, $2, $3, $4) $$;
-revoke execute on function "api"."hold_maintenance_request"(uuid, text, text, uuid[]) from public, anon;
-grant execute on function "api"."hold_maintenance_request"(uuid, text, text, uuid[]) to authenticated, service_role;
+create or replace function "api"."hold_maintenance_request" (
+  task         uuid,
+  kind         text,
+  note         text   default null,
+  ask_user_ids uuid[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hold_maintenance_request"($1, $2, $3, $4) $$;
 
-create or replace function "api"."release_maintenance_request_hold"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_maintenance_request_hold"($1) $$;
+revoke execute
+  on function "api"."hold_maintenance_request"(uuid, text, text, uuid[])
+  from public, anon;
+
+grant execute
+  on function "api"."hold_maintenance_request"(uuid, text, text, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_hold" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_maintenance_request_hold"($1) $$;
+
 revoke execute on function "api"."release_maintenance_request_hold"(uuid) from public, anon;
-grant execute on function "api"."release_maintenance_request_hold"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_maintenance_request"(task uuid, outcome text, note text default null, stage uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_maintenance_request"($1, $2, $3, $4) $$;
-revoke execute on function "api"."close_maintenance_request"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."close_maintenance_request"(uuid, text, text, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."release_maintenance_request_hold"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."move_maintenance_request"(task uuid, stage uuid default null, before uuid default null, after uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_maintenance_request"($1, $2, $3, $4) $$;
-revoke execute on function "api"."move_maintenance_request"(uuid, uuid, uuid, uuid) from public, anon;
-grant execute on function "api"."move_maintenance_request"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+create or replace function "api"."close_maintenance_request" (
+  task    uuid,
+  outcome text,
+  note    text default null,
+  stage   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_maintenance_request"($1, $2, $3, $4) $$;
 
-create or replace function "api"."move_maintenance_requests"(moves jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_maintenance_requests"($1) $$;
+revoke execute
+  on function "api"."close_maintenance_request"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."close_maintenance_request"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."move_maintenance_request" (
+  task   uuid,
+  stage  uuid default null,
+  before uuid default null,
+  after  uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_maintenance_request"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."move_maintenance_request"(uuid, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."move_maintenance_request"(uuid, uuid, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."move_maintenance_requests" (
+  moves jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_maintenance_requests"($1) $$;
+
 revoke execute on function "api"."move_maintenance_requests"(jsonb) from public, anon;
+
 grant execute on function "api"."move_maintenance_requests"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."maintenance_request_stage_times"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_request_stage_times"($1) $$;
+create or replace function "api"."maintenance_request_stage_times" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_request_stage_times"($1) $$;
+
 revoke execute on function "api"."maintenance_request_stage_times"(uuid) from public, anon;
-grant execute on function "api"."maintenance_request_stage_times"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_maintenance_request_with_sla"(tenant uuid, attrs jsonb, assignees uuid[], subject_type text, priority text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_maintenance_request_with_sla"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
-grant execute on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+grant execute
+  on function "api"."maintenance_request_stage_times"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."add_maintenance_request_blocker"(task uuid, kind text, subject_type text, subject_id text, note text default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_maintenance_request_blocker"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."create_maintenance_request_with_sla" (
+  tenant       uuid,
+  attrs        jsonb,
+  assignees    uuid[],
+  subject_type text,
+  priority     text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_maintenance_request_with_sla"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."release_maintenance_request_blocker"(blocker uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_maintenance_request_blocker"($1) $$;
+revoke execute
+  on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_maintenance_request_with_sla"(uuid, jsonb, uuid[], text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."add_maintenance_request_blocker" (
+  task         uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  note         text default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_maintenance_request_blocker"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."add_maintenance_request_blocker"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_blocker" (
+  blocker uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_maintenance_request_blocker"($1) $$;
+
 revoke execute on function "api"."release_maintenance_request_blocker"(uuid) from public, anon;
-grant execute on function "api"."release_maintenance_request_blocker"(uuid) to authenticated, service_role;
 
-create or replace function "api"."release_maintenance_request_blockers"(subject_type text, subject_id text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_maintenance_request_blockers"($1, $2) $$;
-revoke execute on function "api"."release_maintenance_request_blockers"(text, text) from public, anon;
-grant execute on function "api"."release_maintenance_request_blockers"(text, text) to authenticated, service_role;
+grant execute
+  on function "api"."release_maintenance_request_blocker"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."release_maintenance_request_blockers" (
+  subject_type text,
+  subject_id   text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_maintenance_request_blockers"($1, $2) $$;
+
+revoke execute
+  on function "api"."release_maintenance_request_blockers"(text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."release_maintenance_request_blockers"(text, text)
+  to authenticated, service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: recurrence
 -- @bsb-block recurrence@1 managed
--- @bsb-hash sha256:68487e1f118cefaae7b27bb9b72e11dffbe2dedf68dea3f9d98d4c34e98a88fd
+-- @bsb-hash sha256:ad200686e326155cf337a3e0dc3d0505edbf21b3db25e09fdfbaae350fbcd28e
 -- An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,13 +9,15 @@
 -- unknown or repeated part, a part they can't expand, COUNT with UNTIL, or a
 -- BY value out of its RFC 5545 range. validateRrule in TypeScript lists the
 -- same problems in the same order.
-create or replace function better_supabase.rrule_problem(rule text)
-returns text
-language plpgsql
-immutable
-parallel safe
-set search_path = ''
-as $$
+create or replace function better_supabase.rrule_problem (
+  rule text
+)
+  returns text
+  language plpgsql
+  immutable
+  parallel safe
+  set search_path = ''
+  as $$
 declare
   v_body text := btrim(regexp_replace(btrim(coalesce(rrule_problem.rule, '')), '^RRULE:', '', 'i'));
   v_parts jsonb := '{}'::jsonb;
@@ -134,20 +136,24 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.rrule_problem(text) from public, anon;
+
 grant execute on function better_supabase.rrule_problem(text) to authenticated, service_role;
 
 -- rule written the way normalizeRrule writes it: upper case, FREQ first, then
 -- INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, WKST, COUNT and UNTIL, the
 -- defaults INTERVAL=1 and WKST=MO and the RRULE: prefix left out. Raises
 -- REMINDER_RULE_INVALID with the problem rrule_problem names.
-create or replace function better_supabase.rrule_normalize(rule text)
-returns text
-language plpgsql
-immutable
-parallel safe
-set search_path = ''
-as $$
+create or replace function better_supabase.rrule_normalize (
+  rule text
+)
+  returns text
+  language plpgsql
+  immutable
+  parallel safe
+  set search_path = ''
+  as $$
 declare
   v_problem text := better_supabase.rrule_problem(rrule_normalize.rule);
   v_parts jsonb;
@@ -195,20 +201,26 @@ begin
   return array_to_string(v_out, ';');
 end;
 $$;
-revoke execute on function better_supabase.rrule_normalize(text) from public, anon;
-grant execute on function better_supabase.rrule_normalize(text) to authenticated, service_role;
 
+revoke execute on function better_supabase.rrule_normalize(text) from public, anon;
+
+grant execute on function better_supabase.rrule_normalize(text) to authenticated, service_role;
 
 -- The instants an RFC 5545 RRULE starts in the range during (a half-open
 -- tstzrange; an unbounded start begins at dtstart, an unbounded end runs to
 -- the cap of 1000 rows). Local times stay put across daylight-saving changes.
 -- A rule rrule_problem refuses counts as one occurrence at dtstart.
-create or replace function better_supabase.rrule_occurrences(rule text, dtstart timestamptz, tz text, during tstzrange)
-returns setof timestamptz
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function better_supabase.rrule_occurrences (
+  rule    text,
+  dtstart timestamptz,
+  tz      text,
+  during  tstzrange
+)
+  returns setof timestamptz
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_from timestamptz := lower(rrule_occurrences.during);
   v_to timestamptz := coalesce(upper(rrule_occurrences.during), 'infinity'::timestamptz);
@@ -413,20 +425,37 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function better_supabase.rrule_occurrences(text, timestamptz, text, tstzrange) from public, anon;
-grant execute on function better_supabase.rrule_occurrences(text, timestamptz, text, tstzrange) to authenticated, service_role;
+
+revoke execute
+  on function better_supabase.rrule_occurrences(text, timestamptz, text, tstzrange)
+  from public, anon;
+
+grant execute
+  on function better_supabase.rrule_occurrences(text, timestamptz, text, tstzrange)
+  to authenticated, service_role;
 
 -- The first start after the instant after, or null when the rule has ended.
-create or replace function better_supabase.rrule_next(rule text, dtstart timestamptz, tz text, after timestamptz)
-returns timestamptz
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function better_supabase.rrule_next (
+  rule    text,
+  dtstart timestamptz,
+  tz      text,
+  after   timestamptz
+)
+  returns timestamptz
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select o from better_supabase.rrule_occurrences(rrule_next.rule, rrule_next.dtstart, rrule_next.tz, tstzrange(rrule_next.after, null, '(]')) o
   where o > rrule_next.after
   order by o
   limit 1
 $$;
-revoke execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) from public, anon;
-grant execute on function better_supabase.rrule_next(text, timestamptz, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function better_supabase.rrule_next(text, timestamptz, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function better_supabase.rrule_next(text, timestamptz, text, timestamptz)
+  to authenticated, service_role;

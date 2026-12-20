@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:64f86496acfec2c08e145ed6bee678445a0c1a792bfcd3c39e54bf7b6dd2370e
+-- @bsb-hash sha256:ccc040928c81801cf2ab592a75473c9fc8d975dc5bd30eee17779837311cf824
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,264 +11,423 @@
 -- The services a status page reports on. status follows the worst impact of
 -- the open incidents on the component; nothing else writes it.
 create table "better_supabase"."incident_status_components" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_incident_status_components_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_incident_status_components_description_check check ("description" is null or length("description") <= 2000),
-  "group_name" text constraint bsb_incident_status_components_group_name_check check ("group_name" is null or length("group_name") <= 100),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_incident_status_components_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_incident_status_components_description_check
+    check ("description" is null or length("description") <= 2000),
+  "group_name"  text        constraint bsb_incident_status_components_group_name_check
+    check ("group_name" is null or length("group_name") <= 100),
   -- Whether the component shows on the public status page.
   "public" boolean not null default true,
-  "status" text not null default 'operational' constraint bsb_incident_status_components_status_check check ("status" in ('operational', 'maintenance', 'degraded', 'partial_outage', 'major_outage')),
-  "position" integer not null default 0,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "status"      text        not null default 'operational'
+    constraint bsb_incident_status_components_status_check
+    check
+    ("status" in ('operational', 'maintenance', 'degraded', 'partial_outage', 'major_outage')),
+  "position"    integer     not null default 0,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
-create index "incident_status_components_tenant_idx" on "better_supabase"."incident_status_components" ("tenant_id", "position");
-alter table "better_supabase"."incident_status_components" enable row level security;
+
+create index "incident_status_components_tenant_idx"
+  on "better_supabase"."incident_status_components" ("tenant_id", "position");
+
+alter table "better_supabase"."incident_status_components"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_status_components" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_status_components" to authenticated;
+
 grant all on "better_supabase"."incident_status_components" to service_role;
+
 create policy bsb_incident_status_components_read on "better_supabase"."incident_status_components"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One row per status a component held, for the uptime history.
 create table "better_supabase"."incident_status_component_history" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "component_id" uuid not null,
-  "status" text not null constraint bsb_incident_status_component_history_status_check check ("status" in ('operational', 'maintenance', 'degraded', 'partial_outage', 'major_outage')),
-  "started_at" timestamptz not null default now(),
-  "ended_at" timestamptz,
-  constraint bsb_incident_status_component_history_check check ("ended_at" is null or "ended_at" >= "started_at"),
-  foreign key ("tenant_id", "component_id") references "better_supabase"."incident_status_components" ("tenant_id", "id") on delete cascade
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "component_id" uuid        not null,
+  "status"       text        not null constraint bsb_incident_status_component_history_status_check
+    check
+    ("status" in ('operational', 'maintenance', 'degraded', 'partial_outage', 'major_outage')),
+  "started_at"   timestamptz not null default now(),
+  "ended_at"     timestamptz,
+  constraint bsb_incident_status_component_history_check
+    check ("ended_at" is null or "ended_at" >= "started_at"),
+  foreign key ("tenant_id", "component_id")
+    references "better_supabase"."incident_status_components" ("tenant_id", "id") on delete cascade
 );
-create index "incident_status_component_history_component_idx" on "better_supabase"."incident_status_component_history" ("tenant_id", "component_id", "started_at");
-create unique index "incident_status_component_history_open_idx" on "better_supabase"."incident_status_component_history" ("component_id") where "ended_at" is null;
-alter table "better_supabase"."incident_status_component_history" enable row level security;
+
+create index "incident_status_component_history_component_idx"
+  on "better_supabase"."incident_status_component_history"
+  ("tenant_id", "component_id", "started_at");
+
+create unique index "incident_status_component_history_open_idx"
+  on "better_supabase"."incident_status_component_history" ("component_id")
+  where "ended_at" is null;
+
+alter table "better_supabase"."incident_status_component_history"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_status_component_history" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_status_component_history" to authenticated;
+
 grant all on "better_supabase"."incident_status_component_history" to service_role;
-create policy bsb_incident_status_component_history_read on "better_supabase"."incident_status_component_history"
-  for select to authenticated
+
+create policy bsb_incident_status_component_history_read
+  on "better_supabase"."incident_status_component_history"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incidents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_incidents_title_check check (length("title") >= 1 and length("title") <= 200),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "title"        text        not null constraint bsb_incidents_title_check
+    check (length("title") >= 1 and length("title") <= 200),
   -- Internal detail; the public status page never shows it.
-  "description" text constraint bsb_incidents_description_check check ("description" is null or length("description") <= 10000),
-  "severity" text not null default 'sev3' constraint bsb_incidents_severity_check check ("severity" in ('sev1', 'sev2', 'sev3', 'sev4')),
-  "status" text not null default 'investigating' constraint bsb_incidents_status_check check ("status" in ('investigating', 'identified', 'monitoring', 'resolved')),
+  "description" text constraint bsb_incidents_description_check
+    check ("description" is null or length("description") <= 10000),
+  "severity"     text        not null default 'sev3' constraint bsb_incidents_severity_check
+    check ("severity" in ('sev1', 'sev2', 'sev3', 'sev4')),
+  "status"       text        not null default 'investigating' constraint bsb_incidents_status_check
+    check ("status" in ('investigating', 'identified', 'monitoring', 'resolved')),
   -- Whether the incident, its public updates and its published postmortem
   -- summary show on the public status page.
   "public" boolean not null default false,
   "commander_id" uuid,
-  "started_at" timestamptz not null default now(),
-  "resolved_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "started_at"   timestamptz not null default now(),
+  "resolved_at"  timestamptz,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_incidents_check check (("status" = 'resolved') = ("resolved_at" is not null)),
   unique ("tenant_id", "id")
 );
-create index "incidents_tenant_idx" on "better_supabase"."incidents" ("tenant_id", "started_at" desc, "id" desc);
-create index "incidents_open_idx" on "better_supabase"."incidents" ("tenant_id") where "status" <> 'resolved';
-create index "incidents_commander_idx" on "better_supabase"."incidents" ("tenant_id", "commander_id") where "commander_id" is not null;
-alter table "better_supabase"."incidents" enable row level security;
+
+create index "incidents_tenant_idx"
+  on "better_supabase"."incidents" ("tenant_id", "started_at" desc, "id" desc);
+
+create index "incidents_open_idx" on "better_supabase"."incidents" ("tenant_id")
+  where "status" <> 'resolved';
+
+create index "incidents_commander_idx"
+  on "better_supabase"."incidents" ("tenant_id", "commander_id")
+  where "commander_id" is not null;
+
+alter table "better_supabase"."incidents"
+  enable row level security;
+
 revoke all on "better_supabase"."incidents" from public, anon, authenticated;
+
 grant select on "better_supabase"."incidents" to authenticated;
+
 grant all on "better_supabase"."incidents" to service_role;
+
 create policy bsb_incidents_read on "better_supabase"."incidents"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- The status timeline: each update sets the incident's status.
 create table "better_supabase"."incident_updates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "incident_id" uuid not null,
-  "status" text not null constraint bsb_incident_updates_status_check check ("status" in ('investigating', 'identified', 'monitoring', 'resolved')),
-  "body" text not null constraint bsb_incident_updates_body_check check (length("body") >= 1 and length("body") <= 10000),
-  "public" boolean not null default false,
-  "author_id" uuid,
+  "id"          uuid    primary key default gen_random_uuid(),
+  "tenant_id"   uuid    not null,
+  "incident_id" uuid    not null,
+  "status"      text    not null constraint bsb_incident_updates_status_check
+    check ("status" in ('investigating', 'identified', 'monitoring', 'resolved')),
+  "body"        text    not null constraint bsb_incident_updates_body_check
+    check (length("body") >= 1 and length("body") <= 10000),
+  "public"      boolean not null default false,
+  "author_id"   uuid,
   -- clock_timestamp keeps the timeline in order when one transaction posts
   -- several updates.
   "created_at" timestamptz not null default clock_timestamp(),
-  foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "incident_id")
+    references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
-create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
-create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
-alter table "better_supabase"."incident_updates" enable row level security;
+
+create index "incident_updates_parent_idx"
+  on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+
+create index "incident_updates_parent_lookup_idx"
+  on "better_supabase"."incident_updates" ("incident_id", "created_at");
+
+alter table "better_supabase"."incident_updates"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_updates" to authenticated;
+
 grant all on "better_supabase"."incident_updates" to service_role;
+
 create policy bsb_incident_updates_read on "better_supabase"."incident_updates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incident_impacts" (
-  "tenant_id" uuid not null,
-  "incident_id" uuid not null,
+  "tenant_id"    uuid not null,
+  "incident_id"  uuid not null,
   "component_id" uuid not null,
-  "impact" text not null constraint bsb_incident_impacts_impact_check check ("impact" in ('maintenance', 'degraded', 'partial_outage', 'major_outage')),
+  "impact"       text not null constraint bsb_incident_impacts_impact_check
+    check ("impact" in ('maintenance', 'degraded', 'partial_outage', 'major_outage')),
   primary key ("incident_id", "component_id"),
-  foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "component_id") references "better_supabase"."incident_status_components" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "incident_id")
+    references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "component_id")
+    references "better_supabase"."incident_status_components" ("tenant_id", "id") on delete cascade
 );
-create index "incident_impacts_parent_idx" on "better_supabase"."incident_impacts" ("tenant_id", "incident_id");
-create index "incident_impacts_component_idx" on "better_supabase"."incident_impacts" ("tenant_id", "component_id");
-alter table "better_supabase"."incident_impacts" enable row level security;
+
+create index "incident_impacts_parent_idx"
+  on "better_supabase"."incident_impacts" ("tenant_id", "incident_id");
+
+create index "incident_impacts_component_idx"
+  on "better_supabase"."incident_impacts" ("tenant_id", "component_id");
+
+alter table "better_supabase"."incident_impacts"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_impacts" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_impacts" to authenticated;
+
 grant all on "better_supabase"."incident_impacts" to service_role;
+
 create policy bsb_incident_impacts_read on "better_supabase"."incident_impacts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incident_postmortems" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "incident_id" uuid not null unique,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "incident_id"  uuid        not null unique,
   -- The only postmortem field a public incident's status page shows.
-  "summary" text constraint bsb_incident_postmortems_summary_check check ("summary" is null or length("summary") <= 4000),
-  "impact" text constraint bsb_incident_postmortems_impact_check check ("impact" is null or length("impact") <= 10000),
-  "root_cause" text constraint bsb_incident_postmortems_root_cause_check check ("root_cause" is null or length("root_cause") <= 10000),
-  "resolution" text constraint bsb_incident_postmortems_resolution_check check ("resolution" is null or length("resolution") <= 10000),
-  "status" text not null default 'draft' constraint bsb_incident_postmortems_status_check check ("status" in ('draft', 'published')),
+  "summary" text constraint bsb_incident_postmortems_summary_check
+    check ("summary" is null or length("summary") <= 4000),
+  "impact"       text        constraint bsb_incident_postmortems_impact_check
+    check ("impact" is null or length("impact") <= 10000),
+  "root_cause"   text        constraint bsb_incident_postmortems_root_cause_check
+    check ("root_cause" is null or length("root_cause") <= 10000),
+  "resolution"   text        constraint bsb_incident_postmortems_resolution_check
+    check ("resolution" is null or length("resolution") <= 10000),
+  "status"       text        not null default 'draft'
+    constraint bsb_incident_postmortems_status_check check ("status" in ('draft', 'published')),
   "published_at" timestamptz,
-  "author_id" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
+  "author_id"    uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
+  foreign key ("tenant_id", "incident_id")
+    references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
-create index "incident_postmortems_tenant_idx" on "better_supabase"."incident_postmortems" ("tenant_id", "incident_id");
-alter table "better_supabase"."incident_postmortems" enable row level security;
+
+create index "incident_postmortems_tenant_idx"
+  on "better_supabase"."incident_postmortems" ("tenant_id", "incident_id");
+
+alter table "better_supabase"."incident_postmortems"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_postmortems" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_postmortems" to authenticated;
+
 grant all on "better_supabase"."incident_postmortems" to service_role;
+
 create policy bsb_incident_postmortems_read on "better_supabase"."incident_postmortems"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- A postmortem's action items: each one is a task, so it is assigned, due
 -- and closed in the tasks block.
 create table "better_supabase"."incident_postmortem_actions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "postmortem_id" uuid not null references "better_supabase"."incident_postmortems" ("id") on delete cascade,
-  "task_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "created_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "postmortem_id" uuid        not null references "better_supabase"."incident_postmortems" ("id")
+    on delete cascade,
+  "task_id"       uuid        not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "created_at"    timestamptz not null default now(),
   unique ("postmortem_id", "task_id")
 );
-create index "incident_postmortem_actions_task_idx" on "better_supabase"."incident_postmortem_actions" ("task_id");
-create index "incident_postmortem_actions_tenant_idx" on "better_supabase"."incident_postmortem_actions" ("tenant_id");
-alter table "better_supabase"."incident_postmortem_actions" enable row level security;
+
+create index "incident_postmortem_actions_task_idx"
+  on "better_supabase"."incident_postmortem_actions" ("task_id");
+
+create index "incident_postmortem_actions_tenant_idx"
+  on "better_supabase"."incident_postmortem_actions" ("tenant_id");
+
+alter table "better_supabase"."incident_postmortem_actions"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_postmortem_actions" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_postmortem_actions" to authenticated;
+
 grant all on "better_supabase"."incident_postmortem_actions" to service_role;
-create policy bsb_incident_postmortem_actions_read on "better_supabase"."incident_postmortem_actions"
-  for select to authenticated
+
+create policy bsb_incident_postmortem_actions_read
+  on "better_supabase"."incident_postmortem_actions"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One status page per organization. Anonymous visitors read it only through
 -- public_status_page(slug), never through these tables.
 create table "better_supabase"."incident_status_pages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null unique,
-  "slug" text not null unique constraint bsb_incident_status_pages_slug_check check ("slug" ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
-  "title" text not null constraint bsb_incident_status_pages_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_incident_status_pages_description_check check ("description" is null or length("description") <= 2000),
-  "published" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null unique,
+  "slug"        text        not null unique constraint bsb_incident_status_pages_slug_check
+    check ("slug" ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+  "title"       text        not null constraint bsb_incident_status_pages_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description" text        constraint bsb_incident_status_pages_description_check
+    check ("description" is null or length("description") <= 2000),
+  "published"   boolean     not null default false,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-alter table "better_supabase"."incident_status_pages" enable row level security;
+
+alter table "better_supabase"."incident_status_pages"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_status_pages" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_status_pages" to authenticated;
+
 grant all on "better_supabase"."incident_status_pages" to service_role;
+
 create policy bsb_incident_status_pages_read on "better_supabase"."incident_status_pages"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- The regulatory reporting profile of an incident: which regimes apply, when
 -- the organization became aware, and the facts that move a deadline.
 create table "better_supabase"."incident_regulatory_profiles" (
-  "incident_id" uuid primary key references "better_supabase"."incidents" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "regimes" text[] not null default '{}' constraint bsb_incident_regulatory_profiles_regimes_check check ("regimes" <@ array['nis2', 'dora', 'cra']),
-  "aware_at" timestamptz not null,
-  "classification" text constraint bsb_incident_regulatory_profiles_classification_check check ("classification" is null or "classification" in ('major', 'non_major')),
-  "classified_at" timestamptz,
-  "significant" boolean not null default false,
-  "actively_exploited" boolean not null default false,
+  "incident_id"          uuid        primary key references "better_supabase"."incidents" ("id")
+    on delete cascade,
+  "tenant_id"            uuid        not null,
+  "regimes"              text[]      not null default '{}'
+    constraint bsb_incident_regulatory_profiles_regimes_check
+    check ("regimes" <@ array['nis2', 'dora', 'cra']),
+  "aware_at"             timestamptz not null,
+  "classification"       text
+    constraint bsb_incident_regulatory_profiles_classification_check
+    check ("classification" is null or "classification" in ('major', 'non_major')),
+  "classified_at"        timestamptz,
+  "significant"          boolean     not null default false,
+  "actively_exploited"   boolean     not null default false,
   "measure_available_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "created_at"           timestamptz not null default now(),
+  "updated_at"           timestamptz not null default now()
 );
-create index "incident_regulatory_profiles_tenant_idx" on "better_supabase"."incident_regulatory_profiles" ("tenant_id");
-alter table "better_supabase"."incident_regulatory_profiles" enable row level security;
+
+create index "incident_regulatory_profiles_tenant_idx"
+  on "better_supabase"."incident_regulatory_profiles" ("tenant_id");
+
+alter table "better_supabase"."incident_regulatory_profiles"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_regulatory_profiles" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_regulatory_profiles" to authenticated;
+
 grant all on "better_supabase"."incident_regulatory_profiles" to service_role;
-create policy bsb_incident_regulatory_profiles_read on "better_supabase"."incident_regulatory_profiles"
-  for select to authenticated
+
+create policy bsb_incident_regulatory_profiles_read
+  on "better_supabase"."incident_regulatory_profiles"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One row per deadline. A submission fills submitted_at and the reference the
 -- authority gave; reminder_id is the reminder that warns the commander.
 create table "better_supabase"."incident_regulatory_filings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "incident_id" uuid not null references "better_supabase"."incidents" ("id") on delete cascade,
-  "regime" text not null constraint bsb_incident_regulatory_filings_regime_check check ("regime" in ('nis2', 'dora', 'cra')),
-  "stage" text not null constraint bsb_incident_regulatory_filings_stage_check check ("stage" in ('early_warning', 'notification', 'initial', 'intermediate', 'final')),
-  "due_at" timestamptz,
-  "reminder_id" uuid,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "incident_id"  uuid        not null references "better_supabase"."incidents" ("id")
+    on delete cascade,
+  "regime"       text        not null constraint bsb_incident_regulatory_filings_regime_check
+    check ("regime" in ('nis2', 'dora', 'cra')),
+  "stage"        text        not null constraint bsb_incident_regulatory_filings_stage_check
+    check ("stage" in ('early_warning', 'notification', 'initial', 'intermediate', 'final')),
+  "due_at"       timestamptz,
+  "reminder_id"  uuid,
   "submitted_at" timestamptz,
   "submitted_by" uuid,
-  "reference" text constraint bsb_incident_regulatory_filings_reference_check check ("reference" is null or length("reference") <= 200),
-  "notes" text constraint bsb_incident_regulatory_filings_notes_check check ("notes" is null or length("notes") <= 5000),
-  "created_at" timestamptz not null default now(),
+  "reference"    text        constraint bsb_incident_regulatory_filings_reference_check
+    check ("reference" is null or length("reference") <= 200),
+  "notes"        text        constraint bsb_incident_regulatory_filings_notes_check
+    check ("notes" is null or length("notes") <= 5000),
+  "created_at"   timestamptz not null default now(),
   unique ("incident_id", "regime", "stage")
 );
-create index "incident_regulatory_filings_tenant_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id", "due_at") where "submitted_at" is null;
-alter table "better_supabase"."incident_regulatory_filings" enable row level security;
+
+create index "incident_regulatory_filings_tenant_idx"
+  on "better_supabase"."incident_regulatory_filings" ("tenant_id", "due_at")
+  where "submitted_at" is null;
+
+alter table "better_supabase"."incident_regulatory_filings"
+  enable row level security;
+
 revoke all on "better_supabase"."incident_regulatory_filings" from public, anon, authenticated;
+
 grant select on "better_supabase"."incident_regulatory_filings" to authenticated;
+
 grant all on "better_supabase"."incident_regulatory_filings" to service_role;
-create policy bsb_incident_regulatory_filings_read on "better_supabase"."incident_regulatory_filings"
-  for select to authenticated
+
+create policy bsb_incident_regulatory_filings_read
+  on "better_supabase"."incident_regulatory_filings"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- A postmortem's action items with their task's title, state and due date,
 -- for whoever reads the incident; empty for anyone else.
-create or replace function "better_supabase"."incident_postmortem_action_list"(postmortem_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."incident_postmortem_action_list" (
+  postmortem_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'postmortemId', x."postmortem_id", 'taskId', x."task_id", 'title', k."title", 'state', k."state", 'dueAt', k."due_at", 'closedAt', k."closed_at", 'createdAt', x."created_at") order by x."created_at", k."number"), '[]'::jsonb)
   from "better_supabase"."incident_postmortem_actions" x
   join "better_supabase"."work_items" k on k."id" = x."task_id"
   where x."postmortem_id" = incident_postmortem_action_list.postmortem_id
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'incidents.read'), false))
 $$;
-revoke execute on function "better_supabase"."incident_postmortem_action_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."incident_postmortem_action_list"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."incident_postmortem_action_list"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."incident_postmortem_action_list"(uuid)
+  to authenticated, service_role;
 
 -- Sets each component's status to the worst impact of the open incidents on
 -- it, and keeps the uptime history in step.
-create or replace function "better_supabase"."incident_refresh_components"(component_ids uuid[])
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."incident_refresh_components" (
+  component_ids uuid[]
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_component "better_supabase"."incident_status_components"%rowtype;
   v_status text;
@@ -303,17 +462,24 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."incident_refresh_components"(uuid[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."incident_refresh_components"(uuid[])
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."incident_refresh_components"(uuid[]) to service_role;
 
 -- Replaces an incident's impacts with [{ componentId, impact }] and refreshes
 -- the components it touched before and after.
-create or replace function "better_supabase"."incident_apply_impacts"(incident_id uuid, impacts jsonb)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."incident_apply_impacts" (
+  incident_id uuid,
+  impacts     jsonb
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."incidents"%rowtype;
@@ -348,16 +514,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."incident_apply_impacts"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."incident_apply_impacts"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."incident_apply_impacts"(uuid, jsonb) to service_role;
 
 -- Creates a component by name, or changes one (component_id).
-create or replace function "better_supabase"."upsert_status_component"(tenant uuid, name text, description text default null, group_name text default null, is_public boolean default true, sort_position integer default 0, component_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_status_component" (
+  tenant        uuid,
+  name          text,
+  description   text    default null,
+  group_name    text    default null,
+  is_public     boolean default true,
+  sort_position integer default 0,
+  component_id  uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incident_status_components"%rowtype;
 begin
@@ -390,15 +568,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'group', v_row."group_name", 'public', v_row."public", 'status', v_row."status", 'position', v_row."position", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_status_component"(component_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_status_component" (
+  component_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incident_status_components"%rowtype;
 begin
@@ -419,33 +607,46 @@ begin
   return jsonb_build_object('id', v_row."id", 'deleted', true);
 end;
 $$;
-revoke execute on function "better_supabase"."delete_status_component"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_status_component"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_status_components"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."delete_status_component"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_status_component"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_status_components" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'group', x."group_name", 'public', x."public", 'status', x."status", 'position', x."position", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."position", x."name"), '[]'::jsonb)
   from "better_supabase"."incident_status_components" x
   where x."tenant_id" = list_status_components.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_status_components"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_status_components"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_status_components"(uuid)
+  to authenticated, service_role;
 
 -- Opens an incident. attrs: title (required), description, severity (sev1
 -- to sev4, default sev3), public, commanderId, message (the first timeline
 -- update) and impacts ([{ componentId, impact }]).
 
-create or replace function "better_supabase"."open_incident"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_incident" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incidents"%rowtype;
   v_claims text;
@@ -510,19 +711,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'status', v_row."status", 'public', v_row."public", 'commanderId', v_row."commander_id", 'startedAt', v_row."started_at", 'resolvedAt', v_row."resolved_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'impacts', (select coalesce(jsonb_agg(jsonb_build_object('componentId', im."component_id", 'name', ic."name", 'impact', im."impact") order by ic."position", ic."name"), '[]'::jsonb) from "better_supabase"."incident_impacts" im join "better_supabase"."incident_status_components" ic on ic."id" = im."component_id" where im."incident_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_incident"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."open_incident"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."open_incident"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes an incident. attrs: title, description, severity, public and
 -- commanderId; a key left out keeps its value. The status moves only
 -- through post_incident_update.
 
-create or replace function "better_supabase"."update_incident"(incident_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_incident" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incidents"%rowtype;
 begin
@@ -564,18 +772,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'status', v_row."status", 'public', v_row."public", 'commanderId', v_row."commander_id", 'startedAt', v_row."started_at", 'resolvedAt', v_row."resolved_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'impacts', (select coalesce(jsonb_agg(jsonb_build_object('componentId', im."component_id", 'name', ic."name", 'impact', im."impact") order by ic."position", ic."name"), '[]'::jsonb) from "better_supabase"."incident_impacts" im join "better_supabase"."incident_status_components" ic on ic."id" = im."component_id" where im."incident_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_incident"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_incident"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_incident"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Adds a timeline update and moves the incident to its status (null keeps
 -- the current one). is_public defaults to the incident's own flag; a public
 -- update on a private incident still stays off the status page.
-create or replace function "better_supabase"."post_incident_update"(incident_id uuid, status text, body text, is_public boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_incident_update" (
+  incident_id uuid,
+  status      text,
+  body        text,
+  is_public   boolean default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incidents"%rowtype;
   v_from text;
@@ -644,15 +861,24 @@ begin
   return jsonb_build_object('id', v_update."id", 'incidentId', v_update."incident_id", 'status', v_update."status", 'body', v_update."body", 'public', v_update."public", 'authorId', v_update."author_id", 'createdAt', v_update."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."post_incident_update"(uuid, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."post_incident_update"(uuid, text, text, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."set_incident_impacts"(incident_id uuid, impacts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."post_incident_update"(uuid, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."post_incident_update"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."set_incident_impacts" (
+  incident_id uuid,
+  impacts     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incidents"%rowtype;
 begin
@@ -670,16 +896,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'description', v_row."description", 'severity', v_row."severity", 'status', v_row."status", 'public', v_row."public", 'commanderId', v_row."commander_id", 'startedAt', v_row."started_at", 'resolvedAt', v_row."resolved_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'impacts', (select coalesce(jsonb_agg(jsonb_build_object('componentId', im."component_id", 'name', ic."name", 'impact', im."impact") order by ic."position", ic."name"), '[]'::jsonb) from "better_supabase"."incident_impacts" im join "better_supabase"."incident_status_components" ic on ic."id" = im."component_id" where im."incident_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."set_incident_impacts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_incident_impacts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_incident"(incident_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."set_incident_impacts"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_incident_impacts"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_incident" (
+  incident_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'title', x."title", 'description', x."description", 'severity', x."severity", 'status', x."status", 'public', x."public", 'commanderId', x."commander_id", 'startedAt', x."started_at", 'resolvedAt', x."resolved_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'impacts', (select coalesce(jsonb_agg(jsonb_build_object('componentId', im."component_id", 'name', ic."name", 'impact', im."impact") order by ic."position", ic."name"), '[]'::jsonb) from "better_supabase"."incident_impacts" im join "better_supabase"."incident_status_components" ic on ic."id" = im."component_id" where im."incident_id" = x."id")) || jsonb_build_object(
     'updates', (select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'incidentId', y."incident_id", 'status', y."status", 'body', y."body", 'public', y."public", 'authorId', y."author_id", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb) from "better_supabase"."incident_updates" y where y."incident_id" = x."id"),
     'postmortem', (select jsonb_build_object('id', z."id", 'incidentId', z."incident_id", 'summary', z."summary", 'impact', z."impact", 'rootCause', z."root_cause", 'resolution', z."resolution", 'actions', "better_supabase"."incident_postmortem_action_list"(z."id"), 'status', z."status", 'publishedAt', z."published_at", 'authorId', z."author_id", 'createdAt', z."created_at", 'updatedAt', z."updated_at") from "better_supabase"."incident_postmortems" z where z."incident_id" = x."id")
@@ -687,20 +919,30 @@ as $$
   from "better_supabase"."incidents" x
   where x."id" = get_incident.incident_id
 $$;
+
 revoke execute on function "better_supabase"."get_incident"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_incident"(uuid) to authenticated, service_role;
 
 -- The incidents, newest first. status: open, resolved or null for both;
 -- before and before_id: the startedAt and id of the last row of the previous
 -- page.
 
-create or replace function "better_supabase"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_incidents" (
+  tenant       uuid,
+  status       text        default null,
+  severity     text        default null,
+  component_id uuid        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(row_json order by started desc, id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'title', x."title", 'description', x."description", 'severity', x."severity", 'status', x."status", 'public', x."public", 'commanderId', x."commander_id", 'startedAt', x."started_at", 'resolvedAt', x."resolved_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'impacts', (select coalesce(jsonb_agg(jsonb_build_object('componentId', im."component_id", 'name', ic."name", 'impact', im."impact") order by ic."position", ic."name"), '[]'::jsonb) from "better_supabase"."incident_impacts" im join "better_supabase"."incident_status_components" ic on ic."id" = im."component_id" where im."incident_id" = x."id")) as row_json, x."started_at" as started, x."id" as id
@@ -718,20 +960,29 @@ as $$
     limit least(greatest(coalesce(list_incidents.page_size, 50), 1), 200)
   ) page
 $$;
-revoke execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- The incidents as a keyset page (ADR 0749, 0949), newest first. filters is {
 -- status, severity, componentId (each a value or a list of them), search
 -- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Runs with the caller's rights, as list_incidents does.
-create or replace function "better_supabase"."page_incidents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_incidents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_incidents.filters, '{}'::jsonb);
@@ -952,18 +1203,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_incidents"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_incidents"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_incidents"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Writes the incident's postmortem. attrs: summary, impact, rootCause,
 -- resolution; a key left out keeps its value. Action items are tasks:
 -- create_incident_postmortem_action writes them.
-create or replace function "better_supabase"."upsert_incident_postmortem"(incident_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_incident_postmortem" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."incidents"%rowtype;
@@ -1002,17 +1260,25 @@ begin
   return jsonb_build_object('id', v_post."id", 'incidentId', v_post."incident_id", 'summary', v_post."summary", 'impact', v_post."impact", 'rootCause', v_post."root_cause", 'resolution', v_post."resolution", 'actions', "better_supabase"."incident_postmortem_action_list"(v_post."id"), 'status', v_post."status", 'publishedAt', v_post."published_at", 'authorId', v_post."author_id", 'createdAt', v_post."created_at", 'updatedAt', v_post."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_incident_postmortem"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_incident_postmortem"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_incident_postmortem"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_incident_postmortem"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Publishes a resolved incident's postmortem. A public incident's status page
 -- then shows its summary.
-create or replace function "better_supabase"."publish_incident_postmortem"(incident_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_incident_postmortem" (
+  incident_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incidents"%rowtype;
   v_post "better_supabase"."incident_postmortems"%rowtype;
@@ -1052,18 +1318,27 @@ begin
   return jsonb_build_object('id', v_post."id", 'incidentId', v_post."incident_id", 'summary', v_post."summary", 'impact', v_post."impact", 'rootCause', v_post."root_cause", 'resolution', v_post."resolution", 'actions', "better_supabase"."incident_postmortem_action_list"(v_post."id"), 'status', v_post."status", 'publishedAt', v_post."published_at", 'authorId', v_post."author_id", 'createdAt', v_post."created_at", 'updatedAt', v_post."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."publish_incident_postmortem"(uuid) from public, anon;
-grant execute on function "better_supabase"."publish_incident_postmortem"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."publish_incident_postmortem"(uuid)
+  to authenticated, service_role;
 
 -- Adds an action item to a postmortem: creates the task through the tasks
 -- block, as the caller, and links it. The caller needs to write the incident
 -- and to create tasks.
-create or replace function "better_supabase"."create_incident_postmortem_action"(postmortem_id uuid, title text, assignee_id uuid default null, due_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_incident_postmortem_action" (
+  postmortem_id uuid,
+  title         text,
+  assignee_id   uuid        default null,
+  due_at        timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_post "better_supabase"."incident_postmortems"%rowtype;
   v_task uuid;
@@ -1093,17 +1368,25 @@ begin
   return (select jsonb_build_object('id', x."id", 'postmortemId', x."postmortem_id", 'taskId', x."task_id", 'title', k."title", 'state', k."state", 'dueAt', k."due_at", 'closedAt', k."closed_at", 'createdAt', x."created_at") from "better_supabase"."incident_postmortem_actions" x join "better_supabase"."work_items" k on k."id" = x."task_id" where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Unlinks an action item from its postmortem and returns the postmortem.
 -- The task stays in the tasks block.
-create or replace function "better_supabase"."delete_incident_postmortem_action"(action_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_incident_postmortem_action" (
+  action_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_action "better_supabase"."incident_postmortem_actions"%rowtype;
   v_post "better_supabase"."incident_postmortems"%rowtype;
@@ -1126,8 +1409,15 @@ begin
   return jsonb_build_object('id', v_post."id", 'incidentId', v_post."incident_id", 'summary', v_post."summary", 'impact', v_post."impact", 'rootCause', v_post."root_cause", 'resolution', v_post."resolution", 'actions', "better_supabase"."incident_postmortem_action_list"(v_post."id"), 'status', v_post."status", 'publishedAt', v_post."published_at", 'authorId', v_post."author_id", 'createdAt', v_post."created_at", 'updatedAt', v_post."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."delete_incident_postmortem_action"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_incident_postmortem_action"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_incident_postmortem_action"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_incident_postmortem_action"(uuid)
+  to authenticated, service_role;
+
 -- Plans the filings of an incident from its profile. NIS2 (Art. 23) applies
 -- to a significant incident: early warning (24 hours), notification (72 hours)
 -- and final report (one month after the notification). DORA (Art. 19) applies
@@ -1139,12 +1429,14 @@ grant execute on function "better_supabase"."delete_incident_postmortem_action"(
 -- actively exploited vulnerability, or one month after the notification for a
 -- severe incident. An unsubmitted filing whose regime no longer applies is
 -- removed; submitted filings keep their dates.
-create or replace function "better_supabase"."plan_incident_filings"(incident_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."plan_incident_filings" (
+  incident_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_inc "better_supabase"."incidents";
@@ -1249,7 +1541,11 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."plan_incident_filings"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."plan_incident_filings"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."plan_incident_filings"(uuid) to service_role;
 
 -- Saves the regulatory reporting profile of an incident and plans its
@@ -1257,12 +1553,15 @@ grant execute on function "better_supabase"."plan_incident_filings"(uuid) to ser
 -- non_major), classifiedAt, significant, activelyExploited and
 -- measureAvailableAt; a key left out keeps its value. The first save needs
 -- regimes and awareAt.
-create or replace function "better_supabase"."upsert_incident_regulatory_profile"(incident_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_incident_regulatory_profile" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_inc "better_supabase"."incidents";
@@ -1332,33 +1631,50 @@ begin
   return jsonb_build_object('incidentId', v_row."incident_id", 'organizationId', v_row."tenant_id", 'regimes', to_jsonb(v_row."regimes"), 'awareAt', v_row."aware_at", 'classification', v_row."classification", 'classifiedAt', v_row."classified_at", 'significant', v_row."significant", 'activelyExploited', v_row."actively_exploited", 'measureAvailableAt', v_row."measure_available_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('filings', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'incidentId', y."incident_id", 'regime', y."regime", 'stage', y."stage", 'dueAt', y."due_at", 'submittedAt', y."submitted_at", 'submittedBy', y."submitted_by", 'reference', y."reference", 'notes', y."notes", 'createdAt', y."created_at") order by y."due_at" nulls last, y."regime", y."stage") from "better_supabase"."incident_regulatory_filings" y where y."incident_id" = v_row."incident_id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_incident_regulatory_profile"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_incident_regulatory_profile"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_incident_regulatory_profile"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_incident_regulatory_profile"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The regulatory profile of an incident with its filings, or null.
-create or replace function "better_supabase"."get_incident_regulatory_profile"(incident_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_incident_regulatory_profile" (
+  incident_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('incidentId', x."incident_id", 'organizationId', x."tenant_id", 'regimes', to_jsonb(x."regimes"), 'awareAt', x."aware_at", 'classification', x."classification", 'classifiedAt', x."classified_at", 'significant', x."significant", 'activelyExploited', x."actively_exploited", 'measureAvailableAt', x."measure_available_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('filings', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'incidentId', y."incident_id", 'regime', y."regime", 'stage', y."stage", 'dueAt', y."due_at", 'submittedAt', y."submitted_at", 'submittedBy', y."submitted_by", 'reference', y."reference", 'notes', y."notes", 'createdAt', y."created_at") order by y."due_at" nulls last, y."regime", y."stage") from "better_supabase"."incident_regulatory_filings" y where y."incident_id" = x."incident_id"), '[]'::jsonb))
   from "better_supabase"."incident_regulatory_profiles" x
   where x."incident_id" = get_incident_regulatory_profile.incident_id
 $$;
-revoke execute on function "better_supabase"."get_incident_regulatory_profile"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_incident_regulatory_profile"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."get_incident_regulatory_profile"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."get_incident_regulatory_profile"(uuid)
+  to authenticated, service_role;
 
 -- The filings of an organization, the earliest deadline first. Without
 -- pending, only the ones not submitted yet.
-create or replace function "better_supabase"."list_incident_filings"(tenant uuid, pending boolean default true)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_incident_filings" (
+  tenant  uuid,
+  pending boolean default true
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_incident_filings.tenant, 'incidents.read'), false)) then
@@ -1372,19 +1688,32 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_incident_filings"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_incident_filings"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_incident_filings"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_incident_filings"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Records that a filing was submitted to the authority: when, by whom and the
 -- reference the authority gave. A later stage's deadline then counts from it,
 -- and the reminder for the filing is removed.
 -- @bsb-human-only
-create or replace function "better_supabase"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_incident_filing" (
+  incident_id  uuid,
+  regime       text,
+  stage        text,
+  reference    text        default null,
+  notes        text        default null,
+  submitted_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."incident_regulatory_filings";
@@ -1437,17 +1766,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'incidentId', v_row."incident_id", 'regime', v_row."regime", 'stage', v_row."stage", 'dueAt', v_row."due_at", 'submittedAt', v_row."submitted_at", 'submittedBy', v_row."submitted_by", 'reference', v_row."reference", 'notes', v_row."notes", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."submit_incident_filing"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."submit_incident_filing"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."submit_incident_filing"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."submit_incident_filing"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Creates or changes the organization's status page. A slug another
 -- organization uses fails with STATUS_PAGE_SLUG_TAKEN.
-create or replace function "better_supabase"."upsert_status_page"(tenant uuid, slug text, title text, description text default null, published boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_status_page" (
+  tenant      uuid,
+  slug        text,
+  title       text,
+  description text    default null,
+  published   boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."incident_status_pages"%rowtype;
 begin
@@ -1474,19 +1815,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'slug', v_row."slug", 'title', v_row."title", 'description', v_row."description", 'published', v_row."published", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_status_page"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_status_page"(uuid, text, text, text, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_status_page"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_status_page"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_status_page"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_status_page" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'slug', x."slug", 'title', x."title", 'description', x."description", 'published', x."published", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."incident_status_pages" x where x."tenant_id" = get_status_page.tenant
 $$;
+
 revoke execute on function "better_supabase"."get_status_page"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_status_page"(uuid) to authenticated, service_role;
 
 -- The public status page behind a slug, for anyone: null unless the page is
@@ -1494,13 +1845,16 @@ grant execute on function "better_supabase"."get_status_page"(uuid) to authentic
 -- components with their status and daily uptime over days (1 to 90, default
 -- 90), and the public incidents (open ones, and those resolved in the
 -- window) with their public updates and published postmortem summary.
-create or replace function "better_supabase"."public_status_page"(slug text, days integer default 90)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."public_status_page" (
+  slug text,
+  days integer default 90
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_page "better_supabase"."incident_status_pages"%rowtype;
   v_days integer := least(greatest(coalesce(public_status_page.days, 90), 1), 90);
@@ -1587,406 +1941,735 @@ begin
   );
 end;
 $$;
-revoke all on function "better_supabase"."public_status_page"(text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_status_page"(text, integer) to anon, authenticated, service_role;
+
+revoke all
+  on function "better_supabase"."public_status_page"(text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."public_status_page"(text, integer)
+  to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."incident_status_components" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."incident_status_components"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_components" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_components"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_status_components" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_status_components"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_components" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_components"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_status_component_history" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_status_component_history"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_component_history" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_component_history"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_status_component_history" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_status_component_history"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_component_history" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_component_history"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incidents" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incidents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incidents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incidents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incidents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incidents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incidents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incidents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_updates" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_updates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_updates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_updates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_updates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_updates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_updates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_updates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_impacts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_impacts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_impacts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_impacts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_impacts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_impacts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_impacts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_impacts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortems" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortems"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortems" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortems"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortems" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortems"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortems" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortems"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortem_actions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortem_actions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortem_actions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortem_actions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortem_actions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortem_actions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortem_actions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortem_actions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_profiles" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_profiles"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_profiles" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_profiles"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_profiles" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_profiles"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_profiles" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_profiles"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_filings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_filings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_filings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_filings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_filings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_filings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_filings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_filings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."incident_status_pages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."incident_status_pages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_pages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_pages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."incident_status_pages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."incident_status_pages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "incident_regulatory_filings_tenant_id_idx" on "better_supabase"."incident_regulatory_filings" ("tenant_id");
+create index "incident_regulatory_filings_tenant_id_idx"
+  on "better_supabase"."incident_regulatory_filings" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
+create trigger bsb_updated_at
+  before update on "better_supabase"."incident_status_components"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."incidents"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."incidents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."incident_postmortems"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."incident_postmortems"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."incident_regulatory_profiles"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."incident_regulatory_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."incident_status_pages"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."incident_status_pages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_incident_index"
   after insert or delete on "better_supabase"."incidents"
-  for each row execute function "better_supabase"."search_index_row"('incident', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('incident', 'id');
+
 create trigger "bsb_search_incident_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."incidents"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('incident', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.incidents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident","event_prefix":"incident"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_status_components deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_component","event_prefix":"status_component"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_postmortems deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident_postmortem","event_prefix":"incident_postmortem"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.incident_status_pages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_page","event_prefix":"status_page"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.incidents deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident","event_prefix":"incident"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.incident_status_components deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_component","event_prefix":"status_component"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.incident_postmortems deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"incident_postmortem","event_prefix":"incident_postmortem"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.incident_status_pages deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"status_page","event_prefix":"status_page"}');
 
 -- blocks.incidents.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_status_component"(tenant uuid, name text, description text default null, group_name text default null, is_public boolean default true, sort_position integer default 0, component_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_status_component"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid) from public, anon;
-grant execute on function "api"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_status_component" (
+  tenant        uuid,
+  name          text,
+  description   text    default null,
+  group_name    text    default null,
+  is_public     boolean default true,
+  sort_position integer default 0,
+  component_id  uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_status_component"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."delete_status_component"(component_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_status_component"($1) $$;
+revoke execute
+  on function "api"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_status_component"(uuid, text, text, text, boolean, integer, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_status_component" (
+  component_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_status_component"($1) $$;
+
 revoke execute on function "api"."delete_status_component"(uuid) from public, anon;
+
 grant execute on function "api"."delete_status_component"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_status_components"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_status_components"($1) $$;
+create or replace function "api"."list_status_components" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_status_components"($1) $$;
+
 revoke execute on function "api"."list_status_components"(uuid) from public, anon;
+
 grant execute on function "api"."list_status_components"(uuid) to authenticated, service_role;
 
-create or replace function "api"."open_incident"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_incident"($1, $2) $$;
+create or replace function "api"."open_incident" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_incident"($1, $2) $$;
+
 revoke execute on function "api"."open_incident"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."open_incident"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_incident"(incident_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_incident"($1, $2) $$;
+create or replace function "api"."update_incident" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_incident"($1, $2) $$;
+
 revoke execute on function "api"."update_incident"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_incident"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."post_incident_update"(incident_id uuid, status text, body text, is_public boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_incident_update"($1, $2, $3, $4) $$;
-revoke execute on function "api"."post_incident_update"(uuid, text, text, boolean) from public, anon;
-grant execute on function "api"."post_incident_update"(uuid, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."post_incident_update" (
+  incident_id uuid,
+  status      text,
+  body        text,
+  is_public   boolean default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_incident_update"($1, $2, $3, $4) $$;
 
-create or replace function "api"."set_incident_impacts"(incident_id uuid, impacts jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_incident_impacts"($1, $2) $$;
+revoke execute on function "api"."post_incident_update"(uuid, text, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."post_incident_update"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."set_incident_impacts" (
+  incident_id uuid,
+  impacts     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_incident_impacts"($1, $2) $$;
+
 revoke execute on function "api"."set_incident_impacts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_incident_impacts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_incident"(incident_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_incident"($1) $$;
+create or replace function "api"."get_incident" (
+  incident_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_incident"($1) $$;
+
 revoke execute on function "api"."get_incident"(uuid) from public, anon;
+
 grant execute on function "api"."get_incident"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_incidents"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_incidents" (
+  tenant       uuid,
+  status       text        default null,
+  severity     text        default null,
+  component_id uuid        default null,
+  before       timestamptz default null,
+  before_id    uuid        default null,
+  page_size    integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_incidents"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."page_incidents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_incidents"($1, $2) $$;
+revoke execute
+  on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_incidents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_incidents"($1, $2) $$;
+
 revoke execute on function "api"."page_incidents"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_incidents"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_incident_postmortem"(incident_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_incident_postmortem"($1, $2) $$;
-revoke execute on function "api"."upsert_incident_postmortem"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_incident_postmortem"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_incident_postmortem" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_incident_postmortem"($1, $2) $$;
 
-create or replace function "api"."publish_incident_postmortem"(incident_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_incident_postmortem"($1) $$;
+revoke execute on function "api"."upsert_incident_postmortem"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_incident_postmortem"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."publish_incident_postmortem" (
+  incident_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_incident_postmortem"($1) $$;
+
 revoke execute on function "api"."publish_incident_postmortem"(uuid) from public, anon;
+
 grant execute on function "api"."publish_incident_postmortem"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_incident_postmortem_action"(postmortem_id uuid, title text, assignee_id uuid default null, due_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_incident_postmortem_action"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz) from public, anon;
-grant execute on function "api"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz) to authenticated, service_role;
+create or replace function "api"."create_incident_postmortem_action" (
+  postmortem_id uuid,
+  title         text,
+  assignee_id   uuid        default null,
+  due_at        timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_incident_postmortem_action"($1, $2, $3, $4) $$;
 
-create or replace function "api"."delete_incident_postmortem_action"(action_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_incident_postmortem_action"($1) $$;
+revoke execute
+  on function "api"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."create_incident_postmortem_action"(uuid, text, uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_incident_postmortem_action" (
+  action_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_incident_postmortem_action"($1) $$;
+
 revoke execute on function "api"."delete_incident_postmortem_action"(uuid) from public, anon;
-grant execute on function "api"."delete_incident_postmortem_action"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_incident_regulatory_profile"(incident_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_incident_regulatory_profile"($1, $2) $$;
+grant execute
+  on function "api"."delete_incident_postmortem_action"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_incident_regulatory_profile" (
+  incident_id uuid,
+  attrs       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_incident_regulatory_profile"($1, $2) $$;
+
 revoke execute on function "api"."upsert_incident_regulatory_profile"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_incident_regulatory_profile"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_incident_regulatory_profile"(incident_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_incident_regulatory_profile"($1) $$;
+grant execute
+  on function "api"."upsert_incident_regulatory_profile"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_incident_regulatory_profile" (
+  incident_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_incident_regulatory_profile"($1) $$;
+
 revoke execute on function "api"."get_incident_regulatory_profile"(uuid) from public, anon;
-grant execute on function "api"."get_incident_regulatory_profile"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_incident_filings"(tenant uuid, pending boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_incident_filings"($1, $2) $$;
+grant execute
+  on function "api"."get_incident_regulatory_profile"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_incident_filings" (
+  tenant  uuid,
+  pending boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_incident_filings"($1, $2) $$;
+
 revoke execute on function "api"."list_incident_filings"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_incident_filings"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."submit_incident_filing"(incident_id uuid, regime text, stage text, reference text default null, notes text default null, submitted_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_incident_filing"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."submit_incident_filing"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."submit_incident_filing"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."list_incident_filings"(uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."upsert_status_page"(tenant uuid, slug text, title text, description text default null, published boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_status_page"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_status_page"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "api"."upsert_status_page"(uuid, text, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."submit_incident_filing" (
+  incident_id  uuid,
+  regime       text,
+  stage        text,
+  reference    text        default null,
+  notes        text        default null,
+  submitted_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_incident_filing"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."get_status_page"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_status_page"($1) $$;
+revoke execute
+  on function "api"."submit_incident_filing"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."submit_incident_filing"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_status_page" (
+  tenant      uuid,
+  slug        text,
+  title       text,
+  description text    default null,
+  published   boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_status_page"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."upsert_status_page"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_status_page"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."get_status_page" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_status_page"($1) $$;
+
 revoke execute on function "api"."get_status_page"(uuid) from public, anon;
+
 grant execute on function "api"."get_status_page"(uuid) to authenticated, service_role;
 
-create or replace function "api"."public_status_page"(slug text, days integer default 90)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."public_status_page"($1, $2) $$;
+create or replace function "api"."public_status_page" (
+  slug text,
+  days integer default 90
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."public_status_page"($1, $2) $$;
+
 revoke execute on function "api"."public_status_page"(text, integer) from public;
-grant execute on function "api"."public_status_page"(text, integer) to anon, authenticated, service_role;
+
+grant execute
+  on function "api"."public_status_page"(text, integer)
+  to anon, authenticated, service_role;

@@ -2,12 +2,13 @@ import type { SqlFormatOptions } from "@supabase/pg-delta/sql-format";
 import type { SupportedVersion } from "@supabase/pg-parser";
 
 import { formatSqlStatements } from "@supabase/pg-delta/sql-format";
-import { PgParser, isSupportedVersion } from "@supabase/pg-parser";
+import { PgParser } from "@supabase/pg-parser";
 import { createHash } from "node:crypto";
 
 import type { BlockSqlFile } from "../../sql/index.ts";
 
 import { extractSqlObjects, splitSqlWithComments } from "../../sql/index.ts";
+import { grammarFor } from "../schema-reader/index.ts";
 
 const BSB_HASH_LINE = /^-- @bsb-hash sha256:([0-9a-f]{64})$/m;
 
@@ -53,12 +54,18 @@ export interface FormatRenderedSqlOptions extends SqlFormatOptions {
   ) => string[];
 }
 
-const DEFAULT_VERSION: SupportedVersion = 17;
 const parsers = new Map<SupportedVersion, PgParser<SupportedVersion>>();
 
+/**
+ * Process-local cache of verified default-formatted SQL, keyed by grammar major
+ * and SHA-256 of the input SQL. Default formatting is pure and deterministic,
+ * so reusing verified results avoids redundant WASM parses when unchanged block
+ * files are re-rendered in the same process.
+ */
+const formattedCache = new Map<string, string>();
+
 function parserFor(major: number | undefined): PgParser<SupportedVersion> {
-  const version: SupportedVersion =
-    major !== undefined && isSupportedVersion(major) ? major : DEFAULT_VERSION;
+  const version = grammarFor(major);
 
   const existing = parsers.get(version);
 
@@ -299,6 +306,22 @@ export async function formatRenderedSql(
     ...formatOpts
   } = options;
 
+  const canCache =
+    options.formatter === undefined && Object.keys(formatOpts).length === 0;
+
+  const cacheKey = canCache
+    ? `${String(grammarFor(postgresMajor))}:${createHash("sha256").update(sql).digest("hex")}`
+    : undefined;
+
+  if (cacheKey !== undefined) {
+    const hit = formattedCache.get(cacheKey);
+
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+
+  const parser = parserFor(postgresMajor);
   const { header, body } = splitHeaderAndBody(sql);
 
   const resolvedOpts: SqlFormatOptions = {
@@ -344,8 +367,6 @@ export async function formatRenderedSql(
     );
   }
 
-  const parser = parserFor(postgresMajor);
-
   const [beforeParsed, afterParsed] = await Promise.all([
     parser.parse(body),
     parser.parse(formattedBody),
@@ -374,7 +395,13 @@ export async function formatRenderedSql(
   const combined =
     header === "" ? formattedBody : `${header}\n\n${formattedBody}`;
 
-  return header === "" ? combined : withBlockHash(combined);
+  const result = header === "" ? combined : withBlockHash(combined);
+
+  if (cacheKey !== undefined) {
+    formattedCache.set(cacheKey, result);
+  }
+
+  return result;
 }
 
 /**

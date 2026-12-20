@@ -1,6 +1,6 @@
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:649006b24b928abb1c620f778a0a40761a884ebe8e4d1927f8b6faa4671e087d
+-- @bsb-hash sha256:3171e876bbe7ef0e55e21dac6d09b7f952abbed2ff8c42207a4f42e8330b7d85
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,68 +8,104 @@
 -- Forum and feedback posts on boards. Replies are comments, votes are
 -- reactions, and each post is a moderation item.
 create table "better_supabase"."post_boards" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_post_boards_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_post_boards_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_post_boards_description_check check ("description" is null or length("description") <= 2000),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "key"         text        not null constraint bsb_post_boards_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "name"        text        not null constraint bsb_post_boards_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_post_boards_description_check
+    check ("description" is null or length("description") <= 2000),
   -- forum: discussion threads; feedback: ideas members vote on, with a status.
-  "kind" text not null default 'forum' constraint bsb_post_boards_kind_check check ("kind" in ('forum', 'feedback')),
+  "kind" text not null default 'forum' constraint bsb_post_boards_kind_check
+    check ("kind" in ('forum', 'feedback')),
   "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
 
 create table "better_supabase"."posts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "board_id" uuid not null references "better_supabase"."post_boards" ("id") on delete cascade,
-  "author_id" uuid references auth.users (id) on delete set null,
-  "title" text not null constraint bsb_posts_title_check check (length("title") >= 1 and length("title") <= 300),
-  "body" text not null default '' constraint bsb_posts_body_check check (length("body") <= 20000),
-  "status" text not null default 'open' constraint bsb_posts_status_check check ("status" in ('open', 'under_review', 'planned', 'in_progress', 'done', 'closed')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "board_id"         uuid        not null references "better_supabase"."post_boards" ("id")
+    on delete cascade,
+  "author_id"        uuid        references auth.users (id) on delete set null,
+  "title"            text        not null constraint bsb_posts_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "body"             text        not null default '' constraint bsb_posts_body_check
+    check (length("body") <= 20000),
+  "status"           text        not null default 'open' constraint bsb_posts_status_check
+    check ("status" in ('open', 'under_review', 'planned', 'in_progress', 'done', 'closed')),
   -- The moderation item's status, kept in step by a trigger.
-  "moderation_status" text not null default 'visible' constraint bsb_posts_moderation_status_check check ("moderation_status" in ('visible', 'pending', 'hidden', 'removed')),
-  "pinned_at" timestamptz,
-  "locked_at" timestamptz,
-  "archived_at" timestamptz,
-  "merged_into_id" uuid references "better_supabase"."posts" ("id") on delete set null constraint bsb_posts_check check ("merged_into_id" is distinct from "id"),
-  "reply_count" integer not null default 0,
+  "moderation_status" text not null default 'visible' constraint bsb_posts_moderation_status_check
+    check ("moderation_status" in ('visible', 'pending', 'hidden', 'removed')),
+  "pinned_at"        timestamptz,
+  "locked_at"        timestamptz,
+  "archived_at"      timestamptz,
+  "merged_into_id"   uuid        references "better_supabase"."posts" ("id") on delete set null
+    constraint bsb_posts_check check ("merged_into_id" is distinct from "id"),
+  "reply_count"      integer     not null default 0,
   "last_activity_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now()
 );
-create index "posts_board_idx" on "better_supabase"."posts" ("board_id", "pinned_at" desc nulls last, "last_activity_at" desc);
-create index "posts_tenant_idx" on "better_supabase"."posts" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "posts_board_idx"
+  on "better_supabase"."posts" ("board_id", "pinned_at" desc nulls last, "last_activity_at" desc);
+
+create index "posts_tenant_idx"
+  on "better_supabase"."posts" ("tenant_id", "created_at" desc, "id" desc);
+
 create index "posts_author_idx" on "better_supabase"."posts" ("author_id");
+
 create index "posts_merged_idx" on "better_supabase"."posts" ("merged_into_id");
+
 -- What a model wrote: the model and the time, and the person who reviewed the
 -- text since its last change, if anyone did.
 alter table "better_supabase"."posts"
-  add column "ai_model" text constraint bsb_posts_ai_model_check check (length("ai_model") >= 1 and length("ai_model") <= 200),
+  add column "ai_model" text constraint bsb_posts_ai_model_check
+    check (length("ai_model") >= 1 and length("ai_model") <= 200),
   add column "ai_generated_at" timestamptz,
   add column "ai_reviewed_by" uuid references auth.users (id) on delete set null,
   add column "ai_reviewed_at" timestamptz;
-alter table "better_supabase"."posts" add constraint "bsb_posts_ai_origin_check"
-  check (("ai_model" is null) = ("ai_generated_at" is null) and ("ai_reviewed_at" is null or "ai_model" is not null) and ("ai_reviewed_by" is null or "ai_reviewed_at" is not null));
-create index "posts_ai_reviewed_by_idx" on "better_supabase"."posts" ("ai_reviewed_by") where "ai_reviewed_by" is not null;
 
+alter table "better_supabase"."posts"
+  add constraint "bsb_posts_ai_origin_check"
+  check
+    (("ai_model" is null) = ("ai_generated_at" is null) and ("ai_reviewed_at" is null or "ai_model"
+    is not null) and ("ai_reviewed_by" is null or "ai_reviewed_at" is not null));
 
-alter table "better_supabase"."post_boards" enable row level security;
+create index "posts_ai_reviewed_by_idx" on "better_supabase"."posts" ("ai_reviewed_by")
+  where "ai_reviewed_by" is not null;
+
+alter table "better_supabase"."post_boards"
+  enable row level security;
+
 revoke all on "better_supabase"."post_boards" from public, anon, authenticated;
+
 grant select on "better_supabase"."post_boards" to authenticated;
+
 grant all on "better_supabase"."post_boards" to service_role;
+
 create policy bsb_post_boards_read on "better_supabase"."post_boards"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))));
-alter table "better_supabase"."posts" enable row level security;
+
+alter table "better_supabase"."posts"
+  enable row level security;
+
 revoke all on "better_supabase"."posts" from public, anon, authenticated;
+
 grant select on "better_supabase"."posts" to authenticated;
+
 grant all on "better_supabase"."posts" to service_role;
+
 create policy bsb_posts_read on "better_supabase"."posts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
     "moderation_status" = 'visible'
     or "author_id" = (select auth.uid())
@@ -78,12 +114,15 @@ create policy bsb_posts_read on "better_supabase"."posts"
 
 -- Creates or changes a board. board is { id?, key, name, description, kind,
 -- archived }; keys left out keep their value, and the key can't change.
-create or replace function "better_supabase"."upsert_post_board"(tenant uuid, board jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_post_board" (
+  tenant uuid,
+  board  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -167,33 +206,48 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'kind', v_row."kind", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_post_board"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_post_board"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_post_board"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's boards by name; archived ones only when asked.
-create or replace function "better_supabase"."list_post_boards"(tenant uuid, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_post_boards" (
+  tenant   uuid,
+  archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'description', x."description", 'kind', x."kind", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name", x."id"), '[]'::jsonb)
   from "better_supabase"."post_boards" x
   where x."tenant_id" = list_post_boards.tenant
     and (coalesce(list_post_boards.archived, false) or x."archived_at" is null)
 $$;
+
 revoke execute on function "better_supabase"."list_post_boards"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_post_boards"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_post_boards"(uuid, boolean)
+  to authenticated, service_role;
+
 -- A post the caller writes on a board: post is { title, body, fields }. It is
 -- published at once, or held for a moderator when options.moderation is
 -- "pre". Banned members can't post.
-create or replace function "better_supabase"."create_post"(board_id uuid, post jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_post" (
+  board_id uuid,
+  post     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_me uuid := auth.uid();
@@ -266,17 +320,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_post"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_post"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_post"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a post's title, body, fields or AI origin: its author while it isn't locked, or a
 -- moderator. Under pre-moderation the author's edit goes back to the queue.
-create or replace function "better_supabase"."update_post"(post_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_post" (
+  post_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -350,18 +411,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_post"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_post"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_post"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Sets a post's status (open, under_review, planned, in_progress, done or
 -- closed), pins or unpins it and locks or unlocks its replies. attrs is
 -- { status?, pinned?, locked? }. Moderators only.
-create or replace function "better_supabase"."set_post_state"(post_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_post_state" (
+  post_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -421,18 +489,25 @@ exception when check_violation then
   raise exception 'unknown post status' using errcode = '22023', hint = 'POST_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_post_state"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_post_state"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_post_state"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Merges a duplicate into another post on the same board: the duplicate
 -- closes and points at the other, and its votes move there unless the voter
 -- already voted on it. Replies stay on the duplicate. Moderators only.
-create or replace function "better_supabase"."merge_posts"(source_id uuid, target_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_posts" (
+  source_id uuid,
+  target_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -493,17 +568,20 @@ begin
   return jsonb_build_object('id', v_target."id", 'organizationId', v_target."tenant_id", 'boardId', v_target."board_id", 'authorId', v_target."author_id", 'mine', coalesce(v_target."author_id" = (select auth.uid()), false), 'title', v_target."title", 'body', v_target."body", 'status', v_target."status", 'moderation', v_target."moderation_status", 'pinnedAt', v_target."pinned_at", 'lockedAt', v_target."locked_at", 'archivedAt', v_target."archived_at", 'mergedIntoId', v_target."merged_into_id", 'replyCount', v_target."reply_count", 'lastActivityAt', v_target."last_activity_at", 'createdAt', v_target."created_at", 'updatedAt', v_target."updated_at", 'aiOrigin', case when v_target."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_target."ai_model", 'generatedAt', v_target."ai_generated_at", 'reviewedBy', v_target."ai_reviewed_by", 'reviewedAt', v_target."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_target."tenant_id", 'post', v_target."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."merge_posts"(uuid, uuid) from public, anon;
+
 grant execute on function "better_supabase"."merge_posts"(uuid, uuid) to authenticated, service_role;
 
-
 -- Archives a post: it leaves list_posts and keeps its replies and votes, but takes no new votes or replies. Its author or a moderator.
-create or replace function "better_supabase"."archive_post"(post_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_post" (
+  post_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -543,16 +621,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_post"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_post"(uuid) to authenticated, service_role;
 
 -- Brings an archived post back to list_posts. Its author or a moderator.
-create or replace function "better_supabase"."restore_post"(post_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_post" (
+  post_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -592,17 +674,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_post"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_post"(uuid) to authenticated, service_role;
 
 -- Removes a post for good, with its votes. Needs permissions.purge when the
 -- app sets it; otherwise the post's author or a moderator.
-create or replace function "better_supabase"."purge_post"(post_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_post" (
+  post_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."posts";
@@ -635,17 +721,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'boardId', v_row."board_id", 'authorId', v_row."author_id", 'mine', coalesce(v_row."author_id" = (select auth.uid()), false), 'title', v_row."title", 'body', v_row."body", 'status', v_row."status", 'moderation', v_row."moderation_status", 'pinnedAt', v_row."pinned_at", 'lockedAt', v_row."locked_at", 'archivedAt', v_row."archived_at", 'mergedIntoId', v_row."merged_into_id", 'replyCount', v_row."reply_count", 'lastActivityAt', v_row."last_activity_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end) || jsonb_build_object('votes', "better_supabase"."vote_tally"(v_row."tenant_id", 'post', v_row."id"::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_post"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_post"(uuid) to authenticated, service_role;
+
 -- One post the caller reads, with its vote tally and the caller's vote, or
 -- null.
-create or replace function "better_supabase"."get_post"(post_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_post" (
+  post_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'boardId', x."board_id", 'authorId', x."author_id", 'mine', coalesce(x."author_id" = (select auth.uid()), false), 'title', x."title", 'body', x."body", 'status', x."status", 'moderation', x."moderation_status", 'pinnedAt', x."pinned_at", 'lockedAt', x."locked_at", 'archivedAt', x."archived_at", 'mergedIntoId', x."merged_into_id", 'replyCount', x."reply_count", 'lastActivityAt', x."last_activity_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', x."ai_model", 'generatedAt', x."ai_generated_at", 'reviewedBy', x."ai_reviewed_by", 'reviewedAt', x."ai_reviewed_at")) end) || jsonb_build_object('votes', jsonb_build_object('score', coalesce(s."score", 0), 'up', coalesce(s."up", 0), 'down', coalesce(s."down", 0), 'vote', coalesce((
       select r."value" from "better_supabase"."reactions" r
       where r."tenant_id" = x."tenant_id" and r."subject_type" = 'post'
@@ -656,7 +747,9 @@ as $$
   left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
   where x."id" = get_post.post_id
 $$;
+
 revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
@@ -666,13 +759,16 @@ grant execute on function "better_supabase"."get_post"(uuid) to authenticated, s
 -- lists only the archived ones). after is the id of the last post of the
 -- previous page, and the page continues strictly after it in the same sort
 -- (keyset, no offset).
-create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_posts" (
+  tenant uuid,
+  filter jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
@@ -729,17 +825,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_posts"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_posts"(uuid, jsonb) to authenticated, service_role;
 
 -- Sets the caller's vote on a post they read: 1 up, -1 down, 0 clears it.
 -- Returns the post's tally. A merged or archived post takes no votes.
-create or replace function "better_supabase"."vote_on_post"(post_id uuid, value integer)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."vote_on_post" (
+  post_id uuid,
+  value   integer
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -760,21 +861,29 @@ begin
   return "better_supabase"."vote"(v_tenant, 'post', vote_on_post.post_id::text, vote_on_post.value);
 end;
 $$;
+
 revoke execute on function "better_supabase"."vote_on_post"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."vote_on_post"(uuid, integer)
+  to authenticated, service_role;
+
 -- Posts the caller reads as a keyset page (ADR 1077). filters is { boardId,
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
 -- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_posts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_posts.filters, '{}'::jsonb);
@@ -1121,20 +1230,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_posts"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authenticated, service_role;
 
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
 -- count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_post_boards" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_post_boards.filters, '{}'::jsonb);
@@ -1340,17 +1454,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_post_boards"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_post_boards"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_post_boards"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Projects a post's moderation item onto the post. A moderator's decision
 -- records post.moderated.
 create or replace function "better_supabase"."posts_moderated"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."posts"%rowtype;
 begin
@@ -1364,38 +1482,44 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."posts_moderated"() from public, anon, authenticated;
+
 create trigger "bsb_posts_moderated"
   after update of "status", "decided_at" on "better_supabase"."moderation_items"
-  for each row when (new."subject_type" = 'post')
+  for each row
+  when (new."subject_type" = 'post')
   execute function "better_supabase"."posts_moderated"();
 
 -- A deleted post takes its moderation item with it.
 create or replace function "better_supabase"."posts_removed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."moderation_items" x
   where x."tenant_id" = old."tenant_id" and x."subject_type" = 'post' and x."subject_id" = old."id"::text;
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."posts_removed"() from public, anon, authenticated;
+
 create trigger "bsb_posts_removed"
   after delete on "better_supabase"."posts"
-  for each row execute function "better_supabase"."posts_removed"();
+  for each row
+  execute function "better_supabase"."posts_removed"();
 
 -- Refuses a reply on a locked, archived, merged or hidden post, unless a moderator
 -- writes it.
 create or replace function "better_supabase"."posts_reply_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_post "better_supabase"."posts"%rowtype;
 begin
@@ -1413,18 +1537,21 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."posts_reply_guard"() from public, anon, authenticated;
+
 create trigger "bsb_posts_reply_guard"
   before insert on "better_supabase"."messages"
-  for each row execute function "better_supabase"."posts_reply_guard"();
+  for each row
+  execute function "better_supabase"."posts_reply_guard"();
 
 -- Counts a post's sent, undeleted replies and moves its last activity.
 create or replace function "better_supabase"."posts_replied"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."posts" x set
     "reply_count" = (
@@ -1439,196 +1566,313 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."posts_replied"() from public, anon, authenticated;
+
 create trigger "bsb_posts_replied"
   after insert or update of "sent_at", "archived_at" on "better_supabase"."messages"
-  for each row execute function "better_supabase"."posts_replied"();
+  for each row
+  execute function "better_supabase"."posts_replied"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."post_boards" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."post_boards"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."post_boards" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."post_boards"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."post_boards" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."post_boards"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."post_boards" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."posts" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."post_boards"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+create policy bsb_tenant_scope_select on "better_supabase"."posts"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."posts"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."posts"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."posts"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."post_boards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."posts"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_post_index"
   after insert or delete on "better_supabase"."posts"
-  for each row execute function "better_supabase"."search_index_row"('post', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('post', 'id');
+
 create trigger "bsb_search_post_index_u"
   after update of "id", "tenant_id", "title", "body" on "better_supabase"."posts"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."body" is distinct from new."body")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."body" is distinct from new."body")
   execute function "better_supabase"."search_index_row"('post', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.post_boards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.posts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.post_boards deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.posts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
 
 -- blocks.posts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_post_board"(tenant uuid, board jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_post_board"($1, $2) $$;
+create or replace function "api"."upsert_post_board" (
+  tenant uuid,
+  board  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_post_board"($1, $2) $$;
+
 revoke execute on function "api"."upsert_post_board"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_post_board"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_post_boards"(tenant uuid, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_post_boards"($1, $2) $$;
+create or replace function "api"."list_post_boards" (
+  tenant   uuid,
+  archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_post_boards"($1, $2) $$;
+
 revoke execute on function "api"."list_post_boards"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."list_post_boards"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."create_post"(board_id uuid, post jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_post"($1, $2) $$;
+create or replace function "api"."create_post" (
+  board_id uuid,
+  post     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_post"($1, $2) $$;
+
 revoke execute on function "api"."create_post"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_post"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_post"(post_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_post"($1, $2) $$;
+create or replace function "api"."update_post" (
+  post_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_post"($1, $2) $$;
+
 revoke execute on function "api"."update_post"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_post"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_post_state"(post_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_post_state"($1, $2) $$;
+create or replace function "api"."set_post_state" (
+  post_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_post_state"($1, $2) $$;
+
 revoke execute on function "api"."set_post_state"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_post_state"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."merge_posts"(source_id uuid, target_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_posts"($1, $2) $$;
+create or replace function "api"."merge_posts" (
+  source_id uuid,
+  target_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_posts"($1, $2) $$;
+
 revoke execute on function "api"."merge_posts"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."merge_posts"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_post"(post_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_post"($1) $$;
+create or replace function "api"."archive_post" (
+  post_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_post"($1) $$;
+
 revoke execute on function "api"."archive_post"(uuid) from public, anon;
+
 grant execute on function "api"."archive_post"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_post"(post_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_post"($1) $$;
+create or replace function "api"."restore_post" (
+  post_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_post"($1) $$;
+
 revoke execute on function "api"."restore_post"(uuid) from public, anon;
+
 grant execute on function "api"."restore_post"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_post"(post_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_post"($1) $$;
+create or replace function "api"."purge_post" (
+  post_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_post"($1) $$;
+
 revoke execute on function "api"."purge_post"(uuid) from public, anon;
+
 grant execute on function "api"."purge_post"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_post"(post_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_post"($1) $$;
+create or replace function "api"."get_post" (
+  post_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_post"($1) $$;
+
 revoke execute on function "api"."get_post"(uuid) from public, anon;
+
 grant execute on function "api"."get_post"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_posts"(tenant uuid, filter jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_posts"($1, $2) $$;
+create or replace function "api"."list_posts" (
+  tenant uuid,
+  filter jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_posts"($1, $2) $$;
+
 revoke execute on function "api"."list_posts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_posts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."vote_on_post"(post_id uuid, value integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."vote_on_post"($1, $2) $$;
+create or replace function "api"."vote_on_post" (
+  post_id uuid,
+  value   integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."vote_on_post"($1, $2) $$;
+
 revoke execute on function "api"."vote_on_post"(uuid, integer) from public, anon;
+
 grant execute on function "api"."vote_on_post"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."page_posts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_posts"($1, $2) $$;
+create or replace function "api"."page_posts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_posts"($1, $2) $$;
+
 revoke execute on function "api"."page_posts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_posts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_post_boards"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_post_boards"($1, $2) $$;
+create or replace function "api"."page_post_boards" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_post_boards"($1, $2) $$;
+
 revoke execute on function "api"."page_post_boards"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_post_boards"(uuid, jsonb) to authenticated, service_role;

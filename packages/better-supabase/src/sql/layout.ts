@@ -56,6 +56,9 @@ export function moduleLayout(
     dir: config.sql.dir,
     prefix: config.sql.prefix,
     testsDir,
+    ...(config.sql.layout === undefined
+      ? {}
+      : { fileLayout: config.sql.layout }),
     ...(config.sql.postgresMajor === undefined
       ? {}
       : { postgresMajor: config.sql.postgresMajor }),

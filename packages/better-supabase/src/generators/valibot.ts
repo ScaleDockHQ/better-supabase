@@ -187,16 +187,24 @@ function field(
     return `  ${propertyKey(plan.name)}: ${specExpr(fieldSpec(plan, docs))},`;
   }
 
+  const effectiveBounds =
+    plan.column.array && plan.column.elementBounds !== undefined
+      ? { ...docs, ...plan.column.elementBounds }
+      : docs;
+
   let expr =
     imported ??
     (plan.customJson
       ? `v.custom<NonNullable<RowOf<'${table}'>['${plan.name}']>>((value) => value !== undefined)`
       : plan.column.storage === undefined
-        ? piped(scalar(plan.scalar), boundActions(docs))
+        ? piped(scalar(plan.scalar), boundActions(effectiveBounds))
         : `(v.string() as unknown as v.GenericSchema<${rowType(table, plan)}>)`);
 
   if (plan.column.array) {
-    expr = `v.array(${expr})`;
+    const item =
+      plan.column.elementNotNull === false ? `v.nullable(${expr})` : expr;
+
+    expr = `v.array(${item})`;
   }
 
   if (plan.nullable) {
@@ -221,7 +229,7 @@ function specExpr(spec: FieldSpec): string {
     let expr = `v.object({ ${entries} })`;
 
     if (spec.array) {
-      expr = `v.array(${expr})`;
+      expr = `v.array(${spec.elementNotNull === false ? `v.nullable(${expr})` : expr})`;
     }
 
     if (spec.nullable) {
@@ -233,13 +241,18 @@ function specExpr(spec: FieldSpec): string {
     return spec.optional ? `v.exactOptional(${expr})` : expr;
   }
 
+  const specBounds =
+    spec.array && spec.elementBounds !== undefined
+      ? { ...spec, ...spec.elementBounds }
+      : spec;
+
   let expr =
     spec.kind === "custom"
       ? "v.unknown()"
-      : piped(scalar(spec), boundActions(spec));
+      : piped(scalar(spec), boundActions(specBounds));
 
   if (spec.array) {
-    expr = `v.array(${expr})`;
+    expr = `v.array(${spec.elementNotNull === false ? `v.nullable(${expr})` : expr})`;
   }
 
   if (spec.nullable) {

@@ -1,6 +1,6 @@
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:57ea804478817d405abdfdfbddb585e628e3f45caedf7a72426659b1257faec7
+-- @bsb-hash sha256:5a077b592444eba6386a4678402462d44991dd5cd359788a645947867028b0b5
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,113 +9,170 @@
 -- a category that maps to a fixed outcome, a stage history and board totals.
 
 create table "better_supabase"."pipelines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "scope_id" text,
-  "key" text not null constraint bsb_pipelines_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_pipelines_name_check check (length("name") >= 1 and length("name") <= 200),
-  "rank" text collate "C" not null default 'V',
-  "is_default" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "scope_id"     text,
+  "key"          text        not null constraint bsb_pipelines_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"         text        not null constraint bsb_pipelines_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "rank"         text        collate "C" not null default 'V',
+  "is_default"   boolean     not null default false,
+  "archived_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "subject_type", "scope_id", "key")
 );
-create unique index pipelines_default_idx on "better_supabase"."pipelines" ("tenant_id", "subject_type", coalesce("scope_id", ''))
+
+create unique index pipelines_default_idx
+  on "better_supabase"."pipelines" ("tenant_id", "subject_type", coalesce("scope_id", ''))
   where "is_default" and "archived_at" is null;
-alter table "better_supabase"."pipelines" enable row level security;
+
+alter table "better_supabase"."pipelines"
+  enable row level security;
+
 revoke all on "better_supabase"."pipelines" from public, anon, authenticated;
+
 grant select on "better_supabase"."pipelines" to authenticated;
+
 grant all on "better_supabase"."pipelines" to service_role;
+
 create policy bsb_pipelines_read on "better_supabase"."pipelines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_stages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "pipeline_id" uuid not null references "better_supabase"."pipelines" ("id") on delete cascade,
-  "key" text not null constraint bsb_pipeline_stages_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "system_key" text,
-  "name" text not null constraint bsb_pipeline_stages_name_check check (length("name") >= 1 and length("name") <= 200),
-  "color" text,
-  "icon" text constraint bsb_pipeline_stages_icon_check check (length("icon") <= 100),
-  "rank" text collate "C" not null default 'V',
-  "category" text not null,
-  "outcome" text not null constraint bsb_pipeline_stages_outcome_check check ("outcome" in ('open', 'success', 'failure')),
-  "probability" smallint constraint bsb_pipeline_stages_probability_check check ("probability" >= 0 and "probability" <= 100),
-  "rotting_after_days" integer constraint bsb_pipeline_stages_rotting_after_days_check check ("rotting_after_days" > 0),
-  "wip_limit" integer constraint bsb_pipeline_stages_wip_limit_check check ("wip_limit" > 0),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "pipeline_id"        uuid        not null references "better_supabase"."pipelines" ("id")
+    on delete cascade,
+  "key"                text        not null constraint bsb_pipeline_stages_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "system_key"         text,
+  "name"               text        not null constraint bsb_pipeline_stages_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "color"              text,
+  "icon"               text        constraint bsb_pipeline_stages_icon_check
+    check (length("icon") <= 100),
+  "rank"               text        collate "C" not null default 'V',
+  "category"           text        not null,
+  "outcome"            text        not null constraint bsb_pipeline_stages_outcome_check
+    check ("outcome" in ('open', 'success', 'failure')),
+  "probability"        smallint    constraint bsb_pipeline_stages_probability_check
+    check ("probability" >= 0 and "probability" <= 100),
+  "rotting_after_days" integer     constraint bsb_pipeline_stages_rotting_after_days_check
+    check ("rotting_after_days" > 0),
+  "wip_limit"          integer     constraint bsb_pipeline_stages_wip_limit_check
+    check ("wip_limit" > 0),
+  "archived_at"        timestamptz,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   unique ("pipeline_id", "key")
 );
-create index pipeline_stages_pipeline_idx on "better_supabase"."pipeline_stages" ("pipeline_id", "rank");
-alter table "better_supabase"."pipeline_stages" enable row level security;
+
+create index pipeline_stages_pipeline_idx
+  on "better_supabase"."pipeline_stages" ("pipeline_id", "rank");
+
+alter table "better_supabase"."pipeline_stages"
+  enable row level security;
+
 revoke all on "better_supabase"."pipeline_stages" from public, anon, authenticated;
+
 grant select on "better_supabase"."pipeline_stages" to authenticated;
+
 grant all on "better_supabase"."pipeline_stages" to service_role;
+
 create policy bsb_pipeline_stages_read on "better_supabase"."pipeline_stages"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_transitions" (
-  "tenant_id" uuid not null,
-  "pipeline_id" uuid not null references "better_supabase"."pipelines" ("id") on delete cascade,
-  "from_stage_id" uuid not null references "better_supabase"."pipeline_stages" ("id") on delete cascade,
-  "to_stage_id" uuid not null references "better_supabase"."pipeline_stages" ("id") on delete cascade,
+  "tenant_id"     uuid not null,
+  "pipeline_id"   uuid not null references "better_supabase"."pipelines" ("id") on delete cascade,
+  "from_stage_id" uuid not null references "better_supabase"."pipeline_stages" ("id")
+    on delete cascade,
+  "to_stage_id"   uuid not null references "better_supabase"."pipeline_stages" ("id")
+    on delete cascade,
   primary key ("from_stage_id", "to_stage_id")
 );
-create index pipeline_transitions_pipeline_idx on "better_supabase"."pipeline_transitions" ("pipeline_id");
+
+create index pipeline_transitions_pipeline_idx
+  on "better_supabase"."pipeline_transitions" ("pipeline_id");
+
 create index pipeline_transitions_to_idx on "better_supabase"."pipeline_transitions" ("to_stage_id");
-alter table "better_supabase"."pipeline_transitions" enable row level security;
+
+alter table "better_supabase"."pipeline_transitions"
+  enable row level security;
+
 revoke all on "better_supabase"."pipeline_transitions" from public, anon, authenticated;
+
 grant select on "better_supabase"."pipeline_transitions" to authenticated;
+
 grant all on "better_supabase"."pipeline_transitions" to service_role;
+
 create policy bsb_pipeline_transitions_read on "better_supabase"."pipeline_transitions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_stage_history" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "pipeline_id" uuid not null,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "subject_type"  text        not null,
+  "subject_id"    text        not null,
+  "pipeline_id"   uuid        not null,
   "from_stage_id" uuid,
-  "to_stage_id" uuid not null,
-  "stage_name" text not null,
-  "category" text not null,
-  "outcome" text not null,
-  "amount" bigint,
-  "currency" char(3),
-  "actor_id" uuid,
-  "entered_at" timestamptz not null default now(),
-  "exited_at" timestamptz
+  "to_stage_id"   uuid        not null,
+  "stage_name"    text        not null,
+  "category"      text        not null,
+  "outcome"       text        not null,
+  "amount"        bigint,
+  "currency"      char(3),
+  "actor_id"      uuid,
+  "entered_at"    timestamptz not null default now(),
+  "exited_at"     timestamptz
 );
-create index pipeline_stage_history_subject_idx on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id", "entered_at");
-create index pipeline_stage_history_pipeline_idx on "better_supabase"."pipeline_stage_history" ("pipeline_id", "entered_at");
-create unique index pipeline_stage_history_open_idx on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id") where "exited_at" is null;
-alter table "better_supabase"."pipeline_stage_history" enable row level security;
+
+create index pipeline_stage_history_subject_idx
+  on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id", "entered_at");
+
+create index pipeline_stage_history_pipeline_idx
+  on "better_supabase"."pipeline_stage_history" ("pipeline_id", "entered_at");
+
+create unique index pipeline_stage_history_open_idx
+  on "better_supabase"."pipeline_stage_history" ("subject_type", "subject_id")
+  where "exited_at" is null;
+
+alter table "better_supabase"."pipeline_stage_history"
+  enable row level security;
+
 revoke all on "better_supabase"."pipeline_stage_history" from public, anon, authenticated;
+
 grant select on "better_supabase"."pipeline_stage_history" to authenticated;
+
 grant all on "better_supabase"."pipeline_stage_history" to service_role;
+
 -- A history row is visible to whoever can read its record.
 -- Whether the caller may read the subject a row of pipelines names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."pipeline_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case pipeline_subject_readable.subject_type
     when 'deal' then return coalesce(exists (select 1 from "better_supabase"."deals" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant), false);
@@ -141,28 +198,102 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."pipeline_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."pipeline_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pipeline_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pipeline_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_pipeline_stage_history_read on "better_supabase"."pipeline_stage_history"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and case "better_supabase"."pipeline_stage_history"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and ("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."pipeline_stage_history"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and (("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."pipeline_stage_history"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."id" = "better_supabase"."pipeline_stage_history"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
-    else (coalesce("better_supabase"."pipeline_stage_history"."subject_type" = any(array['deal', 'work_item', 'work_project', 'ledger_account', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'case', 'form', 'document', 'application']), false) = false or ("better_supabase"."pipeline_stage_history"."tenant_id", "better_supabase"."pipeline_stage_history"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."pipeline_subject_readable"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", "better_supabase"."pipeline_stage_history"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and case
+    "better_supabase"."pipeline_stage_history"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and
+      ("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."pipeline_stage_history"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and
+      s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and
+      (("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."pipeline_stage_history"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."id" =
+      "better_supabase"."pipeline_stage_history"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and
+      s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
+    else
+      (coalesce("better_supabase"."pipeline_stage_history"."subject_type" = any(array['deal',
+      'work_item',
+      'work_project',
+      'ledger_account',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'case',
+      'form',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."pipeline_stage_history"."tenant_id",
+      "better_supabase"."pipeline_stage_history"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross
+      join unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."pipeline_subject_readable"("better_supabase"."pipeline_stage_history"."subject_type", "better_supabase"."pipeline_stage_history"."subject_id", "better_supabase"."pipeline_stage_history"."tenant_id")
   end);
 
 -- The default pipeline of a subject type in a tenant and scope. The first
 -- call creates it from the type's stage template in on.
-create or replace function "better_supabase"."default_pipeline"(tenant uuid, subject_type text, scope_id text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."default_pipeline" (
+  tenant       uuid,
+  subject_type text,
+  scope_id     text
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_declared jsonb;
@@ -308,16 +439,19 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."default_pipeline"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."default_pipeline"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."default_pipeline"(uuid, text, text) to service_role;
 
-
 create or replace function better_supabase.bsb_pipeline_deal()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_category text;
   v_outcome text;
@@ -421,15 +555,18 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_pipeline_deal before insert or update of "stage_id", "pipeline_id", "owner_id" on "better_supabase"."deals"
-for each row execute function better_supabase.bsb_pipeline_deal();
+
+create trigger bsb_pipeline_deal
+  before insert or update of "stage_id", "pipeline_id", "owner_id" on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.bsb_pipeline_deal();
 
 create or replace function better_supabase.bsb_pipeline_status_deal()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text;
 begin
@@ -442,15 +579,18 @@ begin
   return null;
 end;
 $$;
-create trigger bsb_pipeline_status_deal after insert or update of "stage_id" on "better_supabase"."deals"
-for each row execute function better_supabase.bsb_pipeline_status_deal();
+
+create trigger bsb_pipeline_status_deal
+  after insert or update of "stage_id" on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.bsb_pipeline_status_deal();
 
 create or replace function better_supabase.bsb_pipeline_work_item()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_category text;
   v_outcome text;
@@ -542,15 +682,18 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_pipeline_work_item before insert or update of "stage_id", "pipeline_id" on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_pipeline_work_item();
+
+create trigger bsb_pipeline_work_item
+  before insert or update of "stage_id", "pipeline_id" on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_pipeline_work_item();
 
 create or replace function better_supabase.bsb_pipeline_status_work_item()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text;
 begin
@@ -563,15 +706,18 @@ begin
   return null;
 end;
 $$;
-create trigger bsb_pipeline_status_work_item after insert or update of "stage_id" on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_pipeline_status_work_item();
+
+create trigger bsb_pipeline_status_work_item
+  after insert or update of "stage_id" on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_pipeline_status_work_item();
 
 create or replace function better_supabase.bsb_pipeline_maintenance_request()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_category text;
   v_outcome text;
@@ -663,15 +809,18 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_pipeline_maintenance_request before insert or update of "stage_id", "pipeline_id" on "better_supabase"."maintenance_requests"
-for each row execute function better_supabase.bsb_pipeline_maintenance_request();
+
+create trigger bsb_pipeline_maintenance_request
+  before insert or update of "stage_id", "pipeline_id" on "better_supabase"."maintenance_requests"
+  for each row
+  execute function better_supabase.bsb_pipeline_maintenance_request();
 
 create or replace function better_supabase.bsb_pipeline_status_maintenance_request()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text;
 begin
@@ -684,15 +833,18 @@ begin
   return null;
 end;
 $$;
-create trigger bsb_pipeline_status_maintenance_request after insert or update of "stage_id" on "better_supabase"."maintenance_requests"
-for each row execute function better_supabase.bsb_pipeline_status_maintenance_request();
+
+create trigger bsb_pipeline_status_maintenance_request
+  after insert or update of "stage_id" on "better_supabase"."maintenance_requests"
+  for each row
+  execute function better_supabase.bsb_pipeline_status_maintenance_request();
 
 create or replace function better_supabase.bsb_pipeline_application()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_category text;
   v_outcome text;
@@ -796,15 +948,19 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_pipeline_application before insert or update of "stage_id", "pipeline_id", "owner_id" on "better_supabase"."applications"
-for each row execute function better_supabase.bsb_pipeline_application();
+
+create trigger bsb_pipeline_application
+  before insert or update of "stage_id",
+    "pipeline_id", "owner_id" on "better_supabase"."applications"
+  for each row
+  execute function better_supabase.bsb_pipeline_application();
 
 create or replace function better_supabase.bsb_pipeline_status_application()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text;
 begin
@@ -817,15 +973,18 @@ begin
   return null;
 end;
 $$;
-create trigger bsb_pipeline_status_application after insert or update of "stage_id" on "better_supabase"."applications"
-for each row execute function better_supabase.bsb_pipeline_status_application();
+
+create trigger bsb_pipeline_status_application
+  after insert or update of "stage_id" on "better_supabase"."applications"
+  for each row
+  execute function better_supabase.bsb_pipeline_status_application();
 
 create or replace function better_supabase.bsb_pipeline_case()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_category text;
   v_outcome text;
@@ -917,18 +1076,29 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_pipeline_case before insert or update of "stage_id", "pipeline_id" on "better_supabase"."cases"
-for each row execute function better_supabase.bsb_pipeline_case();
+
+create trigger bsb_pipeline_case
+  before insert or update of "stage_id", "pipeline_id" on "better_supabase"."cases"
+  for each row
+  execute function better_supabase.bsb_pipeline_case();
 
 -- Creates a pipeline (pipeline null) or renames one. The first pipeline of a
 -- subject type and scope is its default. Returns its row.
 
-create or replace function "better_supabase"."upsert_pipeline"(tenant uuid, pipeline uuid, subject_type text, key text, name text, scope_id text, is_default boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_pipeline" (
+  tenant       uuid,
+  pipeline     uuid,
+  subject_type text,
+  key          text,
+  name         text,
+  scope_id     text,
+  is_default   boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_pipeline uuid := upsert_pipeline.pipeline;
   v_created boolean := upsert_pipeline.pipeline is null;
@@ -1015,16 +1185,24 @@ begin
   return (select to_jsonb(x) from "better_supabase"."pipelines" x where x."id" = v_pipeline);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean)
+  to authenticated, service_role;
 
 -- Archives a pipeline. Records still in it must move to another first.
-create or replace function "better_supabase"."archive_pipeline"(pipeline uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_pipeline" (
+  pipeline uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -1082,16 +1260,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_pipeline"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_pipeline"(uuid) to authenticated, service_role;
 
 -- Restores an archived pipeline. It does not become the default again.
-create or replace function "better_supabase"."restore_pipeline"(pipeline uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_pipeline" (
+  pipeline uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -1126,18 +1308,31 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_pipeline"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_pipeline"(uuid) to authenticated, service_role;
 
 -- Creates a stage at the end of a pipeline (stage null) or changes one.
 -- The category must be one the subject type declares; it sets the outcome.
 
-create or replace function "better_supabase"."upsert_pipeline_stage"(pipeline uuid, stage uuid, key text, name text, category text, probability integer, rotting_after_days integer, wip_limit integer, color text, icon text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_pipeline_stage" (
+  pipeline           uuid,
+  stage              uuid,
+  key                text,
+  name               text,
+  category           text,
+  probability        integer,
+  rotting_after_days integer,
+  wip_limit          integer,
+  color              text,
+  icon               text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_subject_type text;
@@ -1291,16 +1486,29 @@ begin
   return (select to_jsonb(x) from "better_supabase"."pipeline_stages" x where x."id" = v_stage);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer,
+    integer, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer,
+    integer, text, text)
+  to authenticated, service_role;
 
 -- Moves a stage to a rank key the client computed with rankBetween.
-create or replace function "better_supabase"."rank_pipeline_stage"(stage uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_pipeline_stage" (
+  stage uuid,
+  rank  text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1325,19 +1533,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_pipeline_stage"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."rank_pipeline_stage"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_pipeline_stage"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives a stage. Records in it move to move_to, a stage of the same
 -- pipeline; without move_to a stage that holds records is refused. The last
 -- open stage of a pipeline stays.
 
-create or replace function "better_supabase"."archive_pipeline_stage"(stage uuid, move_to uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_pipeline_stage" (
+  stage   uuid,
+  move_to uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_pipeline uuid;
@@ -1433,16 +1648,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_pipeline_stage"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."archive_pipeline_stage"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_pipeline_stage"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Restores an archived stage of an active pipeline.
-create or replace function "better_supabase"."restore_pipeline_stage"(stage uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_pipeline_stage" (
+  stage uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_pipeline uuid;
@@ -1482,17 +1703,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_pipeline_stage"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_pipeline_stage"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_pipeline_stage"(uuid)
+  to authenticated, service_role;
 
 -- Replaces the allowed stage changes of a pipeline. An empty list allows
 -- every change; pairs is a list of { "from": stage id, "to": stage id }.
-create or replace function "better_supabase"."set_pipeline_transitions"(pipeline uuid, pairs jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_pipeline_transitions" (
+  pipeline uuid,
+  pairs    jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_count integer;
@@ -1530,19 +1758,29 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."set_pipeline_transitions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_pipeline_transitions"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_pipeline_transitions"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_pipeline_transitions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One entry per active stage, in board order: the count of records the
 -- caller can see, and per currency the amount and the amount weighted by
 -- probability. Amounts are text so bigint minor units survive JSON.
-create or replace function "better_supabase"."pipeline_board"(subject_type text, pipeline uuid, owner uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_board" (
+  subject_type text,
+  pipeline     uuid,
+  owner        uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   case pipeline_board.subject_type
     when 'deal' then
@@ -1681,19 +1919,27 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."pipeline_board"(text, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."pipeline_board"(text, uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."pipeline_board"(text, uuid, uuid)
+  to authenticated, service_role;
 
 -- Per stage, between since and until: how many records entered it, how long
 -- the ones that left stayed on average, and the share that went on to a
 -- success stage. Reads the history the caller can see.
-create or replace function "better_supabase"."pipeline_stats"(pipeline uuid, since timestamptz, until timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_stats" (
+  pipeline uuid,
+  since    timestamptz,
+  until    timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with window_rows as (
     select * from "better_supabase"."pipeline_stage_history" h
     where h."pipeline_id" = pipeline_stats.pipeline
@@ -1721,19 +1967,27 @@ as $$
   )
   from closed;
 $$;
-revoke execute on function "better_supabase"."pipeline_stats"(uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."pipeline_stats"(uuid, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."pipeline_stats"(uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."pipeline_stats"(uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- The open records of a pipeline the caller can see, oldest entry first:
 -- when each entered its stage and whether it sits longer than the stage's
 -- rotting limit.
-create or replace function "better_supabase"."pipeline_health"(pipeline uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_health" (
+  pipeline uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'subjectType', h."subject_type", 'subjectId', h."subject_id", 'stageId', h."to_stage_id",
     'enteredAt', h."entered_at",
@@ -1744,18 +1998,23 @@ as $$
   join "better_supabase"."pipeline_stages" st on st."id" = h."to_stage_id"
   where h."pipeline_id" = pipeline_health.pipeline and h."exited_at" is null and h."outcome" = 'open';
 $$;
+
 revoke execute on function "better_supabase"."pipeline_health"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."pipeline_health"(uuid) to authenticated, service_role;
 
 -- The tenant's active pipelines of a subject type, each with its active
 -- stages in board order.
-create or replace function "better_supabase"."list_pipelines"(tenant uuid, subject_type text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_pipelines" (
+  tenant       uuid,
+  subject_type text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('stages', coalesce((
       select jsonb_agg(to_jsonb(st) order by st."rank" collate "C")
       from "better_supabase"."pipeline_stages" st where st."pipeline_id" = x."id" and st."archived_at" is null
@@ -1765,21 +2024,28 @@ as $$
     and x."subject_type" = list_pipelines.subject_type
     and x."archived_at" is null;
 $$;
+
 revoke execute on function "better_supabase"."list_pipelines"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_pipelines"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_pipelines"(uuid, text)
+  to authenticated, service_role;
 
 -- The tenant's active pipelines as a keyset page, in board order (ADR 1077).
 -- Runs with the caller's rights, so row level security decides what shows.
 -- filters is { subjectType, key, scopeId (each a value or a list), search
 -- (name, key), sort (rank, name, key), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_pipelines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_pipelines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_pipelines.filters, '{}'::jsonb);
@@ -2073,17 +2339,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_pipelines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_pipelines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_pipelines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One active pipeline with its active stages, or a not-found error.
-create or replace function "better_supabase"."get_pipeline"(pipeline uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_pipeline" (
+  pipeline uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
 begin
@@ -2098,19 +2370,25 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_pipeline"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_pipeline"(uuid) to authenticated, service_role;
 
 -- item.data is { name, key?, subjectType?, scopeId?, isDefault?, archived?,
 -- fields? }. key defaults to the name in lowercase words; a key another pipeline
 -- of the type already has gets a suffix from the external key. subjectType
 -- defaults to the deals type when it is bound, else to the only bound type.
-create or replace function "better_supabase"."import_pipeline"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_pipeline" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_pipeline.item ->> 'tenant')::uuid;
   v_data jsonb := import_pipeline.item -> 'data';
@@ -2157,18 +2435,25 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipelines" x where x."id" = v_id));
 end;
 $$;
-revoke execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_pipeline"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_pipeline"(uuid, jsonb, text) to service_role;
 
 -- An existing pipeline of the item's type and key, so a first import adopts it
 -- instead of adding a second one.
-create or replace function "better_supabase"."pipeline_id"(tenant uuid, item jsonb)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_id" (
+  tenant uuid,
+  item   jsonb
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := pipeline_id.item -> 'data';
   v_name text := nullif(btrim(v_data ->> 'name'), '');
@@ -2184,20 +2469,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pipeline_id"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pipeline_id"(uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."pipeline_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pipeline_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."pipelines" x
   where x."id" = better_supabase.try_column_type(pipeline_updated_at.subject_id, (null::"better_supabase"."pipelines")."id")
 $$;
-revoke execute on function "better_supabase"."pipeline_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pipeline_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pipeline_updated_at"(text) to service_role;
 
 -- item.data is { name, key?, category?, probability?, rottingAfterDays?,
@@ -2205,12 +2500,16 @@ grant execute on function "better_supabase"."pipeline_updated_at"(text) to servi
 -- its pipeline. category defaults to the type's first open category. A new
 -- open stage goes at the end of the pipeline's open stages, before its won and
 -- lost stages.
-create or replace function "better_supabase"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_pipeline_stage" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_pipeline_stage.item ->> 'tenant')::uuid;
   v_data jsonb := import_pipeline_stage.item -> 'data';
@@ -2282,30 +2581,46 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."pipeline_stages" x where x."id" = v_id));
 end;
 $$;
-revoke execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."pipeline_stage_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_pipeline_stage"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."pipeline_stage_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."pipeline_stages" x
   where x."id" = better_supabase.try_column_type(pipeline_stage_updated_at.subject_id, (null::"better_supabase"."pipeline_stages")."id")
 $$;
-revoke execute on function "better_supabase"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pipeline_stage_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pipeline_stage_updated_at"(text) to service_role;
 
 -- Seeds the rows every organization starts with for pipelines. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_pipelines_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_pipelines_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if (p_variant is null or p_variant = 'b2b-sales') then
     insert into "better_supabase"."pipelines" ("tenant_id", "subject_type", "scope_id", "key", "name", "is_default")
@@ -2342,294 +2657,503 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."seed_pipelines_defaults"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."seed_pipelines_defaults"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."seed_pipelines_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."seed_pipelines_defaults"(uuid, text, text)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."pipelines" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."pipelines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."pipelines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."pipelines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."pipelines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."pipelines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."pipelines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."pipelines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."pipeline_transitions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."pipeline_transitions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_transitions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_transitions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."pipeline_transitions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."pipeline_transitions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_transitions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_transitions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_history" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_history"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stage_history" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stage_history"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_history" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_history"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("tenant_id");
-create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
-create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."pipelines"
+create index "pipeline_transitions_tenant_idx"
+  on "better_supabase"."pipeline_transitions" ("tenant_id");
+
+create index "pipeline_stage_history_tenant_idx"
+  on "better_supabase"."pipeline_stage_history" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."pipelines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."pipeline_stages"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."pipeline_stages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.pipelines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pipeline","event_prefix":"pipeline","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.pipelines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pipeline","event_prefix":"pipeline","archive_column":"archived_at"}');
 
 -- blocks.pipelines.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."default_pipeline"(tenant uuid, subject_type text, scope_id text)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."default_pipeline"($1, $2, $3) $$;
-revoke execute on function "api"."default_pipeline"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."default_pipeline" (
+  tenant       uuid,
+  subject_type text,
+  scope_id     text
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."default_pipeline"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."default_pipeline"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."default_pipeline"(uuid, text, text) to service_role;
 
-create or replace function "api"."upsert_pipeline"(tenant uuid, pipeline uuid, subject_type text, key text, name text, scope_id text, is_default boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_pipeline"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean) from public, anon;
-grant execute on function "api"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_pipeline" (
+  tenant       uuid,
+  pipeline     uuid,
+  subject_type text,
+  key          text,
+  name         text,
+  scope_id     text,
+  is_default   boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_pipeline"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."archive_pipeline"(pipeline uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_pipeline"($1) $$;
+revoke execute
+  on function "api"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_pipeline"(uuid, uuid, text, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_pipeline" (
+  pipeline uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_pipeline"($1) $$;
+
 revoke execute on function "api"."archive_pipeline"(uuid) from public, anon;
+
 grant execute on function "api"."archive_pipeline"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_pipeline"(pipeline uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_pipeline"($1) $$;
+create or replace function "api"."restore_pipeline" (
+  pipeline uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_pipeline"($1) $$;
+
 revoke execute on function "api"."restore_pipeline"(uuid) from public, anon;
+
 grant execute on function "api"."restore_pipeline"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_pipeline_stage"(pipeline uuid, stage uuid, key text, name text, category text, probability integer, rotting_after_days integer, wip_limit integer, color text, icon text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_pipeline_stage"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text, text) from public, anon;
-grant execute on function "api"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_pipeline_stage" (
+  pipeline           uuid,
+  stage              uuid,
+  key                text,
+  name               text,
+  category           text,
+  probability        integer,
+  rotting_after_days integer,
+  wip_limit          integer,
+  color              text,
+  icon               text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_pipeline_stage"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."rank_pipeline_stage"(stage uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_pipeline_stage"($1, $2) $$;
+revoke execute
+  on function
+    "api"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_pipeline_stage"(uuid, uuid, text, text, text, integer, integer, integer, text,
+    text)
+  to authenticated, service_role;
+
+create or replace function "api"."rank_pipeline_stage" (
+  stage uuid,
+  rank  text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_pipeline_stage"($1, $2) $$;
+
 revoke execute on function "api"."rank_pipeline_stage"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_pipeline_stage"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_pipeline_stage"(stage uuid, move_to uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_pipeline_stage"($1, $2) $$;
+create or replace function "api"."archive_pipeline_stage" (
+  stage   uuid,
+  move_to uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_pipeline_stage"($1, $2) $$;
+
 revoke execute on function "api"."archive_pipeline_stage"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."archive_pipeline_stage"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_pipeline_stage"(stage uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_pipeline_stage"($1) $$;
+create or replace function "api"."restore_pipeline_stage" (
+  stage uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_pipeline_stage"($1) $$;
+
 revoke execute on function "api"."restore_pipeline_stage"(uuid) from public, anon;
+
 grant execute on function "api"."restore_pipeline_stage"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_pipeline_transitions"(pipeline uuid, pairs jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_pipeline_transitions"($1, $2) $$;
-revoke execute on function "api"."set_pipeline_transitions"(uuid, jsonb) from public, anon;
-grant execute on function "api"."set_pipeline_transitions"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."set_pipeline_transitions" (
+  pipeline uuid,
+  pairs    jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_pipeline_transitions"($1, $2) $$;
 
-create or replace function "api"."pipeline_board"(subject_type text, pipeline uuid, owner uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_board"($1, $2, $3) $$;
+revoke execute on function "api"."set_pipeline_transitions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."set_pipeline_transitions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."pipeline_board" (
+  subject_type text,
+  pipeline     uuid,
+  owner        uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_board"($1, $2, $3) $$;
+
 revoke execute on function "api"."pipeline_board"(text, uuid, uuid) from public, anon;
+
 grant execute on function "api"."pipeline_board"(text, uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."pipeline_stats"(pipeline uuid, since timestamptz, until timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_stats"($1, $2, $3) $$;
-revoke execute on function "api"."pipeline_stats"(uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."pipeline_stats"(uuid, timestamptz, timestamptz) to authenticated, service_role;
+create or replace function "api"."pipeline_stats" (
+  pipeline uuid,
+  since    timestamptz,
+  until    timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_stats"($1, $2, $3) $$;
 
-create or replace function "api"."pipeline_health"(pipeline uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_health"($1) $$;
+revoke execute on function "api"."pipeline_stats"(uuid, timestamptz, timestamptz) from public, anon;
+
+grant execute
+  on function "api"."pipeline_stats"(uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."pipeline_health" (
+  pipeline uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_health"($1) $$;
+
 revoke execute on function "api"."pipeline_health"(uuid) from public, anon;
+
 grant execute on function "api"."pipeline_health"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_pipelines"(tenant uuid, subject_type text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_pipelines"($1, $2) $$;
+create or replace function "api"."list_pipelines" (
+  tenant       uuid,
+  subject_type text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_pipelines"($1, $2) $$;
+
 revoke execute on function "api"."list_pipelines"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_pipelines"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_pipelines"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_pipelines"($1, $2) $$;
+create or replace function "api"."page_pipelines" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_pipelines"($1, $2) $$;
+
 revoke execute on function "api"."page_pipelines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_pipelines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_pipeline"(pipeline uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_pipeline"($1) $$;
+create or replace function "api"."get_pipeline" (
+  pipeline uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_pipeline"($1) $$;
+
 revoke execute on function "api"."get_pipeline"(uuid) from public, anon;
+
 grant execute on function "api"."get_pipeline"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_pipeline"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_pipeline"($1, $2, $3) $$;
-revoke execute on function "api"."import_pipeline"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_pipeline" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_pipeline"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_pipeline"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_pipeline"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."pipeline_id"(tenant uuid, item jsonb)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_id"($1, $2) $$;
+create or replace function "api"."pipeline_id" (
+  tenant uuid,
+  item   jsonb
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_id"($1, $2) $$;
+
 revoke execute on function "api"."pipeline_id"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."pipeline_id"(uuid, jsonb) to service_role;
 
-create or replace function "api"."pipeline_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_updated_at"($1) $$;
+create or replace function "api"."pipeline_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_updated_at"($1) $$;
+
 revoke execute on function "api"."pipeline_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."pipeline_updated_at"(text) to service_role;
 
-create or replace function "api"."import_pipeline_stage"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_pipeline_stage"($1, $2, $3) $$;
-revoke execute on function "api"."import_pipeline_stage"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_pipeline_stage" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_pipeline_stage"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_pipeline_stage"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_pipeline_stage"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."pipeline_stage_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pipeline_stage_updated_at"($1) $$;
+create or replace function "api"."pipeline_stage_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pipeline_stage_updated_at"($1) $$;
+
 revoke execute on function "api"."pipeline_stage_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."pipeline_stage_updated_at"(text) to service_role;
 
-create or replace function "api"."seed_pipelines_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seed_pipelines_defaults"($1, $2, $3) $$;
-revoke execute on function "api"."seed_pipelines_defaults"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."seed_pipelines_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seed_pipelines_defaults"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."seed_pipelines_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."seed_pipelines_defaults"(uuid, text, text) to service_role;

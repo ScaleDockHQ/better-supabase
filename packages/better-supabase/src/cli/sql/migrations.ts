@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { BlockSqlExtension, BlockSqlFile } from "../../sql/index.ts";
+import type { PlannedFile } from "../core/files.ts";
 import type { CommandResult } from "../core/io.ts";
 import type { SqlFlags } from "./args.ts";
 
@@ -15,7 +16,12 @@ import {
 } from "../schema-reader/index.ts";
 import { migrationsDir } from "../sql-layout.ts";
 import { readSupabaseConfig, sqlWorkflow } from "../supabase-config.ts";
-import { hasMigrationSuffix } from "./migration-names.ts";
+import { VERSION } from "../version.ts";
+import {
+  hasMigrationSuffix,
+  markMigration,
+  migrationFile,
+} from "./migration-names.ts";
 import { writeMigration } from "./migration-write.ts";
 import { layoutFor } from "./providers.ts";
 import { renderBlocksCached } from "./render-cache.ts";
@@ -58,6 +64,36 @@ async function unmigratedExtensions(
     missing: moduleSchemaExtensions(files).filter(
       (extension) => !created.has(extension.name),
     ),
+  };
+}
+
+/** Plans the extensions migration without writing it, for combined commits. */
+export async function planExtensionsMigration(
+  config: ResolvedConfig,
+  files: readonly BlockSqlFile[],
+  now: Now,
+): Promise<PlannedFile | undefined> {
+  const { dir, existing, missing } = await unmigratedExtensions(config, files);
+
+  if (missing.length === 0) {
+    return undefined;
+  }
+
+  const contents = `-- better-supabase sql: the extensions of ${missing.map((extension) => extension.name).join(", ")}, created before the schema migration that needs them.\n\n${missing.map((extension) => extension.statement).join("\n")}\n`;
+
+  const picked = await migrationFile(
+    existing,
+    new Date(now().getTime() - 1000),
+    EXTENSIONS_SUFFIX,
+    contents,
+    true,
+  );
+
+  return {
+    path: `${dir}/${picked.name}`,
+    contents: markMigration(EXTENSIONS_SUFFIX, contents, VERSION),
+    exclusive: true,
+    owner: "sql",
   };
 }
 

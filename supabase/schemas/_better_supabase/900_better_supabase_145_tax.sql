@@ -1,6 +1,6 @@
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:a9055419491d2698472abb575a8fda3fe5f2401e34d72d662c8c51311dd635e0
+-- @bsb-hash sha256:2177efa1885716da2d2e7aa80e734f786d801cc879181acd55e3414c14073283
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,53 +16,83 @@
 -- the history. The accounts are plain ids that the functions check against the
 -- chart of accounts, because accounting is installed after this block.
 create table "better_supabase"."tax_codes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "legal_entity_id" uuid,
-  "code" text not null constraint bsb_tax_codes_code_check check (length("code") >= 1 and length("code") <= 50),
-  "name" text not null constraint bsb_tax_codes_name_check check (length("name") >= 1 and length("name") <= 200),
-  "type" text not null constraint bsb_tax_codes_type_check check ("type" in ('sales', 'purchase', 'exempt', 'zero', 'reverse_charge', 'intra_eu_goods', 'intra_eu_services', 'export', 'margin')),
-  "sales_account_id" uuid,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "legal_entity_id"     uuid,
+  "code"                text        not null constraint bsb_tax_codes_code_check
+    check (length("code") >= 1 and length("code") <= 50),
+  "name"                text        not null constraint bsb_tax_codes_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "type"                text        not null constraint bsb_tax_codes_type_check
+    check
+    ("type" in ('sales', 'purchase', 'exempt', 'zero', 'reverse_charge', 'intra_eu_goods',
+    'intra_eu_services', 'export', 'margin')),
+  "sales_account_id"    uuid,
   "purchase_account_id" uuid,
   -- The boxes of a tax return the code's base and tax count toward.
   "return_boxes" text[] not null default '{}',
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "archived_at"         timestamptz,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now()
 );
+
 create unique index "tax_codes_id_tenant_key" on "better_supabase"."tax_codes" ("id", "tenant_id");
-create unique index "tax_codes_code_key" on "better_supabase"."tax_codes" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "code");
+
+create unique index "tax_codes_code_key"
+  on "better_supabase"."tax_codes"
+  ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "code");
+
 create index "tax_codes_tenant_idx" on "better_supabase"."tax_codes" ("tenant_id", "code");
-alter table "better_supabase"."tax_codes" enable row level security;
+
+alter table "better_supabase"."tax_codes"
+  enable row level security;
+
 revoke all on "better_supabase"."tax_codes" from public, anon, authenticated;
+
 grant select on "better_supabase"."tax_codes" to authenticated;
+
 grant all on "better_supabase"."tax_codes" to service_role;
+
 create policy bsb_tax_codes_read on "better_supabase"."tax_codes"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
 -- What a code charges from a day until another. valid_to is the last day the
 -- rate applies; without one it runs until a later rate starts.
 create table "better_supabase"."tax_rates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "tax_code_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "tax_code_id" uuid        not null,
   -- Basis points: 2100 is 21%.
-  "rate_bps" integer not null constraint bsb_tax_rates_rate_bps_check check ("rate_bps" >= 0 and "rate_bps" <= 100000),
-  "valid_from" date not null default date '1970-01-01',
-  "valid_to" date,
-  "created_at" timestamptz not null default now(),
+  "rate_bps" integer not null constraint bsb_tax_rates_rate_bps_check
+    check ("rate_bps" >= 0 and "rate_bps" <= 100000),
+  "valid_from"  date        not null default date '1970-01-01',
+  "valid_to"    date,
+  "created_at"  timestamptz not null default now(),
   constraint bsb_tax_rates_check check ("valid_to" is null or "valid_to" >= "valid_from"),
-  constraint "tax_rates_tenant_code_fkey" foreign key ("tax_code_id", "tenant_id") references "better_supabase"."tax_codes" ("id", "tenant_id") on delete cascade
+  constraint "tax_rates_tenant_code_fkey" foreign key ("tax_code_id", "tenant_id")
+    references "better_supabase"."tax_codes" ("id", "tenant_id") on delete cascade
 );
-create unique index "tax_rates_from_key" on "better_supabase"."tax_rates" ("tax_code_id", "valid_from");
-create index "tax_rates_tenant_code_idx" on "better_supabase"."tax_rates" ("tax_code_id", "tenant_id");
-alter table "better_supabase"."tax_rates" enable row level security;
+
+create unique index "tax_rates_from_key"
+  on "better_supabase"."tax_rates" ("tax_code_id", "valid_from");
+
+create index "tax_rates_tenant_code_idx"
+  on "better_supabase"."tax_rates" ("tax_code_id", "tenant_id");
+
+alter table "better_supabase"."tax_rates"
+  enable row level security;
+
 revoke all on "better_supabase"."tax_rates" from public, anon, authenticated;
+
 grant select on "better_supabase"."tax_rates" to authenticated;
+
 grant all on "better_supabase"."tax_rates" to service_role;
+
 create policy bsb_tax_rates_read on "better_supabase"."tax_rates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
 -- The tax of an issued invoice per rate and tax code, in the shape of
@@ -70,78 +100,121 @@ create policy bsb_tax_rates_read on "better_supabase"."tax_rates"
 -- the customer's VAT number at that moment; show_tax is false on a margin
 -- scheme invoice, which prints no tax amount.
 create table "better_supabase"."invoice_tax_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "invoice_id" uuid not null references "better_supabase"."invoices" ("id") on delete cascade,
-  "tax_rate_bps" integer not null,
-  "tax_code" text,
-  "tax_code_id" uuid,
-  "net" bigint not null,
-  "tax" bigint not null,
-  "gross" bigint not null,
-  "discount" bigint not null default 0,
+  "id"                  uuid    primary key default gen_random_uuid(),
+  "tenant_id"           uuid    not null,
+  "invoice_id"          uuid    not null references "better_supabase"."invoices" ("id")
+    on delete cascade,
+  "tax_rate_bps"        integer not null,
+  "tax_code"            text,
+  "tax_code_id"         uuid,
+  "net"                 bigint  not null,
+  "tax"                 bigint  not null,
+  "gross"               bigint  not null,
+  "discount"            bigint  not null default 0,
   "customer_vat_number" text,
-  "show_tax" boolean not null default true
+  "show_tax"            boolean not null default true
 );
+
 create index "invoice_tax_lines_parent_idx" on "better_supabase"."invoice_tax_lines" ("invoice_id");
-create index "invoice_tax_lines_tenant_code_idx" on "better_supabase"."invoice_tax_lines" ("tenant_id", "tax_code_id");
-alter table "better_supabase"."invoice_tax_lines" enable row level security;
+
+create index "invoice_tax_lines_tenant_code_idx"
+  on "better_supabase"."invoice_tax_lines" ("tenant_id", "tax_code_id");
+
+alter table "better_supabase"."invoice_tax_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."invoice_tax_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."invoice_tax_lines" to authenticated;
+
 grant all on "better_supabase"."invoice_tax_lines" to service_role;
+
 create policy bsb_invoice_tax_lines_read on "better_supabase"."invoice_tax_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."invoices" z where z."id" = "invoice_id"));
 
 -- A return of one period, prepared from the issued invoices of that period.
 -- boxes holds the totals per return box as decimal text.
 create table "better_supabase"."tax_returns" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
   "legal_entity_id" uuid,
-  "period" text not null constraint bsb_tax_returns_period_check check (length("period") >= 1 and length("period") <= 50),
-  "period_start" date not null,
-  "period_end" date not null,
-  "status" text not null default 'draft' constraint bsb_tax_returns_status_check check ("status" in ('draft', 'filed')),
-  "currency" char(3) constraint bsb_tax_returns_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "boxes" jsonb not null default '{}'::jsonb constraint bsb_tax_returns_boxes_check check (jsonb_typeof("boxes") = 'object'),
-  "prepared_by" uuid,
-  "prepared_at" timestamptz not null default now(),
-  "filed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "period"          text        not null constraint bsb_tax_returns_period_check
+    check (length("period") >= 1 and length("period") <= 50),
+  "period_start"    date        not null,
+  "period_end"      date        not null,
+  "status"          text        not null default 'draft' constraint bsb_tax_returns_status_check
+    check ("status" in ('draft', 'filed')),
+  "currency"        char(3)     constraint bsb_tax_returns_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "boxes"           jsonb       not null default '{}'::jsonb constraint bsb_tax_returns_boxes_check
+    check (jsonb_typeof("boxes") = 'object'),
+  "prepared_by"     uuid,
+  "prepared_at"     timestamptz not null default now(),
+  "filed_at"        timestamptz,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   constraint bsb_tax_returns_check check ("period_end" >= "period_start"),
   constraint bsb_tax_returns_check1 check (("status" = 'filed') = ("filed_at" is not null))
 );
-create unique index "tax_returns_period_key" on "better_supabase"."tax_returns" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "period_start", "period_end");
-alter table "better_supabase"."tax_returns" enable row level security;
+
+create unique index "tax_returns_period_key"
+  on "better_supabase"."tax_returns"
+  ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)),
+  "period_start", "period_end");
+
+alter table "better_supabase"."tax_returns"
+  enable row level security;
+
 revoke all on "better_supabase"."tax_returns" from public, anon, authenticated;
+
 grant select on "better_supabase"."tax_returns" to authenticated;
+
 grant all on "better_supabase"."tax_returns" to service_role;
+
 create policy bsb_tax_returns_read on "better_supabase"."tax_returns"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
 -- The intra-community sales list (ICP) of a return: what was sold to each
 -- customer VAT number, as goods or as services.
 create table "better_supabase"."eu_sales_list_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "tax_return_id" uuid not null references "better_supabase"."tax_returns" ("id") on delete cascade,
-  "customer_vat_number" text not null constraint bsb_eu_sales_list_lines_customer_vat_number_check check (length("customer_vat_number") >= 4 and length("customer_vat_number") <= 20),
-  "country" char(2) not null constraint bsb_eu_sales_list_lines_country_check check ("country" ~ '^[A-Z]{2}$'),
-  "kind" text not null constraint bsb_eu_sales_list_lines_kind_check check ("kind" in ('goods', 'services')),
-  "amount" bigint not null,
-  "currency" char(3) not null constraint bsb_eu_sales_list_lines_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "invoice_count" integer not null constraint bsb_eu_sales_list_lines_invoice_count_check check ("invoice_count" > 0)
+  "id"                  uuid    primary key default gen_random_uuid(),
+  "tenant_id"           uuid    not null,
+  "tax_return_id"       uuid    not null references "better_supabase"."tax_returns" ("id")
+    on delete cascade,
+  "customer_vat_number" text    not null
+    constraint bsb_eu_sales_list_lines_customer_vat_number_check
+    check (length("customer_vat_number") >= 4 and length("customer_vat_number") <= 20),
+  "country"             char(2) not null constraint bsb_eu_sales_list_lines_country_check
+    check ("country" ~ '^[A-Z]{2}$'),
+  "kind"                text    not null constraint bsb_eu_sales_list_lines_kind_check
+    check ("kind" in ('goods', 'services')),
+  "amount"              bigint  not null,
+  "currency"            char(3) not null constraint bsb_eu_sales_list_lines_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "invoice_count"       integer not null constraint bsb_eu_sales_list_lines_invoice_count_check
+    check ("invoice_count" > 0)
 );
-create unique index "eu_sales_list_lines_key" on "better_supabase"."eu_sales_list_lines" ("tax_return_id", "customer_vat_number", "kind", "currency");
-alter table "better_supabase"."eu_sales_list_lines" enable row level security;
+
+create unique index "eu_sales_list_lines_key"
+  on "better_supabase"."eu_sales_list_lines"
+  ("tax_return_id", "customer_vat_number", "kind", "currency");
+
+alter table "better_supabase"."eu_sales_list_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."eu_sales_list_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."eu_sales_list_lines" to authenticated;
+
 grant all on "better_supabase"."eu_sales_list_lines" to service_role;
+
 create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
 -- A VAT return or an ICP listing as filed with the tax authority. A filing is
@@ -150,42 +223,62 @@ create policy bsb_eu_sales_list_lines_read on "better_supabase"."eu_sales_list_l
 -- stands at. payload holds the figures as filed, bigint amounts as decimal
 -- text, so a later run can report the difference per box.
 create table "better_supabase"."tax_vat_filings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
   "legal_entity_id" uuid,
-  "kind" text not null constraint bsb_tax_vat_filings_kind_check check ("kind" in ('vat-return', 'icp')),
-  "period_start" date not null,
-  "period_end" date not null,
-  "sequence" integer not null constraint bsb_tax_vat_filings_sequence_check check ("sequence" >= 1),
-  "label" text not null constraint bsb_tax_vat_filings_label_check check (length("label") >= 1 and length("label") <= 50),
-  "currency" char(3) not null constraint bsb_tax_vat_filings_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null constraint bsb_tax_vat_filings_status_check check ("status" in ('pending', 'accepted', 'rejected')),
-  "reference" text constraint bsb_tax_vat_filings_reference_check check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
-  "payload" jsonb not null constraint bsb_tax_vat_filings_payload_check check (jsonb_typeof("payload") = 'object'),
-  "filed_by" uuid,
-  "filed_at" timestamptz not null default now(),
+  "kind"            text        not null constraint bsb_tax_vat_filings_kind_check
+    check ("kind" in ('vat-return', 'icp')),
+  "period_start"    date        not null,
+  "period_end"      date        not null,
+  "sequence"        integer     not null constraint bsb_tax_vat_filings_sequence_check
+    check ("sequence" >= 1),
+  "label"           text        not null constraint bsb_tax_vat_filings_label_check
+    check (length("label") >= 1 and length("label") <= 50),
+  "currency"        char(3)     not null constraint bsb_tax_vat_filings_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"          text        not null constraint bsb_tax_vat_filings_status_check
+    check ("status" in ('pending', 'accepted', 'rejected')),
+  "reference"       text        constraint bsb_tax_vat_filings_reference_check
+    check ("reference" is null or length("reference") >= 1 and length("reference") <= 200),
+  "payload"         jsonb       not null constraint bsb_tax_vat_filings_payload_check
+    check (jsonb_typeof("payload") = 'object'),
+  "filed_by"        uuid,
+  "filed_at"        timestamptz not null default now(),
   constraint bsb_tax_vat_filings_check check ("period_end" >= "period_start")
 );
-create unique index "tax_vat_filings_period_key" on "better_supabase"."tax_vat_filings" ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind", "period_start", "period_end", "sequence");
-alter table "better_supabase"."tax_vat_filings" enable row level security;
-revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
-grant select on "better_supabase"."tax_vat_filings" to authenticated;
-grant all on "better_supabase"."tax_vat_filings" to service_role;
-create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
+create unique index "tax_vat_filings_period_key"
+  on "better_supabase"."tax_vat_filings"
+  ("tenant_id", (coalesce("legal_entity_id", '00000000-0000-0000-0000-000000000000'::uuid)), "kind",
+  "period_start", "period_end", "sequence");
+
+alter table "better_supabase"."tax_vat_filings"
+  enable row level security;
+
+revoke all on "better_supabase"."tax_vat_filings" from public, anon, authenticated;
+
+grant select on "better_supabase"."tax_vat_filings" to authenticated;
+
+grant all on "better_supabase"."tax_vat_filings" to service_role;
+
+create policy bsb_tax_vat_filings_read on "better_supabase"."tax_vat_filings"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))));
 
 -- The rate a tax code charges on a day, in basis points; null when no rate
 -- covers the day. A code that doesn't charge a rate (exempt, zero, reverse
 -- charge, intra-EU, export) always gives 0.
-create or replace function "better_supabase"."tax_rate_on"(code_id uuid, on_date date)
-returns integer
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_rate_on" (
+  code_id uuid,
+  on_date date
+)
+  returns integer
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when x."type" not in ('sales', 'purchase', 'margin') then 0
     else (
@@ -197,37 +290,53 @@ as $$
   end
   from "better_supabase"."tax_codes" x where x."id" = tax_rate_on.code_id
 $$;
+
 revoke execute on function "better_supabase"."tax_rate_on"(uuid, date) from public, anon;
+
 grant execute on function "better_supabase"."tax_rate_on"(uuid, date) to authenticated, service_role;
 
 -- The tax code a code text names: the legal entity's own code first, then the
 -- organization's. Null when there is none.
-create or replace function "better_supabase"."resolve_tax_code"(tenant uuid, code text, legal_entity uuid default null)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_tax_code" (
+  tenant       uuid,
+  code         text,
+  legal_entity uuid default null
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select x."id" from "better_supabase"."tax_codes" x
   where x."tenant_id" = resolve_tax_code.tenant and x."code" = resolve_tax_code.code
     and x."archived_at" is null
     and (x."legal_entity_id" is null or x."legal_entity_id" = resolve_tax_code.legal_entity)
   order by (x."legal_entity_id" is null), x."id" limit 1
 $$;
+
 revoke execute on function "better_supabase"."resolve_tax_code"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."resolve_tax_code"(uuid, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resolve_tax_code"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Adds a rate to a code from valid_from on. A rate that starts after the
 -- code's earlier open rate closes it the day before; without valid_to the rate
 -- runs until the next later rate. A rate with the same start is replaced.
 -- Internal: upsert_tax_rate and the import check who may call it.
-create or replace function "better_supabase"."tax_rate_write"(tenant uuid, tax_code uuid, rate_bps integer, valid_from date default null, valid_to date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_rate_write" (
+  tenant     uuid,
+  tax_code   uuid,
+  rate_bps   integer,
+  valid_from date    default null,
+  valid_to   date    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_code "better_supabase"."tax_codes"%rowtype;
@@ -271,19 +380,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'taxCodeId', v_row."tax_code_id", 'rateBps', v_row."rate_bps", 'validFrom', v_row."valid_from", 'validTo', v_row."valid_to", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."tax_rate_write"(uuid, uuid, integer, date, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."tax_rate_write"(uuid, uuid, integer, date, date)
+  from public, anon, authenticated;
 
 -- Creates or changes a tax code. input: { code, name, type, legalEntityId?,
 -- salesAccountId?, purchaseAccountId?, returnBoxes?, archived?, rateBps?,
 -- validFrom? }. rateBps adds a rate from validFrom (the epoch for a new code,
 -- today for an existing one). Internal: upsert_tax_code and the import check who
 -- may call it.
-create or replace function "better_supabase"."tax_code_write"(tenant uuid, input jsonb, code_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_code_write" (
+  tenant  uuid,
+  input   jsonb,
+  code_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."tax_codes"%rowtype;
@@ -406,14 +522,21 @@ exception
     raise exception 'ids must be uuids, rateBps an integer and validFrom a date' using errcode = '22023', hint = 'TAX_CODE_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."tax_code_write"(uuid, jsonb, uuid) from public, anon, authenticated;
 
-create or replace function "better_supabase"."upsert_tax_code"(tenant uuid, input jsonb, code_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."tax_code_write"(uuid, jsonb, uuid)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."upsert_tax_code" (
+  tenant  uuid,
+  input   jsonb,
+  code_id uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (upsert_tax_code.tenant is not null and coalesce(better_supabase.can('tenant', upsert_tax_code.tenant, 'tax.manage'), false))) then
     raise exception 'not allowed to manage tax codes' using errcode = '42501', hint = 'TAX_FORBIDDEN';
@@ -421,15 +544,25 @@ begin
   return "better_supabase"."tax_code_write"(upsert_tax_code.tenant, upsert_tax_code.input, upsert_tax_code.code_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_tax_code"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_tax_code"(uuid, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."upsert_tax_rate"(tenant uuid, tax_code uuid, rate_bps integer, valid_from date default null, valid_to date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."upsert_tax_code"(uuid, jsonb, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_tax_code"(uuid, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."upsert_tax_rate" (
+  tenant     uuid,
+  tax_code   uuid,
+  rate_bps   integer,
+  valid_from date    default null,
+  valid_to   date    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (upsert_tax_rate.tenant is not null and coalesce(better_supabase.can('tenant', upsert_tax_rate.tenant, 'tax.manage'), false))) then
     raise exception 'not allowed to manage tax rates' using errcode = '42501', hint = 'TAX_FORBIDDEN';
@@ -437,18 +570,28 @@ begin
   return "better_supabase"."tax_rate_write"(upsert_tax_rate.tenant, upsert_tax_rate.tax_code, upsert_tax_rate.rate_bps, upsert_tax_rate.valid_from, upsert_tax_rate.valid_to);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_tax_rate"(uuid, uuid, integer, date, date) from public, anon;
-grant execute on function "better_supabase"."upsert_tax_rate"(uuid, uuid, integer, date, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_tax_rate"(uuid, uuid, integer, date, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_tax_rate"(uuid, uuid, integer, date, date)
+  to authenticated, service_role;
 
 -- The organization's tax codes with their rate history. With a legal entity,
 -- the codes it can use: its own and the organization's.
-create or replace function "better_supabase"."list_tax_codes"(tenant uuid, include_archived boolean default false, legal_entity uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_tax_codes" (
+  tenant           uuid,
+  include_archived boolean default false,
+  legal_entity     uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tax_codes.tenant is not null and coalesce(better_supabase.can('tenant', list_tax_codes.tenant, 'tax.read'), false))) then
     raise exception 'not allowed to read tax codes' using errcode = '42501', hint = 'TAX_FORBIDDEN';
@@ -462,17 +605,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_tax_codes"(uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."list_tax_codes"(uuid, boolean, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_tax_codes"(uuid, boolean, uuid)
+  to authenticated, service_role;
 
 -- The import target of the tax_code entity: item.data is the input of
 -- upsert_tax_code, with rateBps and validFrom for the first rate.
-create or replace function "better_supabase"."import_tax_code"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_tax_code" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_tax_code.item ->> 'tenant')::uuid;
   v_row jsonb;
@@ -484,30 +635,44 @@ begin
   return jsonb_build_object('subjectId', v_row ->> 'id', 'updatedAt', v_row ->> 'updatedAt');
 end;
 $$;
-revoke execute on function "better_supabase"."import_tax_code"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_tax_code"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_tax_code"(uuid, jsonb, text) to service_role;
 
 -- When a tax code last changed, for the conflict check of imports.
-create or replace function "better_supabase"."tax_code_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_code_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."tax_codes" x where x."id" = better_supabase.try_column_type(tax_code_updated_at.subject_id, (null::"better_supabase"."tax_codes")."id")
 $$;
-revoke execute on function "better_supabase"."tax_code_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."tax_code_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."tax_code_updated_at"(text) to service_role;
 
 -- The import target of the tax_rate entity: item.data is { taxCodeId or
 -- taxCode (the code text), rateBps, validFrom?, validTo? }.
-create or replace function "better_supabase"."import_tax_rate"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_tax_rate" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_tax_rate.item ->> 'tenant')::uuid;
   v_data jsonb := import_tax_rate.item -> 'data';
@@ -527,9 +692,12 @@ begin
   return jsonb_build_object('subjectId', v_row ->> 'id');
 end;
 $$;
-revoke execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text) to service_role;
 
+revoke execute
+  on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text) to service_role;
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
 -- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
@@ -540,13 +708,20 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 -- that tax (none at a rate of 0) and takes no share
 -- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
-create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_compute_lines" (
+  lines                  jsonb,
+  on_date                date,
+  prices_include_tax     boolean,
+  credit_restriction_bps integer,
+  discount_bps           integer,
+  discount_amount        bigint
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_inclusive boolean := coalesce(tax_compute_lines.prices_include_tax, false);
   v_restriction integer := coalesce(tax_compute_lines.credit_restriction_bps, 0);
@@ -674,31 +849,51 @@ exception
     raise exception 'quantity, unitAmount, discountBps, unitCost and taxRateBps must be numbers and taxCodeId a uuid' using errcode = '22023', hint = 'TAX_COMPUTE_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."tax_compute_lines"(jsonb, date, boolean, integer, integer, bigint) from public, anon;
-grant execute on function "better_supabase"."tax_compute_lines"(jsonb, date, boolean, integer, integer, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."tax_compute_lines"(jsonb, date, boolean, integer, integer, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."tax_compute_lines"(jsonb, date, boolean, integer, integer, bigint)
+  to authenticated, service_role;
 
 -- The tax of a document's lines: see tax_compute_lines for the lines and the
 -- result. The codes are the caller's (row level security applies).
-create or replace function "better_supabase"."compute_document_tax"(lines jsonb, on_date date, prices_include_tax boolean default false, credit_restriction_bps integer default 0)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compute_document_tax" (
+  lines                  jsonb,
+  on_date                date,
+  prices_include_tax     boolean default false,
+  credit_restriction_bps integer default 0
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."tax_compute_lines"(compute_document_tax.lines, compute_document_tax.on_date, compute_document_tax.prices_include_tax, compute_document_tax.credit_restriction_bps, 0, 0)
 $$;
-revoke execute on function "better_supabase"."compute_document_tax"(jsonb, date, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."compute_document_tax"(jsonb, date, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."compute_document_tax"(jsonb, date, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compute_document_tax"(jsonb, date, boolean, integer)
+  to authenticated, service_role;
 
 -- Writes the tax of an invoice per rate and tax code for its issue date, after
 -- the lines have taken their tax codes. Internal: issue_invoice calls it.
-create or replace function "better_supabase"."issue_invoice_tax"(invoice uuid, on_date date)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_invoice_tax" (
+  invoice uuid,
+  on_date date
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_inv "better_supabase"."invoices"%rowtype;
   v_result jsonb;
@@ -730,7 +925,10 @@ begin
   from jsonb_to_recordset(v_result -> 'groups') g("rateBps" integer, code text, "taxCodeId" uuid, net bigint, tax bigint, gross bigint, discount bigint, "showTax" boolean);
 end;
 $$;
-revoke execute on function "better_supabase"."issue_invoice_tax"(uuid, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."issue_invoice_tax"(uuid, date)
+  from public, anon, authenticated;
 
 -- Prepares the tax return of a period from the tax lines of the issued
 -- invoices (not drafts or void ones) dated in it: the totals per return box,
@@ -738,12 +936,19 @@ revoke execute on function "better_supabase"."issue_invoice_tax"(uuid, date) fro
 -- intra-EU sales per customer VAT number. A draft return of the same period
 -- (and legal entity) is prepared again; a filed one is refused. currency is
 -- needed only when invoices of several currencies fall in the period.
-create or replace function "better_supabase"."prepare_tax_return"(tenant uuid, since date, until date, legal_entity_id uuid default null, period text default null, currency text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prepare_tax_return" (
+  tenant          uuid,
+  since           date,
+  until           date,
+  legal_entity_id uuid default null,
+  period          text default null,
+  currency        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_rows jsonb;
@@ -856,18 +1061,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'period', v_row."period", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'status', v_row."status", 'currency', v_row."currency", 'boxes', v_row."boxes", 'euSalesList', coalesce((select jsonb_agg(jsonb_build_object('customerVatNumber', z."customer_vat_number", 'country', z."country", 'kind', z."kind", 'amount', z."amount"::text, 'currency', z."currency", 'invoiceCount', z."invoice_count") order by z."customer_vat_number", z."kind", z."currency") from "better_supabase"."eu_sales_list_lines" z where z."tax_return_id" = v_row."id"), '[]'::jsonb), 'preparedBy', v_row."prepared_by", 'preparedAt', v_row."prepared_at", 'filedAt', v_row."filed_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."prepare_tax_return"(uuid, date, date, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."prepare_tax_return"(uuid, date, date, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."prepare_tax_return"(uuid, date, date, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."prepare_tax_return"(uuid, date, date, uuid, text, text)
+  to authenticated, service_role;
 
 -- The tax lines of the issued invoices dated in a period, one object per line.
 -- Internal: prepare_tax_return reads it.
-create or replace function "better_supabase"."tax_return_source"(tenant uuid, since date, until date, legal_entity_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tax_return_source" (
+  tenant          uuid,
+  since           date,
+  until           date,
+  legal_entity_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'currency', x."currency", 'sign', case when x."kind"::text = 'credit_note' then -1 else 1 end,
     'direction', coalesce(x."direction"::text, 'sales'), 'invoiceId', x."id", 'codeType', y."type",
@@ -881,17 +1097,25 @@ as $$
     and x."issued_on" >= tax_return_source.since and x."issued_on" <= tax_return_source.until
     and (tax_return_source.legal_entity_id is null or x.legal_entity_id = tax_return_source.legal_entity_id)
 $$;
-revoke execute on function "better_supabase"."tax_return_source"(uuid, date, date, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."tax_return_source"(uuid, date, date, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."tax_return_source"(uuid, date, date, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."tax_return_source"(uuid, date, date, uuid)
+  to service_role;
 
 -- Files a prepared return: its figures no longer change.
 -- @bsb-human-only
-create or replace function "better_supabase"."file_tax_return"(return_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."file_tax_return" (
+  return_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."tax_returns"%rowtype;
 begin
@@ -920,16 +1144,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'period', v_row."period", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'status', v_row."status", 'currency', v_row."currency", 'boxes', v_row."boxes", 'euSalesList', coalesce((select jsonb_agg(jsonb_build_object('customerVatNumber', z."customer_vat_number", 'country', z."country", 'kind', z."kind", 'amount', z."amount"::text, 'currency', z."currency", 'invoiceCount', z."invoice_count") order by z."customer_vat_number", z."kind", z."currency") from "better_supabase"."eu_sales_list_lines" z where z."tax_return_id" = v_row."id"), '[]'::jsonb), 'preparedBy', v_row."prepared_by", 'preparedAt', v_row."prepared_at", 'filedAt', v_row."filed_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."file_tax_return"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."file_tax_return"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_tax_returns"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_tax_returns" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_tax_returns.tenant is not null and coalesce(better_supabase.can('tenant', list_tax_returns.tenant, 'tax.read'), false))) then
     raise exception 'not allowed to read tax returns' using errcode = '42501', hint = 'TAX_FORBIDDEN';
@@ -940,20 +1168,32 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_tax_returns"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."list_tax_returns"(uuid) to authenticated, service_role;
 
 -- Records a VAT return or an ICP listing as filed. The first filing of a period
 -- and kind gets sequence 1, and filing the period again adds the next one: a
 -- supplementary return. A filing is never changed or deleted. status is what
 -- the tax authority answered: pending, accepted or rejected.
-create or replace function "better_supabase"."record_vat_filing"(tenant uuid, kind text, since date, until date, legal_entity_id uuid default null, label text default null, currency text default null, payload jsonb default null, reference text default null, status text default 'pending')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_vat_filing" (
+  tenant          uuid,
+  kind            text,
+  since           date,
+  until           date,
+  legal_entity_id uuid  default null,
+  label           text  default null,
+  currency        text  default null,
+  payload         jsonb default null,
+  reference       text  default null,
+  status          text  default 'pending'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."tax_vat_filings"%rowtype;
@@ -1001,19 +1241,33 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'kind', v_row."kind", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'sequence', v_row."sequence", 'label', v_row."label", 'currency', v_row."currency", 'status', v_row."status", 'reference', v_row."reference", 'payload', v_row."payload", 'filedBy', v_row."filed_by", 'filedAt', v_row."filed_at", 'supplement', v_supplement);
 end;
 $$;
-revoke execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) from public, anon;
-grant execute on function "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_vat_filing"(uuid, text, date, date, uuid, text, text, jsonb, text,
+    text)
+  to authenticated, service_role;
 
 -- The filings of an organization, the latest period first and within a period
 -- the highest sequence first. kind and legal_entity_id narrow the list; a null
 -- legal_entity_id lists every entity.
-create or replace function "better_supabase"."list_vat_filings"(tenant uuid, kind text default null, legal_entity_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_vat_filings" (
+  tenant          uuid,
+  kind            text default null,
+  legal_entity_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vat_filings.tenant is not null and coalesce(better_supabase.can('tenant', list_vat_filings.tenant, 'tax.read'), false))) then
     raise exception 'not allowed to read VAT filings' using errcode = '42501', hint = 'TAX_FORBIDDEN';
@@ -1027,17 +1281,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."list_vat_filings"(uuid, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_vat_filings"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Seeds the rows every organization starts with for tax. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_tax_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_tax_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if p_locale = any (array['nl']) then
     insert into "better_supabase"."tax_codes" ("tenant_id", "code", "name", "type")
@@ -1107,129 +1369,238 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."seed_tax_defaults"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."seed_tax_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."seed_tax_defaults"(uuid, text, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."tax_codes" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."tax_codes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."tax_codes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_codes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."tax_codes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."tax_codes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."tax_codes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_codes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."tax_rates" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."tax_rates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."tax_rates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_rates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."tax_rates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."tax_rates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."tax_rates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_rates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."invoice_tax_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."invoice_tax_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."invoices" z where z."id" = "invoice_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."invoice_tax_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."invoice_tax_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."invoice_tax_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."invoice_tax_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."invoice_tax_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."invoice_tax_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."tax_returns" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."tax_returns"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."tax_returns" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_returns"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."tax_returns" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."tax_returns"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."tax_returns" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_returns"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."eu_sales_list_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."eu_sales_list_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."eu_sales_list_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."eu_sales_list_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."tax_vat_filings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tax.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."tax_vat_filings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."tax_vat_filings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."tax_vat_filings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
-create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."tax_codes"
+create index "eu_sales_list_lines_tenant_idx"
+  on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."tax_codes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_tax_code_index"
   after insert or delete on "better_supabase"."tax_codes"
-  for each row execute function "better_supabase"."search_index_row"('tax_code', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('tax_code', 'id');
+
 create trigger "bsb_search_tax_code_index_u"
   after update of "id", "tenant_id", "name", "archived_at" on "better_supabase"."tax_codes"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('tax_code', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_code","event_prefix":"tax_code","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_returns deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_return","event_prefix":"tax_return"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.tax_codes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_code","event_prefix":"tax_code","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.tax_rates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.tax_returns deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_return","event_prefix":"tax_return"}');

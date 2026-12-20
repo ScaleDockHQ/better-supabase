@@ -1,6 +1,6 @@
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:50ca2e6fb68c261f92edca24a99397beb46976441d6e5602f75e0b0000492b8e
+-- @bsb-hash sha256:49dda46373a00d5f239084ece781672e5e8feb108a12af4eb4f8ee914aad8500
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,97 +10,159 @@
 -- them, with amendments and entered-in-error corrections kept as history.
 
 create table "better_supabase"."observation_definitions" (
-  "id" uuid primary key default gen_random_uuid(),
+  "id"             uuid        primary key default gen_random_uuid(),
   -- Null for a system definition every organization reads.
   "tenant_id" uuid,
-  "key" text not null constraint bsb_observation_definitions_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "title" text not null constraint bsb_observation_definitions_title_check check (length("title") >= 1 and length("title") <= 200),
-  "value_type" text not null constraint bsb_observation_definitions_value_type_check check ("value_type" in ('number', 'integer', 'boolean', 'code', 'text', 'components')),
+  "key"            text        not null constraint bsb_observation_definitions_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "title"          text        not null constraint bsb_observation_definitions_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "value_type"     text        not null constraint bsb_observation_definitions_value_type_check
+    check ("value_type" in ('number', 'integer', 'boolean', 'code', 'text', 'components')),
   -- A UCUM unit, such as /min, mm[Hg] or Cel.
-  "unit" text constraint bsb_observation_definitions_unit_check check ("unit" is null or length("unit") <= 50),
+  "unit" text constraint bsb_observation_definitions_unit_check
+    check ("unit" is null or length("unit") <= 50),
   -- The code that names the observation, such as a LOINC code.
-  "code_system" text constraint bsb_observation_definitions_code_system_check check ("code_system" is null or length("code_system") <= 200),
-  "code" text constraint bsb_observation_definitions_code_check check ("code" is null or length("code") <= 100),
+  "code_system" text constraint bsb_observation_definitions_code_system_check
+    check ("code_system" is null or length("code_system") <= 200),
+  "code"           text        constraint bsb_observation_definitions_code_check
+    check ("code" is null or length("code") <= 100),
   -- The parts of a components value, such as systolic and diastolic: an
   -- array of objects with a key, a title, a unit, a code and ranges.
-  "components" jsonb constraint bsb_observation_definitions_components_check check ("components" is null or jsonb_typeof("components") = 'array'),
-  "decimals" integer constraint bsb_observation_definitions_decimals_check check ("decimals" is null or "decimals" >= 0 and "decimals" <= 6),
+  "components" jsonb constraint bsb_observation_definitions_components_check
+    check ("components" is null or jsonb_typeof("components") = 'array'),
+  "decimals"       integer     constraint bsb_observation_definitions_decimals_check
+    check ("decimals" is null or "decimals" >= 0 and "decimals" <= 6),
   -- Values outside the valid range are rejected; outside the reference range
   -- they are flagged low or high, at or past a critical bound critical.
   "valid_low" numeric,
-  "valid_high" numeric,
-  "reference_low" numeric,
+  "valid_high"     numeric,
+  "reference_low"  numeric,
   "reference_high" numeric,
-  "critical_low" numeric,
-  "critical_high" numeric,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_observation_definitions_check check ("valid_low" is null or "valid_high" is null or "valid_low" <= "valid_high"),
-  constraint bsb_observation_definitions_check1 check ("reference_low" is null or "reference_high" is null or "reference_low" <= "reference_high"),
-  constraint bsb_observation_definitions_check2 check ("critical_low" is null or "critical_high" is null or "critical_low" <= "critical_high"),
+  "critical_low"   numeric,
+  "critical_high"  numeric,
+  "archived_at"    timestamptz,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
+  constraint bsb_observation_definitions_check
+    check ("valid_low" is null or "valid_high" is null or "valid_low" <= "valid_high"),
+  constraint bsb_observation_definitions_check1
+    check
+    ("reference_low" is null or "reference_high" is null or "reference_low" <= "reference_high"),
+  constraint bsb_observation_definitions_check2
+    check ("critical_low" is null or "critical_high" is null or "critical_low" <= "critical_high"),
   unique nulls not distinct ("tenant_id", "key")
 );
-alter table "better_supabase"."observation_definitions" enable row level security;
+
+alter table "better_supabase"."observation_definitions"
+  enable row level security;
+
 revoke all on "better_supabase"."observation_definitions" from public, anon, authenticated;
+
 grant select on "better_supabase"."observation_definitions" to authenticated;
+
 grant all on "better_supabase"."observation_definitions" to service_role;
+
 create policy bsb_observation_definitions_read on "better_supabase"."observation_definitions"
-  for select to authenticated
-  using ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('observations.read'))) or "tenant_id" =
+    any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."observations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "definition_id" uuid not null references "better_supabase"."observation_definitions" ("id") on delete restrict,
-  "subject_type" text not null constraint bsb_observations_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 100),
-  "subject_id" text not null constraint bsb_observations_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "observed_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "definition_id" uuid        not null references "better_supabase"."observation_definitions" ("id")
+    on delete restrict,
+  "subject_type"  text        not null constraint bsb_observations_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 100),
+  "subject_id"    text        not null constraint bsb_observations_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "observed_at"   timestamptz not null default now(),
   -- One of these holds the value, by the definition's value type; a
   -- boolean is stored as true or false in the code column.
   "value_number" numeric,
-  "value_text" text constraint bsb_observations_value_text_check check ("value_text" is null or length("value_text") <= 4000),
-  "value_code" text constraint bsb_observations_value_code_check check ("value_code" is null or length("value_code") <= 200),
-  "components" jsonb constraint bsb_observations_components_check check ("components" is null or jsonb_typeof("components") = 'object'),
-  "flag" text not null default 'normal' constraint bsb_observations_flag_check check ("flag" in ('normal', 'low', 'high', 'critical_low', 'critical_high')),
-  "status" text not null default 'final' constraint bsb_observations_status_check check ("status" in ('registered', 'preliminary', 'final', 'amended', 'corrected', 'cancelled', 'entered_in_error')),
+  "value_text"    text        constraint bsb_observations_value_text_check
+    check ("value_text" is null or length("value_text") <= 4000),
+  "value_code"    text        constraint bsb_observations_value_code_check
+    check ("value_code" is null or length("value_code") <= 200),
+  "components"    jsonb       constraint bsb_observations_components_check
+    check ("components" is null or jsonb_typeof("components") = 'object'),
+  "flag"          text        not null default 'normal' constraint bsb_observations_flag_check
+    check ("flag" in ('normal', 'low', 'high', 'critical_low', 'critical_high')),
+  "status"        text        not null default 'final' constraint bsb_observations_status_check
+    check
+    ("status" in ('registered', 'preliminary', 'final', 'amended', 'corrected', 'cancelled',
+    'entered_in_error')),
   -- The observation this one corrects.
   "replaces_id" uuid references "better_supabase"."observations" ("id") on delete set null,
-  "reason" text constraint bsb_observations_reason_check check ("reason" is null or length("reason") <= 2000),
-  "method" text constraint bsb_observations_method_check check ("method" is null or length("method") <= 200),
-  "device" text constraint bsb_observations_device_check check ("device" is null or length("device") <= 200),
-  "source" text not null default 'manual' constraint bsb_observations_source_check check ("source" in ('manual', 'form', 'device', 'import')),
+  "reason"        text        constraint bsb_observations_reason_check
+    check ("reason" is null or length("reason") <= 2000),
+  "method"        text        constraint bsb_observations_method_check
+    check ("method" is null or length("method") <= 200),
+  "device"        text        constraint bsb_observations_device_check
+    check ("device" is null or length("device") <= 200),
+  "source"        text        not null default 'manual' constraint bsb_observations_source_check
+    check ("source" in ('manual', 'form', 'device', 'import')),
   -- The id a device or an import gives the reading, so ingesting it again
   -- changes nothing.
-  "external_id" text constraint bsb_observations_external_id_check check ("external_id" is null or length("external_id") >= 1 and length("external_id") <= 200),
-  "submission_id" uuid references "better_supabase"."form_submissions" ("id") on delete set null,
-  "performer_id" uuid,
-  "note" text constraint bsb_observations_note_check check ("note" is null or length("note") <= 4000),
-  "created_at" timestamptz not null default now()
+  "external_id" text constraint bsb_observations_external_id_check
+    check ("external_id" is null or length("external_id") >= 1 and length("external_id") <= 200),
+  "submission_id" uuid        references "better_supabase"."form_submissions" ("id") on delete
+    set null,
+  "performer_id"  uuid,
+  "note"          text        constraint bsb_observations_note_check
+    check ("note" is null or length("note") <= 4000),
+  "created_at"    timestamptz not null default now()
 );
-create index "observations_series_idx" on "better_supabase"."observations" ("subject_type", "subject_id", "definition_id", "observed_at" desc);
+
+create index "observations_series_idx"
+  on "better_supabase"."observations"
+  ("subject_type", "subject_id", "definition_id", "observed_at" desc);
+
 create index "observations_definition_idx" on "better_supabase"."observations" ("definition_id");
-create index "observations_tenant_idx" on "better_supabase"."observations" ("tenant_id", "observed_at" desc);
-create index "observations_replaces_idx" on "better_supabase"."observations" ("replaces_id") where "replaces_id" is not null;
-create index "observations_submission_idx" on "better_supabase"."observations" ("submission_id") where "submission_id" is not null;
-create unique index "observations_external_key" on "better_supabase"."observations" ("tenant_id", "external_id") where "external_id" is not null;
-alter table "better_supabase"."observations" enable row level security;
+
+create index "observations_tenant_idx"
+  on "better_supabase"."observations" ("tenant_id", "observed_at" desc);
+
+create index "observations_replaces_idx" on "better_supabase"."observations" ("replaces_id")
+  where "replaces_id" is not null;
+
+create index "observations_submission_idx" on "better_supabase"."observations" ("submission_id")
+  where "submission_id" is not null;
+
+create unique index "observations_external_key"
+  on "better_supabase"."observations" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."observations"
+  enable row level security;
+
 revoke all on "better_supabase"."observations" from public, anon, authenticated;
+
 grant select on "better_supabase"."observations" to authenticated;
+
 grant all on "better_supabase"."observations" to service_role;
+
 -- Whether the caller may read the subject a row of observations names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."observations_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observations_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case observations_subject_readable.subject_type
     when 'message' then return coalesce(exists (select 1 from "better_supabase"."messages" s where s."id" = (observations_subject_readable.subject_id)::uuid and s."tenant_id" = observations_subject_readable.tenant), false);
@@ -153,28 +215,174 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."observations_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."observations_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."observations_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."observations_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_observations_read on "better_supabase"."observations"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and case "better_supabase"."observations"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" = "better_supabase"."observations"."tenant_id") and ("better_supabase"."observations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."observations"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."tenant_id" = "better_supabase"."observations"."tenant_id" and (("better_supabase"."observations"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."observations"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."id" = "better_supabase"."observations"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" = "better_supabase"."observations"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" = "better_supabase"."observations"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" = "better_supabase"."observations"."tenant_id")
-    else (coalesce("better_supabase"."observations"."subject_type" = any(array['message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'form', 'tax_code', 'incident', 'content_entry', 'document', 'application']), false) = false or ("better_supabase"."observations"."tenant_id", "better_supabase"."observations"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant) cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join unnest(array['course']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join unnest(array['post']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join unnest(array['employee']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join unnest(array['lease']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join unnest(array['donation_fund']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join unnest(array['work_order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join unnest(array['shipment']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join unnest(array['contract']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join unnest(array['qualification_type']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join unnest(array['risk']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join unnest(array['tax_code']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join unnest(array['incident']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join unnest(array['content_entry']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."observations_subject_readable"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", "better_supabase"."observations"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) and case
+    "better_supabase"."observations"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."observations"."tenant_id") and
+      ("better_supabase"."observations"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."observations"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."observations"."tenant_id" and
+      (("better_supabase"."observations"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."observations"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."id" =
+      "better_supabase"."observations"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."observations"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."observations"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."observations"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."observations"."tenant_id")
+    else
+      (coalesce("better_supabase"."observations"."subject_type" = any(array['message',
+      'conversation',
+      'channel',
+      'company',
+      'person',
+      'deal',
+      'course',
+      'post',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'employee',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'asset',
+      'asset_location',
+      'lease',
+      'expense_report',
+      'expense_line',
+      'donation_fund',
+      'work_order',
+      'shipment',
+      'contract',
+      'control',
+      'compliance_policy',
+      'qualification_type',
+      'risk',
+      'case',
+      'form',
+      'tax_code',
+      'incident',
+      'content_entry',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."observations"."tenant_id",
+      "better_supabase"."observations"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant)
+      cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select
+      t.tenant,
+      g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join
+      unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join
+      unnest(array['course']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join
+      unnest(array['post']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join
+      unnest(array['employee']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join
+      unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join
+      unnest(array['lease']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join
+      unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join
+      unnest(array['donation_fund']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join
+      unnest(array['work_order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join
+      unnest(array['shipment']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join
+      unnest(array['contract']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join
+      unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join
+      unnest(array['qualification_type']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join
+      unnest(array['risk']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join
+      unnest(array['tax_code']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join
+      unnest(array['incident']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join
+      unnest(array['content_entry']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."observations_subject_readable"("better_supabase"."observations"."subject_type", "better_supabase"."observations"."subject_id", "better_supabase"."observations"."tenant_id")
   end);
 
 -- The flag of a value against a range: critical at or past a critical
 -- bound, low or high outside the reference range, else normal.
-create or replace function "better_supabase"."observation_flag"(value numeric, reference_low numeric, reference_high numeric, critical_low numeric, critical_high numeric)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observation_flag" (
+  value          numeric,
+  reference_low  numeric,
+  reference_high numeric,
+  critical_low   numeric,
+  critical_high  numeric
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when value is null then 'normal'
     when critical_low is not null and value <= critical_low then 'critical_low'
@@ -184,17 +392,23 @@ as $$
     else 'normal'
   end
 $$;
-revoke execute on function "better_supabase"."observation_flag"(numeric, numeric, numeric, numeric, numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."observation_flag"(numeric, numeric, numeric, numeric, numeric)
+  from public, anon, authenticated;
 
 -- The definition a key names for an organization: its own, else the system
 -- one.
-create or replace function "better_supabase"."observation_definition_id"(p_tenant uuid, p_key text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observation_definition_id" (
+  p_tenant uuid,
+  p_key    text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -208,18 +422,36 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_definition_id"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."observation_definition_id"(uuid, text)
+  from public, anon, authenticated;
 
 -- Checks a value against its definition, computes the flag and inserts
 -- the observation, with its events. A critical value alerts once it is
 -- reported: a registered or cancelled observation doesn't. Callers check
 -- the caller and the record first.
-create or replace function "better_supabase"."observation_insert"(p_tenant uuid, p_definition uuid, p_subject_type text, p_subject_id text, p_value jsonb, p_observed_at timestamptz, p_details jsonb, p_source text, p_external_id text, p_submission uuid, p_performer uuid, p_replaces uuid, p_fields jsonb, p_status text)
-returns "better_supabase"."observations"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observation_insert" (
+  p_tenant       uuid,
+  p_definition   uuid,
+  p_subject_type text,
+  p_subject_id   text,
+  p_value        jsonb,
+  p_observed_at  timestamptz,
+  p_details      jsonb,
+  p_source       text,
+  p_external_id  text,
+  p_submission   uuid,
+  p_performer    uuid,
+  p_replaces     uuid,
+  p_fields       jsonb,
+  p_status       text
+)
+  returns "better_supabase"."observations"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_def "better_supabase"."observation_definitions"%rowtype;
   v_row "better_supabase"."observations"%rowtype;
@@ -393,17 +625,26 @@ begin
   return v_row;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text, text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."observation_insert"(uuid, uuid, text, text, jsonb, timestamptz, jsonb, text,
+    text, uuid, uuid, uuid, jsonb, text)
+  from public, anon, authenticated;
 
 -- Creates or changes an organization's definition with this key; a system
 -- definition with the same key stays, and the organization's wins. Only
 -- the service role saves system definitions (tenant null).
-create or replace function "better_supabase"."upsert_observation_definition"(tenant uuid, key text, definition jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_observation_definition" (
+  tenant     uuid,
+  key        text,
+  definition jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."observation_definitions"%rowtype;
@@ -607,17 +848,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'system', v_row."tenant_id" is null, 'key', v_row."key", 'title', v_row."title", 'valueType', v_row."value_type", 'unit', v_row."unit", 'codeSystem', v_row."code_system", 'code', v_row."code", 'components', coalesce(v_row."components", '[]'::jsonb), 'decimals', v_row."decimals", 'validLow', v_row."valid_low", 'validHigh', v_row."valid_high", 'referenceLow', v_row."reference_low", 'referenceHigh', v_row."reference_high", 'criticalLow', v_row."critical_low", 'criticalHigh', v_row."critical_high", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_observation_definition"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_observation_definition"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_observation_definition"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_observation_definition"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Archives a definition: it takes no new observations, and the ones it
 -- has stay.
-create or replace function "better_supabase"."archive_observation_definition"(definition_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."observation_definitions"%rowtype;
@@ -660,16 +909,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'system', v_row."tenant_id" is null, 'key', v_row."key", 'title', v_row."title", 'valueType', v_row."value_type", 'unit', v_row."unit", 'codeSystem', v_row."code_system", 'code', v_row."code", 'components', coalesce(v_row."components", '[]'::jsonb), 'decimals', v_row."decimals", 'validLow', v_row."valid_low", 'validHigh', v_row."valid_high", 'referenceLow', v_row."reference_low", 'referenceHigh', v_row."reference_high", 'criticalLow', v_row."critical_low", 'criticalHigh', v_row."critical_high", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."archive_observation_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_observation_definition"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."archive_observation_definition"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_observation_definition"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived definition: new observations can use it again.
-create or replace function "better_supabase"."restore_observation_definition"(definition_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."observation_definitions"%rowtype;
@@ -712,19 +969,33 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'system', v_row."tenant_id" is null, 'key', v_row."key", 'title', v_row."title", 'valueType', v_row."value_type", 'unit', v_row."unit", 'codeSystem', v_row."code_system", 'code', v_row."code", 'components', coalesce(v_row."components", '[]'::jsonb), 'decimals', v_row."decimals", 'validLow', v_row."valid_low", 'validHigh', v_row."valid_high", 'referenceLow', v_row."reference_low", 'referenceHigh', v_row."reference_high", 'criticalLow', v_row."critical_low", 'criticalHigh', v_row."critical_high", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."restore_observation_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_observation_definition"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."restore_observation_definition"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."restore_observation_definition"(uuid)
+  to authenticated, service_role;
 
 -- Records one observation of a record by its definition key. value is a
 -- number, true or false, a string, or an object of components; details
 -- takes method, device and note.
 
-create or replace function "better_supabase"."record_observation"(tenant uuid, subject_type text, subject_id text, definition_key text, value jsonb, observed_at timestamptz default null, details jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_observation" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  definition_key text,
+  value          jsonb,
+  observed_at    timestamptz default null,
+  details        jsonb       default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."observations"%rowtype;
@@ -889,18 +1160,29 @@ begin
     end, 'flag', v_row."flag", 'status', v_row."status", 'replacesId', v_row."replaces_id", 'reason', v_row."reason", 'method', v_row."method", 'device', v_row."device", 'source', v_row."source", 'externalId', v_row."external_id", 'submissionId', v_row."submission_id", 'performerId', v_row."performer_id", 'note', v_row."note", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb)
+  to authenticated, service_role;
 
 -- Records several observations at once (a round of vitals), all or none.
 -- Each item takes subjectType, subjectId, definitionKey, value and
 -- optionally observedAt, details and fields.
-create or replace function "better_supabase"."record_observations"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_observations" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item jsonb;
@@ -1076,20 +1358,27 @@ begin
   return v_out;
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_observations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_observations"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_observations"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Ingests readings from a device or an import, as the service role. Each
 -- item also takes externalId, which makes it idempotent, source (device,
 -- the default, or import) and status (final by default; registered,
 -- preliminary, corrected or cancelled from the source). An item reported
 -- after it was registered replaces the registration. Returns {inserted, skipped, ids}.
-create or replace function "better_supabase"."ingest_observations"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ingest_observations" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item jsonb;
@@ -1301,18 +1590,26 @@ begin
   return jsonb_build_object('inserted', jsonb_array_length(v_ids), 'skipped', v_skipped, 'ids', v_ids);
 end;
 $$;
-revoke execute on function "better_supabase"."ingest_observations"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ingest_observations"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ingest_observations"(uuid, jsonb) to service_role;
 
 -- Corrects a final observation: a new observation replaces it (replacesId)
 -- and the old one becomes amended with the reason. changes takes value,
 -- observedAt, method, device, note and fields; what it leaves out stays.
-create or replace function "better_supabase"."amend_observation"(observation_id uuid, changes jsonb, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."amend_observation" (
+  observation_id uuid,
+  changes        jsonb,
+  reason         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_old "better_supabase"."observations"%rowtype;
@@ -1534,17 +1831,26 @@ begin
     end, 'flag', v_row."flag", 'status', v_row."status", 'replacesId', v_row."replaces_id", 'reason', v_row."reason", 'method', v_row."method", 'device', v_row."device", 'source', v_row."source", 'externalId', v_row."external_id", 'submissionId', v_row."submission_id", 'performerId', v_row."performer_id", 'note', v_row."note", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."amend_observation"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."amend_observation"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."amend_observation"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."amend_observation"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Marks a final observation entered in error, with the reason. It leaves
 -- series and the latest values; marking it again changes nothing.
-create or replace function "better_supabase"."mark_observation_error"(observation_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_observation_error" (
+  observation_id uuid,
+  reason         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."observations"%rowtype;
@@ -1764,18 +2070,25 @@ begin
     end, 'flag', v_row."flag", 'status', v_row."status", 'replacesId', v_row."replaces_id", 'reason', v_row."reason", 'method', v_row."method", 'device', v_row."device", 'source', v_row."source", 'externalId', v_row."external_id", 'submissionId', v_row."submission_id", 'performerId', v_row."performer_id", 'note', v_row."note", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."mark_observation_error"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."mark_observation_error"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."mark_observation_error"(uuid, text)
+  to authenticated, service_role;
 
 -- An organization's definitions with the system ones it doesn't override,
 -- by title.
-create or replace function "better_supabase"."list_observation_definitions"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_observation_definitions" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'system', x."tenant_id" is null, 'key', x."key", 'title', x."title", 'valueType', x."value_type", 'unit', x."unit", 'codeSystem', x."code_system", 'code', x."code", 'components', coalesce(x."components", '[]'::jsonb), 'decimals', x."decimals", 'validLow', x."valid_low", 'validHigh', x."valid_high", 'referenceLow', x."reference_low", 'referenceHigh', x."reference_high", 'criticalLow', x."critical_low", 'criticalHigh', x."critical_high", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."title", x."key"), '[]'::jsonb)
   from "better_supabase"."observation_definitions" x
   where (
@@ -1787,18 +2100,30 @@ as $$
     )
     and (coalesce(list_observation_definitions.include_archived, false) or x."archived_at" is null)
 $$;
-revoke execute on function "better_supabase"."list_observation_definitions"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_observation_definitions"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_observation_definitions"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_observation_definitions"(uuid, boolean)
+  to authenticated, service_role;
 
 -- A record's observations, the latest first: the final and corrected ones, or with
 -- include_all the amended and entered-in-error ones too.
-create or replace function "better_supabase"."list_observations"(subject_type text, subject_id text, definition_key text default null, include_all boolean default false, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_observations" (
+  subject_type   text,
+  subject_id     text,
+  definition_key text    default null,
+  include_all    boolean default false,
+  max_rows       integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(r.item order by r.at desc, r.created desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'definitionId', x."definition_id", 'definitionKey', y."key", 'title', y."title", 'valueType', y."value_type", 'unit', y."unit", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'observedAt', x."observed_at", 'value', case y."value_type"
@@ -1818,20 +2143,33 @@ as $$
     limit least(greatest(coalesce(list_observations.max_rows, 100), 1), 1000)
   ) r
 $$;
-revoke execute on function "better_supabase"."list_observations"(text, text, text, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_observations"(text, text, text, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_observations"(text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_observations"(text, text, text, boolean, integer)
+  to authenticated, service_role;
 
 -- The final observations of one definition key for a record between since
 -- and until (until excluded), oldest first. Without a bucket each point is
 -- {id, observedAt, value, flag}; with hour, day, week or month (UTC) each
 -- bucket has count, min, max and avg, per component for components.
-create or replace function "better_supabase"."observation_series"(subject_type text, subject_id text, definition_key text, since timestamptz default null, until timestamptz default null, bucket text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observation_series" (
+  subject_type   text,
+  subject_id     text,
+  definition_key text,
+  since          timestamptz default null,
+  until          timestamptz default null,
+  bucket         text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if observation_series.bucket is not null and observation_series.bucket not in ('hour', 'day', 'week', 'month') then
     raise exception 'bucket is one of hour, day, week, month' using errcode = '22023', hint = 'OBSERVATION_INVALID';
@@ -1895,17 +2233,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."observation_series"(text, text, text, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."observation_series"(text, text, text, timestamptz, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."observation_series"(text, text, text, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."observation_series"(text, text, text, timestamptz, timestamptz, text)
+  to authenticated, service_role;
 
 -- A record's latest final observation per definition key, keyed by it.
-create or replace function "better_supabase"."latest_observations"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."latest_observations" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(r.key, r.item), '{}'::jsonb)
   from (
     select distinct on (y."key") y."key" as key, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'definitionId', x."definition_id", 'definitionKey', y."key", 'title', y."title", 'valueType', y."value_type", 'unit', y."unit", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'observedAt', x."observed_at", 'value', case y."value_type"
@@ -1923,21 +2272,27 @@ as $$
     order by y."key", x."observed_at" desc, x."created_at" desc
   ) r
 $$;
+
 revoke execute on function "better_supabase"."latest_observations"(text, text) from public, anon;
-grant execute on function "better_supabase"."latest_observations"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."latest_observations"(text, text)
+  to authenticated, service_role;
 
 -- A record's observations as a keyset page, the latest first (ADR 1077).
 -- filters is { subjectType, subjectId, definitionKey, status (each a value or
 -- a list; without status only final and corrected observations), sort (observedAt,
 -- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_observations"(filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_observations" (
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_observations.filters, '{}'::jsonb);
@@ -2178,17 +2533,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_observations"(jsonb) from public, anon;
-grant execute on function "better_supabase"."page_observations"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_observations"(jsonb)
+  to authenticated, service_role;
 
 -- One observation the caller reads, or null.
-create or replace function "better_supabase"."get_observation"(observation_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_observation" (
+  observation_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'definitionId', x."definition_id", 'definitionKey', y."key", 'title', y."title", 'valueType', y."value_type", 'unit', y."unit", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'observedAt', x."observed_at", 'value', case y."value_type"
       when 'boolean' then to_jsonb(x."value_code" = 'true')
       when 'code' then to_jsonb(x."value_code")
@@ -2200,18 +2561,23 @@ as $$
   join "better_supabase"."observation_definitions" y on y."id" = x."definition_id"
   where x."id" = get_observation.observation_id
 $$;
+
 revoke execute on function "better_supabase"."get_observation"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_observation"(uuid) to authenticated, service_role;
 
 -- An organization's definitions with the system ones it does not override, as
 -- a keyset page by title.
-create or replace function "better_supabase"."page_observation_definitions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_observation_definitions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_observation_definitions.filters, '{}'::jsonb);
@@ -2426,30 +2792,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_observation_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_observation_definitions"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_observation_definitions"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_observation_definitions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One definition the caller reads, or null.
-create or replace function "better_supabase"."get_observation_definition"(definition_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'system', x."tenant_id" is null, 'key', x."key", 'title', x."title", 'valueType', x."value_type", 'unit', x."unit", 'codeSystem', x."code_system", 'code', x."code", 'components', coalesce(x."components", '[]'::jsonb), 'decimals', x."decimals", 'validLow', x."valid_low", 'validHigh', x."valid_high", 'referenceLow', x."reference_low", 'referenceHigh', x."reference_high", 'criticalLow', x."critical_low", 'criticalHigh', x."critical_high", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."observation_definitions" x where x."id" = get_observation_definition.definition_id
 $$;
+
 revoke execute on function "better_supabase"."get_observation_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_observation_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_observation_definition"(uuid)
+  to authenticated, service_role;
 
 -- Records the observations a submission's fields map to. p_quiet skips a
 -- submission the caller can't record for, which the trigger relies on.
-create or replace function "better_supabase"."observation_submission_apply"(p_submission uuid, p_quiet boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observation_submission_apply" (
+  p_submission uuid,
+  p_quiet      boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_sub "better_supabase"."form_submissions"%rowtype;
   v_form jsonb;
@@ -2676,29 +3057,38 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_submission_apply"(uuid, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."observation_submission_apply"(uuid, boolean)
+  from public, anon, authenticated;
 
 -- Records the observations of a submitted submission, as the caller; a
 -- second call records only what the first didn't.
-create or replace function "better_supabase"."observations_from_submission"(submission_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."observations_from_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   return "better_supabase"."observation_submission_apply"(observations_from_submission.submission_id, false);
 end;
 $$;
+
 revoke execute on function "better_supabase"."observations_from_submission"(uuid) from public, anon;
-grant execute on function "better_supabase"."observations_from_submission"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."observations_from_submission"(uuid)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."observation_submission_trigger"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."status"::text = 'submitted' and (tg_op = 'INSERT' or old."status"::text is distinct from 'submitted') and new."subject_type" is not null then
     perform "better_supabase"."observation_submission_apply"(new."id", true);
@@ -2706,219 +3096,387 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."observation_submission_trigger"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."observation_submission_trigger"()
+  from public, anon, authenticated;
+
 create trigger "bsb_observation_submission"
-after insert or update of "status" on "better_supabase"."form_submissions"
-for each row execute function "better_supabase"."observation_submission_trigger"();
+  after insert or update of "status" on "better_supabase"."form_submissions"
+  for each row
+  execute function "better_supabase"."observation_submission_trigger"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."observation_definitions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."observation_definitions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
+    or
+      ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('observations.read'))) or "tenant_id" =
+      any(array(select better_supabase.member_organization_ids())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."observation_definitions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."observation_definitions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."observation_definitions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."observation_definitions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."observation_definitions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."observation_definitions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."observations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."observations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('observations.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."observations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."observations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."observations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."observations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."observations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."observations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."observation_definitions"
+create trigger bsb_updated_at
+  before update on "better_supabase"."observation_definitions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.observations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation","event_prefix":"observation"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.observation_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation_definition","event_prefix":"observation_definition","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.observations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation","event_prefix":"observation"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.observation_definitions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation_definition","event_prefix":"observation_definition","archive_column":"archived_at"}');
 
 -- blocks.observations.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_observation_definition"(tenant uuid, key text, definition jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_observation_definition"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_observation_definition"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."upsert_observation_definition"(uuid, text, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_observation_definition" (
+  tenant     uuid,
+  key        text,
+  definition jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_observation_definition"($1, $2, $3) $$;
 
-create or replace function "api"."archive_observation_definition"(definition_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_observation_definition"($1) $$;
+revoke execute
+  on function "api"."upsert_observation_definition"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_observation_definition"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_observation_definition"($1) $$;
+
 revoke execute on function "api"."archive_observation_definition"(uuid) from public, anon;
-grant execute on function "api"."archive_observation_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_observation_definition"(definition_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_observation_definition"($1) $$;
+grant execute
+  on function "api"."archive_observation_definition"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."restore_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_observation_definition"($1) $$;
+
 revoke execute on function "api"."restore_observation_definition"(uuid) from public, anon;
-grant execute on function "api"."restore_observation_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_observation"(tenant uuid, subject_type text, subject_id text, definition_key text, value jsonb, observed_at timestamptz default null, details jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_observation"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb) from public, anon;
-grant execute on function "api"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."restore_observation_definition"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."record_observations"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_observations"($1, $2) $$;
+create or replace function "api"."record_observation" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  definition_key text,
+  value          jsonb,
+  observed_at    timestamptz default null,
+  details        jsonb       default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_observation"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_observation"(uuid, text, text, text, jsonb, timestamptz, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."record_observations" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_observations"($1, $2) $$;
+
 revoke execute on function "api"."record_observations"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."record_observations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."ingest_observations"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ingest_observations"($1, $2) $$;
+create or replace function "api"."ingest_observations" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ingest_observations"($1, $2) $$;
+
 revoke execute on function "api"."ingest_observations"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."ingest_observations"(uuid, jsonb) to service_role;
 
-create or replace function "api"."amend_observation"(observation_id uuid, changes jsonb, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."amend_observation"($1, $2, $3) $$;
-revoke execute on function "api"."amend_observation"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."amend_observation"(uuid, jsonb, text) to authenticated, service_role;
+create or replace function "api"."amend_observation" (
+  observation_id uuid,
+  changes        jsonb,
+  reason         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."amend_observation"($1, $2, $3) $$;
 
-create or replace function "api"."mark_observation_error"(observation_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_observation_error"($1, $2) $$;
+revoke execute on function "api"."amend_observation"(uuid, jsonb, text) from public, anon;
+
+grant execute
+  on function "api"."amend_observation"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."mark_observation_error" (
+  observation_id uuid,
+  reason         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_observation_error"($1, $2) $$;
+
 revoke execute on function "api"."mark_observation_error"(uuid, text) from public, anon;
+
 grant execute on function "api"."mark_observation_error"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_observation_definitions"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_observation_definitions"($1, $2) $$;
+create or replace function "api"."list_observation_definitions" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_observation_definitions"($1, $2) $$;
+
 revoke execute on function "api"."list_observation_definitions"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_observation_definitions"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_observations"(subject_type text, subject_id text, definition_key text default null, include_all boolean default false, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_observations"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_observations"(text, text, text, boolean, integer) from public, anon;
-grant execute on function "api"."list_observations"(text, text, text, boolean, integer) to authenticated, service_role;
+grant execute
+  on function "api"."list_observation_definitions"(uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."observation_series"(subject_type text, subject_id text, definition_key text, since timestamptz default null, until timestamptz default null, bucket text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."observation_series"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."observation_series"(text, text, text, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "api"."observation_series"(text, text, text, timestamptz, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."list_observations" (
+  subject_type   text,
+  subject_id     text,
+  definition_key text    default null,
+  include_all    boolean default false,
+  max_rows       integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_observations"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."latest_observations"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."latest_observations"($1, $2) $$;
+revoke execute
+  on function "api"."list_observations"(text, text, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_observations"(text, text, text, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."observation_series" (
+  subject_type   text,
+  subject_id     text,
+  definition_key text,
+  since          timestamptz default null,
+  until          timestamptz default null,
+  bucket         text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."observation_series"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."observation_series"(text, text, text, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."observation_series"(text, text, text, timestamptz, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."latest_observations" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."latest_observations"($1, $2) $$;
+
 revoke execute on function "api"."latest_observations"(text, text) from public, anon;
+
 grant execute on function "api"."latest_observations"(text, text) to authenticated, service_role;
 
-create or replace function "api"."page_observations"(filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_observations"($1) $$;
+create or replace function "api"."page_observations" (
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_observations"($1) $$;
+
 revoke execute on function "api"."page_observations"(jsonb) from public, anon;
+
 grant execute on function "api"."page_observations"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_observation"(observation_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_observation"($1) $$;
+create or replace function "api"."get_observation" (
+  observation_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_observation"($1) $$;
+
 revoke execute on function "api"."get_observation"(uuid) from public, anon;
+
 grant execute on function "api"."get_observation"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_observation_definitions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_observation_definitions"($1, $2) $$;
-revoke execute on function "api"."page_observation_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_observation_definitions"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_observation_definitions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_observation_definitions"($1, $2) $$;
 
-create or replace function "api"."get_observation_definition"(definition_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_observation_definition"($1) $$;
+revoke execute on function "api"."page_observation_definitions"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_observation_definitions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_observation_definition" (
+  definition_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_observation_definition"($1) $$;
+
 revoke execute on function "api"."get_observation_definition"(uuid) from public, anon;
+
 grant execute on function "api"."get_observation_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."observations_from_submission"(submission_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."observations_from_submission"($1) $$;
+create or replace function "api"."observations_from_submission" (
+  submission_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."observations_from_submission"($1) $$;
+
 revoke execute on function "api"."observations_from_submission"(uuid) from public, anon;
+
 grant execute on function "api"."observations_from_submission"(uuid) to authenticated, service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:e0b3396b0e3c0171054aa6cb3264816f2b8fa2df1cc6240e5d9c2b6686c5e1c9
+-- @bsb-hash sha256:ed8af4e7ded5ebb226f5bd4b071619c5ae4bf443d0175d1e51fb79c11cdab094
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,132 +8,209 @@
 -- Gmail, Outlook and other mailboxes synced per member: threads and messages
 -- linked to the people and companies they involve, logged as activities.
 create table "better_supabase"."mail_accounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "provider" text not null constraint bsb_mail_accounts_provider_check check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
-  "address" text not null constraint bsb_mail_accounts_address_check check ("address" = lower("address") and "address" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
-  "credential_ref" jsonb not null constraint bsb_mail_accounts_credential_ref_check check (jsonb_typeof("credential_ref") = 'object'),
-  "share" text not null default 'records' constraint bsb_mail_accounts_share_check check ("share" in ('records', 'private')),
-  "status" text not null default 'active' constraint bsb_mail_accounts_status_check check ("status" in ('active', 'paused', 'error', 'disconnected')),
-  "sync_cursor" text,
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "user_id"        uuid        not null references auth.users (id) on delete cascade,
+  "provider"       text        not null constraint bsb_mail_accounts_provider_check
+    check ("provider" ~ '^[a-z][a-z0-9-]{0,39}$'),
+  "address"        text        not null constraint bsb_mail_accounts_address_check
+    check ("address" = lower("address") and "address" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
+  "credential_ref" jsonb       not null constraint bsb_mail_accounts_credential_ref_check
+    check (jsonb_typeof("credential_ref") = 'object'),
+  "share"          text        not null default 'records' constraint bsb_mail_accounts_share_check
+    check ("share" in ('records', 'private')),
+  "status"         text        not null default 'active' constraint bsb_mail_accounts_status_check
+    check ("status" in ('active', 'paused', 'error', 'disconnected')),
+  "sync_cursor"    text,
   "last_synced_at" timestamptz,
-  "last_error" text,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "last_error"     text,
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("tenant_id", "user_id", "address")
 );
+
 create index mail_accounts_user_idx on "better_supabase"."mail_accounts" ("user_id");
-create index mail_accounts_due_idx on "better_supabase"."mail_accounts" ("last_synced_at" nulls first) where "status" = 'active';
-alter table "better_supabase"."mail_accounts" enable row level security;
+
+create index mail_accounts_due_idx
+  on "better_supabase"."mail_accounts" ("last_synced_at" nulls first)
+  where "status" = 'active';
+
+alter table "better_supabase"."mail_accounts"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_accounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_accounts" to authenticated;
+
 grant all on "better_supabase"."mail_accounts" to service_role;
+
 create table "better_supabase"."mail_threads" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid not null references "better_supabase"."mail_accounts" ("id") on delete cascade,
-  "external_id" text not null,
-  "subject" text,
-  "snippet" text,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "account_id"      uuid        not null references "better_supabase"."mail_accounts" ("id")
+    on delete cascade,
+  "external_id"     text        not null,
+  "subject"         text,
+  "snippet"         text,
   "last_message_at" timestamptz,
-  "message_count" integer not null default 0,
-  "activity_id" uuid references "better_supabase"."activities" ("id") on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "message_count"   integer     not null default 0,
+  "activity_id"     uuid        references "better_supabase"."activities" ("id") on delete set null,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
-create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
-alter table "better_supabase"."mail_threads" enable row level security;
+
+create index mail_threads_tenant_recent_idx
+  on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
+
+create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id")
+  where "activity_id" is not null;
+
+alter table "better_supabase"."mail_threads"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_threads" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_threads" to authenticated;
+
 grant all on "better_supabase"."mail_threads" to service_role;
+
 create table "better_supabase"."mail_messages" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "account_id" uuid not null references "better_supabase"."mail_accounts" ("id") on delete cascade,
-  "thread_id" uuid not null references "better_supabase"."mail_threads" ("id") on delete cascade,
-  "external_id" text not null,
-  "rfc_message_id" text,
-  "direction" text not null constraint bsb_mail_messages_direction_check check ("direction" in ('inbound', 'outbound')),
-  "from_address" text,
-  "from_name" text,
-  "to_addresses" text[] not null default '{}',
-  "cc_addresses" text[] not null default '{}',
-  "subject" text,
-  "snippet" text,
-  "body_text" text,
-  "body_html" text,
-  "sent_at" timestamptz not null,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "account_id"          uuid        not null references "better_supabase"."mail_accounts" ("id")
+    on delete cascade,
+  "thread_id"           uuid        not null references "better_supabase"."mail_threads" ("id")
+    on delete cascade,
+  "external_id"         text        not null,
+  "rfc_message_id"      text,
+  "direction"           text        not null constraint bsb_mail_messages_direction_check
+    check ("direction" in ('inbound', 'outbound')),
+  "from_address"        text,
+  "from_name"           text,
+  "to_addresses"        text[]      not null default '{}',
+  "cc_addresses"        text[]      not null default '{}',
+  "subject"             text,
+  "snippet"             text,
+  "body_text"           text,
+  "body_html"           text,
+  "sent_at"             timestamptz not null,
   "template_version_id" uuid,
-  "tracking_hash" text constraint bsb_mail_messages_tracking_hash_check check ("tracking_hash" ~ '^[0-9a-f]{64}$'),
-  "opened_at" timestamptz,
-  "open_count" integer not null default 0,
-  "clicked_at" timestamptz,
-  "click_count" integer not null default 0,
-  "created_at" timestamptz not null default now(),
+  "tracking_hash"       text        constraint bsb_mail_messages_tracking_hash_check
+    check ("tracking_hash" ~ '^[0-9a-f]{64}$'),
+  "opened_at"           timestamptz,
+  "open_count"          integer     not null default 0,
+  "clicked_at"          timestamptz,
+  "click_count"         integer     not null default 0,
+  "created_at"          timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
+
 create index mail_messages_thread_idx on "better_supabase"."mail_messages" ("thread_id", "sent_at");
-create index mail_messages_rfc_idx on "better_supabase"."mail_messages" ("account_id", "rfc_message_id") where "rfc_message_id" is not null;
-create unique index mail_messages_tracking_idx on "better_supabase"."mail_messages" ("tracking_hash") where "tracking_hash" is not null;
-create index mail_messages_template_idx on "better_supabase"."mail_messages" ("tenant_id", "template_version_id") where "template_version_id" is not null;
-alter table "better_supabase"."mail_messages" enable row level security;
+
+create index mail_messages_rfc_idx
+  on "better_supabase"."mail_messages" ("account_id", "rfc_message_id")
+  where "rfc_message_id" is not null;
+
+create unique index mail_messages_tracking_idx
+  on "better_supabase"."mail_messages" ("tracking_hash")
+  where "tracking_hash" is not null;
+
+create index mail_messages_template_idx
+  on "better_supabase"."mail_messages" ("tenant_id", "template_version_id")
+  where "template_version_id" is not null;
+
+alter table "better_supabase"."mail_messages"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_messages" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_messages" to authenticated;
+
 grant all on "better_supabase"."mail_messages" to service_role;
+
 create table "better_supabase"."mail_tracked_links" (
-  "tenant_id" uuid not null,
-  "message_id" uuid not null references "better_supabase"."mail_messages" ("id") on delete cascade,
-  "position" integer not null constraint bsb_mail_tracked_links_position_check check ("position" >= 0),
-  "url" text not null constraint bsb_mail_tracked_links_url_check check ("url" ~* '^https?://' and length("url") <= 2048),
-  "click_count" integer not null default 0,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"   uuid        not null,
+  "message_id"  uuid        not null references "better_supabase"."mail_messages" ("id")
+    on delete cascade,
+  "position"    integer     not null constraint bsb_mail_tracked_links_position_check
+    check ("position" >= 0),
+  "url"         text        not null constraint bsb_mail_tracked_links_url_check
+    check ("url" ~* '^https?://' and length("url") <= 2048),
+  "click_count" integer     not null default 0,
+  "created_at"  timestamptz not null default now(),
   primary key ("message_id", "position")
 );
-alter table "better_supabase"."mail_tracked_links" enable row level security;
+
+alter table "better_supabase"."mail_tracked_links"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_tracked_links" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_tracked_links" to authenticated;
+
 grant all on "better_supabase"."mail_tracked_links" to service_role;
+
 create table "better_supabase"."mail_tracking_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "message_id" uuid not null references "better_supabase"."mail_messages" ("id") on delete cascade,
-  "kind" text not null constraint bsb_mail_tracking_events_kind_check check ("kind" in ('open', 'click')),
-  "position" integer,
-  "user_agent" text constraint bsb_mail_tracking_events_user_agent_check check (length("user_agent") <= 300),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "message_id"  uuid        not null references "better_supabase"."mail_messages" ("id")
+    on delete cascade,
+  "kind"        text        not null constraint bsb_mail_tracking_events_kind_check
+    check ("kind" in ('open', 'click')),
+  "position"    integer,
+  "user_agent"  text        constraint bsb_mail_tracking_events_user_agent_check
+    check (length("user_agent") <= 300),
   "occurred_at" timestamptz not null default now()
 );
-create index mail_tracking_events_message_idx on "better_supabase"."mail_tracking_events" ("message_id", "occurred_at");
-alter table "better_supabase"."mail_tracking_events" enable row level security;
+
+create index mail_tracking_events_message_idx
+  on "better_supabase"."mail_tracking_events" ("message_id", "occurred_at");
+
+alter table "better_supabase"."mail_tracking_events"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_tracking_events" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_tracking_events" to authenticated;
+
 grant all on "better_supabase"."mail_tracking_events" to service_role;
+
 create table "better_supabase"."mail_thread_subjects" (
-  "tenant_id" uuid not null,
-  "thread_id" uuid not null references "better_supabase"."mail_threads" ("id") on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "source" text not null default 'match' constraint bsb_mail_thread_subjects_source_check check ("source" in ('match', 'manual')),
-  "created_at" timestamptz not null default now(),
+  "tenant_id"    uuid        not null,
+  "thread_id"    uuid        not null references "better_supabase"."mail_threads" ("id")
+    on delete cascade,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "source"       text        not null default 'match'
+    constraint bsb_mail_thread_subjects_source_check check ("source" in ('match', 'manual')),
+  "created_at"   timestamptz not null default now(),
   primary key ("thread_id", "subject_type", "subject_id")
 );
-create index mail_thread_subjects_subject_idx on "better_supabase"."mail_thread_subjects" ("subject_type", "subject_id");
-alter table "better_supabase"."mail_thread_subjects" enable row level security;
+
+create index mail_thread_subjects_subject_idx
+  on "better_supabase"."mail_thread_subjects" ("subject_type", "subject_id");
+
+alter table "better_supabase"."mail_thread_subjects"
+  enable row level security;
+
 revoke all on "better_supabase"."mail_thread_subjects" from public, anon, authenticated;
+
 grant select on "better_supabase"."mail_thread_subjects" to authenticated;
+
 grant all on "better_supabase"."mail_thread_subjects" to service_role;
 
 -- Whether the caller may read a thread: its mailbox is theirs, or the mailbox
 -- shares with records and the caller can read one of the thread's records.
-create or replace function "better_supabase"."mail_thread_visible"(thread uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mail_thread_visible" (
+  thread uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_accounts" k on k."id" = x."account_id"
@@ -149,44 +226,71 @@ as $$
       ))
   )
 $$;
+
 revoke execute on function "better_supabase"."mail_thread_visible"(uuid) from public, anon;
-grant execute on function "better_supabase"."mail_thread_visible"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."mail_thread_visible"(uuid)
+  to authenticated, service_role;
 
 create policy bsb_mail_accounts_read on "better_supabase"."mail_accounts"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('mail_sync.manage'))));
-create policy bsb_mail_threads_read on "better_supabase"."mail_threads"
-  for select to authenticated
-  using ("better_supabase"."mail_thread_visible"("id"));
-create policy bsb_mail_messages_read on "better_supabase"."mail_messages"
-  for select to authenticated
-  using ("better_supabase"."mail_thread_visible"("thread_id"));
-create policy bsb_mail_thread_subjects_read on "better_supabase"."mail_thread_subjects"
-  for select to authenticated
-  using ("better_supabase"."mail_thread_visible"("thread_id"));
-create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_links"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
-create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('mail_sync.manage'))));
 
-alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+create policy bsb_mail_threads_read on "better_supabase"."mail_threads"
+  for select
+  to authenticated
+  using ("better_supabase"."mail_thread_visible"("id"));
+
+create policy bsb_mail_messages_read on "better_supabase"."mail_messages"
+  for select
+  to authenticated
+  using ("better_supabase"."mail_thread_visible"("thread_id"));
+
+create policy bsb_mail_thread_subjects_read on "better_supabase"."mail_thread_subjects"
+  for select
+  to authenticated
+  using ("better_supabase"."mail_thread_visible"("thread_id"));
+
+create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_links"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."mail_messages" y
+    where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."mail_messages" y
+    where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+alter table "better_supabase"."mail_messages"
+  add constraint "bsb_mail_sync_from_lower"
   check ("from_address" = lower("from_address"));
-alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+
+alter table "better_supabase"."mail_messages"
+  add constraint "bsb_mail_sync_to_lower"
   check ("to_addresses"::text = lower("to_addresses"::text));
-alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+
+alter table "better_supabase"."mail_messages"
+  add constraint "bsb_mail_sync_cc_lower"
   check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
 -- text, html, sentAt, templateVersionId, trackingHash }. Returns { id, threadId, created, direction }.
-create or replace function "better_supabase"."store_mail_message"(account uuid, message jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."store_mail_message" (
+  account uuid,
+  message jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_account record;
@@ -247,15 +351,20 @@ begin
   return jsonb_build_object('id', v_id, 'threadId', v_thread, 'created', true, 'direction', v_direction);
 end;
 $$;
-revoke execute on function "better_supabase"."store_mail_message"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."store_mail_message"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Links a thread to the parties its addresses name; manual links stay.
-create or replace function "better_supabase"."match_mail_thread"(thread uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."match_mail_thread" (
+  thread uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_thread uuid := match_mail_thread.thread;
   v_tenant uuid;
@@ -291,15 +400,20 @@ begin
   on conflict do nothing;
 end;
 $$;
-revoke execute on function "better_supabase"."match_mail_thread"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."match_mail_thread"(uuid)
+  from public, anon, authenticated;
 
 -- Logs or updates the thread's activity; private mailboxes log none.
-create or replace function "better_supabase"."log_mail_thread"(thread uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."log_mail_thread" (
+  thread uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row record;
   v_subjects jsonb;
@@ -335,17 +449,26 @@ begin
   where x."id" = v_row.id;
 end;
 $$;
-revoke execute on function "better_supabase"."log_mail_thread"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."log_mail_thread"(uuid)
+  from public, anon, authenticated;
 
 -- Connects the caller's mailbox: credential_ref names the OAuth grant the
 -- app stored for them. share is records (members who can read a linked
 -- record see its threads) or private. Connecting again updates the grant.
-create or replace function "better_supabase"."connect_mail_account"(tenant uuid, provider text, address text, credential_ref jsonb, share text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."connect_mail_account" (
+  tenant         uuid,
+  provider       text,
+  address        text,
+  credential_ref jsonb,
+  share          text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."mail_accounts";
@@ -398,17 +521,27 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."connect_mail_account"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."connect_mail_account"(uuid, text, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."connect_mail_account"(uuid, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."connect_mail_account"(uuid, text, text, jsonb, text)
+  to authenticated, service_role;
 
 -- Changes who sees a mailbox's threads (share) and pauses or resumes its
 -- sync; null leaves a setting as it is. Only the mailbox's member may.
-create or replace function "better_supabase"."update_mail_account"(account uuid, share text, paused boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_mail_account" (
+  account uuid,
+  share   text,
+  paused  boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."mail_accounts";
 begin
@@ -433,17 +566,26 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."update_mail_account"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."update_mail_account"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_mail_account"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_mail_account"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- Stops syncing a mailbox. Its member or a member with mail.manage may.
 -- purge deletes the mailbox with its threads and messages.
-create or replace function "better_supabase"."disconnect_mail_account"(account uuid, purge boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."disconnect_mail_account" (
+  account uuid,
+  purge   boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."mail_accounts";
 begin
@@ -475,46 +617,63 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."disconnect_mail_account"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."disconnect_mail_account"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."disconnect_mail_account"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."disconnect_mail_account"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The caller's mailboxes in a tenant; with mail.manage, every member's.
-create or replace function "better_supabase"."mail_accounts_of"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mail_accounts_of" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."mail_accounts" x
   where x."tenant_id" = mail_accounts_of.tenant
 $$;
+
 revoke execute on function "better_supabase"."mail_accounts_of"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."mail_accounts_of"(uuid) to authenticated, service_role;
 
 -- One mailbox the caller can see, or null.
-create or replace function "better_supabase"."get_mail_account"(account uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_mail_account" (
+  account uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) from "better_supabase"."mail_accounts" x where x."id" = get_mail_account.account
 $$;
+
 revoke execute on function "better_supabase"."get_mail_account"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_mail_account"(uuid) to authenticated, service_role;
 
 -- For the sync job: active mailboxes not synced within stale_after, the
 -- longest waiting first, with their grant and cursor.
-create or replace function "better_supabase"."due_mail_accounts"(max_count integer, stale_after interval)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_mail_accounts" (
+  max_count   integer,
+  stale_after interval
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role syncs mailboxes' using errcode = '42501', hint = 'MAIL_FORBIDDEN';
@@ -531,17 +690,25 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."due_mail_accounts"(integer, interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_mail_accounts"(integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."due_mail_accounts"(integer, interval) to service_role;
 
 -- For the sync job: marks a mailbox active, paused or failed with an error
 -- (a failed one waits for its member to connect it again).
-create or replace function "better_supabase"."set_mail_account_status"(account uuid, status text, error text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_mail_account_status" (
+  account uuid,
+  status  text,
+  error   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role syncs mailboxes' using errcode = '42501', hint = 'MAIL_FORBIDDEN';
@@ -558,18 +725,28 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_mail_account_status"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_mail_account_status"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_mail_account_status"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_mail_account_status"(uuid, text, text)
+  to service_role;
 
 -- For the sync job: stores up to 500 provider messages on a mailbox,
 -- links their threads to records and logs them, then saves the cursor the
 -- next sync starts from. Returns { stored, threads }.
-create or replace function "better_supabase"."ingest_mail"(account uuid, messages jsonb, next_cursor text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ingest_mail" (
+  account     uuid,
+  messages    jsonb,
+  next_cursor text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_account record;
   v_item jsonb;
@@ -622,19 +799,26 @@ begin
   return jsonb_build_object('stored', jsonb_array_length(v_new), 'threads', coalesce(array_length(v_threads, 1), 0));
 end;
 $$;
-revoke execute on function "better_supabase"."ingest_mail"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ingest_mail"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ingest_mail"(uuid, jsonb, text) to service_role;
 
 -- Records a message the caller sent from their mailbox through the provider
 -- (the block's send does both), so it shows on the thread before the next
 -- sync. The service role records for any mailbox, as a server-side sender
 -- such as the sequences runner does. Returns the stored message.
-create or replace function "better_supabase"."record_sent_mail"(account uuid, message jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_sent_mail" (
+  account uuid,
+  message jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_account record;
   v_stored jsonb;
@@ -668,17 +852,24 @@ begin
   return (select to_jsonb(y) from "better_supabase"."mail_messages" y where y."id" = (v_stored ->> 'id')::uuid);
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_sent_mail"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_sent_mail"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_sent_mail"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Links a thread of the caller's mailbox to records ([{ type, id }]) by
 -- hand, for senders no person matches, and logs it on them.
-create or replace function "better_supabase"."link_mail_thread"(thread uuid, subjects jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."link_mail_thread" (
+  thread   uuid,
+  subjects jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_thread uuid := link_mail_thread.thread;
@@ -780,16 +971,24 @@ begin
   return (select to_jsonb(x) || jsonb_build_object('subjects', coalesce((select jsonb_agg(jsonb_build_object('type', s."subject_type", 'id', s."subject_id") order by s."created_at", s."subject_type", s."subject_id") from "better_supabase"."mail_thread_subjects" s where s."thread_id" = x."id"), '[]'::jsonb)) from "better_supabase"."mail_threads" x where x."id" = v_thread);
 end;
 $$;
+
 revoke execute on function "better_supabase"."link_mail_thread"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."link_mail_thread"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."link_mail_thread"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Removes a record from a thread of the caller's mailbox.
-create or replace function "better_supabase"."unlink_mail_thread"(thread uuid, subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unlink_mail_thread" (
+  thread       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -802,8 +1001,14 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."unlink_mail_thread"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."unlink_mail_thread"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."unlink_mail_thread"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The threads the caller can see in a tenant as a keyset page, the latest
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
@@ -811,13 +1016,16 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
 -- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_mail_threads" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_mail_threads.filters, '{}'::jsonb);
@@ -1065,21 +1273,28 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_mail_threads"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The caller's mailboxes in a tenant as a keyset page, by address; with
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
 -- after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_mail_accounts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_mail_accounts.filters, '{}'::jsonb);
@@ -1303,20 +1518,30 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_mail_accounts"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
 -- and before_id (the last thread's lastMessageAt and id) continue after the
 -- last thread of the previous page.
 
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mail_threads_of" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz,
+  page_size    integer,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.at desc, p.id desc), '[]'::jsonb)
   from (
     select to_jsonb(x) || jsonb_build_object('address', (select k."address" from "better_supabase"."mail_accounts" k where k."id" = x."account_id"), 'subjects', coalesce((select jsonb_agg(jsonb_build_object('type', s."subject_type", 'id', s."subject_id") order by s."created_at", s."subject_type", s."subject_id") from "better_supabase"."mail_thread_subjects" s where s."thread_id" = x."id"), '[]'::jsonb)) as value, x."last_message_at" as at, x."id" as id
@@ -1328,19 +1553,31 @@ as $$
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid)
+  to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
 -- latest message first; before and before_id page back as in mail_threads_of.
 
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_mail_threads" (
+  tenant    uuid,
+  account   uuid,
+  before    timestamptz,
+  page_size integer,
+  before_id uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.at desc, p.id desc), '[]'::jsonb)
   from (
     select to_jsonb(x) || jsonb_build_object('address', (select k."address" from "better_supabase"."mail_accounts" k where k."id" = x."account_id"), 'subjects', coalesce((select jsonb_agg(jsonb_build_object('type', s."subject_type", 'id', s."subject_id") order by s."created_at", s."subject_type", s."subject_id") from "better_supabase"."mail_thread_subjects" s where s."thread_id" = x."id"), '[]'::jsonb)) as value, x."last_message_at" as at, x."id" as id
@@ -1352,17 +1589,25 @@ as $$
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid)
+  to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
-create or replace function "better_supabase"."get_mail_thread"(thread uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_mail_thread" (
+  thread uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object('address', (select k."address" from "better_supabase"."mail_accounts" k where k."id" = x."account_id"), 'subjects', coalesce((select jsonb_agg(jsonb_build_object('type', s."subject_type", 'id', s."subject_id") order by s."created_at", s."subject_type", s."subject_id") from "better_supabase"."mail_thread_subjects" s where s."thread_id" = x."id"), '[]'::jsonb)) || jsonb_build_object('messages', coalesce((
     select jsonb_agg(to_jsonb(y) order by y."sent_at", y."id")
     from "better_supabase"."mail_messages" y where y."thread_id" = x."id"
@@ -1370,18 +1615,25 @@ as $$
   from "better_supabase"."mail_threads" x
   where x."id" = get_mail_thread.thread
 $$;
+
 revoke execute on function "better_supabase"."get_mail_thread"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_mail_thread"(uuid) to authenticated, service_role;
 
 -- For the tracking route: records an open of the tracked message whose token
 -- hashes to hash, or a click on its link at index link. Returns { messageId,
 -- url } (url, the stored link, for a click), or null for an unknown token.
-create or replace function "better_supabase"."track_mail"(hash text, kind text, link integer, user_agent text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."track_mail" (
+  hash       text,
+  kind       text,
+  link       integer,
+  user_agent text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_message record;
   v_url text;
@@ -1426,18 +1678,25 @@ begin
   return jsonb_build_object('messageId', v_message.id, 'url', v_url);
 end;
 $$;
-revoke execute on function "better_supabase"."track_mail"(text, text, integer, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."track_mail"(text, text, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."track_mail"(text, text, integer, text) to service_role;
 
 -- Per template version, how many messages members sent from shared
 -- mailboxes since a time, and how many were opened, clicked and replied to.
-create or replace function "better_supabase"."mail_template_stats"(tenant uuid, since timestamptz)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mail_template_stats" (
+  tenant uuid,
+  since  timestamptz
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', mail_template_stats.tenant, 'mail_sync.read'), false) then
     raise exception 'not allowed to read mail' using errcode = '42501', hint = 'MAIL_FORBIDDEN';
@@ -1460,309 +1719,554 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."mail_template_stats"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."mail_template_stats"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mail_template_stats"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mail_template_stats"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."mail_accounts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."mail_accounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('mail_sync.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('mail_sync.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_accounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_accounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_accounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_accounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_accounts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_accounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."mail_threads" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."mail_threads"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."mail_thread_visible"("id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_threads" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_threads"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_threads" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_threads"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_threads" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_threads"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."mail_messages" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."mail_messages"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."mail_thread_visible"("thread_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_messages" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_messages"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_messages" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_messages"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_messages" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_messages"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."mail_tracked_links" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."mail_tracked_links"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")))
+    or (exists (select 1 from "better_supabase"."mail_messages" y
+      where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_tracked_links" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_tracked_links"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_tracked_links" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_tracked_links"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_tracked_links" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_tracked_links"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."mail_tracking_events" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."mail_tracking_events"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")))
+    or (exists (select 1 from "better_supabase"."mail_messages" y
+      where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_tracking_events" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_tracking_events"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_tracking_events" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_tracking_events"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_tracking_events" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_tracking_events"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."mail_thread_subjects" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."mail_thread_subjects"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."mail_thread_visible"("thread_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."mail_thread_subjects" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."mail_thread_subjects"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."mail_thread_subjects" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."mail_thread_subjects"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "mail_messages_tenant_idx" on "better_supabase"."mail_messages" ("tenant_id");
-create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
-create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
-create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
+
+create index "mail_tracking_events_tenant_idx"
+  on "better_supabase"."mail_tracking_events" ("tenant_id");
+
+create index "mail_thread_subjects_tenant_idx"
+  on "better_supabase"."mail_thread_subjects" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."mail_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_threads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_thread","event_prefix":"mail_thread"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_message","event_prefix":"mail_message"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.mail_threads deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_thread","event_prefix":"mail_thread"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.mail_messages deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_message","event_prefix":"mail_message"}');
 
 -- blocks.mail-sync.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."mail_thread_visible"(thread uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mail_thread_visible"($1) $$;
+create or replace function "api"."mail_thread_visible" (
+  thread uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mail_thread_visible"($1) $$;
+
 revoke execute on function "api"."mail_thread_visible"(uuid) from public, anon;
+
 grant execute on function "api"."mail_thread_visible"(uuid) to authenticated, service_role;
 
-create or replace function "api"."connect_mail_account"(tenant uuid, provider text, address text, credential_ref jsonb, share text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."connect_mail_account"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."connect_mail_account"(uuid, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."connect_mail_account"(uuid, text, text, jsonb, text) to authenticated, service_role;
+create or replace function "api"."connect_mail_account" (
+  tenant         uuid,
+  provider       text,
+  address        text,
+  credential_ref jsonb,
+  share          text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."connect_mail_account"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."update_mail_account"(account uuid, share text, paused boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_mail_account"($1, $2, $3) $$;
+revoke execute
+  on function "api"."connect_mail_account"(uuid, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."connect_mail_account"(uuid, text, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."update_mail_account" (
+  account uuid,
+  share   text,
+  paused  boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_mail_account"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_mail_account"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."update_mail_account"(uuid, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."disconnect_mail_account"(account uuid, purge boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."disconnect_mail_account"($1, $2) $$;
+grant execute
+  on function "api"."update_mail_account"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."disconnect_mail_account" (
+  account uuid,
+  purge   boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."disconnect_mail_account"($1, $2) $$;
+
 revoke execute on function "api"."disconnect_mail_account"(uuid, boolean) from public, anon;
-grant execute on function "api"."disconnect_mail_account"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."mail_accounts_of"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mail_accounts_of"($1) $$;
+grant execute
+  on function "api"."disconnect_mail_account"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."mail_accounts_of" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mail_accounts_of"($1) $$;
+
 revoke execute on function "api"."mail_accounts_of"(uuid) from public, anon;
+
 grant execute on function "api"."mail_accounts_of"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_mail_account"(account uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_mail_account"($1) $$;
+create or replace function "api"."get_mail_account" (
+  account uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_mail_account"($1) $$;
+
 revoke execute on function "api"."get_mail_account"(uuid) from public, anon;
+
 grant execute on function "api"."get_mail_account"(uuid) to authenticated, service_role;
 
-create or replace function "api"."due_mail_accounts"(max_count integer, stale_after interval)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_mail_accounts"($1, $2) $$;
-revoke execute on function "api"."due_mail_accounts"(integer, interval) from public, anon, authenticated;
+create or replace function "api"."due_mail_accounts" (
+  max_count   integer,
+  stale_after interval
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_mail_accounts"($1, $2) $$;
+
+revoke execute
+  on function "api"."due_mail_accounts"(integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."due_mail_accounts"(integer, interval) to service_role;
 
-create or replace function "api"."set_mail_account_status"(account uuid, status text, error text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_mail_account_status"($1, $2, $3) $$;
-revoke execute on function "api"."set_mail_account_status"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."set_mail_account_status" (
+  account uuid,
+  status  text,
+  error   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_mail_account_status"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_mail_account_status"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_mail_account_status"(uuid, text, text) to service_role;
 
-create or replace function "api"."ingest_mail"(account uuid, messages jsonb, next_cursor text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ingest_mail"($1, $2, $3) $$;
+create or replace function "api"."ingest_mail" (
+  account     uuid,
+  messages    jsonb,
+  next_cursor text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ingest_mail"($1, $2, $3) $$;
+
 revoke execute on function "api"."ingest_mail"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."ingest_mail"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."record_sent_mail"(account uuid, message jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_sent_mail"($1, $2) $$;
+create or replace function "api"."record_sent_mail" (
+  account uuid,
+  message jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_sent_mail"($1, $2) $$;
+
 revoke execute on function "api"."record_sent_mail"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."record_sent_mail"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."link_mail_thread"(thread uuid, subjects jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."link_mail_thread"($1, $2) $$;
+create or replace function "api"."link_mail_thread" (
+  thread   uuid,
+  subjects jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."link_mail_thread"($1, $2) $$;
+
 revoke execute on function "api"."link_mail_thread"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."link_mail_thread"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."unlink_mail_thread"(thread uuid, subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unlink_mail_thread"($1, $2, $3) $$;
-revoke execute on function "api"."unlink_mail_thread"(uuid, text, text) from public, anon;
-grant execute on function "api"."unlink_mail_thread"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."unlink_mail_thread" (
+  thread       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unlink_mail_thread"($1, $2, $3) $$;
 
-create or replace function "api"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_mail_threads"($1, $2) $$;
+revoke execute on function "api"."unlink_mail_thread"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."unlink_mail_thread"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."page_mail_threads" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_mail_threads"($1, $2) $$;
+
 revoke execute on function "api"."page_mail_threads"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_mail_threads"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_mail_accounts"($1, $2) $$;
+create or replace function "api"."page_mail_accounts" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_mail_accounts"($1, $2) $$;
+
 revoke execute on function "api"."page_mail_accounts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mail_threads_of"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
-grant execute on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
+create or replace function "api"."mail_threads_of" (
+  subject_type text,
+  subject_id   text,
+  before       timestamptz,
+  page_size    integer,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mail_threads_of"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_mail_threads"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
-grant execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
+revoke execute
+  on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid)
+  from public, anon;
 
-create or replace function "api"."get_mail_thread"(thread uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_mail_thread"($1) $$;
+grant execute
+  on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_mail_threads" (
+  tenant    uuid,
+  account   uuid,
+  before    timestamptz,
+  page_size integer,
+  before_id uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_mail_threads"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."get_mail_thread" (
+  thread uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_mail_thread"($1) $$;
+
 revoke execute on function "api"."get_mail_thread"(uuid) from public, anon;
+
 grant execute on function "api"."get_mail_thread"(uuid) to authenticated, service_role;
 
-create or replace function "api"."track_mail"(hash text, kind text, link integer, user_agent text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."track_mail"($1, $2, $3, $4) $$;
-revoke execute on function "api"."track_mail"(text, text, integer, text) from public, anon, authenticated;
+create or replace function "api"."track_mail" (
+  hash       text,
+  kind       text,
+  link       integer,
+  user_agent text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."track_mail"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."track_mail"(text, text, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."track_mail"(text, text, integer, text) to service_role;
 
-create or replace function "api"."mail_template_stats"(tenant uuid, since timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mail_template_stats"($1, $2) $$;
+create or replace function "api"."mail_template_stats" (
+  tenant uuid,
+  since  timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mail_template_stats"($1, $2) $$;
+
 revoke execute on function "api"."mail_template_stats"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."mail_template_stats"(uuid, timestamptz) to authenticated, service_role;
+
+grant execute
+  on function "api"."mail_template_stats"(uuid, timestamptz)
+  to authenticated, service_role;

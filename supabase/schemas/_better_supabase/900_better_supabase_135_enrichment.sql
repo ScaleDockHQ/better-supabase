@@ -1,6 +1,6 @@
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:1aa8227a10fba5f49f629ce7817f70c6f01b9babbcd5ef28b6ea9e4a773f316f
+-- @bsb-hash sha256:c0f0bae527f7ec96d5611062a718a7ec75130e47e35ac0259c5119ea9149663a
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,39 +8,55 @@
 -- Enrichment: what a provider returned for a company or a person, one result
 -- per provider, and the empty columns a match filled.
 create table "better_supabase"."enrichments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "company_id" uuid references "better_supabase"."companies" ("id") on delete cascade,
-  "person_id" uuid references "better_supabase"."people" ("id") on delete cascade,
-  "provider" text not null constraint bsb_enrichments_provider_check check ("provider" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "status" text not null constraint bsb_enrichments_status_check check ("status" in ('matched', 'not_found')),
-  "data" jsonb not null default '{}'::jsonb constraint bsb_enrichments_data_check check (jsonb_typeof("data") = 'object'),
-  "filled" text[] not null default '{}',
-  "fetched_at" timestamptz not null default now(),
-  "requested_by" uuid references auth.users (id) on delete set null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "company_id"   uuid        references "better_supabase"."companies" ("id") on delete cascade,
+  "person_id"    uuid        references "better_supabase"."people" ("id") on delete cascade,
+  "provider"     text        not null constraint bsb_enrichments_provider_check
+    check ("provider" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "status"       text        not null constraint bsb_enrichments_status_check
+    check ("status" in ('matched', 'not_found')),
+  "data"         jsonb       not null default '{}'::jsonb constraint bsb_enrichments_data_check
+    check (jsonb_typeof("data") = 'object'),
+  "filled"       text[]      not null default '{}',
+  "fetched_at"   timestamptz not null default now(),
+  "requested_by" uuid        references auth.users (id) on delete set null,
   constraint bsb_enrichments_check check (num_nonnulls("company_id", "person_id") = 1),
   constraint enrichments_company_provider_key unique ("company_id", "provider"),
   constraint enrichments_person_provider_key unique ("person_id", "provider")
 );
+
 create index enrichments_tenant_idx on "better_supabase"."enrichments" ("tenant_id", "fetched_at");
-create index enrichments_requested_by_idx on "better_supabase"."enrichments" ("requested_by") where "requested_by" is not null;
-alter table "better_supabase"."enrichments" enable row level security;
+
+create index enrichments_requested_by_idx on "better_supabase"."enrichments" ("requested_by")
+  where "requested_by" is not null;
+
+alter table "better_supabase"."enrichments"
+  enable row level security;
+
 revoke all on "better_supabase"."enrichments" from public, anon, authenticated;
+
 grant select on "better_supabase"."enrichments" to authenticated;
+
 grant all on "better_supabase"."enrichments" to service_role;
+
 create policy bsb_enrichments_read on "better_supabase"."enrichments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('enrichment.read'))));
 
 -- What a provider looks up for one company or person: its name and the
 -- domain, website or email it can be matched by. Needs enrichment.run.
-create or replace function "better_supabase"."enrichment_target"(subject_type text, subject_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrichment_target" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_target jsonb;
 begin
@@ -64,20 +80,30 @@ begin
   return v_target;
 end;
 $$;
+
 revoke execute on function "better_supabase"."enrichment_target"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."enrichment_target"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."enrichment_target"(text, uuid)
+  to authenticated, service_role;
 
 -- Stores what a provider returned for a company or person. result is
 -- { status: 'matched' | 'not_found', data }. With fill, a match fills the
 -- record's empty columns: a company's domain and website, a person's phone
 -- and title. A domain another active company holds is left out. Returns the
 -- stored result.
-create or replace function "better_supabase"."record_enrichment"(subject_type text, subject_id uuid, provider text, result jsonb, fill boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_enrichment" (
+  subject_type text,
+  subject_id   uuid,
+  provider     text,
+  result       jsonb,
+  fill         boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_company "better_supabase"."companies";
@@ -200,17 +226,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', case when v_row."company_id" is not null then 'company' else 'person' end, 'subjectId', coalesce(v_row."company_id", v_row."person_id"), 'provider', v_row."provider", 'status', v_row."status", 'data', v_row."data", 'filled', to_jsonb(v_row."filled"), 'fetchedAt', v_row."fetched_at", 'requestedBy', v_row."requested_by");
 end;
 $$;
-revoke execute on function "better_supabase"."record_enrichment"(text, uuid, text, jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."record_enrichment"(text, uuid, text, jsonb, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_enrichment"(text, uuid, text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_enrichment"(text, uuid, text, jsonb, boolean)
+  to authenticated, service_role;
 
 -- A company's or person's stored results, one per provider, newest first.
-create or replace function "better_supabase"."enrichments_of"(subject_type text, subject_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrichments_of" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', case when x."company_id" is not null then 'company' else 'person' end, 'subjectId', coalesce(x."company_id", x."person_id"), 'provider', x."provider", 'status', x."status", 'data', x."data", 'filled', to_jsonb(x."filled"), 'fetchedAt', x."fetched_at", 'requestedBy', x."requested_by") order by x."fetched_at" desc, x."provider"), '[]'::jsonb)
   from "better_supabase"."enrichments" x
   where case
@@ -220,19 +255,28 @@ as $$
     end
     and coalesce(better_supabase.can('tenant', x."tenant_id", 'enrichment.read'), false)
 $$;
+
 revoke execute on function "better_supabase"."enrichments_of"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."enrichments_of"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."enrichments_of"(text, uuid)
+  to authenticated, service_role;
 
 -- The companies and people a provider has no result for, or one older than
 -- stale_after, never enriched first, for a cron. A company needs a domain or
 -- a website and a person an email to be looked up.
-create or replace function "better_supabase"."enrichment_due"(provider text, max_count integer default null, stale_after interval default null, subject_type text default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enrichment_due" (
+  provider     text,
+  max_count    integer  default null,
+  stale_after  interval default null,
+  subject_type text     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.target order by z.fetched_at nulls first, z.id), '[]'::jsonb)
   from (
     select * from (
@@ -261,71 +305,127 @@ as $$
     limit least(greatest(coalesce(enrichment_due.max_count, 25), 1), 500)
   ) z
 $$;
-revoke execute on function "better_supabase"."enrichment_due"(text, integer, interval, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."enrichment_due"(text, integer, interval, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."enrichment_due"(text, integer, interval, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."enrichment_due"(text, integer, interval, text)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."enrichments" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."enrichments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('enrichment.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."enrichments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."enrichments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."enrichments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."enrichments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."enrichments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."enrichments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrichments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrichment","event_prefix":"enrichment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.enrichments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrichment","event_prefix":"enrichment"}');
 
 -- blocks.enrichment.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."enrichment_target"(subject_type text, subject_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enrichment_target"($1, $2) $$;
+create or replace function "api"."enrichment_target" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enrichment_target"($1, $2) $$;
+
 revoke execute on function "api"."enrichment_target"(text, uuid) from public, anon;
+
 grant execute on function "api"."enrichment_target"(text, uuid) to authenticated, service_role;
 
-create or replace function "api"."record_enrichment"(subject_type text, subject_id uuid, provider text, result jsonb, fill boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_enrichment"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."record_enrichment"(text, uuid, text, jsonb, boolean) from public, anon;
-grant execute on function "api"."record_enrichment"(text, uuid, text, jsonb, boolean) to authenticated, service_role;
+create or replace function "api"."record_enrichment" (
+  subject_type text,
+  subject_id   uuid,
+  provider     text,
+  result       jsonb,
+  fill         boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_enrichment"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."enrichments_of"(subject_type text, subject_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enrichments_of"($1, $2) $$;
+revoke execute
+  on function "api"."record_enrichment"(text, uuid, text, jsonb, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."record_enrichment"(text, uuid, text, jsonb, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."enrichments_of" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enrichments_of"($1, $2) $$;
+
 revoke execute on function "api"."enrichments_of"(text, uuid) from public, anon;
+
 grant execute on function "api"."enrichments_of"(text, uuid) to authenticated, service_role;
 
-create or replace function "api"."enrichment_due"(provider text, max_count integer default null, stale_after interval default null, subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enrichment_due"($1, $2, $3, $4) $$;
-revoke execute on function "api"."enrichment_due"(text, integer, interval, text) from public, anon, authenticated;
+create or replace function "api"."enrichment_due" (
+  provider     text,
+  max_count    integer  default null,
+  stale_after  interval default null,
+  subject_type text     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enrichment_due"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."enrichment_due"(text, integer, interval, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."enrichment_due"(text, integer, interval, text) to service_role;

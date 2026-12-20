@@ -1,4 +1,5 @@
 import type { SchemaReadError } from "./schema-reader/index.ts";
+import type { ReadSupabaseConfigOptions } from "./supabase-config.ts";
 
 import { factsOf, primeFiles } from "./schema-reader/index.ts";
 import {
@@ -40,9 +41,21 @@ const facts = (files: Texts): ReturnType<typeof factsOf>[] =>
 export async function primeSchemaFacts(
   files: readonly { readonly path: string; readonly text: string }[],
   root: string,
-  options: { readonly lenient?: boolean } = {},
+  options: {
+    readonly lenient?: boolean;
+    readonly majorVersion?: number;
+    readonly projectRef?: string;
+  } = {},
 ): Promise<readonly SchemaReadError[]> {
-  const reader = await readerOptions(root);
+  const reader =
+    options.majorVersion === undefined
+      ? await readerOptions(
+          root,
+          options.projectRef === undefined
+            ? undefined
+            : { projectRef: options.projectRef },
+        )
+      : { majorVersion: options.majorVersion };
 
   return primeFiles(files, {
     ...reader,
@@ -55,12 +68,14 @@ export async function primeSchemaFacts(
  * `db.major_version` in config.toml.
  *
  * @param root - The project root.
+ * @param options - Optional config reader overrides (for example `projectRef`).
  * @returns The options for the schema reader.
  */
 export async function readerOptions(
   root: string,
+  options?: ReadSupabaseConfigOptions,
 ): Promise<{ majorVersion?: number }> {
-  const toml = await readSupabaseConfig(root);
+  const toml = await readSupabaseConfig(root, options);
   const major = toml && tomlGet(toml.document, ["db", "major_version"]);
 
   return typeof major === "number" ? { majorVersion: major } : {};
@@ -72,13 +87,20 @@ export async function readerOptions(
  * keeps empty facts: generated text is checked where it is rendered.
  *
  * @param texts - The generated SQL texts.
+ * @param options - The Postgres major version.
  */
 export async function primeSchemaTexts(
   texts: readonly string[],
+  options: { readonly majorVersion?: number } = {},
 ): Promise<void> {
   await primeFiles(
     texts.map((text) => ({ path: "generated.sql", text })),
-    { lenient: true },
+    {
+      lenient: true,
+      ...(options.majorVersion === undefined
+        ? {}
+        : { majorVersion: options.majorVersion }),
+    },
   );
 }
 

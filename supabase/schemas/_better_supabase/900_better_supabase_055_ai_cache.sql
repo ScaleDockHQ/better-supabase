@@ -1,6 +1,6 @@
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
--- @bsb-hash sha256:e4b82088f0f549dcb350c4f25ee5c1e9e5407486d8954b17ff6a0c59fdd75539
+-- @bsb-hash sha256:d726974bcd52a85fe306a4250edd5405546ef04cb1bcd47f6ac95ab41d915fe7
 -- Model responses cached by a key the application derives from the request, with a TTL capped by maxTtl, hit counts and a purge of expired entries; only the service role reads and writes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,29 +9,41 @@
 -- (a SHA-256 of the model, the prompt and the settings). Entries hold prompts
 -- and outputs, so only the service role reads and writes them.
 create table "better_supabase"."ai_cache_entries" (
-  "key" text primary key constraint bsb_ai_cache_entries_key_check check (length("key") >= 1 and length("key") <= 256),
-  "tenant_id" uuid,
-  "kind" text not null default 'generate' constraint bsb_ai_cache_entries_kind_check check ("kind" in ('generate', 'stream', 'embed', 'other')),
-  "model" text constraint bsb_ai_cache_entries_model_check check (length("model") <= 200),
-  "value" jsonb not null constraint bsb_ai_cache_entries_value_check check (octet_length("value"::text) <= 1048576),
-  "hits" integer not null default 0,
-  "created_at" timestamptz not null default now(),
+  "key"         text        primary key constraint bsb_ai_cache_entries_key_check
+    check (length("key") >= 1 and length("key") <= 256),
+  "tenant_id"   uuid,
+  "kind"        text        not null default 'generate' constraint bsb_ai_cache_entries_kind_check
+    check ("kind" in ('generate', 'stream', 'embed', 'other')),
+  "model"       text        constraint bsb_ai_cache_entries_model_check
+    check (length("model") <= 200),
+  "value"       jsonb       not null constraint bsb_ai_cache_entries_value_check
+    check (octet_length("value"::text) <= 1048576),
+  "hits"        integer     not null default 0,
+  "created_at"  timestamptz not null default now(),
   "last_hit_at" timestamptz,
-  "expires_at" timestamptz not null
+  "expires_at"  timestamptz not null
 );
+
 create index ai_cache_entries_expires_idx on "better_supabase"."ai_cache_entries" ("expires_at");
+
 create index ai_cache_entries_tenant_idx on "better_supabase"."ai_cache_entries" ("tenant_id");
-alter table "better_supabase"."ai_cache_entries" enable row level security;
+
+alter table "better_supabase"."ai_cache_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_cache_entries" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_cache_entries" to service_role;
 
 -- The entry under key, or null when there is none or it expired; counts the hit.
-create or replace function "better_supabase"."ai_cache_get"(key text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_cache_get" (
+  key text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_cache_entries"%rowtype;
 begin
@@ -44,16 +56,25 @@ begin
   return jsonb_build_object('key', v_row."key", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'model', v_row."model", 'value', v_row."value", 'hits', v_row."hits", 'created_at', v_row."created_at", 'last_hit_at', v_row."last_hit_at", 'expires_at', v_row."expires_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."ai_cache_get"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ai_cache_get"(text) to service_role;
 
 -- Stores or replaces the entry under key for ttl seconds, at most 604800.
-create or replace function "better_supabase"."ai_cache_set"(key text, value jsonb, ttl integer, tenant uuid default null, kind text default 'generate', model text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_cache_set" (
+  key    text,
+  value  jsonb,
+  ttl    integer,
+  tenant uuid    default null,
+  kind   text    default 'generate',
+  model  text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ai_cache_entries"%rowtype;
@@ -77,16 +98,26 @@ begin
   return jsonb_build_object('key', v_row."key", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'model', v_row."model", 'value', v_row."value", 'hits', v_row."hits", 'created_at', v_row."created_at", 'last_hit_at', v_row."last_hit_at", 'expires_at', v_row."expires_at") - 'value';
 end;
 $$;
-revoke execute on function "better_supabase"."ai_cache_set"(text, jsonb, integer, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."ai_cache_set"(text, jsonb, integer, uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."ai_cache_set"(text, jsonb, integer, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."ai_cache_set"(text, jsonb, integer, uuid, text, text)
+  to service_role;
 
 -- Deletes one key, or every entry of a tenant (or with a model), and returns how many.
-create or replace function "better_supabase"."ai_cache_delete"(key text default null, tenant uuid default null, model text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_cache_delete" (
+  key    text default null,
+  tenant uuid default null,
+  model  text default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -101,16 +132,22 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."ai_cache_delete"(text, uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_cache_delete"(text, uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ai_cache_delete"(text, uuid, text) to service_role;
 
 -- Deletes up to batch expired entries and returns how many; schedule it.
-create or replace function "better_supabase"."purge_ai_cache"(batch integer default 5000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_ai_cache" (
+  batch integer default 5000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -126,45 +163,79 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_ai_cache"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_ai_cache"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
 
 -- blocks.ai-cache.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."ai_cache_get"(key text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_cache_get"($1) $$;
+create or replace function "api"."ai_cache_get" (
+  key text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_cache_get"($1) $$;
+
 revoke execute on function "api"."ai_cache_get"(text) from public, anon, authenticated;
+
 grant execute on function "api"."ai_cache_get"(text) to service_role;
 
-create or replace function "api"."ai_cache_set"(key text, value jsonb, ttl integer, tenant uuid default null, kind text default 'generate', model text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_cache_set"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."ai_cache_set"(text, jsonb, integer, uuid, text, text) from public, anon, authenticated;
-grant execute on function "api"."ai_cache_set"(text, jsonb, integer, uuid, text, text) to service_role;
+create or replace function "api"."ai_cache_set" (
+  key    text,
+  value  jsonb,
+  ttl    integer,
+  tenant uuid    default null,
+  kind   text    default 'generate',
+  model  text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_cache_set"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."ai_cache_delete"(key text default null, tenant uuid default null, model text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_cache_delete"($1, $2, $3) $$;
-revoke execute on function "api"."ai_cache_delete"(text, uuid, text) from public, anon, authenticated;
+revoke execute
+  on function "api"."ai_cache_set"(text, jsonb, integer, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."ai_cache_set"(text, jsonb, integer, uuid, text, text)
+  to service_role;
+
+create or replace function "api"."ai_cache_delete" (
+  key    text default null,
+  tenant uuid default null,
+  model  text default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_cache_delete"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."ai_cache_delete"(text, uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."ai_cache_delete"(text, uuid, text) to service_role;
 
-create or replace function "api"."purge_ai_cache"(batch integer default 5000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_ai_cache"($1) $$;
+create or replace function "api"."purge_ai_cache" (
+  batch integer default 5000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_ai_cache"($1) $$;
+
 revoke execute on function "api"."purge_ai_cache"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."purge_ai_cache"(integer) to service_role;

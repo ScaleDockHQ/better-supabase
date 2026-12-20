@@ -1,69 +1,102 @@
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:b8ce9d8ad2eb527381843ac3b916be28ad50dc8f3d751f70410e2f23812a4c1c
+-- @bsb-hash sha256:77fef9570f0e777b7962c552972b694c1c368504d1444d6bff61d77073a492af
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Projects group chats and carry instructions and a default model.
 create table "better_supabase"."ai_projects" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "owner_id" uuid not null references auth.users (id) on delete cascade,
-  "name" text not null constraint bsb_ai_projects_name_check check (length("name") >= 1 and length("name") <= 200),
-  "instructions" text not null default '' constraint bsb_ai_projects_instructions_check check (length("instructions") <= 20000),
-  "default_model" text constraint bsb_ai_projects_default_model_check check (length("default_model") <= 200),
-  "pinned" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "owner_id"      uuid        not null references auth.users (id) on delete cascade,
+  "name"          text        not null constraint bsb_ai_projects_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "instructions"  text        not null default '' constraint bsb_ai_projects_instructions_check
+    check (length("instructions") <= 20000),
+  "default_model" text        constraint bsb_ai_projects_default_model_check
+    check (length("default_model") <= 200),
+  "pinned"        boolean     not null default false,
+  "archived_at"   timestamptz,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now()
 );
+
 create index ai_projects_owner_idx on "better_supabase"."ai_projects" ("owner_id", "tenant_id");
-alter table "better_supabase"."ai_projects" enable row level security;
+
+alter table "better_supabase"."ai_projects"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_projects" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_projects" to service_role;
+
 grant select on "better_supabase"."ai_projects" to authenticated;
+
 create policy bsb_ai_projects_owner_read on "better_supabase"."ai_projects"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 -- One row per conversation. current_leaf_id is the message the chat shows;
 -- active_stream_id is the reply being written, claimed compare-and-set.
 create table "better_supabase"."ai_chats" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "owner_id" uuid not null references auth.users (id) on delete cascade,
-  "project_id" uuid references "better_supabase"."ai_projects" ("id") on delete set null,
-  "agent_id" text constraint bsb_ai_chats_agent_id_check check (length("agent_id") <= 200),
-  "title" text not null default '' constraint bsb_ai_chats_title_check check (length("title") <= 300),
-  "model" text constraint bsb_ai_chats_model_check check (length("model") <= 200),
-  "visibility" text not null default 'private' constraint bsb_ai_chats_visibility_check check ("visibility" in ('private', 'organization', 'shared')),
-  "mode" text constraint bsb_ai_chats_mode_check check (length("mode") <= 100),
-  "subject_type" text constraint bsb_ai_chats_subject_type_check check (length("subject_type") <= 100),
-  "subject_id" text constraint bsb_ai_chats_subject_id_check check (length("subject_id") <= 200),
-  "pinned" boolean not null default false,
-  "archived_at" timestamptz,
-  "is_temporary" boolean not null default false,
-  "expires_at" timestamptz,
-  "current_leaf_id" text,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "owner_id"         uuid        not null references auth.users (id) on delete cascade,
+  "project_id"       uuid        references "better_supabase"."ai_projects" ("id") on delete
+    set null,
+  "agent_id"         text        constraint bsb_ai_chats_agent_id_check
+    check (length("agent_id") <= 200),
+  "title"            text        not null default '' constraint bsb_ai_chats_title_check
+    check (length("title") <= 300),
+  "model"            text        constraint bsb_ai_chats_model_check check (length("model") <= 200),
+  "visibility"       text        not null default 'private' constraint bsb_ai_chats_visibility_check
+    check ("visibility" in ('private', 'organization', 'shared')),
+  "mode"             text        constraint bsb_ai_chats_mode_check check (length("mode") <= 100),
+  "subject_type"     text        constraint bsb_ai_chats_subject_type_check
+    check (length("subject_type") <= 100),
+  "subject_id"       text        constraint bsb_ai_chats_subject_id_check
+    check (length("subject_id") <= 200),
+  "pinned"           boolean     not null default false,
+  "archived_at"      timestamptz,
+  "is_temporary"     boolean     not null default false,
+  "expires_at"       timestamptz,
+  "current_leaf_id"  text,
   "active_stream_id" text,
-  "active_run_id" uuid,
-  "last_message_at" timestamptz not null default clock_timestamp(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "search_tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "title")) stored,
+  "active_run_id"    uuid,
+  "last_message_at"  timestamptz not null default clock_timestamp(),
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
+  "search_tsv"       tsvector    generated always as (to_tsvector('simple'::regconfig, "title"))
+    stored,
   constraint bsb_ai_chats_check check (not "is_temporary" or "expires_at" is not null),
   constraint bsb_ai_chats_subject_check check (("subject_type" is null) = ("subject_id" is null))
 );
-create index ai_chats_owner_idx on "better_supabase"."ai_chats" ("owner_id", "last_message_at" desc, "id" desc);
+
+create index ai_chats_owner_idx
+  on "better_supabase"."ai_chats" ("owner_id", "last_message_at" desc, "id" desc);
+
 create index ai_chats_tenant_idx on "better_supabase"."ai_chats" ("tenant_id");
+
 create index ai_chats_project_idx on "better_supabase"."ai_chats" ("project_id");
-create index ai_chats_expires_idx on "better_supabase"."ai_chats" ("expires_at") where "is_temporary";
+
+create index ai_chats_expires_idx on "better_supabase"."ai_chats" ("expires_at")
+  where "is_temporary";
+
 create index ai_chats_search_idx on "better_supabase"."ai_chats" using gin ("search_tsv");
-create index ai_chats_subject_idx on "better_supabase"."ai_chats" ("tenant_id", "subject_type", "subject_id") where "subject_type" is not null;
-alter table "better_supabase"."ai_chats" enable row level security;
+
+create index ai_chats_subject_idx
+  on "better_supabase"."ai_chats" ("tenant_id", "subject_type", "subject_id")
+  where "subject_type" is not null;
+
+alter table "better_supabase"."ai_chats"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_chats" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_chats" to service_role;
+
 grant select on "better_supabase"."ai_chats" to authenticated;
 
 -- People besides the owner who may read a shared chat (viewer) or also write
@@ -71,17 +104,21 @@ grant select on "better_supabase"."ai_chats" to authenticated;
 -- access, or an external email that reads only through the live link. Each
 -- user sees only their own rows.
 create table "better_supabase"."ai_chat_participants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "kind" text not null default 'user' constraint bsb_ai_chat_participants_kind_check check ("kind" in ('user', 'team', 'customer', 'external', 'contact')),
-  "team_id" uuid,
-  "contact_id" uuid,
-  "customer_id" uuid references auth.users (id) on delete cascade,
-  "email" text constraint bsb_ai_chat_participants_email_check check (length("email") <= 320),
-  "role" text not null default 'viewer' constraint bsb_ai_chat_participants_role_check check ("role" in ('viewer', 'editor')),
-  "added_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "chat_id"     uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "user_id"     uuid        references auth.users (id) on delete cascade,
+  "kind"        text        not null default 'user' constraint bsb_ai_chat_participants_kind_check
+    check ("kind" in ('user', 'team', 'customer', 'external', 'contact')),
+  "team_id"     uuid,
+  "contact_id"  uuid,
+  "customer_id" uuid        references auth.users (id) on delete cascade,
+  "email"       text        constraint bsb_ai_chat_participants_email_check
+    check (length("email") <= 320),
+  "role"        text        not null default 'viewer' constraint bsb_ai_chat_participants_role_check
+    check ("role" in ('viewer', 'editor')),
+  "added_by"    uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
   constraint bsb_ai_chat_participants_check check (
     ("kind" = 'user' and "user_id" is not null)
     or ("kind" = 'team' and "team_id" is not null)
@@ -90,63 +127,129 @@ create table "better_supabase"."ai_chat_participants" (
     or ("kind" = 'contact' and "contact_id" is not null)
   )
 );
-create unique index ai_chat_participants_user_key on "better_supabase"."ai_chat_participants" ("chat_id", "user_id") where "kind" = 'user';
-create unique index ai_chat_participants_team_key on "better_supabase"."ai_chat_participants" ("chat_id", "team_id") where "kind" = 'team';
-create unique index ai_chat_participants_customer_key on "better_supabase"."ai_chat_participants" ("chat_id", "customer_id") where "kind" = 'customer';
-create unique index ai_chat_participants_email_key on "better_supabase"."ai_chat_participants" ("chat_id", lower("email")) where "kind" = 'external';
-create unique index ai_chat_participants_contact_key on "better_supabase"."ai_chat_participants" ("chat_id", "contact_id") where "kind" = 'contact';
+
+create unique index ai_chat_participants_user_key
+  on "better_supabase"."ai_chat_participants" ("chat_id", "user_id")
+  where "kind" = 'user';
+
+create unique index ai_chat_participants_team_key
+  on "better_supabase"."ai_chat_participants" ("chat_id", "team_id")
+  where "kind" = 'team';
+
+create unique index ai_chat_participants_customer_key
+  on "better_supabase"."ai_chat_participants" ("chat_id", "customer_id")
+  where "kind" = 'customer';
+
+create unique index ai_chat_participants_email_key
+  on "better_supabase"."ai_chat_participants" ("chat_id", lower("email"))
+  where "kind" = 'external';
+
+create unique index ai_chat_participants_contact_key
+  on "better_supabase"."ai_chat_participants" ("chat_id", "contact_id")
+  where "kind" = 'contact';
+
 create index ai_chat_participants_chat_idx on "better_supabase"."ai_chat_participants" ("chat_id");
+
 create index ai_chat_participants_user_idx on "better_supabase"."ai_chat_participants" ("user_id");
-create index ai_chat_participants_customer_user_idx on "better_supabase"."ai_chat_participants" ("customer_id");
-create index ai_chat_participants_added_by_idx on "better_supabase"."ai_chat_participants" ("added_by");
-alter table "better_supabase"."ai_chat_participants" enable row level security;
+
+create index ai_chat_participants_customer_user_idx
+  on "better_supabase"."ai_chat_participants" ("customer_id");
+
+create index ai_chat_participants_added_by_idx
+  on "better_supabase"."ai_chat_participants" ("added_by");
+
+alter table "better_supabase"."ai_chat_participants"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_chat_participants" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_chat_participants" to service_role;
+
 grant select on "better_supabase"."ai_chat_participants" to authenticated;
+
 create policy bsb_ai_chat_participants_own_read on "better_supabase"."ai_chat_participants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
+
 create policy bsb_ai_chats_read on "better_supabase"."ai_chats"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text, ("better_supabase"."ai_chats"."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))));
+    or
+      ("visibility" = 'organization' and "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('ai_chat.read'))))
+    or
+      ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from
+      "better_supabase"."ai_chat_participants" pa
+      where pa."chat_id" = "better_supabase"."ai_chats"."id" and
+      (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text =
+      'team' and exists (select 1 from "better_supabase"."team_members" tm
+      where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or
+      (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and
+      (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text,
+      ("better_supabase"."ai_chats"."id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g))))));
 
 -- The message tree: (chat_id, id) is the key, parent_id the previous turn.
 -- Editing a prompt or regenerating a reply adds a sibling, never an update.
 -- parts holds the canonical AI message parts; native the SDK's own shape.
 create table "better_supabase"."ai_messages" (
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "id" text not null constraint bsb_ai_messages_id_check check (length("id") >= 1 and length("id") <= 200),
-  "parent_id" text,
-  "owner_id" uuid not null,
-  "author_id" uuid references auth.users (id) on delete set null,
-  "role" text not null constraint bsb_ai_messages_role_check check ("role" in ('system', 'user', 'assistant', 'tool')),
-  "parts" jsonb not null default '[]' constraint bsb_ai_messages_parts_check check (
+  "chat_id"    uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "id"         text        not null constraint bsb_ai_messages_id_check
+    check (length("id") >= 1 and length("id") <= 200),
+  "parent_id"  text,
+  "owner_id"   uuid        not null,
+  "author_id"  uuid        references auth.users (id) on delete set null,
+  "role"       text        not null constraint bsb_ai_messages_role_check
+    check ("role" in ('system', 'user', 'assistant', 'tool')),
+  "parts"      jsonb       not null default '[]' constraint bsb_ai_messages_parts_check check (
     jsonb_typeof("parts") = 'array'
-    and not jsonb_path_exists("parts", '$[*] ? (!(@.type == "text" || @.type == "reasoning" || @.type == "file" || @.type == "tool-call" || @.type == "tool-result" || @.type == "tool-approval" || @.type == "source" || @.type == "data" || @.type == "step"))')
+    and
+      not
+      jsonb_path_exists("parts",
+      '$[*] ? (!(@.type == "text" || @.type == "reasoning" || @.type == "file" || @.type == "tool-call" || @.type == "tool-result" || @.type == "tool-approval" || @.type == "source" || @.type == "data" || @.type == "step"))')
   ),
-  "format" text not null default 'canonical' constraint bsb_ai_messages_format_check check (length("format") >= 1 and length("format") <= 50),
-  "native" jsonb,
-  "metadata" jsonb not null default '{}' constraint bsb_ai_messages_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "model" text,
-  "status" text not null default 'complete' constraint bsb_ai_messages_status_check check ("status" in ('complete', 'aborted', 'error')),
-  "seq" bigint generated always as identity,
+  "format"     text        not null default 'canonical' constraint bsb_ai_messages_format_check
+    check (length("format") >= 1 and length("format") <= 50),
+  "native"     jsonb,
+  "metadata"   jsonb       not null default '{}' constraint bsb_ai_messages_metadata_check
+    check (jsonb_typeof("metadata") = 'object'),
+  "model"      text,
+  "status"     text        not null default 'complete' constraint bsb_ai_messages_status_check
+    check ("status" in ('complete', 'aborted', 'error')),
+  "seq"        bigint      generated always as identity,
   "created_at" timestamptz not null default now(),
-  "search_tsv" tsvector generated always as (to_tsvector('simple'::regconfig, jsonb_path_query_array("parts", '$[*] ? (@.type == "text").text'))) stored,
+  "search_tsv" tsvector    generated always as
+    (to_tsvector('simple'::regconfig, jsonb_path_query_array("parts",
+    '$[*] ? (@.type == "text").text'))) stored,
   primary key ("chat_id", "id"),
-  foreign key ("chat_id", "parent_id") references "better_supabase"."ai_messages" ("chat_id", "id") on delete cascade
+  foreign key ("chat_id", "parent_id") references "better_supabase"."ai_messages" ("chat_id", "id")
+    on delete cascade
 );
+
 create index ai_messages_parent_idx on "better_supabase"."ai_messages" ("chat_id", "parent_id");
+
 create index ai_messages_owner_idx on "better_supabase"."ai_messages" ("owner_id");
+
 create index ai_messages_search_idx on "better_supabase"."ai_messages" using gin ("search_tsv");
+
 create index ai_messages_author_idx on "better_supabase"."ai_messages" ("author_id");
-alter table "better_supabase"."ai_messages" enable row level security;
+
+alter table "better_supabase"."ai_messages"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_messages" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_messages" to service_role;
+
 grant select on "better_supabase"."ai_messages" to authenticated;
+
 create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
-  for select to authenticated
+  for select
+  to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
 -- One generation: the stream it wrote, its usage and cost. A run outlives its
@@ -155,58 +258,94 @@ create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
 -- gen_ai.usage attributes: input includes cached tokens, output includes
 -- reasoning tokens.
 create table "better_supabase"."ai_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
-  "owner_id" uuid not null,
-  "assistant_message_id" text,
-  "stream_id" text,
-  "engine" text not null default 'ai-sdk' constraint bsb_ai_runs_engine_check check (length("engine") >= 1 and length("engine") <= 50),
-  "external_run_id" text constraint bsb_ai_runs_external_run_id_check check (length("external_run_id") <= 200),
-  "model" text,
-  "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
+  "id"                     uuid        primary key default gen_random_uuid(),
+  "tenant_id"              uuid,
+  "chat_id"                uuid        references "better_supabase"."ai_chats" ("id") on delete
+    set null,
+  "owner_id"               uuid        not null,
+  "assistant_message_id"   text,
+  "stream_id"              text,
+  "engine"                 text        not null default 'ai-sdk' constraint bsb_ai_runs_engine_check
+    check (length("engine") >= 1 and length("engine") <= 50),
+  "external_run_id"        text        constraint bsb_ai_runs_external_run_id_check
+    check (length("external_run_id") <= 200),
+  "model"                  text,
+  "status"                 text        not null default 'running'
+    constraint bsb_ai_runs_status_check
+    check
+    ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
-  "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
-  "provider" text,
-  "response_model" text,
-  "finish_reason" text,
-  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
-  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
-  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
-  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
-  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
-  "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
-  "error" text,
-  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
-  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
-  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
-  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
-  "started_at" timestamptz not null default now(),
-  "ended_at" timestamptz
+  "usage"                  jsonb       not null default '{}' constraint bsb_ai_runs_usage_check
+    check (jsonb_typeof("usage") = 'object'),
+  "provider"               text,
+  "response_model"         text,
+  "finish_reason"          text,
+  "input_tokens"           bigint      constraint bsb_ai_runs_input_tokens_check
+    check ("input_tokens" >= 0),
+  "output_tokens"          bigint      constraint bsb_ai_runs_output_tokens_check
+    check ("output_tokens" >= 0),
+  "cache_read_tokens"      bigint      constraint bsb_ai_runs_cache_read_tokens_check
+    check ("cache_read_tokens" >= 0),
+  "cache_write_tokens"     bigint      constraint bsb_ai_runs_cache_write_tokens_check
+    check ("cache_write_tokens" >= 0),
+  "reasoning_tokens"       bigint      constraint bsb_ai_runs_reasoning_tokens_check
+    check ("reasoning_tokens" >= 0),
+  "cost_micro_usd"         bigint      constraint bsb_ai_runs_cost_micro_usd_check
+    check ("cost_micro_usd" >= 0),
+  "error"                  text,
+  "parent_run_id"          uuid        references "better_supabase"."ai_runs" ("id") on delete
+    set null,
+  "actor_kind"             text        constraint bsb_ai_runs_actor_kind_check
+    check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id"               text        constraint bsb_ai_runs_actor_id_check
+    check (length("actor_id") <= 200),
+  "agent_id"               text        constraint bsb_ai_runs_agent_id_check
+    check (length("agent_id") <= 200),
+  "started_at"             timestamptz not null default now(),
+  "ended_at"               timestamptz
 );
+
 create index ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
+
 create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
-create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
-create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
-create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
-create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
-alter table "better_supabase"."ai_runs" enable row level security;
+
+create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id")
+  where "provider_generation_id" is not null;
+
+create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id")
+  where "external_run_id" is not null;
+
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id")
+  where "parent_run_id" is not null;
+
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc)
+  where "agent_id" is not null;
+
+alter table "better_supabase"."ai_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_runs" to service_role;
+
 grant select on "better_supabase"."ai_runs" to authenticated;
+
 create policy bsb_ai_runs_owner_read on "better_supabase"."ai_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
+
 -- A run keeps the tenant of its chat, so it stays attributable (and the
 -- tenant purge reaches it) after the chat is deleted. Only the service role and
 -- the block's own functions write the table, so the trigger runs as the caller.
 create or replace function "better_supabase"."fill_ai_run_tenant"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if new."tenant_id" is null and new."chat_id" is not null then
     select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
@@ -214,53 +353,76 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
-create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
-  for each row execute function "better_supabase"."fill_ai_run_tenant"();
+
+create trigger "bsb_ai_runs_tenant"
+  before insert on "better_supabase"."ai_runs"
+  for each row
+  execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
 -- An approval outlives its chat (chat_id turns null) as evidence of who
 -- decided what; the tenant is copied from the chat on insert.
 create table "better_supabase"."ai_tool_approvals" (
-  "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "tenant_id" uuid,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
-  "owner_id" uuid not null,
-  "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
-  "message_id" text,
-  "tool" text not null constraint bsb_ai_tool_approvals_tool_check check (length("tool") >= 1 and length("tool") <= 200),
-  "tool_call_id" text not null,
-  "input" jsonb,
-  "decision" text constraint bsb_ai_tool_approvals_decision_check check ("decision" in ('approved', 'denied')),
-  "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
-  "signature" text,
-  "decided_by" uuid,
-  "request_id" uuid,
-  "consumed_at" timestamptz,
-  "decided_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "approval_id"  text        primary key constraint bsb_ai_tool_approvals_approval_id_check
+    check (length("approval_id") >= 1 and length("approval_id") <= 200),
+  "tenant_id"    uuid,
+  "chat_id"      uuid        references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id"     uuid        not null,
+  "run_id"       uuid        references "better_supabase"."ai_runs" ("id") on delete set null,
+  "message_id"   text,
+  "tool"         text        not null constraint bsb_ai_tool_approvals_tool_check
+    check (length("tool") >= 1 and length("tool") <= 200),
+  "tool_call_id" text        not null,
+  "input"        jsonb,
+  "decision"     text        constraint bsb_ai_tool_approvals_decision_check
+    check ("decision" in ('approved', 'denied')),
+  "reason"       text        constraint bsb_ai_tool_approvals_reason_check
+    check (length("reason") <= 2000),
+  "signature"    text,
+  "decided_by"   uuid,
+  "request_id"   uuid,
+  "consumed_at"  timestamptz,
+  "decided_at"   timestamptz,
+  "created_at"   timestamptz not null default now()
 );
+
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
+
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
+
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
-create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
-create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
-alter table "better_supabase"."ai_tool_approvals" enable row level security;
+
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id")
+  where "request_id" is not null;
+
+create index ai_tool_approvals_tenant_idx
+  on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
+
+alter table "better_supabase"."ai_tool_approvals"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
+
 grant select on "better_supabase"."ai_tool_approvals" to authenticated;
+
 create policy bsb_ai_tool_approvals_owner_read on "better_supabase"."ai_tool_approvals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
+
 -- An approval keeps the tenant of its chat, so it stays attributable (and the
 -- tenant purge reaches it) after the chat is deleted. Only the service role and
 -- the block's own functions write the table, so the trigger runs as the caller.
 create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if new."tenant_id" is null and new."chat_id" is not null then
     select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
@@ -268,224 +430,340 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
-create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
-  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
+
+revoke execute
+  on function "better_supabase"."fill_ai_tool_approval_tenant"()
+  from public, anon, authenticated;
+
+create trigger "bsb_ai_tool_approvals_tenant"
+  before insert on "better_supabase"."ai_tool_approvals"
+  for each row
+  execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
 create table "better_supabase"."ai_tool_policies" (
-  "tenant_id" uuid not null,
-  "tool" text not null constraint bsb_ai_tool_policies_tool_check check (length("tool") >= 1 and length("tool") <= 200),
-  "policy" text not null constraint bsb_ai_tool_policies_policy_check check ("policy" in ('auto', 'ask', 'deny')),
+  "tenant_id"  uuid        not null,
+  "tool"       text        not null constraint bsb_ai_tool_policies_tool_check
+    check (length("tool") >= 1 and length("tool") <= 200),
+  "policy"     text        not null constraint bsb_ai_tool_policies_policy_check
+    check ("policy" in ('auto', 'ask', 'deny')),
   "updated_at" timestamptz not null default now(),
   primary key ("tenant_id", "tool")
 );
-alter table "better_supabase"."ai_tool_policies" enable row level security;
+
+alter table "better_supabase"."ai_tool_policies"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_tool_policies" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_tool_policies" to service_role;
 
 -- A question the model asked the user mid-run (a form or a choice).
 create table "better_supabase"."ai_pending_inputs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "owner_id" uuid not null,
-  "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "chat_id"      uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "owner_id"     uuid        not null,
+  "run_id"       uuid        references "better_supabase"."ai_runs" ("id") on delete set null,
   "tool_call_id" text,
-  "question" text not null constraint bsb_ai_pending_inputs_question_check check (length("question") >= 1 and length("question") <= 2000),
-  "schema" jsonb,
-  "answer" jsonb,
-  "answered_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "question"     text        not null constraint bsb_ai_pending_inputs_question_check
+    check (length("question") >= 1 and length("question") <= 2000),
+  "schema"       jsonb,
+  "answer"       jsonb,
+  "answered_at"  timestamptz,
+  "created_at"   timestamptz not null default now()
 );
+
 create index ai_pending_inputs_chat_idx on "better_supabase"."ai_pending_inputs" ("chat_id");
+
 create index ai_pending_inputs_run_idx on "better_supabase"."ai_pending_inputs" ("run_id");
+
 create index ai_pending_inputs_owner_idx on "better_supabase"."ai_pending_inputs" ("owner_id");
-alter table "better_supabase"."ai_pending_inputs" enable row level security;
+
+alter table "better_supabase"."ai_pending_inputs"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_pending_inputs" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_pending_inputs" to service_role;
+
 grant select on "better_supabase"."ai_pending_inputs" to authenticated;
+
 create policy bsb_ai_pending_inputs_owner_read on "better_supabase"."ai_pending_inputs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 -- The sources a reply cited, copied out of its parts when it is saved. Only
 -- http and https URLs are kept, so a javascript: or data: link never reaches
 -- a renderer.
 create table "better_supabase"."ai_message_sources" (
-  "chat_id" uuid not null,
-  "message_id" text not null,
-  "source_id" text not null,
-  "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
-  "title" text,
+  "chat_id"           uuid  not null,
+  "message_id"        text  not null,
+  "source_id"         text  not null,
+  "source_type"       text  not null default 'url'
+    constraint bsb_ai_message_sources_source_type_check
+    check ("source_type" in ('url', 'document')),
+  "url"               text  constraint bsb_ai_message_sources_url_check
+    check ("url" ~* '^https?://'),
+  "title"             text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
-  foreign key ("chat_id", "message_id") references "better_supabase"."ai_messages" ("chat_id", "id") on delete cascade
+  foreign key ("chat_id", "message_id") references "better_supabase"."ai_messages" ("chat_id", "id")
+    on delete cascade
 );
-alter table "better_supabase"."ai_message_sources" enable row level security;
+
+alter table "better_supabase"."ai_message_sources"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_message_sources" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_message_sources" to service_role;
+
 grant select on "better_supabase"."ai_message_sources" to authenticated;
+
 create policy bsb_ai_message_sources_read on "better_supabase"."ai_message_sources"
-  for select to authenticated
+  for select
+  to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
 -- Thumbs up (1) or down (-1) on a reply, one per user.
 create table "better_supabase"."ai_message_feedback" (
-  "chat_id" uuid not null,
-  "message_id" text not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "rating" smallint not null constraint bsb_ai_message_feedback_rating_check check ("rating" in (-1, 1)),
-  "reason" text constraint bsb_ai_message_feedback_reason_check check (length("reason") <= 200),
-  "comment" text constraint bsb_ai_message_feedback_comment_check check (length("comment") <= 4000),
+  "chat_id"    uuid        not null,
+  "message_id" text        not null,
+  "user_id"    uuid        not null references auth.users (id) on delete cascade,
+  "rating"     smallint    not null constraint bsb_ai_message_feedback_rating_check
+    check ("rating" in (-1, 1)),
+  "reason"     text        constraint bsb_ai_message_feedback_reason_check
+    check (length("reason") <= 200),
+  "comment"    text        constraint bsb_ai_message_feedback_comment_check
+    check (length("comment") <= 4000),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id", "user_id"),
-  foreign key ("chat_id", "message_id") references "better_supabase"."ai_messages" ("chat_id", "id") on delete cascade
+  foreign key ("chat_id", "message_id") references "better_supabase"."ai_messages" ("chat_id", "id")
+    on delete cascade
 );
+
 create index ai_message_feedback_user_idx on "better_supabase"."ai_message_feedback" ("user_id");
-alter table "better_supabase"."ai_message_feedback" enable row level security;
+
+alter table "better_supabase"."ai_message_feedback"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_message_feedback" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_message_feedback" to service_role;
+
 grant select on "better_supabase"."ai_message_feedback" to authenticated;
+
 create policy bsb_ai_message_feedback_own_read on "better_supabase"."ai_message_feedback"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- That a person was shown a version of the notice that they talk to an AI
 -- system, and when. One row per chat, person and version.
 create table "better_supabase"."ai_notice_receipts" (
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "notice_version" text not null constraint bsb_ai_notice_receipts_notice_version_check check (length("notice_version") >= 1 and length("notice_version") <= 100),
-  "locale" text constraint bsb_ai_notice_receipts_locale_check check (length("locale") >= 2 and length("locale") <= 35),
-  "shown_at" timestamptz not null default now(),
+  "chat_id"        uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "user_id"        uuid        not null references auth.users (id) on delete cascade,
+  "notice_version" text        not null constraint bsb_ai_notice_receipts_notice_version_check
+    check (length("notice_version") >= 1 and length("notice_version") <= 100),
+  "locale"         text        constraint bsb_ai_notice_receipts_locale_check
+    check (length("locale") >= 2 and length("locale") <= 35),
+  "shown_at"       timestamptz not null default now(),
   primary key ("chat_id", "user_id", "notice_version")
 );
+
 create index ai_notice_receipts_user_idx on "better_supabase"."ai_notice_receipts" ("user_id");
-alter table "better_supabase"."ai_notice_receipts" enable row level security;
+
+alter table "better_supabase"."ai_notice_receipts"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_notice_receipts" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_notice_receipts" to service_role;
+
 grant select on "better_supabase"."ai_notice_receipts" to authenticated;
+
 create policy bsb_ai_notice_receipts_own_read on "better_supabase"."ai_notice_receipts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- A read-only link to one branch of a chat. Only the SHA-256 of the token is
 -- stored; the token is returned once.
 create table "better_supabase"."ai_chat_shares" (
-  "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "token_hash" text not null unique constraint bsb_ai_chat_shares_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
-  "leaf_id" text not null,
-  "created_by" uuid not null references auth.users (id) on delete cascade,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "chat_id"    uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "token_hash" text        not null unique constraint bsb_ai_chat_shares_token_hash_check
+    check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "leaf_id"    text        not null,
+  "created_by" uuid        not null references auth.users (id) on delete cascade,
   "created_at" timestamptz not null default now(),
   "revoked_at" timestamptz
 );
+
 create index ai_chat_shares_chat_idx on "better_supabase"."ai_chat_shares" ("chat_id");
+
 create index ai_chat_shares_created_by_idx on "better_supabase"."ai_chat_shares" ("created_by");
-alter table "better_supabase"."ai_chat_shares" enable row level security;
+
+alter table "better_supabase"."ai_chat_shares"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_chat_shares" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_chat_shares" to service_role;
 
 -- The live link of a chat: one row, whose salt makes the token
 -- <chat>.<sha256(salt || chat)>. Rotating the salt invalidates every old token.
 -- Only the SQL functions read the salt.
 create table "better_supabase"."ai_chat_links" (
-  "chat_id" uuid primary key references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "salt" text not null constraint bsb_ai_chat_links_salt_check check (length("salt") >= 16),
-  "created_by" uuid not null references auth.users (id) on delete cascade,
+  "chat_id"    uuid        primary key references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "salt"       text        not null constraint bsb_ai_chat_links_salt_check
+    check (length("salt") >= 16),
+  "created_by" uuid        not null references auth.users (id) on delete cascade,
   "rotated_at" timestamptz not null default now()
 );
+
 create index ai_chat_links_created_by_idx on "better_supabase"."ai_chat_links" ("created_by");
-alter table "better_supabase"."ai_chat_links" enable row level security;
+
+alter table "better_supabase"."ai_chat_links"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_chat_links" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_chat_links" to service_role;
 
 -- The models a tenant may pick, refreshed from the gateway. plans limits a
 -- model to tenants with one of those entitlements; empty means everyone.
 create table "better_supabase"."ai_model_catalog" (
-  "model_id" text primary key constraint bsb_ai_model_catalog_model_id_check check (length("model_id") >= 1 and length("model_id") <= 200),
-  "provider" text not null default '',
-  "name" text not null default '',
-  "pricing" jsonb not null default '{}',
-  "capabilities" jsonb not null default '{}',
-  "plans" text[] not null default '{}',
-  "enabled" boolean not null default true,
+  "model_id"     text        primary key constraint bsb_ai_model_catalog_model_id_check
+    check (length("model_id") >= 1 and length("model_id") <= 200),
+  "provider"     text        not null default '',
+  "name"         text        not null default '',
+  "pricing"      jsonb       not null default '{}',
+  "capabilities" jsonb       not null default '{}',
+  "plans"        text[]      not null default '{}',
+  "enabled"      boolean     not null default true,
   "refreshed_at" timestamptz not null default now()
 );
-alter table "better_supabase"."ai_model_catalog" enable row level security;
+
+alter table "better_supabase"."ai_model_catalog"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_model_catalog" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_model_catalog" to service_role;
 
 -- What moderation decided about an input, an output or a tool call.
 create table "better_supabase"."ai_moderation_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "chat_id"    uuid        references "better_supabase"."ai_chats" ("id") on delete set null,
   "message_id" text,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "stage" text not null constraint bsb_ai_moderation_events_stage_check check ("stage" in ('input', 'output', 'tool')),
-  "category" text not null constraint bsb_ai_moderation_events_category_check check (length("category") >= 1 and length("category") <= 100),
-  "score" real,
-  "action" text not null constraint bsb_ai_moderation_events_action_check check ("action" in ('allow', 'flag', 'redact', 'block')),
+  "user_id"    uuid        references auth.users (id) on delete set null,
+  "stage"      text        not null constraint bsb_ai_moderation_events_stage_check
+    check ("stage" in ('input', 'output', 'tool')),
+  "category"   text        not null constraint bsb_ai_moderation_events_category_check
+    check (length("category") >= 1 and length("category") <= 100),
+  "score"      real,
+  "action"     text        not null constraint bsb_ai_moderation_events_action_check
+    check ("action" in ('allow', 'flag', 'redact', 'block')),
   "created_at" timestamptz not null default now()
 );
-create index ai_moderation_events_tenant_idx on "better_supabase"."ai_moderation_events" ("tenant_id", "created_at" desc, "id" desc);
+
+create index ai_moderation_events_tenant_idx
+  on "better_supabase"."ai_moderation_events" ("tenant_id", "created_at" desc, "id" desc);
+
 create index ai_moderation_events_chat_idx on "better_supabase"."ai_moderation_events" ("chat_id");
+
 create index ai_moderation_events_user_idx on "better_supabase"."ai_moderation_events" ("user_id");
-alter table "better_supabase"."ai_moderation_events" enable row level security;
+
+alter table "better_supabase"."ai_moderation_events"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_moderation_events" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
 -- The progress of a long run, one row per step key, so a reload shows it. A
 -- step lives as long as its run, which outlives the chat.
 create table "better_supabase"."ai_run_steps" (
-  "id" uuid primary key default gen_random_uuid(),
-  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
-  "owner_id" uuid not null,
-  "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
-  "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
-  "status" text not null default 'running' constraint bsb_ai_run_steps_status_check check ("status" in ('running', 'done', 'error', 'skipped')),
-  "detail" jsonb not null default '{}' constraint bsb_ai_run_steps_detail_check check (jsonb_typeof("detail") = 'object'),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "run_id"     uuid        not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "chat_id"    uuid        references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id"   uuid        not null,
+  "step_key"   text        not null constraint bsb_ai_run_steps_step_key_check
+    check (length("step_key") >= 1 and length("step_key") <= 200),
+  "label"      text        not null constraint bsb_ai_run_steps_label_check
+    check (length("label") >= 1 and length("label") <= 300),
+  "status"     text        not null default 'running' constraint bsb_ai_run_steps_status_check
+    check ("status" in ('running', 'done', 'error', 'skipped')),
+  "detail"     jsonb       not null default '{}' constraint bsb_ai_run_steps_detail_check
+    check (jsonb_typeof("detail") = 'object'),
   "started_at" timestamptz not null default now(),
-  "ended_at" timestamptz,
+  "ended_at"   timestamptz,
   unique ("run_id", "step_key")
 );
+
 create index ai_run_steps_chat_idx on "better_supabase"."ai_run_steps" ("chat_id");
+
 create index ai_run_steps_owner_idx on "better_supabase"."ai_run_steps" ("owner_id");
-alter table "better_supabase"."ai_run_steps" enable row level security;
+
+alter table "better_supabase"."ai_run_steps"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_run_steps" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_run_steps" to service_role;
+
 grant select on "better_supabase"."ai_run_steps" to authenticated;
+
 create policy bsb_ai_run_steps_owner_read on "better_supabase"."ai_run_steps"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 -- What a coding-agent harness needs to pick up a chat again: its resume and
 -- continue state; its sandbox is a row in ai_sandboxes. lock_holder and lock_expires_at
 -- keep two turns from driving one sandbox. Experimental.
 create table "better_supabase"."ai_harness_sessions" (
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "harness_id" text not null constraint bsb_ai_harness_sessions_harness_id_check check (length("harness_id") >= 1 and length("harness_id") <= 200),
-  "owner_id" uuid not null,
-  "resume_state" jsonb,
-  "continue_state" jsonb,
-  "status" text not null default 'active' constraint bsb_ai_harness_sessions_status_check check ("status" in ('active', 'idle', 'stopped', 'error')),
-  "lock_holder" text constraint bsb_ai_harness_sessions_lock_holder_check check (length("lock_holder") <= 200),
+  "chat_id"         uuid        not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "harness_id"      text        not null constraint bsb_ai_harness_sessions_harness_id_check
+    check (length("harness_id") >= 1 and length("harness_id") <= 200),
+  "owner_id"        uuid        not null,
+  "resume_state"    jsonb,
+  "continue_state"  jsonb,
+  "status"          text        not null default 'active'
+    constraint bsb_ai_harness_sessions_status_check
+    check ("status" in ('active', 'idle', 'stopped', 'error')),
+  "lock_holder"     text        constraint bsb_ai_harness_sessions_lock_holder_check
+    check (length("lock_holder") <= 200),
   "lock_expires_at" timestamptz,
-  "last_active_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "last_active_at"  timestamptz not null default now(),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   primary key ("chat_id", "harness_id")
 );
+
 create index ai_harness_sessions_owner_idx on "better_supabase"."ai_harness_sessions" ("owner_id");
-create index ai_harness_sessions_idle_idx on "better_supabase"."ai_harness_sessions" ("last_active_at") where "status" = 'active';
-alter table "better_supabase"."ai_harness_sessions" enable row level security;
+
+create index ai_harness_sessions_idle_idx
+  on "better_supabase"."ai_harness_sessions" ("last_active_at")
+  where "status" = 'active';
+
+alter table "better_supabase"."ai_harness_sessions"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_harness_sessions" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_harness_sessions" to service_role;
+
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
@@ -494,69 +772,109 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- changes and handoffs, one row per event with a sequence per run. Only the
 -- server records events; event_key makes a retried record a no-op.
 create table "better_supabase"."ai_run_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
-  "owner_id" uuid not null,
-  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
-  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
-  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
-  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
-  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
-  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
-  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "run_id"       uuid        not null references "better_supabase"."ai_runs" ("id")
+    on delete cascade,
+  "tenant_id"    uuid,
+  "chat_id"      uuid        references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id"     uuid        not null,
+  "seq"          integer     not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind"         text        not null constraint bsb_ai_run_events_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key"    text        constraint bsb_ai_run_events_event_key_check
+    check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id"     text        constraint bsb_ai_run_events_agent_id_check
+    check (length("agent_id") <= 200),
+  "tool"         text        constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text        constraint bsb_ai_run_events_tool_call_id_check
+    check (length("tool_call_id") <= 200),
+  "payload"      jsonb       not null default '{}' constraint bsb_ai_run_events_payload_check
+    check (jsonb_typeof("payload") = 'object'),
+  "created_at"   timestamptz not null default now(),
   unique ("run_id", "seq")
 );
-create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+
+create unique index ai_run_events_key_idx
+  on "better_supabase"."ai_run_events" ("run_id", "event_key")
+  where "event_key" is not null;
+
 create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
-create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+
+create index ai_run_events_tenant_idx
+  on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+
 create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
-create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
-alter table "better_supabase"."ai_run_events" enable row level security;
+
+create index ai_run_events_tool_call_idx
+  on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+
+alter table "better_supabase"."ai_run_events"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_run_events" to service_role;
+
 grant select on "better_supabase"."ai_run_events" to authenticated;
+
 create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 -- An agent handing a run over to another agent. record_ai_run_handoff also
 -- records a handoff event, so the handoff has its place in the run's order.
 create table "better_supabase"."ai_run_handoffs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "owner_id" uuid not null,
-  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
-  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
-  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
-  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "created_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "run_id"        uuid        not null references "better_supabase"."ai_runs" ("id")
+    on delete cascade,
+  "tenant_id"     uuid,
+  "owner_id"      uuid        not null,
+  "from_agent_id" text        constraint bsb_ai_run_handoffs_from_agent_id_check
+    check (length("from_agent_id") <= 200),
+  "to_agent_id"   text        not null constraint bsb_ai_run_handoffs_to_agent_id_check
+    check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason"        text        constraint bsb_ai_run_handoffs_reason_check
+    check (length("reason") <= 2000),
+  "metadata"      jsonb       not null default '{}' constraint bsb_ai_run_handoffs_metadata_check
+    check (jsonb_typeof("metadata") = 'object'),
+  "created_at"    timestamptz not null default now()
 );
+
 create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+
 create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
-create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
-alter table "better_supabase"."ai_run_handoffs" enable row level security;
+
+create index ai_run_handoffs_tenant_idx
+  on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+
+alter table "better_supabase"."ai_run_handoffs"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+
 grant all on "better_supabase"."ai_run_handoffs" to service_role;
+
 grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+
 create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
 -- who takes part in a shared chat: a participant, a member of a participating
 -- team or a customer with guest access. A private chat is its owner's alone.
-create or replace function "better_supabase"."ai_chat_can_read"(chat uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_chat_can_read" (
+  chat uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."ai_chats" x
     where x."id" = ai_chat_can_read.chat
@@ -568,17 +886,25 @@ as $$
       )
   );
 $$;
+
 revoke execute on function "better_supabase"."ai_chat_can_read"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."ai_chat_can_read"(uuid) to authenticated, service_role;
 
 -- Sends a payload-free event to a chat's topic and, with list, to its
 -- owner's sidebar topic.
-create or replace function "better_supabase"."ai_chat_notify"(chat uuid, owner uuid, event text, payload jsonb, list boolean)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_chat_notify" (
+  chat    uuid,
+  owner   uuid,
+  event   text,
+  payload jsonb,
+  list    boolean
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_payload jsonb := coalesce(payload, '{}'::jsonb) || jsonb_build_object('chatId', chat);
 begin
@@ -591,7 +917,10 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."ai_chat_notify"(uuid, uuid, text, jsonb, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_chat_notify"(uuid, uuid, text, jsonb, boolean)
+  from public, anon, authenticated;
 
 -- Creates a chat for the caller in a tenant ('ai_chat.create'). fields may set
 -- id (a client-generated uuid, so a retry returns the same chat), title,
@@ -599,12 +928,15 @@ revoke execute on function "better_supabase"."ai_chat_notify"(uuid, uuid, text, 
 -- shared) and is_temporary; the service
 -- role also sets owner_id. Temporary chats expire after
 -- 1 day and stay out of the sidebar.
-create or replace function "better_supabase"."create_ai_chat"(tenant uuid, fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_ai_chat" (
+  tenant uuid,
+  fields jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_fields jsonb := coalesce(create_ai_chat.fields, '{}'::jsonb);
@@ -741,18 +1073,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_ai_chat"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_ai_chat"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_ai_chat"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes the caller's chat. fields may set title, model, project_id,
 -- agent_id, mode, visibility (organization needs 'ai_chat.share'), pinned,
 -- archived, and is_temporary = false to keep a temporary chat.
-create or replace function "better_supabase"."update_ai_chat"(chat uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_ai_chat" (
+  chat   uuid,
+  fields jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_fields jsonb := coalesce(update_ai_chat.fields, '{}'::jsonb);
@@ -797,16 +1136,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_ai_chat"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_ai_chat"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_ai_chat"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a chat with its messages; its owner, the service role or 'ai_chat.manage'.
-create or replace function "better_supabase"."delete_ai_chat"(chat uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_chat" (
+  chat uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_chats";
 begin
@@ -825,16 +1170,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_ai_chat"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_ai_chat"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_ai_chat"(chat uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_chat" (
+  chat uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_chats";
 begin
@@ -845,19 +1194,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_ai_chat"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_ai_chat"(uuid) to authenticated, service_role;
 
 -- The caller's chats and the chats they take part in, newest activity first:
 -- { items, next }. Pass next as after for the following page. search matches titles and message text;
 -- temporary chats never show.
-create or replace function "better_supabase"."list_ai_chats"(tenant uuid default null, search text default null, project uuid default null, pinned boolean default null, archived boolean default false, after text default null, size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_chats" (
+  tenant   uuid    default null,
+  search   text    default null,
+  project  uuid    default null,
+  pinned   boolean default null,
+  archived boolean default false,
+  after    text    default null,
+  size     integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_uid uuid := auth.uid();
@@ -904,17 +1263,27 @@ begin
   return jsonb_build_object('items', v_items, 'next', v_next);
 end;
 $$;
-revoke execute on function "better_supabase"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer)
+  to authenticated, service_role;
 
 -- Creates a project (id null, needs 'ai_chat.create') or changes the caller's
 -- own. fields may set name, instructions, default_model, pinned, archived.
-create or replace function "better_supabase"."upsert_ai_project"(id uuid, tenant uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_project" (
+  id     uuid,
+  tenant uuid,
+  fields jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_fields jsonb := coalesce(upsert_ai_project.fields, '{}'::jsonb);
@@ -953,16 +1322,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'name', v_row."name", 'instructions', v_row."instructions", 'default_model', v_row."default_model", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_project"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_ai_project"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_ai_project"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_ai_project"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes the caller's project; its chats stay, outside any project.
-create or replace function "better_supabase"."delete_ai_project"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_project" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -974,21 +1351,27 @@ begin
   return v_count > 0;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_ai_project"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_ai_project"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_ai_projects"(tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_projects" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'name', x."name", 'instructions', x."instructions", 'default_model', x."default_model", 'pinned', x."pinned", 'archived_at', x."archived_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."pinned" desc, x."updated_at" desc), '[]'::jsonb)
   from "better_supabase"."ai_projects" x
   where x."owner_id" = (select auth.uid()) and (x."tenant_id" = list_ai_projects.tenant or (x."tenant_id" is null and list_ai_projects.tenant is null));
 $$;
+
 revoke execute on function "better_supabase"."list_ai_projects"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenticated, service_role;
 
 -- The caller's chats and the chats they take part in, in a tenant, as a keyset
@@ -997,13 +1380,16 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
 -- paged, total, totalCap }. Temporary chats never show.
-create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_ai_chats" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_uid uuid := auth.uid();
@@ -1305,21 +1691,28 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_ai_chats"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The caller's projects in a tenant as a keyset page (ADR 1077), pinned first,
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
 -- limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_ai_projects" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_uid uuid := (select auth.uid());
@@ -1538,33 +1931,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_ai_projects"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_ai_projects"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_ai_projects"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One of the caller's projects, or null.
-create or replace function "better_supabase"."get_ai_project"(id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_project" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'name', x."name", 'instructions', x."instructions", 'default_model', x."default_model", 'pinned', x."pinned", 'archived_at', x."archived_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."ai_projects" x
   where x."id" = get_ai_project.id and x."owner_id" = (select auth.uid())
 $$;
-revoke execute on function "better_supabase"."get_ai_project"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_ai_project"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_ai_project"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_ai_project"(uuid) to authenticated, service_role;
 
 -- The chats about one record that the caller reads, most recent first, at
 -- most size (50 by default, 200 at most). Temporary chats stay out.
-create or replace function "better_supabase"."list_ai_chats_for_subject"(tenant uuid, subject_type text, subject_id text, size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_chats_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  size         integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organization_id', y."tenant_id", 'owner_id', y."owner_id", 'project_id', y."project_id", 'agent_id', y."agent_id", 'subject_type', y."subject_type", 'subject_id', y."subject_id", 'title', y."title", 'model', y."model", 'visibility', y."visibility", 'mode', y."mode", 'pinned', y."pinned", 'archived_at', y."archived_at", 'is_temporary', y."is_temporary", 'expires_at', y."expires_at", 'current_leaf_id', y."current_leaf_id", 'active_stream_id', y."active_stream_id", 'active_run_id', y."active_run_id", 'last_message_at', y."last_message_at", 'created_at', y."created_at", 'updated_at', y."updated_at") order by y."last_message_at" desc, y."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."ai_chats" x
@@ -1577,17 +1982,27 @@ as $$
     limit least(greatest(coalesce(list_ai_chats_for_subject.size, 50), 1), 200)
   ) y;
 $$;
-revoke execute on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_chats_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."ai_chat_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_chat_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1605,18 +2020,27 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."ai_chat_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."ai_chat_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
 
+revoke execute
+  on function "better_supabase"."ai_chat_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."ai_chat_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Adds someone to a chat, or changes their role: viewer or editor. The
 -- chat's owner with 'ai_chat.share', or the service role.
-create or replace function "better_supabase"."create_ai_chat_participant"(chat uuid, participant uuid, participant_role text default 'viewer', fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_ai_chat_participant" (
+  chat             uuid,
+  participant      uuid,
+  participant_role text  default 'viewer',
+  fields           jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1653,17 +2077,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'contact_id', v_row."contact_id", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_ai_chat_participant"(uuid, uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_ai_chat_participant"(uuid, uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_ai_chat_participant"(uuid, uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_ai_chat_participant"(uuid, uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Removes someone from a chat: the chat's owner, the service role, or the
 -- participant leaving. Returns whether they took part.
-create or replace function "better_supabase"."delete_ai_chat_participant"(chat uuid, participant uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_chat_participant" (
+  chat        uuid,
+  participant uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_owner uuid;
@@ -1689,18 +2122,26 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_ai_chat_participant"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_ai_chat_participant"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_ai_chat_participant"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_ai_chat_participant"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The people who take part in a chat, for anyone who reads it: the owner
 -- first (role owner), then the rest oldest first.
-create or replace function "better_supabase"."list_ai_chat_participants"(chat uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_chat_participants" (
+  chat uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not "better_supabase"."ai_chat_can_read"(list_ai_chat_participants.chat) then
     raise exception 'No chat %', list_ai_chat_participants.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
@@ -1716,8 +2157,12 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_ai_chat_participants"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_ai_chat_participants"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_chat_participants"(uuid)
+  to authenticated, service_role;
 
 -- Adds a team (every member reads the chat), a customer (a user with guest
 -- access to the chat), an external email (reads only through the live link)
@@ -1726,12 +2171,17 @@ grant execute on function "better_supabase"."list_ai_chat_participants"(uuid) to
 -- external or contact; party is the team id, the customer's user id, the
 -- email or the contact's id. A chat with a team, customer or external email
 -- becomes shared.
-create or replace function "better_supabase"."create_ai_chat_party"(chat uuid, party_kind text, party text, participant_role text default 'viewer')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_ai_chat_party" (
+  chat             uuid,
+  party_kind       text,
+  party            text,
+  participant_role text default 'viewer'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1808,17 +2258,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'kind', v_row."kind", 'team_id', v_row."team_id", 'customer_id', v_row."customer_id", 'email', v_row."email", 'contact_id', v_row."contact_id", 'role', v_row."role", 'added_by', v_row."added_by", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_ai_chat_party"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_ai_chat_party"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_ai_chat_party"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_ai_chat_party"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Removes a team, customer or external email from a chat: its owner or the
 -- service role. Returns whether the party took part.
-create or replace function "better_supabase"."delete_ai_chat_party"(chat uuid, party_kind text, party text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ai_chat_party" (
+  chat       uuid,
+  party_kind text,
+  party      text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1842,18 +2302,26 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_ai_chat_party"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."delete_ai_chat_party"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_ai_chat_party"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_ai_chat_party"(uuid, text, text)
+  to authenticated, service_role;
 
 -- For each chat the caller reads: its people with the owner first, how many
 -- teams take part and whether it has a live link.
-create or replace function "better_supabase"."ai_chat_share_summaries"(chats uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_chat_share_summaries" (
+  chats uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'chat_id', x."id",
     'users', (
@@ -1872,19 +2340,25 @@ as $$
   where x."id" = any (coalesce(ai_chat_share_summaries.chats, '{}'::uuid[]))
     and "better_supabase"."ai_chat_can_read"(x."id");
 $$;
+
 revoke execute on function "better_supabase"."ai_chat_share_summaries"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."ai_chat_share_summaries"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."ai_chat_share_summaries"(uuid[])
+  to authenticated, service_role;
 
 -- The live link of a chat: its owner, or the service role, creates it once
 -- and gets { chat_id, token } again on every call. Anyone holding the token
 -- reads the chat's active branch through get_ai_chat_by_link. The chat
 -- becomes shared; making it private again turns the link off.
-create or replace function "better_supabase"."create_ai_chat_link"(chat uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_ai_chat_link" (
+  chat uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1910,17 +2384,23 @@ begin
   return jsonb_build_object('chat_id', v_chat.id, 'token', v_chat.id::text || '.' || encode(extensions.digest(convert_to(v_salt || v_chat.id::text, 'utf8'), 'sha256'), 'hex'));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_ai_chat_link"(uuid) from public, anon;
-grant execute on function "better_supabase"."create_ai_chat_link"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_ai_chat_link"(uuid)
+  to authenticated, service_role;
 
 -- Gives the link a new salt, so every token handed out before fails, and
 -- returns the new one.
-create or replace function "better_supabase"."rotate_ai_chat_link"(chat uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rotate_ai_chat_link" (
+  chat uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1945,16 +2425,22 @@ begin
   return jsonb_build_object('chat_id', v_chat.id, 'token', v_chat.id::text || '.' || encode(extensions.digest(convert_to(v_salt || v_chat.id::text, 'utf8'), 'sha256'), 'hex'));
 end;
 $$;
+
 revoke execute on function "better_supabase"."rotate_ai_chat_link"(uuid) from public, anon;
-grant execute on function "better_supabase"."rotate_ai_chat_link"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rotate_ai_chat_link"(uuid)
+  to authenticated, service_role;
 
 -- Removes the link. Returns whether the chat had one.
-create or replace function "better_supabase"."revoke_ai_chat_link"(chat uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_ai_chat_link" (
+  chat uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat record;
@@ -1971,19 +2457,25 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_ai_chat_link"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_ai_chat_link"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_ai_chat_link"(uuid)
+  to authenticated, service_role;
 
 -- The chat and its active branch for a live link token, for anyone holding
 -- it: { chat, leaf_id, messages }, or null when the token is unknown, was
 -- rotated or revoked, or the chat is private again.
-create or replace function "better_supabase"."get_ai_chat_by_link"(token text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_chat_by_link" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -2010,19 +2502,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_ai_chat_by_link"(text) from public;
-grant execute on function "better_supabase"."get_ai_chat_by_link"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_ai_chat_by_link"(text)
+  to anon, authenticated, service_role;
 
 -- The branch that ends at leaf, root first, with each message's place among
 -- its siblings (sibling_index of sibling_count) for the "2 / 3" arrows. No
 -- permission check: callers check first.
-create or replace function "better_supabase"."ai_message_path_of"(chat uuid, leaf text, include_native boolean)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_message_path_of" (
+  chat           uuid,
+  leaf           text,
+  include_native boolean
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with recursive up as (
     select x.*, 0 as depth from "better_supabase"."ai_messages" x
     where x."chat_id" = ai_message_path_of.chat and x."id" = ai_message_path_of.leaf
@@ -2040,16 +2540,23 @@ as $$
   ), '[]'::jsonb)
   from up;
 $$;
-revoke execute on function "better_supabase"."ai_message_path_of"(uuid, text, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_message_path_of"(uuid, text, boolean)
+  from public, anon, authenticated;
 
 -- The branch the chat shows (or the one ending at leaf), root first.
-create or replace function "better_supabase"."ai_message_path"(chat uuid, leaf text default null, include_native boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_message_path" (
+  chat           uuid,
+  leaf           text    default null,
+  include_native boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_leaf text;
 begin
@@ -2063,17 +2570,26 @@ begin
   return "better_supabase"."ai_message_path_of"(ai_message_path.chat, v_leaf, coalesce(ai_message_path.include_native, false));
 end;
 $$;
-revoke execute on function "better_supabase"."ai_message_path"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."ai_message_path"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ai_message_path"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ai_message_path"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- The versions of a message (same parent), oldest first.
-create or replace function "better_supabase"."ai_message_siblings"(chat uuid, message_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_message_siblings" (
+  chat       uuid,
+  message_id text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent text;
 begin
@@ -2092,17 +2608,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."ai_message_siblings"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."ai_message_siblings"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."ai_message_siblings"(uuid, text)
+  to authenticated, service_role;
 
 -- Shows the branch through message_id: the chat's leaf becomes the newest
 -- descendant of message_id, following the latest child at each turn.
-create or replace function "better_supabase"."switch_ai_branch"(chat uuid, message_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."switch_ai_branch" (
+  chat       uuid,
+  message_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_chat "better_supabase"."ai_chats";
   v_leaf text;
@@ -2134,8 +2657,12 @@ begin
   return jsonb_build_object('leaf_id', v_leaf);
 end;
 $$;
+
 revoke execute on function "better_supabase"."switch_ai_branch"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."switch_ai_branch"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."switch_ai_branch"(uuid, text)
+  to authenticated, service_role;
 
 -- Stores the user's message. trigger 'submit-message' appends message under
 -- the chat's leaf, or, with message_id, as a new version of that message.
@@ -2144,12 +2671,17 @@ grant execute on function "better_supabase"."switch_ai_branch"(uuid, text) to au
 -- 'regenerate-message' stores nothing and moves the leaf to the user
 -- message whose reply is regenerated. Returns { message_id, parent_id,
 -- created }; the reply goes under message_id (or parent_id on regenerate).
-create or replace function "better_supabase"."append_ai_user_message"(chat uuid, message jsonb, trigger text default 'submit-message', message_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."append_ai_user_message" (
+  chat       uuid,
+  message    jsonb,
+  trigger    text  default 'submit-message',
+  message_id text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -2211,19 +2743,34 @@ begin
   return jsonb_build_object('message_id', v_id, 'parent_id', v_parent, 'created', true);
 end;
 $$;
-revoke execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb, text, text) from public, anon;
-grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."append_ai_user_message"(uuid, jsonb, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."append_ai_user_message"(uuid, jsonb, text, text)
+  to authenticated, service_role;
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
 -- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
 -- https, and moves the leaf to the reply.
-create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_assistant_message" (
+  chat      uuid,
+  message   jsonb,
+  parent_id text,
+  status    text  default 'complete',
+  model     text  default null,
+  format    text  default 'canonical',
+  native    jsonb default null,
+  run       uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -2283,8 +2830,18 @@ begin
   return jsonb_build_object('message_id', v_id, 'parent_id', upsert_ai_assistant_message.parent_id, 'created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb,
+    uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb,
+    uuid)
+  to service_role;
 
 -- Claims the chat for one reply stream (the service role only). A claim
 -- held by a run that ended, whose stream closed, or that started more than
@@ -2293,12 +2850,19 @@ grant execute on function "better_supabase"."upsert_ai_assistant_message"(uuid, 
 -- external_run_id is the durable engine's own run id, such as a Workflow
 -- SDK run, so stop and resume can reach that run.
 
-create or replace function "better_supabase"."claim_ai_chat_stream"(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_ai_chat_stream" (
+  chat            uuid,
+  stream          text,
+  model           text default null,
+  message_id      text default null,
+  engine          text default 'ai-sdk',
+  external_run_id text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -2338,19 +2902,33 @@ begin
   return jsonb_build_object('claimed', true, 'stream_id', claim_ai_chat_stream.stream, 'run_id', v_run_id);
 end;
 $$;
-revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text)
+  to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
 -- records the run's status, usage, gateway generation id and cost. The typed
 -- columns (provider, response_model, finish_reason and the token counts) are
 -- copied from the usage keys of the same names.
-create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_ai_chat_stream" (
+  chat           uuid,
+  stream         text,
+  status         text   default 'completed',
+  usage          jsonb  default null,
+  generation_id  text   default null,
+  error          text   default null,
+  cost_micro_usd bigint default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_status text := coalesce(release_ai_chat_stream.status, 'completed');
@@ -2408,18 +2986,28 @@ begin
   return coalesce(v_found, false);
 end;
 $$;
-revoke execute on function "better_supabase"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint)
+  to service_role;
 
 -- Asks the active reply to stop: the run turns cancel_requested and the
 -- stream's cancel flag is set, which the writer reads on its next append.
 -- Returns { stream_id, run_id }, or null when nothing is streaming.
-create or replace function "better_supabase"."request_ai_chat_stop"(chat uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_ai_chat_stop" (
+  chat uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_chat "better_supabase"."ai_chats";
 begin
@@ -2440,18 +3028,27 @@ begin
   return jsonb_build_object('stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
-grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_ai_chat_stop"(uuid)
+  to authenticated, service_role;
 
 -- Records the cost the gateway reported later, on the run run or else on the
 -- runs of the generation id, and copies the typed usage columns from the usage
 -- keys it carries. With the usage block it meters the cost once per run.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_ai_run_cost" (
+  generation_id  text,
+  cost_micro_usd bigint,
+  usage          jsonb  default null,
+  run            uuid   default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_runs";
   v_found boolean := false;
@@ -2492,18 +3089,27 @@ begin
   return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid)
+  to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
 -- run_id, message_id and signature. A retry returns the stored row.
-create or replace function "better_supabase"."record_ai_tool_approval"(chat uuid, approval jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_tool_approval" (
+  chat     uuid,
+  approval jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -2541,17 +3147,25 @@ begin
   return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
 -- Records the decision on a waiting tool call, once; decide_ai_tool_approval and the approvals module call it after their own checks.
 -- Repeating the same decision returns the row.
-create or replace function "better_supabase"."apply_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_ai_tool_approval" (
+  approval_id text,
+  approved    boolean,
+  reason      text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."ai_tool_approvals";
@@ -2594,16 +3208,21 @@ begin
   return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text)
+  from public, anon, authenticated;
 
 -- Whether the caller may decide the waiting tool call: the chat's owner.
-create or replace function "better_supabase"."ai_tool_approval_approvable"(approval_id text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_tool_approval_approvable" (
+  approval_id text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
@@ -2611,17 +3230,24 @@ begin
   return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
-revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_tool_approval_approvable"(text)
+  from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
 -- Repeating the same decision returns the row. An agent or OAuth client acting
 -- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
-create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_ai_tool_approval" (
+  approval_id text,
+  approved    boolean,
+  reason      text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."ai_tool_approvals";
@@ -2637,17 +3263,26 @@ begin
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
 end;
 $$;
-revoke execute on function "better_supabase"."decide_ai_tool_approval"(text, boolean, text) from public, anon;
-grant execute on function "better_supabase"."decide_ai_tool_approval"(text, boolean, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_ai_tool_approval"(text, boolean, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_ai_tool_approval"(text, boolean, text)
+  to authenticated, service_role;
 
 -- A chat's approvals, oldest first; ids narrows them.
-create or replace function "better_supabase"."get_ai_tool_approvals"(chat uuid, ids text[] default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_tool_approvals" (
+  chat uuid,
+  ids  text[] default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not "better_supabase"."ai_chat_can_read"(get_ai_tool_approvals.chat) then
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
@@ -2660,19 +3295,26 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
-grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_ai_tool_approvals"(uuid, text[])
+  to authenticated, service_role;
 
 -- Uses an approved tool call once, right before the tool runs (the service
 -- role only). input is the input the tool is about to run with: its
 -- fingerprint must match the approved one, so an approval never covers a call
 -- whose input changed.
-create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consume_ai_tool_approval" (
+  approval_id text,
+  input       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."ai_tool_approvals";
@@ -2700,18 +3342,26 @@ begin
   return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."consume_ai_tool_approval"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
 -- so an agent can't turn its own approvals off.
-create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_ai_tool_policy" (
+  tenant uuid,
+  tool   text,
+  policy text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2752,17 +3402,25 @@ begin
   return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_tool_policy"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_ai_tool_policy"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_ai_tool_policy"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_ai_tool_policy"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A tenant's tool rules as { tool: policy }, for members ('ai_chat.read').
-create or replace function "better_supabase"."ai_tool_policies_for"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_tool_policies_for" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', ai_tool_policies_for.tenant, 'ai_chat.read'), false)) then
     return '{}'::jsonb;
@@ -2773,17 +3431,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."ai_tool_policies_for"(uuid) from public, anon;
-grant execute on function "better_supabase"."ai_tool_policies_for"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."ai_tool_policies_for"(uuid)
+  to authenticated, service_role;
 
 -- Records a question for the user (the service role only): input holds
 -- question and optionally schema (a JSON Schema), run_id and tool_call_id.
-create or replace function "better_supabase"."open_ai_pending_input"(chat uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_ai_pending_input" (
+  chat  uuid,
+  input jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_chat "better_supabase"."ai_chats";
   v_row "better_supabase"."ai_pending_inputs";
@@ -2806,17 +3471,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'tool_call_id', v_row."tool_call_id", 'question', v_row."question", 'schema', v_row."schema", 'answer', v_row."answer", 'answered_at', v_row."answered_at", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."open_ai_pending_input"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."open_ai_pending_input"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."open_ai_pending_input"(uuid, jsonb) to service_role;
 
 -- Answers a question once; the chat's owner or the service role.
 -- @bsb-human-only
-create or replace function "better_supabase"."answer_ai_pending_input"(id uuid, answer jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."answer_ai_pending_input" (
+  id     uuid,
+  answer jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_pending_inputs";
 begin
@@ -2840,17 +3512,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'tool_call_id', v_row."tool_call_id", 'question', v_row."question", 'schema', v_row."schema", 'answer', v_row."answer", 'answered_at', v_row."answered_at", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."answer_ai_pending_input"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."answer_ai_pending_input"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."answer_ai_pending_input"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."answer_ai_pending_input"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Rates a reply: 1 or -1, with an optional reason and comment; rating null
 -- removes the caller's rating. Anyone who can read the chat may rate.
-create or replace function "better_supabase"."rate_ai_message"(chat uuid, message_id text, rating integer, reason text default null, comment text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rate_ai_message" (
+  chat       uuid,
+  message_id text,
+  rating     integer,
+  reason     text    default null,
+  comment    text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2874,19 +3558,29 @@ begin
   return jsonb_build_object('chat_id', rate_ai_message.chat, 'message_id', rate_ai_message.message_id, 'rating', rate_ai_message.rating, 'reason', rate_ai_message.reason, 'comment', rate_ai_message.comment);
 end;
 $$;
-revoke execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) from public, anon;
-grant execute on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rate_ai_message"(uuid, text, integer, text, text)
+  to authenticated, service_role;
 
 -- Records that the caller was shown a version of the AI notice in a chat they
 -- can read. The first time stands: a second call returns the same receipt. Only
 -- a person sees a notice, so an agent acting for them leaves no receipt.
 -- @bsb-human-only
-create or replace function "better_supabase"."record_ai_notice"(chat uuid, version text, locale text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_notice" (
+  chat    uuid,
+  version text,
+  locale  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ai_notice_receipts";
@@ -2914,34 +3608,45 @@ begin
   return jsonb_build_object('chat_id', v_row."chat_id", 'user_id', v_row."user_id", 'version', v_row."notice_version", 'locale', v_row."locale", 'shown_at', v_row."shown_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_ai_notice"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."record_ai_notice"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_ai_notice"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The receipts of a chat, oldest first: the caller's own, or everyone's for
 -- the service role.
-create or replace function "better_supabase"."list_ai_notices"(chat uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_notices" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('chat_id', x."chat_id", 'user_id', x."user_id", 'version', x."notice_version", 'locale', x."locale", 'shown_at', x."shown_at") order by x."shown_at", x."user_id", x."notice_version"), '[]'::jsonb)
   from "better_supabase"."ai_notice_receipts" x
   where x."chat_id" = list_ai_notices.chat and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."user_id" = auth.uid());
 $$;
+
 revoke execute on function "better_supabase"."list_ai_notices"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_ai_notices"(uuid) to authenticated, service_role;
 
 -- Upserts models from the gateway (the service role only): models is an
 -- array, or an object whose models key holds one. Each element holds id, and optionally provider, name, pricing, capabilities, plans and
 -- enabled. prune deletes the models missing from the list.
-create or replace function "better_supabase"."upsert_ai_models"(models jsonb, prune boolean default false)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_models" (
+  models jsonb,
+  prune  boolean default false
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
   v_models jsonb := case jsonb_typeof(upsert_ai_models.models)
@@ -2978,18 +3683,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_models"(jsonb, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."upsert_ai_models"(jsonb, boolean)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."upsert_ai_models"(jsonb, boolean) to service_role;
 
 -- The models a tenant may pick: enabled ones with no plans, and, with the
 -- entitlements module, those whose plans the tenant holds.
-create or replace function "better_supabase"."allowed_ai_models"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."allowed_ai_models" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := allowed_ai_models.tenant;
 begin
@@ -3003,18 +3714,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."allowed_ai_models"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."allowed_ai_models"(uuid) to authenticated, service_role;
 
 -- Records a moderation decision (the service role only): event holds
 -- organization_id, stage, category, action and optionally chat_id,
 -- message_id, user_id and score.
-create or replace function "better_supabase"."record_ai_moderation_event"(event jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_moderation_event" (
+  event jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_moderation_events";
 begin
@@ -3036,17 +3751,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'chat_id', v_row."chat_id", 'message_id', v_row."message_id", 'user_id', v_row."user_id", 'stage', v_row."stage", 'category', v_row."category", 'score', v_row."score", 'action', v_row."action", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_moderation_event"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ai_moderation_event"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ai_moderation_event"(jsonb) to service_role;
 
 -- A tenant's moderation decisions, newest first ('ai_chat.moderate').
-create or replace function "better_supabase"."list_ai_moderation_events"(tenant uuid, size integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_moderation_events" (
+  tenant uuid,
+  size   integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_ai_moderation_events.tenant, 'ai_chat.moderate'), false)) then
     raise exception 'You may not review moderation here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -3062,16 +3784,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_ai_moderation_events"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_moderation_events"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_moderation_events"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_moderation_events"(uuid, integer)
+  to authenticated, service_role;
 
 -- Deletes expired temporary chats, at most batch per call.
-create or replace function "better_supabase"."purge_ai_chats"(batch integer default 1000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_ai_chats" (
+  batch integer default 1000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -3089,54 +3819,87 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_ai_chats"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_ai_chats"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_ai_chats"(integer) to service_role;
 
 -- Sandboxes and provider containers a chat started, harness sessions'
 -- included, so one idle-stop claim stops the ones nobody used for
 -- idle_seconds or past expires_at.
 create table "better_supabase"."ai_sandboxes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "chat_id" uuid,
-  "harness_id" text constraint bsb_ai_sandboxes_harness_id_check check (length("harness_id") >= 1 and length("harness_id") <= 200),
-  "provider" text not null constraint bsb_ai_sandboxes_provider_check check ("provider" ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
-  "sandbox_id" text not null constraint bsb_ai_sandboxes_sandbox_id_check check (length("sandbox_id") >= 1 and length("sandbox_id") <= 200),
-  "container_id" text constraint bsb_ai_sandboxes_container_id_check check (length("container_id") <= 200),
-  "status" text not null default 'running' constraint bsb_ai_sandboxes_status_check check ("status" in ('running', 'stopping', 'stopped')),
-  "metadata" jsonb not null default '{}' constraint bsb_ai_sandboxes_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "idle_seconds" integer not null default 600 constraint bsb_ai_sandboxes_idle_seconds_check check ("idle_seconds" > 0),
-  "error" text constraint bsb_ai_sandboxes_error_check check (length("error") <= 4000),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "user_id"      uuid        references auth.users (id) on delete cascade,
+  "chat_id"      uuid,
+  "harness_id"   text        constraint bsb_ai_sandboxes_harness_id_check
+    check (length("harness_id") >= 1 and length("harness_id") <= 200),
+  "provider"     text        not null constraint bsb_ai_sandboxes_provider_check
+    check ("provider" ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
+  "sandbox_id"   text        not null constraint bsb_ai_sandboxes_sandbox_id_check
+    check (length("sandbox_id") >= 1 and length("sandbox_id") <= 200),
+  "container_id" text        constraint bsb_ai_sandboxes_container_id_check
+    check (length("container_id") <= 200),
+  "status"       text        not null default 'running' constraint bsb_ai_sandboxes_status_check
+    check ("status" in ('running', 'stopping', 'stopped')),
+  "metadata"     jsonb       not null default '{}' constraint bsb_ai_sandboxes_metadata_check
+    check (jsonb_typeof("metadata") = 'object'),
+  "idle_seconds" integer     not null default 600 constraint bsb_ai_sandboxes_idle_seconds_check
+    check ("idle_seconds" > 0),
+  "error"        text        constraint bsb_ai_sandboxes_error_check
+    check (length("error") <= 4000),
   "last_used_at" timestamptz not null default now(),
-  "expires_at" timestamptz,
-  "stopped_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "expires_at"   timestamptz,
+  "stopped_at"   timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("provider", "sandbox_id")
 );
-create index ai_sandboxes_open_idx on "better_supabase"."ai_sandboxes" ("last_used_at") where "status" <> 'stopped';
+
+create index ai_sandboxes_open_idx on "better_supabase"."ai_sandboxes" ("last_used_at")
+  where "status" <> 'stopped';
+
 create index ai_sandboxes_chat_idx on "better_supabase"."ai_sandboxes" ("chat_id");
-create index ai_sandboxes_harness_idx on "better_supabase"."ai_sandboxes" ("chat_id", "harness_id") where "harness_id" is not null;
+
+create index ai_sandboxes_harness_idx on "better_supabase"."ai_sandboxes" ("chat_id", "harness_id")
+  where "harness_id" is not null;
+
 create index ai_sandboxes_tenant_idx on "better_supabase"."ai_sandboxes" ("tenant_id");
+
 create index ai_sandboxes_user_idx on "better_supabase"."ai_sandboxes" ("user_id");
-alter table "better_supabase"."ai_sandboxes" enable row level security;
+
+alter table "better_supabase"."ai_sandboxes"
+  enable row level security;
+
 revoke all on "better_supabase"."ai_sandboxes" from public, anon, authenticated;
+
 grant select on "better_supabase"."ai_sandboxes" to authenticated;
+
 grant all on "better_supabase"."ai_sandboxes" to service_role;
+
 create policy bsb_ai_sandboxes_read on "better_supabase"."ai_sandboxes"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.manage'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('ai_chat.manage'))));
 
 -- Records a sandbox or container the app started, or marks a known one used
 -- (service role). fields: user_id, chat_id, harness_id, container_id,
 -- metadata, idle_seconds, expires_at.
-create or replace function "better_supabase"."register_ai_sandbox"(tenant uuid, provider text, sandbox_id text, fields jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_ai_sandbox" (
+  tenant     uuid,
+  provider   text,
+  sandbox_id text,
+  fields     jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."ai_sandboxes"%rowtype;
@@ -3175,52 +3938,74 @@ begin
   return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'user_id', v_row."user_id", 'chat_id', v_row."chat_id", 'harness_id', v_row."harness_id", 'provider', v_row."provider", 'sandbox_id', v_row."sandbox_id", 'container_id', v_row."container_id", 'status', v_row."status", 'metadata', v_row."metadata", 'idle_seconds', v_row."idle_seconds", 'error', v_row."error", 'last_used_at', v_row."last_used_at", 'expires_at', v_row."expires_at", 'stopped_at', v_row."stopped_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."register_ai_sandbox"(uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_ai_sandbox"(uuid, text, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_ai_sandbox"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_ai_sandbox"(uuid, text, text, jsonb)
+  to service_role;
 
 -- Marks a sandbox used now (service role); false when it is not running.
-create or replace function "better_supabase"."touch_ai_sandbox"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."touch_ai_sandbox" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."ai_sandboxes" x set "last_used_at" = now(), "updated_at" = now()
   where x."id" = touch_ai_sandbox.id and x."status" = 'running';
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."touch_ai_sandbox"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."touch_ai_sandbox"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."touch_ai_sandbox"(uuid) to service_role;
 
 -- The running sandbox of a chat for a provider, to reuse it (service role).
-create or replace function "better_supabase"."ai_sandbox_for"(chat_id uuid, provider text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_sandbox_for" (
+  chat_id  uuid,
+  provider text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'user_id', x."user_id", 'chat_id', x."chat_id", 'harness_id', x."harness_id", 'provider', x."provider", 'sandbox_id', x."sandbox_id", 'container_id', x."container_id", 'status', x."status", 'metadata', x."metadata", 'idle_seconds', x."idle_seconds", 'error', x."error", 'last_used_at', x."last_used_at", 'expires_at', x."expires_at", 'stopped_at', x."stopped_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."ai_sandboxes" x
   where x."chat_id" = ai_sandbox_for.chat_id and x."provider" = ai_sandbox_for.provider and x."status" = 'running'
     and (x."expires_at" is null or x."expires_at" > now())
   order by x."last_used_at" desc
   limit 1
 $$;
-revoke execute on function "better_supabase"."ai_sandbox_for"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ai_sandbox_for"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ai_sandbox_for"(uuid, text) to service_role;
 
 -- Claims sandboxes to stop (service role): running ones idle for
 -- idle_seconds or past expires_at, and ones a stopper claimed more than
 -- lease_seconds ago without finishing. A sandbox whose harness session a
 -- turn holds the lock of is skipped.
-create or replace function "better_supabase"."idle_ai_sandboxes"(batch integer default 50, lease_seconds integer default 300)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."idle_ai_sandboxes" (
+  batch         integer default 50,
+  lease_seconds integer default 300
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -3244,19 +4029,27 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."idle_ai_sandboxes"(integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."idle_ai_sandboxes"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."idle_ai_sandboxes"(integer, integer) to service_role;
 
 -- Finishes a stop the caller claimed (service role): stopped, or back to
 -- running with the error so the next run tries again. A stopped harness
 -- sandbox also stops its session. False when a turn used the sandbox again
 -- since the claim.
-create or replace function "better_supabase"."finish_ai_sandbox_stop"(id uuid, stopped boolean, error text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_ai_sandbox_stop" (
+  id      uuid,
+  stopped boolean,
+  error   text    default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_sandboxes"%rowtype;
 begin
@@ -3282,32 +4075,47 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."finish_ai_sandbox_stop"(uuid, boolean, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."finish_ai_sandbox_stop"(uuid, boolean, text) to service_role;
 
-create or replace function "better_supabase"."list_ai_sandboxes"(tenant uuid, chat_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."finish_ai_sandbox_stop"(uuid, boolean, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."finish_ai_sandbox_stop"(uuid, boolean, text)
+  to service_role;
+
+create or replace function "better_supabase"."list_ai_sandboxes" (
+  tenant  uuid,
+  chat_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'user_id', x."user_id", 'chat_id', x."chat_id", 'harness_id', x."harness_id", 'provider', x."provider", 'sandbox_id', x."sandbox_id", 'container_id', x."container_id", 'status', x."status", 'metadata', x."metadata", 'idle_seconds', x."idle_seconds", 'error', x."error", 'last_used_at', x."last_used_at", 'expires_at', x."expires_at", 'stopped_at', x."stopped_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."created_at" desc), '[]')
   from "better_supabase"."ai_sandboxes" x
   where (x."tenant_id" = list_ai_sandboxes.tenant or (x."tenant_id" is null and list_ai_sandboxes.tenant is null)) and (list_ai_sandboxes.chat_id is null or x."chat_id" = list_ai_sandboxes.chat_id)
 $$;
+
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_sandboxes"(uuid, uuid)
+  to authenticated, service_role;
 
 -- One run, when the caller may read its chat or owns the run (a run
 -- outlives its chat).
-create or replace function "better_supabase"."get_ai_run"(run uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_run" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_runs";
 begin
@@ -3322,18 +4130,24 @@ begin
   return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id", 'agent_name', (select ag."name" from "better_supabase"."agents" ag where ag."id" = (case when v_run."agent_id" ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_run."agent_id"::uuid end) and ag."tenant_id" = v_run."tenant_id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_ai_run"(uuid) to authenticated, service_role;
 
 -- Runs, newest first: a chat's when chat is set, else the caller's own
 -- (every run for the service role). active keeps the unfinished ones.
-create or replace function "better_supabase"."list_ai_runs"(chat uuid default null, active boolean default null, size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_runs" (
+  chat   uuid    default null,
+  active boolean default null,
+  size   integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if list_ai_runs.chat is not null and not "better_supabase"."ai_chat_can_read"(list_ai_runs.chat) then
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
@@ -3356,8 +4170,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_runs"(uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_runs"(uuid, boolean, integer)
+  to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
 -- runs that started in since (inclusive) to until (exclusive), runs of
@@ -3365,13 +4185,18 @@ grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, intege
 -- the one read across a tenant ('ai_chat.manage'). Token counts come from
 -- the typed columns, or the usage keys of a run recorded before them; a key
 -- that is not a number counts as zero.
-create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ai_usage_by_user" (
+  tenant uuid,
+  since  timestamptz default null,
+  until  timestamptz default null,
+  size   integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', ai_usage_by_user.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not read usage here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -3412,17 +4237,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer)
+  to authenticated, service_role;
 
 -- Records the durable engine's run id on a run claimed before the engine
 -- started (the service role only).
-create or replace function "better_supabase"."attach_ai_run"(run uuid, external_run_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attach_ai_run" (
+  run             uuid,
+  external_run_id text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -3435,18 +4269,24 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."attach_ai_run"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."attach_ai_run"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."attach_ai_run"(uuid, text) to service_role;
 
 -- The caller's undecided approvals across chats, newest first, with the
 -- chat's title: the approval inbox.
-create or replace function "better_supabase"."list_pending_ai_tool_approvals"(size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_pending_ai_tool_approvals" (
+  size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
     select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
@@ -3457,18 +4297,27 @@ as $$
     limit least(greatest(coalesce(list_pending_ai_tool_approvals.size, 50), 1), 200)
   ) y;
 $$;
-revoke execute on function "better_supabase"."list_pending_ai_tool_approvals"(integer) from public, anon;
-grant execute on function "better_supabase"."list_pending_ai_tool_approvals"(integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_pending_ai_tool_approvals"(integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_pending_ai_tool_approvals"(integer)
+  to authenticated, service_role;
 
 -- Records one step of a run's progress (the service role only). step holds
 -- key (the idempotency key), label, status and detail; a retry with the same
 -- key updates the row and merges detail.
-create or replace function "better_supabase"."record_ai_run_step"(run uuid, step jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_run_step" (
+  run  uuid,
+  step jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."ai_runs";
@@ -3506,17 +4355,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_run_step"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ai_run_step"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ai_run_step"(uuid, jsonb) to service_role;
 
 -- A run's steps in the order they started.
-create or replace function "better_supabase"."list_ai_run_steps"(run uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_run_steps" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_runs";
 begin
@@ -3534,19 +4389,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_ai_run_steps"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_ai_run_steps"(uuid) to authenticated, service_role;
 
 -- The first per_run steps of many runs in one read, each run's steps in the
 -- order they started. A run that is missing or in a chat the caller cannot
 -- read is left out instead of failing the batch.
-create or replace function "better_supabase"."list_ai_run_steps_for"(runs uuid[], per_run integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_run_steps_for" (
+  runs    uuid[],
+  per_run integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with readable_chats as materialized (
     select c.chat
     from (
@@ -3565,17 +4425,25 @@ as $$
   from ranked x
   where x.step_rank <= greatest(coalesce(list_ai_run_steps_for.per_run, 50), 1)
 $$;
-revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer)
+  to authenticated, service_role;
 
 -- Deletes moderation events older than 180 days
 -- (options.moderationRetention), at most batch per call, and returns how many.
-create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_ai_moderation_events" (
+  batch integer default 1000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -3593,17 +4461,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_ai_moderation_events"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
-create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_ai_harness_session" (
+  chat    uuid,
+  harness text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ai_harness_sessions";
 begin
@@ -3618,7 +4493,11 @@ begin
   return jsonb_build_object('chat_id', v_row."chat_id", 'harness_id', v_row."harness_id", 'owner_id', v_row."owner_id", 'resume_state', v_row."resume_state", 'continue_state', v_row."continue_state", 'sandbox_id', (select y."sandbox_id" from "better_supabase"."ai_sandboxes" y where y."chat_id" = v_row."chat_id" and y."harness_id" = v_row."harness_id" and y."status" <> 'stopped' order by y."last_used_at" desc limit 1), 'status', v_row."status", 'lock_holder', v_row."lock_holder", 'lock_expires_at', v_row."lock_expires_at", 'last_active_at', v_row."last_active_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_ai_harness_session"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_ai_harness_session"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_ai_harness_session"(uuid, text) to service_role;
 
 -- Saves a harness session (the service role only). fields may set
@@ -3626,12 +4505,17 @@ grant execute on function "better_supabase"."get_ai_harness_session"(uuid, text)
 -- status; a key that is absent keeps its value. sandbox_id registers the
 -- session's sandbox in ai_sandboxes, and null marks it stopped. A session
 -- locked by another holder raises AI_HARNESS_LOCKED.
-create or replace function "better_supabase"."upsert_ai_harness_session"(chat uuid, harness text, fields jsonb, holder text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_ai_harness_session" (
+  chat    uuid,
+  harness text,
+  fields  jsonb,
+  holder  text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -3698,17 +4582,28 @@ begin
   return jsonb_build_object('chat_id', v_row."chat_id", 'harness_id', v_row."harness_id", 'owner_id', v_row."owner_id", 'resume_state', v_row."resume_state", 'continue_state', v_row."continue_state", 'sandbox_id', (select y."sandbox_id" from "better_supabase"."ai_sandboxes" y where y."chat_id" = v_row."chat_id" and y."harness_id" = v_row."harness_id" and y."status" <> 'stopped' order by y."last_used_at" desc limit 1), 'status', v_row."status", 'lock_holder', v_row."lock_holder", 'lock_expires_at', v_row."lock_expires_at", 'last_active_at', v_row."last_active_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_ai_harness_session"(uuid, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_ai_harness_session"(uuid, text, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_ai_harness_session"(uuid, text, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."upsert_ai_harness_session"(uuid, text, jsonb, text)
+  to service_role;
 
 -- Takes a harness session's lock for ttl_seconds (the service role only):
 -- true when the caller holds it, false when another holder does.
-create or replace function "better_supabase"."lock_ai_harness_session"(chat uuid, harness text, holder text, ttl_seconds integer default 300)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lock_ai_harness_session" (
+  chat        uuid,
+  harness     text,
+  holder      text,
+  ttl_seconds integer default 300
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_chat "better_supabase"."ai_chats";
@@ -3745,16 +4640,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."lock_ai_harness_session"(uuid, text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."lock_ai_harness_session"(uuid, text, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."lock_ai_harness_session"(uuid, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."lock_ai_harness_session"(uuid, text, text, integer)
+  to service_role;
 
 -- Releases a harness session's lock when holder holds it (the service role only).
-create or replace function "better_supabase"."unlock_ai_harness_session"(chat uuid, harness text, holder text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unlock_ai_harness_session" (
+  chat    uuid,
+  harness text,
+  holder  text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -3769,18 +4674,27 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text)
+  to service_role;
 
 -- Sets a run's parent run (a run an agent started from another), who started
 -- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
 -- service role only. A key left out of fields keeps its value; null clears it.
-create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_ai_run" (
+  run    uuid,
+  fields jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."ai_runs";
@@ -3831,19 +4745,26 @@ begin
   return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
-revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."update_ai_run"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
 
 -- Appends one event to a run (the service role only). event holds kind (such
 -- as tool_call, tool_result, error, status or handoff), payload, and
 -- optionally key, agent_id, tool and tool_call_id. The event gets the run's
 -- next sequence; a retry with the same key returns the stored event.
-create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_run_event" (
+  run   uuid,
+  event jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."ai_runs";
@@ -3883,18 +4804,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ai_run_event"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
 
 -- A run's events in sequence order, after the sequence after (exclusive),
 -- at most size (200 by default, 1000 at most).
-create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_run_events" (
+  run   uuid,
+  after integer default null,
+  size  integer default 200
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_runs";
 begin
@@ -3918,19 +4847,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_ai_run_events"(uuid, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_ai_run_events"(uuid, integer, integer)
+  to authenticated, service_role;
 
 -- Records that the run's agent handed it to another agent (the service role
 -- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
 -- agent by default), reason and metadata. The run's agent becomes the target,
 -- and a handoff event takes the next sequence.
-create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ai_run_handoff" (
+  run     uuid,
+  handoff jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run "better_supabase"."ai_runs";
@@ -3964,17 +4902,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
 
 -- A run's handoffs, oldest first.
-create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_ai_run_handoffs" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."ai_runs";
 begin
@@ -3992,844 +4936,1450 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_ai_run_handoffs"(uuid)
+  to authenticated, service_role;
 
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'ai-chat:%'
-        and substr((select realtime.topic()), 9) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        and substr((select realtime.topic()), 9) ~
+          '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         and "better_supabase"."ai_chat_can_read"(substr((select realtime.topic()), 9)::uuid));
+
 create policy bsb_ai_chats_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) = 'ai-chats:' || (select auth.uid())::text);
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."ai_projects" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."ai_projects"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_projects" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_projects"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_projects" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_projects"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_projects" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_projects"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_chats"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text, ("better_supabase"."ai_chats"."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
+    or
+      (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from
+      "better_supabase"."ai_chat_participants" pa
+      where pa."chat_id" = "better_supabase"."ai_chats"."id" and
+      (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text =
+      'team' and exists (select 1 from "better_supabase"."team_members" tm
+      where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or
+      (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and
+      (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text,
+      ("better_supabase"."ai_chats"."id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read')
+      g))))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_chats"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("owner_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.manage'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('ai_chat.manage'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."ai_sandboxes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_sandboxes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."ai_sandboxes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."ai_sandboxes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_projects"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_chats"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_tool_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_message_feedback"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_sandboxes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ai_harness_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_chats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_chat","event_prefix":"ai_chat","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_project","event_prefix":"ai_project","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ai_chats deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_chat","event_prefix":"ai_chat","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.ai_projects deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_project","event_prefix":"ai_project","archive_column":"archived_at"}');
 
 -- blocks.ai-chat.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."ai_chat_can_read"(chat uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_chat_can_read"($1) $$;
+create or replace function "api"."ai_chat_can_read" (
+  chat uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_chat_can_read"($1) $$;
+
 revoke execute on function "api"."ai_chat_can_read"(uuid) from public, anon;
+
 grant execute on function "api"."ai_chat_can_read"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_ai_chat"(tenant uuid, fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_ai_chat"($1, $2) $$;
+create or replace function "api"."create_ai_chat" (
+  tenant uuid,
+  fields jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_ai_chat"($1, $2) $$;
+
 revoke execute on function "api"."create_ai_chat"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_ai_chat"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_ai_chat"(chat uuid, fields jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_ai_chat"($1, $2) $$;
+create or replace function "api"."update_ai_chat" (
+  chat   uuid,
+  fields jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_ai_chat"($1, $2) $$;
+
 revoke execute on function "api"."update_ai_chat"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_ai_chat"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_ai_chat"(chat uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_chat"($1) $$;
+create or replace function "api"."delete_ai_chat" (
+  chat uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_chat"($1) $$;
+
 revoke execute on function "api"."delete_ai_chat"(uuid) from public, anon;
+
 grant execute on function "api"."delete_ai_chat"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_ai_chat"(chat uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_chat"($1) $$;
+create or replace function "api"."get_ai_chat" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_chat"($1) $$;
+
 revoke execute on function "api"."get_ai_chat"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_chat"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_chats"(tenant uuid default null, search text default null, project uuid default null, pinned boolean default null, archived boolean default false, after text default null, size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_chats"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer) from public, anon;
-grant execute on function "api"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer) to authenticated, service_role;
+create or replace function "api"."list_ai_chats" (
+  tenant   uuid    default null,
+  search   text    default null,
+  project  uuid    default null,
+  pinned   boolean default null,
+  archived boolean default false,
+  after    text    default null,
+  size     integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_chats"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."upsert_ai_project"(id uuid, tenant uuid, fields jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_project"($1, $2, $3) $$;
+revoke execute
+  on function "api"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_ai_chats"(uuid, text, uuid, boolean, boolean, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_ai_project" (
+  id     uuid,
+  tenant uuid,
+  fields jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_project"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_ai_project"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_ai_project"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_ai_project"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_project"($1) $$;
+grant execute
+  on function "api"."upsert_ai_project"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_ai_project" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_project"($1) $$;
+
 revoke execute on function "api"."delete_ai_project"(uuid) from public, anon;
+
 grant execute on function "api"."delete_ai_project"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_projects"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_projects"($1) $$;
+create or replace function "api"."list_ai_projects" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_projects"($1) $$;
+
 revoke execute on function "api"."list_ai_projects"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_projects"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_ai_chats"($1, $2) $$;
+create or replace function "api"."page_ai_chats" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_ai_chats"($1, $2) $$;
+
 revoke execute on function "api"."page_ai_chats"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_ai_chats"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_ai_projects"($1, $2) $$;
+create or replace function "api"."page_ai_projects" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_ai_projects"($1, $2) $$;
+
 revoke execute on function "api"."page_ai_projects"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_ai_projects"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_ai_project"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_project"($1) $$;
+create or replace function "api"."get_ai_project" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_project"($1) $$;
+
 revoke execute on function "api"."get_ai_project"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_project"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_chats_for_subject"(tenant uuid, subject_type text, subject_id text, size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_chats_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_ai_chats_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  size         integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_chats_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."create_ai_chat_participant"(chat uuid, participant uuid, participant_role text default 'viewer', fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_ai_chat_participant"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_ai_chat_participant"(uuid, uuid, text, jsonb) from public, anon;
-grant execute on function "api"."create_ai_chat_participant"(uuid, uuid, text, jsonb) to authenticated, service_role;
+revoke execute
+  on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer)
+  from public, anon;
 
-create or replace function "api"."delete_ai_chat_participant"(chat uuid, participant uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_chat_participant"($1, $2) $$;
+grant execute
+  on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."create_ai_chat_participant" (
+  chat             uuid,
+  participant      uuid,
+  participant_role text  default 'viewer',
+  fields           jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_ai_chat_participant"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."create_ai_chat_participant"(uuid, uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_ai_chat_participant"(uuid, uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_ai_chat_participant" (
+  chat        uuid,
+  participant uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_chat_participant"($1, $2) $$;
+
 revoke execute on function "api"."delete_ai_chat_participant"(uuid, uuid) from public, anon;
-grant execute on function "api"."delete_ai_chat_participant"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_chat_participants"(chat uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_chat_participants"($1) $$;
+grant execute
+  on function "api"."delete_ai_chat_participant"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_ai_chat_participants" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_chat_participants"($1) $$;
+
 revoke execute on function "api"."list_ai_chat_participants"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_chat_participants"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_ai_chat_party"(chat uuid, party_kind text, party text, participant_role text default 'viewer')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_ai_chat_party"($1, $2, $3, $4) $$;
+create or replace function "api"."create_ai_chat_party" (
+  chat             uuid,
+  party_kind       text,
+  party            text,
+  participant_role text default 'viewer'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_ai_chat_party"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."create_ai_chat_party"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."create_ai_chat_party"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."delete_ai_chat_party"(chat uuid, party_kind text, party text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_ai_chat_party"($1, $2, $3) $$;
+grant execute
+  on function "api"."create_ai_chat_party"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_ai_chat_party" (
+  chat       uuid,
+  party_kind text,
+  party      text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_ai_chat_party"($1, $2, $3) $$;
+
 revoke execute on function "api"."delete_ai_chat_party"(uuid, text, text) from public, anon;
-grant execute on function "api"."delete_ai_chat_party"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."ai_chat_share_summaries"(chats uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_chat_share_summaries"($1) $$;
+grant execute
+  on function "api"."delete_ai_chat_party"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."ai_chat_share_summaries" (
+  chats uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_chat_share_summaries"($1) $$;
+
 revoke execute on function "api"."ai_chat_share_summaries"(uuid[]) from public, anon;
+
 grant execute on function "api"."ai_chat_share_summaries"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."create_ai_chat_link"(chat uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_ai_chat_link"($1) $$;
+create or replace function "api"."create_ai_chat_link" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_ai_chat_link"($1) $$;
+
 revoke execute on function "api"."create_ai_chat_link"(uuid) from public, anon;
+
 grant execute on function "api"."create_ai_chat_link"(uuid) to authenticated, service_role;
 
-create or replace function "api"."rotate_ai_chat_link"(chat uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rotate_ai_chat_link"($1) $$;
+create or replace function "api"."rotate_ai_chat_link" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rotate_ai_chat_link"($1) $$;
+
 revoke execute on function "api"."rotate_ai_chat_link"(uuid) from public, anon;
+
 grant execute on function "api"."rotate_ai_chat_link"(uuid) to authenticated, service_role;
 
-create or replace function "api"."revoke_ai_chat_link"(chat uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_ai_chat_link"($1) $$;
+create or replace function "api"."revoke_ai_chat_link" (
+  chat uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_ai_chat_link"($1) $$;
+
 revoke execute on function "api"."revoke_ai_chat_link"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_ai_chat_link"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_ai_chat_by_link"(token text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_chat_by_link"($1) $$;
+create or replace function "api"."get_ai_chat_by_link" (
+  token text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_chat_by_link"($1) $$;
+
 revoke execute on function "api"."get_ai_chat_by_link"(text) from public;
+
 grant execute on function "api"."get_ai_chat_by_link"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."ai_message_path"(chat uuid, leaf text default null, include_native boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_message_path"($1, $2, $3) $$;
-revoke execute on function "api"."ai_message_path"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."ai_message_path"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."ai_message_path" (
+  chat           uuid,
+  leaf           text    default null,
+  include_native boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_message_path"($1, $2, $3) $$;
 
-create or replace function "api"."ai_message_siblings"(chat uuid, message_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_message_siblings"($1, $2) $$;
+revoke execute on function "api"."ai_message_path"(uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."ai_message_path"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."ai_message_siblings" (
+  chat       uuid,
+  message_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_message_siblings"($1, $2) $$;
+
 revoke execute on function "api"."ai_message_siblings"(uuid, text) from public, anon;
+
 grant execute on function "api"."ai_message_siblings"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."switch_ai_branch"(chat uuid, message_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."switch_ai_branch"($1, $2) $$;
+create or replace function "api"."switch_ai_branch" (
+  chat       uuid,
+  message_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."switch_ai_branch"($1, $2) $$;
+
 revoke execute on function "api"."switch_ai_branch"(uuid, text) from public, anon;
+
 grant execute on function "api"."switch_ai_branch"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."append_ai_user_message"(chat uuid, message jsonb, trigger text default 'submit-message', message_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."append_ai_user_message"($1, $2, $3, $4) $$;
+create or replace function "api"."append_ai_user_message" (
+  chat       uuid,
+  message    jsonb,
+  trigger    text  default 'submit-message',
+  message_id text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."append_ai_user_message"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."append_ai_user_message"(uuid, jsonb, text, text) from public, anon;
-grant execute on function "api"."append_ai_user_message"(uuid, jsonb, text, text) to authenticated, service_role;
 
-create or replace function "api"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_assistant_message"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid) to service_role;
+grant execute
+  on function "api"."append_ai_user_message"(uuid, jsonb, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."claim_ai_chat_stream"(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_ai_chat_stream"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."claim_ai_chat_stream"(uuid, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
+create or replace function "api"."upsert_ai_assistant_message" (
+  chat      uuid,
+  message   jsonb,
+  parent_id text,
+  status    text  default 'complete',
+  model     text  default null,
+  format    text  default 'canonical',
+  native    jsonb default null,
+  run       uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_assistant_message"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_ai_chat_stream"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint) from public, anon, authenticated;
-grant execute on function "api"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint) to service_role;
+revoke execute
+  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid)
+  from public, anon, authenticated;
 
-create or replace function "api"."request_ai_chat_stop"(chat uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_ai_chat_stop"($1) $$;
+grant execute
+  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid)
+  to service_role;
+
+create or replace function "api"."claim_ai_chat_stream" (
+  chat            uuid,
+  stream          text,
+  model           text default null,
+  message_id      text default null,
+  engine          text default 'ai-sdk',
+  external_run_id text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_ai_chat_stream"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."claim_ai_chat_stream"(uuid, text, text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."claim_ai_chat_stream"(uuid, text, text, text, text, text)
+  to service_role;
+
+create or replace function "api"."release_ai_chat_stream" (
+  chat           uuid,
+  stream         text,
+  status         text   default 'completed',
+  usage          jsonb  default null,
+  generation_id  text   default null,
+  error          text   default null,
+  cost_micro_usd bigint default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_ai_chat_stream"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint)
+  to service_role;
+
+create or replace function "api"."request_ai_chat_stop" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_ai_chat_stop"($1) $$;
+
 revoke execute on function "api"."request_ai_chat_stop"(uuid) from public, anon;
+
 grant execute on function "api"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+create or replace function "api"."set_ai_run_cost" (
+  generation_id  text,
+  cost_micro_usd bigint,
+  usage          jsonb  default null,
+  run            uuid   default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
-create or replace function "api"."record_ai_tool_approval"(chat uuid, approval jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_tool_approval"($1, $2) $$;
-revoke execute on function "api"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."record_ai_tool_approval" (
+  chat     uuid,
+  approval jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_tool_approval"($1, $2) $$;
+
+revoke execute
+  on function "api"."record_ai_tool_approval"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_ai_tool_approval"(uuid, jsonb) to service_role;
 
-create or replace function "api"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_ai_tool_approval"($1, $2, $3) $$;
-revoke execute on function "api"."decide_ai_tool_approval"(text, boolean, text) from public, anon;
-grant execute on function "api"."decide_ai_tool_approval"(text, boolean, text) to authenticated, service_role;
+create or replace function "api"."decide_ai_tool_approval" (
+  approval_id text,
+  approved    boolean,
+  reason      text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_ai_tool_approval"($1, $2, $3) $$;
 
-create or replace function "api"."get_ai_tool_approvals"(chat uuid, ids text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_tool_approvals"($1, $2) $$;
+revoke execute on function "api"."decide_ai_tool_approval"(text, boolean, text) from public, anon;
+
+grant execute
+  on function "api"."decide_ai_tool_approval"(text, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_ai_tool_approvals" (
+  chat uuid,
+  ids  text[] default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_tool_approvals"($1, $2) $$;
+
 revoke execute on function "api"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
+
 grant execute on function "api"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "api"."consume_ai_tool_approval"(approval_id text, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."consume_ai_tool_approval"($1, $2) $$;
-revoke execute on function "api"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+create or replace function "api"."consume_ai_tool_approval" (
+  approval_id text,
+  input       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."consume_ai_tool_approval"($1, $2) $$;
+
+revoke execute
+  on function "api"."consume_ai_tool_approval"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
-create or replace function "api"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_ai_tool_policy"($1, $2, $3) $$;
-revoke execute on function "api"."set_ai_tool_policy"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_ai_tool_policy"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_ai_tool_policy" (
+  tenant uuid,
+  tool   text,
+  policy text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_ai_tool_policy"($1, $2, $3) $$;
 
-create or replace function "api"."ai_tool_policies_for"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_tool_policies_for"($1) $$;
+revoke execute on function "api"."set_ai_tool_policy"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."set_ai_tool_policy"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."ai_tool_policies_for" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_tool_policies_for"($1) $$;
+
 revoke execute on function "api"."ai_tool_policies_for"(uuid) from public, anon;
+
 grant execute on function "api"."ai_tool_policies_for"(uuid) to authenticated, service_role;
 
-create or replace function "api"."open_ai_pending_input"(chat uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_ai_pending_input"($1, $2) $$;
-revoke execute on function "api"."open_ai_pending_input"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."open_ai_pending_input" (
+  chat  uuid,
+  input jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_ai_pending_input"($1, $2) $$;
+
+revoke execute
+  on function "api"."open_ai_pending_input"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."open_ai_pending_input"(uuid, jsonb) to service_role;
 
-create or replace function "api"."answer_ai_pending_input"(id uuid, answer jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."answer_ai_pending_input"($1, $2) $$;
+create or replace function "api"."answer_ai_pending_input" (
+  id     uuid,
+  answer jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."answer_ai_pending_input"($1, $2) $$;
+
 revoke execute on function "api"."answer_ai_pending_input"(uuid, jsonb) from public, anon;
-grant execute on function "api"."answer_ai_pending_input"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."rate_ai_message"(chat uuid, message_id text, rating integer, reason text default null, comment text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rate_ai_message"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."rate_ai_message"(uuid, text, integer, text, text) from public, anon;
-grant execute on function "api"."rate_ai_message"(uuid, text, integer, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."answer_ai_pending_input"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."record_ai_notice"(chat uuid, version text, locale text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_notice"($1, $2, $3) $$;
+create or replace function "api"."rate_ai_message" (
+  chat       uuid,
+  message_id text,
+  rating     integer,
+  reason     text    default null,
+  comment    text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rate_ai_message"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."rate_ai_message"(uuid, text, integer, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."rate_ai_message"(uuid, text, integer, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_ai_notice" (
+  chat    uuid,
+  version text,
+  locale  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_notice"($1, $2, $3) $$;
+
 revoke execute on function "api"."record_ai_notice"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."record_ai_notice"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_ai_notices"(chat uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_notices"($1) $$;
+create or replace function "api"."list_ai_notices" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_notices"($1) $$;
+
 revoke execute on function "api"."list_ai_notices"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_notices"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_ai_models"(models jsonb, prune boolean default false)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_models"($1, $2) $$;
+create or replace function "api"."upsert_ai_models" (
+  models jsonb,
+  prune  boolean default false
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_models"($1, $2) $$;
+
 revoke execute on function "api"."upsert_ai_models"(jsonb, boolean) from public, anon, authenticated;
+
 grant execute on function "api"."upsert_ai_models"(jsonb, boolean) to service_role;
 
-create or replace function "api"."allowed_ai_models"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."allowed_ai_models"($1) $$;
+create or replace function "api"."allowed_ai_models" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."allowed_ai_models"($1) $$;
+
 revoke execute on function "api"."allowed_ai_models"(uuid) from public, anon;
+
 grant execute on function "api"."allowed_ai_models"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_ai_moderation_event"(event jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_moderation_event"($1) $$;
-revoke execute on function "api"."record_ai_moderation_event"(jsonb) from public, anon, authenticated;
+create or replace function "api"."record_ai_moderation_event" (
+  event jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_moderation_event"($1) $$;
+
+revoke execute
+  on function "api"."record_ai_moderation_event"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_ai_moderation_event"(jsonb) to service_role;
 
-create or replace function "api"."list_ai_moderation_events"(tenant uuid, size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_moderation_events"($1, $2) $$;
-revoke execute on function "api"."list_ai_moderation_events"(uuid, integer) from public, anon;
-grant execute on function "api"."list_ai_moderation_events"(uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_ai_moderation_events" (
+  tenant uuid,
+  size   integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_moderation_events"($1, $2) $$;
 
-create or replace function "api"."purge_ai_chats"(batch integer default 1000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_ai_chats"($1) $$;
+revoke execute on function "api"."list_ai_moderation_events"(uuid, integer) from public, anon;
+
+grant execute
+  on function "api"."list_ai_moderation_events"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."purge_ai_chats" (
+  batch integer default 1000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_ai_chats"($1) $$;
+
 revoke execute on function "api"."purge_ai_chats"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."purge_ai_chats"(integer) to service_role;
 
-create or replace function "api"."register_ai_sandbox"(tenant uuid, provider text, sandbox_id text, fields jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_ai_sandbox"($1, $2, $3, $4) $$;
-revoke execute on function "api"."register_ai_sandbox"(uuid, text, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."register_ai_sandbox" (
+  tenant     uuid,
+  provider   text,
+  sandbox_id text,
+  fields     jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_ai_sandbox"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."register_ai_sandbox"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."register_ai_sandbox"(uuid, text, text, jsonb) to service_role;
 
-create or replace function "api"."touch_ai_sandbox"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."touch_ai_sandbox"($1) $$;
+create or replace function "api"."touch_ai_sandbox" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."touch_ai_sandbox"($1) $$;
+
 revoke execute on function "api"."touch_ai_sandbox"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."touch_ai_sandbox"(uuid) to service_role;
 
-create or replace function "api"."ai_sandbox_for"(chat_id uuid, provider text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_sandbox_for"($1, $2) $$;
+create or replace function "api"."ai_sandbox_for" (
+  chat_id  uuid,
+  provider text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_sandbox_for"($1, $2) $$;
+
 revoke execute on function "api"."ai_sandbox_for"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."ai_sandbox_for"(uuid, text) to service_role;
 
-create or replace function "api"."idle_ai_sandboxes"(batch integer default 50, lease_seconds integer default 300)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."idle_ai_sandboxes"($1, $2) $$;
-revoke execute on function "api"."idle_ai_sandboxes"(integer, integer) from public, anon, authenticated;
+create or replace function "api"."idle_ai_sandboxes" (
+  batch         integer default 50,
+  lease_seconds integer default 300
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."idle_ai_sandboxes"($1, $2) $$;
+
+revoke execute
+  on function "api"."idle_ai_sandboxes"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."idle_ai_sandboxes"(integer, integer) to service_role;
 
-create or replace function "api"."finish_ai_sandbox_stop"(id uuid, stopped boolean, error text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_ai_sandbox_stop"($1, $2, $3) $$;
-revoke execute on function "api"."finish_ai_sandbox_stop"(uuid, boolean, text) from public, anon, authenticated;
+create or replace function "api"."finish_ai_sandbox_stop" (
+  id      uuid,
+  stopped boolean,
+  error   text    default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_ai_sandbox_stop"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."finish_ai_sandbox_stop"(uuid, boolean, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."finish_ai_sandbox_stop"(uuid, boolean, text) to service_role;
 
-create or replace function "api"."list_ai_sandboxes"(tenant uuid, chat_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_sandboxes"($1, $2) $$;
+create or replace function "api"."list_ai_sandboxes" (
+  tenant  uuid,
+  chat_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_sandboxes"($1, $2) $$;
+
 revoke execute on function "api"."list_ai_sandboxes"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_ai_run"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_run"($1) $$;
+create or replace function "api"."get_ai_run" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_run"($1) $$;
+
 revoke execute on function "api"."get_ai_run"(uuid) from public, anon;
+
 grant execute on function "api"."get_ai_run"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_runs"(chat uuid default null, active boolean default null, size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_runs"($1, $2, $3) $$;
+create or replace function "api"."list_ai_runs" (
+  chat   uuid    default null,
+  active boolean default null,
+  size   integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_runs"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_ai_runs"(uuid, boolean, integer) from public, anon;
-grant execute on function "api"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
-create or replace function "api"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ai_usage_by_user"($1, $2, $3, $4) $$;
-revoke execute on function "api"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "api"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer) to authenticated, service_role;
+grant execute
+  on function "api"."list_ai_runs"(uuid, boolean, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."attach_ai_run"(run uuid, external_run_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."attach_ai_run"($1, $2) $$;
+create or replace function "api"."ai_usage_by_user" (
+  tenant uuid,
+  since  timestamptz default null,
+  until  timestamptz default null,
+  size   integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ai_usage_by_user"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."ai_usage_by_user"(uuid, timestamptz, timestamptz, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."attach_ai_run" (
+  run             uuid,
+  external_run_id text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."attach_ai_run"($1, $2) $$;
+
 revoke execute on function "api"."attach_ai_run"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."attach_ai_run"(uuid, text) to service_role;
 
-create or replace function "api"."list_pending_ai_tool_approvals"(size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_pending_ai_tool_approvals"($1) $$;
-revoke execute on function "api"."list_pending_ai_tool_approvals"(integer) from public, anon;
-grant execute on function "api"."list_pending_ai_tool_approvals"(integer) to authenticated, service_role;
+create or replace function "api"."list_pending_ai_tool_approvals" (
+  size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_pending_ai_tool_approvals"($1) $$;
 
-create or replace function "api"."record_ai_run_step"(run uuid, step jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_run_step"($1, $2) $$;
+revoke execute on function "api"."list_pending_ai_tool_approvals"(integer) from public, anon;
+
+grant execute
+  on function "api"."list_pending_ai_tool_approvals"(integer)
+  to authenticated, service_role;
+
+create or replace function "api"."record_ai_run_step" (
+  run  uuid,
+  step jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_run_step"($1, $2) $$;
+
 revoke execute on function "api"."record_ai_run_step"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."record_ai_run_step"(uuid, jsonb) to service_role;
 
-create or replace function "api"."list_ai_run_steps"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_run_steps"($1) $$;
+create or replace function "api"."list_ai_run_steps" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_run_steps"($1) $$;
+
 revoke execute on function "api"."list_ai_run_steps"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_run_steps"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_run_steps_for"(runs uuid[], per_run integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_run_steps_for"($1, $2) $$;
-revoke execute on function "api"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
-grant execute on function "api"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+create or replace function "api"."list_ai_run_steps_for" (
+  runs    uuid[],
+  per_run integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_run_steps_for"($1, $2) $$;
 
-create or replace function "api"."purge_ai_moderation_events"(batch integer default 1000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_ai_moderation_events"($1) $$;
-revoke execute on function "api"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+revoke execute on function "api"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
+
+grant execute
+  on function "api"."list_ai_run_steps_for"(uuid[], integer)
+  to authenticated, service_role;
+
+create or replace function "api"."purge_ai_moderation_events" (
+  batch integer default 1000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_ai_moderation_events"($1) $$;
+
+revoke execute
+  on function "api"."purge_ai_moderation_events"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_ai_moderation_events"(integer) to service_role;
 
-create or replace function "api"."get_ai_harness_session"(chat uuid, harness text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_ai_harness_session"($1, $2) $$;
-revoke execute on function "api"."get_ai_harness_session"(uuid, text) from public, anon, authenticated;
+create or replace function "api"."get_ai_harness_session" (
+  chat    uuid,
+  harness text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_ai_harness_session"($1, $2) $$;
+
+revoke execute
+  on function "api"."get_ai_harness_session"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."get_ai_harness_session"(uuid, text) to service_role;
 
-create or replace function "api"."upsert_ai_harness_session"(chat uuid, harness text, fields jsonb, holder text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_ai_harness_session"($1, $2, $3, $4) $$;
-revoke execute on function "api"."upsert_ai_harness_session"(uuid, text, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."upsert_ai_harness_session" (
+  chat    uuid,
+  harness text,
+  fields  jsonb,
+  holder  text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_ai_harness_session"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."upsert_ai_harness_session"(uuid, text, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_ai_harness_session"(uuid, text, jsonb, text) to service_role;
 
-create or replace function "api"."lock_ai_harness_session"(chat uuid, harness text, holder text, ttl_seconds integer default 300)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."lock_ai_harness_session"($1, $2, $3, $4) $$;
-revoke execute on function "api"."lock_ai_harness_session"(uuid, text, text, integer) from public, anon, authenticated;
+create or replace function "api"."lock_ai_harness_session" (
+  chat        uuid,
+  harness     text,
+  holder      text,
+  ttl_seconds integer default 300
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."lock_ai_harness_session"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."lock_ai_harness_session"(uuid, text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."lock_ai_harness_session"(uuid, text, text, integer) to service_role;
 
-create or replace function "api"."unlock_ai_harness_session"(chat uuid, harness text, holder text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unlock_ai_harness_session"($1, $2, $3) $$;
-revoke execute on function "api"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."unlock_ai_harness_session" (
+  chat    uuid,
+  harness text,
+  holder  text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unlock_ai_harness_session"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."unlock_ai_harness_session"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
-create or replace function "api"."update_ai_run"(run uuid, fields jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_ai_run"($1, $2) $$;
+create or replace function "api"."update_ai_run" (
+  run    uuid,
+  fields jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_ai_run"($1, $2) $$;
+
 revoke execute on function "api"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."update_ai_run"(uuid, jsonb) to service_role;
 
-create or replace function "api"."record_ai_run_event"(run uuid, event jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_run_event"($1, $2) $$;
+create or replace function "api"."record_ai_run_event" (
+  run   uuid,
+  event jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_run_event"($1, $2) $$;
+
 revoke execute on function "api"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."record_ai_run_event"(uuid, jsonb) to service_role;
 
-create or replace function "api"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_run_events"($1, $2, $3) $$;
-revoke execute on function "api"."list_ai_run_events"(uuid, integer, integer) from public, anon;
-grant execute on function "api"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+create or replace function "api"."list_ai_run_events" (
+  run   uuid,
+  after integer default null,
+  size  integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_run_events"($1, $2, $3) $$;
 
-create or replace function "api"."record_ai_run_handoff"(run uuid, handoff jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_ai_run_handoff"($1, $2) $$;
-revoke execute on function "api"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+revoke execute on function "api"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+
+grant execute
+  on function "api"."list_ai_run_events"(uuid, integer, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."record_ai_run_handoff" (
+  run     uuid,
+  handoff jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_ai_run_handoff"($1, $2) $$;
+
+revoke execute
+  on function "api"."record_ai_run_handoff"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_ai_run_handoff"(uuid, jsonb) to service_role;
 
-create or replace function "api"."list_ai_run_handoffs"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_run_handoffs"($1) $$;
+create or replace function "api"."list_ai_run_handoffs" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_run_handoffs"($1) $$;
+
 revoke execute on function "api"."list_ai_run_handoffs"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_run_handoffs"(uuid) to authenticated, service_role;

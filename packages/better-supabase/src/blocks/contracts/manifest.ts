@@ -12,6 +12,7 @@ import { contractsBinding } from "./record-binding.ts";
 import {
   contractChangesSchema,
   contractInputSchema,
+  contractOutputSchema,
   obligationInputSchema,
 } from "./schemas.ts";
 
@@ -29,7 +30,11 @@ export const contractsBlock: BlockOf<
   options: { contracts: contractsSqlOptions },
   events: contractsEvents,
   schemas: {
-    contract: { input: contractInputSchema, change: contractChangesSchema },
+    contract: {
+      input: contractInputSchema,
+      change: contractChangesSchema,
+      output: contractOutputSchema,
+    },
     contract_obligation: { input: obligationInputSchema },
   },
   create: createContracts,

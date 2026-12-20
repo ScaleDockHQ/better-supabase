@@ -1,6 +1,6 @@
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:ed7e1be527c0d525b43fe2f4997b53ead7b9ba0452f52b967b62f155d5790b27
+-- @bsb-hash sha256:110d19a5a42eb864e03d4893e0aa804395c31cd1ff0639854aa99996646ff583
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,78 +11,121 @@
 -- outputs can hold user content, so only the service role reads and writes
 -- them.
 create table "better_supabase"."eval_datasets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "name" text not null constraint bsb_eval_datasets_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
-  "description" text constraint bsb_eval_datasets_description_check check (length("description") <= 2000),
-  "created_at" timestamptz not null default now()
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid,
+  "name"        text        not null constraint bsb_eval_datasets_name_check
+    check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "description" text        constraint bsb_eval_datasets_description_check
+    check (length("description") <= 2000),
+  "created_at"  timestamptz not null default now()
 );
-create unique index "bsb_eval_datasets_key" on "better_supabase"."eval_datasets" ((coalesce("tenant_id"::text, '')), "name");
-alter table "better_supabase"."eval_datasets" enable row level security;
+
+create unique index "bsb_eval_datasets_key"
+  on "better_supabase"."eval_datasets" ((coalesce("tenant_id"::text, '')), "name");
+
+alter table "better_supabase"."eval_datasets"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_datasets" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_datasets" to service_role;
 
 create table "better_supabase"."eval_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "dataset_id" uuid not null references "better_supabase"."eval_datasets" ("id") on delete cascade,
-  "input" jsonb not null,
-  "expected" jsonb,
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "source_chat_id" text,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "dataset_id"        uuid        not null references "better_supabase"."eval_datasets" ("id")
+    on delete cascade,
+  "input"             jsonb       not null,
+  "expected"          jsonb,
+  "metadata"          jsonb       not null default '{}'::jsonb
+    constraint bsb_eval_items_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "source_chat_id"    text,
   "source_message_id" text,
-  "split" text not null default 'main' constraint bsb_eval_items_split_check check ("split" in ('main', 'holdout')),
-  "created_at" timestamptz not null default now()
+  "split"             text        not null default 'main' constraint bsb_eval_items_split_check
+    check ("split" in ('main', 'holdout')),
+  "created_at"        timestamptz not null default now()
 );
+
 create index "eval_items_dataset_idx" on "better_supabase"."eval_items" ("dataset_id", "id");
-create unique index "bsb_eval_items_source_key" on "better_supabase"."eval_items" ("dataset_id", "source_chat_id", "source_message_id") where "source_chat_id" is not null;
-alter table "better_supabase"."eval_items" enable row level security;
+
+create unique index "bsb_eval_items_source_key"
+  on "better_supabase"."eval_items" ("dataset_id", "source_chat_id", "source_message_id")
+  where "source_chat_id" is not null;
+
+alter table "better_supabase"."eval_items"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_items" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_items" to service_role;
 
 create table "better_supabase"."eval_runs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "dataset_id" uuid not null references "better_supabase"."eval_datasets" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "prompt_name" text not null,
-  "prompt_version" integer not null constraint bsb_eval_runs_prompt_version_check check ("prompt_version" >= 1),
-  "model" text not null,
-  "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
-  "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
-  "scorer_hash" text,
-  "split" text not null default 'main' constraint bsb_eval_runs_split_check check ("split" in ('main', 'holdout')),
-  "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
-  "summary" jsonb,
-  "created_at" timestamptz not null default now(),
-  "finished_at" timestamptz
+  "id"             uuid        primary key default gen_random_uuid(),
+  "dataset_id"     uuid        not null references "better_supabase"."eval_datasets" ("id")
+    on delete cascade,
+  "tenant_id"      uuid,
+  "prompt_name"    text        not null,
+  "prompt_version" integer     not null constraint bsb_eval_runs_prompt_version_check
+    check ("prompt_version" >= 1),
+  "model"          text        not null,
+  "config"         jsonb       not null default '{}'::jsonb constraint bsb_eval_runs_config_check
+    check (jsonb_typeof("config") = 'object'),
+  "scorers"        jsonb       not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check
+    check (jsonb_typeof("scorers") = 'array'),
+  "scorer_hash"    text,
+  "split"          text        not null default 'main' constraint bsb_eval_runs_split_check
+    check ("split" in ('main', 'holdout')),
+  "status"         text        not null default 'running' constraint bsb_eval_runs_status_check
+    check ("status" in ('running', 'completed', 'failed', 'cancelled')),
+  "summary"        jsonb,
+  "created_at"     timestamptz not null default now(),
+  "finished_at"    timestamptz
 );
-create index "eval_runs_dataset_idx" on "better_supabase"."eval_runs" ("dataset_id", "created_at" desc);
-alter table "better_supabase"."eval_runs" enable row level security;
+
+create index "eval_runs_dataset_idx"
+  on "better_supabase"."eval_runs" ("dataset_id", "created_at" desc);
+
+alter table "better_supabase"."eval_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_runs" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_runs" to service_role;
 
 create table "better_supabase"."eval_results" (
-  "run_id" uuid not null references "better_supabase"."eval_runs" ("id") on delete cascade,
-  "item_id" uuid not null references "better_supabase"."eval_items" ("id") on delete cascade,
-  "output" text,
-  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_results_scores_check check (jsonb_typeof("scores") = 'object'),
-  "passed" boolean not null,
-  "error" text,
-  "latency_ms" integer constraint bsb_eval_results_latency_ms_check check ("latency_ms" >= 0),
+  "run_id"     uuid        not null references "better_supabase"."eval_runs" ("id")
+    on delete cascade,
+  "item_id"    uuid        not null references "better_supabase"."eval_items" ("id")
+    on delete cascade,
+  "output"     text,
+  "scores"     jsonb       not null default '{}'::jsonb constraint bsb_eval_results_scores_check
+    check (jsonb_typeof("scores") = 'object'),
+  "passed"     boolean     not null,
+  "error"      text,
+  "latency_ms" integer     constraint bsb_eval_results_latency_ms_check check ("latency_ms" >= 0),
   "created_at" timestamptz not null default now(),
   primary key ("run_id", "item_id")
 );
+
 create index "eval_results_item_idx" on "better_supabase"."eval_results" ("item_id");
-alter table "better_supabase"."eval_results" enable row level security;
+
+alter table "better_supabase"."eval_results"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_results" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_results" to service_role;
 
 -- Creates a dataset, or returns the one with that name for the tenant.
-create or replace function "better_supabase"."create_eval_dataset"(name text, tenant uuid default null, description text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_eval_dataset" (
+  name        text,
+  tenant      uuid default null,
+  description text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_datasets"%rowtype;
@@ -95,19 +138,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_dataset"(text, uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."create_eval_dataset"(text, uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."create_eval_dataset"(text, uuid, text) to service_role;
 
 -- The dataset with that id, or null. The service role's caller compares its
 -- tenant with the dataset's before it touches the items. It runs as invoker:
 -- only the service role may call it, and the service role reads the table.
-create or replace function "better_supabase"."get_eval_dataset"(dataset uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_eval_dataset" (
+  dataset uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_datasets"%rowtype;
@@ -119,20 +168,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_eval_dataset"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_eval_dataset"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_eval_dataset"(uuid) to service_role;
 
 -- One page of a tenant's datasets (the system's when tenant is null), in name
 -- order, each with its item count, run count and the time of its latest run.
 -- after is the last name of the previous page. It runs as invoker for the same
 -- reason as get_eval_dataset.
-create or replace function "better_supabase"."list_eval_datasets"(tenant uuid default null, after text default null, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_datasets" (
+  tenant   uuid    default null,
+  after    text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_size integer := least(greatest(coalesce(list_eval_datasets.max_rows, 50), 1), 200);
@@ -163,21 +220,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_datasets"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_eval_datasets"(uuid, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_eval_datasets"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_eval_datasets"(uuid, text, integer)
+  to service_role;
 
 -- A tenant's datasets (the system's when tenant is null) as a keyset page (ADR
 -- 1077), by name, each with its item count, run count and latest run. filters
 -- is { id (a uuid or a list), search (name), sort (name, createdAt,
 -- lastRunAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }. It runs as invoker: only the service role calls it.
-create or replace function "better_supabase"."page_eval_datasets"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_eval_datasets" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_eval_datasets.filters, '{}'::jsonb);
@@ -429,7 +495,11 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_eval_datasets"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."page_eval_datasets"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."page_eval_datasets"(uuid, jsonb) to service_role;
 
 -- A tenant's runs (the system's when tenant is null) as a keyset page (ADR
@@ -437,13 +507,16 @@ grant execute on function "better_supabase"."page_eval_datasets"(uuid, jsonb) to
 -- model, promptName (a value or a list), search (prompt name, model), sort
 -- (createdAt, finishedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_eval_runs"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_eval_runs" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_eval_runs.filters, '{}'::jsonb);
@@ -670,17 +743,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."page_eval_runs"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."page_eval_runs"(uuid, jsonb) to service_role;
 
 -- Adds items, each an object with input and optionally expected, metadata and
 -- split (main or holdout). Returns the number added; a dataset holds at most 5000.
-create or replace function "better_supabase"."create_eval_items"(dataset uuid, items jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_eval_items" (
+  dataset uuid,
+  items   jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_count integer;
@@ -707,19 +787,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_items"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."create_eval_items"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."create_eval_items"(uuid, jsonb) to service_role;
 
 -- Copies rated ai-chat replies into a dataset: the user message before the
 -- reply is the input, the rating, reason and comment go to the metadata, and a
 -- thumbs up keeps the reply as the expected output. A reply that is already in
 -- the dataset is skipped. A tenant's dataset only takes that tenant's chats.
-create or replace function "better_supabase"."create_eval_items_from_feedback"(dataset uuid, rating integer default -1, since timestamptz default null, max_rows integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_eval_items_from_feedback" (
+  dataset  uuid,
+  rating   integer     default -1,
+  since    timestamptz default null,
+  max_rows integer     default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_dataset "better_supabase"."eval_datasets"%rowtype;
@@ -762,19 +851,32 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer)
+  to service_role;
 
 -- The items of a dataset in id order after the given id. With pending_run,
 -- only the items of that run's split that it has no result for yet, so a job
 -- can resume.
-create or replace function "better_supabase"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_items" (
+  dataset     uuid,
+  pending_run uuid    default null,
+  after       uuid    default null,
+  max_rows    integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -795,8 +897,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer)
+  to service_role;
 
 -- Starts a run of a dataset against one prompt version and model. config
 -- holds what else decides the output (provider, temperature, topP,
@@ -807,12 +915,21 @@ grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, 
 -- calibration refuses an llm_judge scorer whose latest calibration is below its
 -- minAgreementBps or has fewer labels than its minItems (20 without one).
 
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_eval_run" (
+  dataset        uuid,
+  prompt_name    text,
+  prompt_version integer,
+  model          text,
+  scorers        jsonb   default '[]'::jsonb,
+  config         jsonb   default '{}'::jsonb,
+  split          text    default 'main',
+  calibration    jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_dataset "better_supabase"."eval_datasets"%rowtype;
@@ -869,19 +986,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb)
+  to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
 -- { score, passed, reason }; the result passes when there is no error and
 -- every scorer passed.
-create or replace function "better_supabase"."record_eval_result"(run uuid, item uuid, output text default null, scores jsonb default '{}'::jsonb, error text default null, latency_ms integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_eval_result" (
+  run        uuid,
+  item       uuid,
+  output     text    default null,
+  scores     jsonb   default '{}'::jsonb,
+  error      text    default null,
+  latency_ms integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_run "better_supabase"."eval_runs"%rowtype;
@@ -912,18 +1044,26 @@ begin
   return jsonb_build_object('run_id', v_row."run_id", 'item_id', v_row."item_id", 'output', v_row."output", 'scores', v_row."scores", 'passed', v_row."passed", 'error', v_row."error", 'latency_ms', v_row."latency_ms", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_eval_result"(uuid, uuid, text, jsonb, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_eval_result"(uuid, uuid, text, jsonb, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_eval_result"(uuid, uuid, text, jsonb, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_eval_result"(uuid, uuid, text, jsonb, text, integer)
+  to service_role;
 
 -- The totals of a run: results, passed, failed, errored, the pass rate and the
 -- average score and pass rate per scorer.
-create or replace function "better_supabase"."eval_run_summary"(run uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."eval_run_summary" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'total', count(*),
     'passed', count(*) filter (where x."passed"),
@@ -943,16 +1083,23 @@ as $$
   )
   from "better_supabase"."eval_results" x where x."run_id" = eval_run_summary.run;
 $$;
-revoke execute on function "better_supabase"."eval_run_summary"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."eval_run_summary"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eval_run_summary"(uuid) to service_role;
 
 -- Closes a running run (completed, failed or cancelled) and stores its summary.
-create or replace function "better_supabase"."finish_eval_run"(run uuid, status text default 'completed')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."finish_eval_run" (
+  run    uuid,
+  status text default 'completed'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_runs"%rowtype;
@@ -972,16 +1119,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."finish_eval_run"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."finish_eval_run"(uuid, text) to service_role;
 
-create or replace function "better_supabase"."get_eval_run"(run uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_eval_run" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_runs"%rowtype;
@@ -993,17 +1146,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'split', v_row."split", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_eval_run"(uuid) to service_role;
 
 -- The runs of a dataset, newest first.
-create or replace function "better_supabase"."list_eval_runs"(dataset uuid, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_runs" (
+  dataset  uuid,
+  max_rows integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -1015,18 +1173,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_runs"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_eval_runs"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_eval_runs"(uuid, integer) to service_role;
 
 -- The results of a run in item order after the given item, optionally only
 -- the ones that did not pass.
-create or replace function "better_supabase"."list_eval_results"(run uuid, only_failed boolean default false, after uuid default null, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_results" (
+  run         uuid,
+  only_failed boolean default false,
+  after       uuid    default null,
+  max_rows    integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -1041,8 +1208,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_results"(uuid, boolean, uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_eval_results"(uuid, boolean, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_eval_results"(uuid, boolean, uuid, integer)
+  to service_role;
 
 -- Compares two runs of the same dataset. An item regressed when the base run
 -- passed it and the candidate did not, or, with score_drop, when its average
@@ -1053,13 +1226,18 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- each one either way. The model and provider may differ, since that is what
 -- a compare usually tests.
 
-create or replace function "better_supabase"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null, allow_mismatch boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compare_eval_runs" (
+  base           uuid,
+  candidate      uuid,
+  score_drop     numeric default null,
+  allow_mismatch boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_base "better_supabase"."eval_runs"%rowtype;
@@ -1127,73 +1305,117 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean)
+  to service_role;
 
 -- How well a scorer agrees with people, one row per check. scorer_hash is the
 -- hash of the whole scorer description, so a changed rubric, threshold or judge
 -- model starts without one.
 create table "better_supabase"."eval_calibrations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "scorer" jsonb not null constraint bsb_eval_calibrations_scorer_check check (jsonb_typeof("scorer") = 'object'),
-  "scorer_hash" text not null,
-  "items" integer not null constraint bsb_eval_calibrations_items_check check ("items" >= 1),
-  "agreed" integer not null constraint bsb_eval_calibrations_check check ("agreed" >= 0 and "agreed" <= "items"),
-  "false_passes" integer not null constraint bsb_eval_calibrations_false_passes_check check ("false_passes" >= 0),
-  "false_fails" integer not null constraint bsb_eval_calibrations_false_fails_check check ("false_fails" >= 0),
-  "agreement_bps" integer not null constraint bsb_eval_calibrations_agreement_bps_check check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
-  "created_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid,
+  "scorer"        jsonb       not null constraint bsb_eval_calibrations_scorer_check
+    check (jsonb_typeof("scorer") = 'object'),
+  "scorer_hash"   text        not null,
+  "items"         integer     not null constraint bsb_eval_calibrations_items_check
+    check ("items" >= 1),
+  "agreed"        integer     not null constraint bsb_eval_calibrations_check
+    check ("agreed" >= 0 and "agreed" <= "items"),
+  "false_passes"  integer     not null constraint bsb_eval_calibrations_false_passes_check
+    check ("false_passes" >= 0),
+  "false_fails"   integer     not null constraint bsb_eval_calibrations_false_fails_check
+    check ("false_fails" >= 0),
+  "agreement_bps" integer     not null constraint bsb_eval_calibrations_agreement_bps_check
+    check ("agreement_bps" >= 0 and "agreement_bps" <= 10000),
+  "created_at"    timestamptz not null default now()
 );
-create index "eval_calibrations_scorer_idx" on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
-alter table "better_supabase"."eval_calibrations" enable row level security;
+
+create index "eval_calibrations_scorer_idx"
+  on "better_supabase"."eval_calibrations" ("tenant_id", "scorer_hash", "created_at" desc);
+
+alter table "better_supabase"."eval_calibrations"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_calibrations" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_calibrations" to service_role;
 
 -- A monitor scores sample_bps of the finished ai-chat runs. It keeps no prompt
 -- and no answer: the run holds those, under that chat's own access and
 -- retention.
 create table "better_supabase"."eval_monitors" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "name" text not null constraint bsb_eval_monitors_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
-  "agent_id" text,
-  "sample_bps" integer not null constraint bsb_eval_monitors_sample_bps_check check ("sample_bps" >= 1 and "sample_bps" <= 10000),
-  "scorers" jsonb not null constraint bsb_eval_monitors_scorers_check check (jsonb_typeof("scorers") = 'array'),
-  "alert_below_bps" integer constraint bsb_eval_monitors_alert_below_bps_check check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
-  "window_size" integer not null default 100 constraint bsb_eval_monitors_window_size_check check ("window_size" >= 20 and "window_size" <= 1000),
-  "enabled" boolean not null default true,
-  "notified_status" text not null default 'ok' constraint bsb_eval_monitors_notified_status_check check ("notified_status" in ('ok', 'failing')),
-  "created_at" timestamptz not null default now()
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid,
+  "name"            text        not null constraint bsb_eval_monitors_name_check
+    check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "agent_id"        text,
+  "sample_bps"      integer     not null constraint bsb_eval_monitors_sample_bps_check
+    check ("sample_bps" >= 1 and "sample_bps" <= 10000),
+  "scorers"         jsonb       not null constraint bsb_eval_monitors_scorers_check
+    check (jsonb_typeof("scorers") = 'array'),
+  "alert_below_bps" integer     constraint bsb_eval_monitors_alert_below_bps_check
+    check ("alert_below_bps" >= 1 and "alert_below_bps" <= 10000),
+  "window_size"     integer     not null default 100 constraint bsb_eval_monitors_window_size_check
+    check ("window_size" >= 20 and "window_size" <= 1000),
+  "enabled"         boolean     not null default true,
+  "notified_status" text        not null default 'ok'
+    constraint bsb_eval_monitors_notified_status_check
+    check ("notified_status" in ('ok', 'failing')),
+  "created_at"      timestamptz not null default now()
 );
-create unique index "bsb_eval_monitors_key" on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+
+create unique index "bsb_eval_monitors_key"
+  on "better_supabase"."eval_monitors" ((coalesce("tenant_id"::text, '')), "name");
+
 create index "eval_monitors_tenant_idx" on "better_supabase"."eval_monitors" ("tenant_id");
-alter table "better_supabase"."eval_monitors" enable row level security;
+
+alter table "better_supabase"."eval_monitors"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_monitors" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_monitors" to service_role;
 
 create table "better_supabase"."eval_monitor_scores" (
-  "monitor_id" uuid not null references "better_supabase"."eval_monitors" ("id") on delete cascade,
-  "run_id" uuid not null,
-  "scores" jsonb not null default '{}'::jsonb constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
-  "passed" boolean not null,
-  "error" text,
+  "monitor_id" uuid        not null references "better_supabase"."eval_monitors" ("id")
+    on delete cascade,
+  "run_id"     uuid        not null,
+  "scores"     jsonb       not null default '{}'::jsonb
+    constraint bsb_eval_monitor_scores_scores_check check (jsonb_typeof("scores") = 'object'),
+  "passed"     boolean     not null,
+  "error"      text,
   "created_at" timestamptz not null default now(),
   primary key ("monitor_id", "run_id")
 );
-create index "eval_monitor_scores_recent_idx" on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
-alter table "better_supabase"."eval_monitor_scores" enable row level security;
+
+create index "eval_monitor_scores_recent_idx"
+  on "better_supabase"."eval_monitor_scores" ("monitor_id", "created_at" desc);
+
+alter table "better_supabase"."eval_monitor_scores"
+  enable row level security;
+
 revoke all on "better_supabase"."eval_monitor_scores" from public, anon, authenticated;
+
 grant all on "better_supabase"."eval_monitor_scores" to service_role;
 
 -- Stores how a scorer did against human labels. labels is an array of objects
 -- with expected (the person's verdict) and actual (the scorer's).
-create or replace function "better_supabase"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_eval_calibration" (
+  scorer jsonb,
+  labels jsonb,
+  tenant uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_calibrations"%rowtype;
@@ -1223,18 +1445,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_eval_calibration"(jsonb, jsonb, uuid)
+  to service_role;
 
 -- The latest calibration of exactly this scorer that a tenant may use: its own
 -- or the system's. Null when there is none.
-create or replace function "better_supabase"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_eval_calibration" (
+  scorer jsonb,
+  tenant uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_calibrations"%rowtype;
@@ -1249,17 +1480,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'scorer', v_row."scorer", 'scorer_hash', v_row."scorer_hash", 'items', v_row."items", 'agreed', v_row."agreed", 'false_passes', v_row."false_passes", 'false_fails', v_row."false_fails", 'agreement_bps', v_row."agreement_bps", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_eval_calibration"(jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_eval_calibration"(jsonb, uuid) to service_role;
 
 -- Creates a monitor for a tenant's runs (every tenant's without one), or
 -- changes the one with that name. A new threshold or scorer keeps its scores.
-create or replace function "better_supabase"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_eval_monitor" (
+  name            text,
+  sample_bps      integer,
+  scorers         jsonb,
+  tenant          uuid    default null,
+  agent           text    default null,
+  alert_below_bps integer default null,
+  window_size     integer default 100,
+  enabled         boolean default true,
+  calibration     jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_monitors"%rowtype;
@@ -1303,16 +1548,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
 
-create or replace function "better_supabase"."get_eval_monitor"(monitor uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer,
+    boolean, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer,
+    boolean, jsonb)
+  to service_role;
+
+create or replace function "better_supabase"."get_eval_monitor" (
+  monitor uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."eval_monitors"%rowtype;
@@ -1324,17 +1581,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'agent_id', v_row."agent_id", 'sample_bps', v_row."sample_bps", 'scorers', v_row."scorers", 'alert_below_bps', v_row."alert_below_bps", 'window_size', v_row."window_size", 'enabled', v_row."enabled", 'notified_status', v_row."notified_status", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_eval_monitor"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_eval_monitor"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_eval_monitor"(uuid) to service_role;
 
 -- A tenant's monitors (the system's without one), by name.
-create or replace function "better_supabase"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_monitors" (
+  tenant   uuid    default null,
+  max_rows integer default 200
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -1348,7 +1612,11 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_eval_monitors"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) to service_role;
 
 -- The completed ai-chat runs an enabled monitor still has to score, oldest
@@ -1356,13 +1624,16 @@ grant execute on function "better_supabase"."list_eval_monitors"(uuid, integer) 
 -- on the monitor and the run alone, so a retry picks the same ones. Runs from
 -- before the monitor, or that ended over 7 days ago, are left out, and so are
 -- those of temporary chats, which are not kept.
-create or replace function "better_supabase"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_eval_monitor_samples" (
+  monitor  uuid,
+  max_rows integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_monitor "better_supabase"."eval_monitors"%rowtype;
@@ -1398,17 +1669,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_eval_monitor_samples"(uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_eval_monitor_samples"(uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_eval_monitor_samples"(uuid, integer)
+  to service_role;
 
 -- Stores the scores of one run. A retry replaces them. The run passes when
 -- there is no error and every scorer passed.
-create or replace function "better_supabase"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_eval_monitor_score" (
+  monitor uuid,
+  run     uuid,
+  scores  jsonb default '{}'::jsonb,
+  error   text  default null
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_scores jsonb := coalesce(record_eval_monitor_score.scores, '{}'::jsonb);
@@ -1427,19 +1709,27 @@ begin
     "scores" = excluded."scores", "passed" = excluded."passed", "error" = excluded."error";
 end;
 $$;
-revoke execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_eval_monitor_score"(uuid, uuid, jsonb, text)
+  to service_role;
 
 -- The pass rate over a monitor's latest window_size scored runs. A run whose
 -- scoring failed counts as errored and not toward the rate. status is pending
 -- below 20 scores, failing under alert_below_bps and ok otherwise.
-create or replace function "better_supabase"."get_eval_monitor_health"(monitor uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_eval_monitor_health" (
+  monitor uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_monitor "better_supabase"."eval_monitors"%rowtype;
@@ -1472,17 +1762,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_eval_monitor_health"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_eval_monitor_health"(uuid) to service_role;
 
 -- Records that people were told about a monitor's status, so a job that was
 -- stopped before it could tell them tries again.
-create or replace function "better_supabase"."acknowledge_eval_monitor_status"(monitor uuid, status text)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acknowledge_eval_monitor_status" (
+  monitor uuid,
+  status  text
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if acknowledge_eval_monitor_status.status not in ('ok', 'failing') then
@@ -1495,249 +1792,446 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text)
+  to service_role;
 
 -- blocks.ai-evals.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_eval_dataset"(name text, tenant uuid default null, description text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_eval_dataset"($1, $2, $3) $$;
-revoke execute on function "api"."create_eval_dataset"(text, uuid, text) from public, anon, authenticated;
+create or replace function "api"."create_eval_dataset" (
+  name        text,
+  tenant      uuid default null,
+  description text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_eval_dataset"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."create_eval_dataset"(text, uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."create_eval_dataset"(text, uuid, text) to service_role;
 
-create or replace function "api"."get_eval_dataset"(dataset uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_eval_dataset"($1) $$;
+create or replace function "api"."get_eval_dataset" (
+  dataset uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_eval_dataset"($1) $$;
+
 revoke execute on function "api"."get_eval_dataset"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."get_eval_dataset"(uuid) to service_role;
 
-create or replace function "api"."list_eval_datasets"(tenant uuid default null, after text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_datasets"($1, $2, $3) $$;
-revoke execute on function "api"."list_eval_datasets"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."list_eval_datasets" (
+  tenant   uuid    default null,
+  after    text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_datasets"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."list_eval_datasets"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_datasets"(uuid, text, integer) to service_role;
 
-create or replace function "api"."page_eval_datasets"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_eval_datasets"($1, $2) $$;
+create or replace function "api"."page_eval_datasets" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_eval_datasets"($1, $2) $$;
+
 revoke execute on function "api"."page_eval_datasets"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."page_eval_datasets"(uuid, jsonb) to service_role;
 
-create or replace function "api"."page_eval_runs"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_eval_runs"($1, $2) $$;
+create or replace function "api"."page_eval_runs" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_eval_runs"($1, $2) $$;
+
 revoke execute on function "api"."page_eval_runs"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."page_eval_runs"(uuid, jsonb) to service_role;
 
-create or replace function "api"."create_eval_items"(dataset uuid, items jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_eval_items"($1, $2) $$;
+create or replace function "api"."create_eval_items" (
+  dataset uuid,
+  items   jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_eval_items"($1, $2) $$;
+
 revoke execute on function "api"."create_eval_items"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."create_eval_items"(uuid, jsonb) to service_role;
 
-create or replace function "api"."create_eval_items_from_feedback"(dataset uuid, rating integer default -1, since timestamptz default null, max_rows integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_eval_items_from_feedback"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) from public, anon, authenticated;
-grant execute on function "api"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer) to service_role;
+create or replace function "api"."create_eval_items_from_feedback" (
+  dataset  uuid,
+  rating   integer     default -1,
+  since    timestamptz default null,
+  max_rows integer     default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_eval_items_from_feedback"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_eval_items"(dataset uuid, pending_run uuid default null, after uuid default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_items"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."create_eval_items_from_feedback"(uuid, integer, timestamptz, integer)
+  to service_role;
+
+create or replace function "api"."list_eval_items" (
+  dataset     uuid,
+  pending_run uuid    default null,
+  after       uuid    default null,
+  max_rows    integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_items"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_eval_items"(uuid, uuid, uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) to service_role;
 
-create or replace function "api"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb, split text default 'main', calibration jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb) to service_role;
+create or replace function "api"."create_eval_run" (
+  dataset        uuid,
+  prompt_name    text,
+  prompt_version integer,
+  model          text,
+  scorers        jsonb   default '[]'::jsonb,
+  config         jsonb   default '{}'::jsonb,
+  split          text    default 'main',
+  calibration    jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."record_eval_result"(run uuid, item uuid, output text default null, scores jsonb default '{}'::jsonb, error text default null, latency_ms integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_eval_result"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."record_eval_result"(uuid, uuid, text, jsonb, text, integer) from public, anon, authenticated;
-grant execute on function "api"."record_eval_result"(uuid, uuid, text, jsonb, text, integer) to service_role;
+revoke execute
+  on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb)
+  from public, anon, authenticated;
 
-create or replace function "api"."eval_run_summary"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."eval_run_summary"($1) $$;
+grant execute
+  on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb, text, jsonb)
+  to service_role;
+
+create or replace function "api"."record_eval_result" (
+  run        uuid,
+  item       uuid,
+  output     text    default null,
+  scores     jsonb   default '{}'::jsonb,
+  error      text    default null,
+  latency_ms integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_eval_result"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."record_eval_result"(uuid, uuid, text, jsonb, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_eval_result"(uuid, uuid, text, jsonb, text, integer)
+  to service_role;
+
+create or replace function "api"."eval_run_summary" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."eval_run_summary"($1) $$;
+
 revoke execute on function "api"."eval_run_summary"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."eval_run_summary"(uuid) to service_role;
 
-create or replace function "api"."finish_eval_run"(run uuid, status text default 'completed')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."finish_eval_run"($1, $2) $$;
+create or replace function "api"."finish_eval_run" (
+  run    uuid,
+  status text default 'completed'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."finish_eval_run"($1, $2) $$;
+
 revoke execute on function "api"."finish_eval_run"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."finish_eval_run"(uuid, text) to service_role;
 
-create or replace function "api"."get_eval_run"(run uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_eval_run"($1) $$;
+create or replace function "api"."get_eval_run" (
+  run uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_eval_run"($1) $$;
+
 revoke execute on function "api"."get_eval_run"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."get_eval_run"(uuid) to service_role;
 
-create or replace function "api"."list_eval_runs"(dataset uuid, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_runs"($1, $2) $$;
+create or replace function "api"."list_eval_runs" (
+  dataset  uuid,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_runs"($1, $2) $$;
+
 revoke execute on function "api"."list_eval_runs"(uuid, integer) from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_runs"(uuid, integer) to service_role;
 
-create or replace function "api"."list_eval_results"(run uuid, only_failed boolean default false, after uuid default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_results"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_eval_results"(uuid, boolean, uuid, integer) from public, anon, authenticated;
+create or replace function "api"."list_eval_results" (
+  run         uuid,
+  only_failed boolean default false,
+  after       uuid    default null,
+  max_rows    integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_results"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_eval_results"(uuid, boolean, uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_results"(uuid, boolean, uuid, integer) to service_role;
 
-create or replace function "api"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null, allow_mismatch boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3, $4) $$;
-revoke execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
+create or replace function "api"."compare_eval_runs" (
+  base           uuid,
+  candidate      uuid,
+  score_drop     numeric default null,
+  allow_mismatch boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean)
+  from public, anon, authenticated;
+
 grant execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
-create or replace function "api"."record_eval_calibration"(scorer jsonb, labels jsonb, tenant uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_eval_calibration"($1, $2, $3) $$;
-revoke execute on function "api"."record_eval_calibration"(jsonb, jsonb, uuid) from public, anon, authenticated;
+create or replace function "api"."record_eval_calibration" (
+  scorer jsonb,
+  labels jsonb,
+  tenant uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_eval_calibration"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_eval_calibration"(jsonb, jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_eval_calibration"(jsonb, jsonb, uuid) to service_role;
 
-create or replace function "api"."get_eval_calibration"(scorer jsonb, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_eval_calibration"($1, $2) $$;
-revoke execute on function "api"."get_eval_calibration"(jsonb, uuid) from public, anon, authenticated;
+create or replace function "api"."get_eval_calibration" (
+  scorer jsonb,
+  tenant uuid  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_eval_calibration"($1, $2) $$;
+
+revoke execute
+  on function "api"."get_eval_calibration"(jsonb, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."get_eval_calibration"(jsonb, uuid) to service_role;
 
-create or replace function "api"."upsert_eval_monitor"(name text, sample_bps integer, scorers jsonb, tenant uuid default null, agent text default null, alert_below_bps integer default null, window_size integer default 100, enabled boolean default true, calibration jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_eval_monitor"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) from public, anon, authenticated;
-grant execute on function "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb) to service_role;
+create or replace function "api"."upsert_eval_monitor" (
+  name            text,
+  sample_bps      integer,
+  scorers         jsonb,
+  tenant          uuid    default null,
+  agent           text    default null,
+  alert_below_bps integer default null,
+  window_size     integer default 100,
+  enabled         boolean default true,
+  calibration     jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_eval_monitor"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."get_eval_monitor"(monitor uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_eval_monitor"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "api"."upsert_eval_monitor"(text, integer, jsonb, uuid, text, integer, integer, boolean, jsonb)
+  to service_role;
+
+create or replace function "api"."get_eval_monitor" (
+  monitor uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_eval_monitor"($1) $$;
+
 revoke execute on function "api"."get_eval_monitor"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."get_eval_monitor"(uuid) to service_role;
 
-create or replace function "api"."list_eval_monitors"(tenant uuid default null, max_rows integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_monitors"($1, $2) $$;
-revoke execute on function "api"."list_eval_monitors"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."list_eval_monitors" (
+  tenant   uuid    default null,
+  max_rows integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_monitors"($1, $2) $$;
+
+revoke execute
+  on function "api"."list_eval_monitors"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_monitors"(uuid, integer) to service_role;
 
-create or replace function "api"."list_eval_monitor_samples"(monitor uuid, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_eval_monitor_samples"($1, $2) $$;
-revoke execute on function "api"."list_eval_monitor_samples"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."list_eval_monitor_samples" (
+  monitor  uuid,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_eval_monitor_samples"($1, $2) $$;
+
+revoke execute
+  on function "api"."list_eval_monitor_samples"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_eval_monitor_samples"(uuid, integer) to service_role;
 
-create or replace function "api"."record_eval_monitor_score"(monitor uuid, run uuid, scores jsonb default '{}'::jsonb, error text default null)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_eval_monitor_score"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_eval_monitor_score"(uuid, uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."record_eval_monitor_score" (
+  monitor uuid,
+  run     uuid,
+  scores  jsonb default '{}'::jsonb,
+  error   text  default null
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_eval_monitor_score"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."record_eval_monitor_score"(uuid, uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_eval_monitor_score"(uuid, uuid, jsonb, text) to service_role;
 
-create or replace function "api"."get_eval_monitor_health"(monitor uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_eval_monitor_health"($1) $$;
+create or replace function "api"."get_eval_monitor_health" (
+  monitor uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_eval_monitor_health"($1) $$;
+
 revoke execute on function "api"."get_eval_monitor_health"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."get_eval_monitor_health"(uuid) to service_role;
 
-create or replace function "api"."acknowledge_eval_monitor_status"(monitor uuid, status text)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acknowledge_eval_monitor_status"($1, $2) $$;
-revoke execute on function "api"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
+create or replace function "api"."acknowledge_eval_monitor_status" (
+  monitor uuid,
+  status  text
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acknowledge_eval_monitor_status"($1, $2) $$;
+
+revoke execute
+  on function "api"."acknowledge_eval_monitor_status"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."acknowledge_eval_monitor_status"(uuid, text) to service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:1f2764c69306e82c4613690188f7468ec840e779fbe68de234dbd32aff89ff8c
+-- @bsb-hash sha256:fdca0e0233e9c338f3b57d0a7dacb5d9be6d008a225e41fea934f92343ed62d1
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,54 +15,81 @@
 -- and the pharmacy dispenses it. Only the functions change it; a signed
 -- prescription always has a signer and a time.
 create table "better_supabase"."prescriptions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "prescriber_id" uuid not null,
-  "prescriber_name" text constraint bsb_prescriptions_prescriber_name_check check ("prescriber_name" is null or length("prescriber_name") <= 300),
-  "status" text not null default 'draft' constraint bsb_prescriptions_status_check check ("status" in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')),
-  "snapshot" jsonb,
-  "signed_by" uuid,
-  "signed_at" timestamptz,
-  "gateway" text constraint bsb_prescriptions_gateway_check check ("gateway" is null or length("gateway") >= 1 and length("gateway") <= 100),
-  "gateway_reference" text constraint bsb_prescriptions_gateway_reference_check check ("gateway_reference" is null or length("gateway_reference") <= 200),
-  "sent_at" timestamptz,
-  "delivery_error" text constraint bsb_prescriptions_delivery_error_check check ("delivery_error" is null or length("delivery_error") <= 1000),
-  "dispensed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "cancel_reason" text constraint bsb_prescriptions_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 1000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_prescriptions_check check ("status" in ('draft', 'cancelled') or ("signed_by" is not null and "signed_at" is not null and "snapshot" is not null)),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "order_id"          uuid        not null,
+  "subject_type"      text        not null,
+  "subject_id"        text        not null,
+  "prescriber_id"     uuid        not null,
+  "prescriber_name"   text        constraint bsb_prescriptions_prescriber_name_check
+    check ("prescriber_name" is null or length("prescriber_name") <= 300),
+  "status"            text        not null default 'draft' constraint bsb_prescriptions_status_check
+    check ("status" in ('draft', 'signed', 'sent', 'dispensed', 'cancelled')),
+  "snapshot"          jsonb,
+  "signed_by"         uuid,
+  "signed_at"         timestamptz,
+  "gateway"           text        constraint bsb_prescriptions_gateway_check
+    check ("gateway" is null or length("gateway") >= 1 and length("gateway") <= 100),
+  "gateway_reference" text        constraint bsb_prescriptions_gateway_reference_check
+    check ("gateway_reference" is null or length("gateway_reference") <= 200),
+  "sent_at"           timestamptz,
+  "delivery_error"    text        constraint bsb_prescriptions_delivery_error_check
+    check ("delivery_error" is null or length("delivery_error") <= 1000),
+  "dispensed_at"      timestamptz,
+  "cancelled_at"      timestamptz,
+  "cancel_reason"     text        constraint bsb_prescriptions_cancel_reason_check
+    check ("cancel_reason" is null or length("cancel_reason") <= 1000),
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
+  constraint bsb_prescriptions_check check ("status" in ('draft', 'cancelled') or ("signed_by" is
+    not null and "signed_at" is not null and "snapshot" is not null)),
   constraint bsb_prescriptions_check1 check ("signed_by" is null or "signed_by" = "prescriber_id"),
-  constraint bsb_prescriptions_check2 check ("status" not in ('sent', 'dispensed') or ("sent_at" is not null and "gateway" is not null)),
+  constraint bsb_prescriptions_check2 check ("status" not in ('sent', 'dispensed') or ("sent_at" is
+    not null and "gateway" is not null)),
   constraint bsb_prescriptions_check3 check ("status" <> 'dispensed' or "dispensed_at" is not null),
   constraint bsb_prescriptions_check4 check ("status" <> 'cancelled' or "cancelled_at" is not null),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."medication_orders" ("tenant_id", "id") on delete no action
+  foreign key ("tenant_id", "order_id")
+    references "better_supabase"."medication_orders" ("tenant_id", "id") on delete no action
 );
-create unique index "prescriptions_live_order_key" on "better_supabase"."prescriptions" ("tenant_id", "order_id") where "status" <> 'cancelled';
-create index "prescriptions_order_idx" on "better_supabase"."prescriptions" ("tenant_id", "order_id");
-create index "prescriptions_subject_idx" on "better_supabase"."prescriptions" ("tenant_id", "subject_type", "subject_id");
+
+create unique index "prescriptions_live_order_key"
+  on "better_supabase"."prescriptions" ("tenant_id", "order_id")
+  where "status" <> 'cancelled';
+
+create index "prescriptions_order_idx"
+  on "better_supabase"."prescriptions" ("tenant_id", "order_id");
+
+create index "prescriptions_subject_idx"
+  on "better_supabase"."prescriptions" ("tenant_id", "subject_type", "subject_id");
+
 create index "prescriptions_status_idx" on "better_supabase"."prescriptions" ("tenant_id", "status");
-alter table "better_supabase"."prescriptions" enable row level security;
+
+alter table "better_supabase"."prescriptions"
+  enable row level security;
+
 revoke all on "better_supabase"."prescriptions" from public, anon, authenticated;
+
 grant select on "better_supabase"."prescriptions" to authenticated;
+
 grant all on "better_supabase"."prescriptions" to service_role;
+
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
-create or replace function "better_supabase"."prescription_order_snapshot"(tenant uuid, order_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."prescription_order_snapshot" (
+  tenant   uuid,
+  order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'orderId', x."id", 'medicationId', x."medication_id", 'medicationName', mx."name",
     'codeSystem', mx."code_system", 'code', mx."code", 'dose', x."dose", 'doseUnit', x."dose_unit",
@@ -72,17 +99,24 @@ as $$
   from "better_supabase"."medication_orders" x join "better_supabase"."medications" mx on mx."tenant_id" = x."tenant_id" and mx."id" = x."medication_id"
   where x."tenant_id" = prescription_order_snapshot.tenant and x."id" = prescription_order_snapshot.order_id;
 $$;
-revoke all on function "better_supabase"."prescription_order_snapshot"(uuid, uuid) from public, anon, authenticated;
+
+revoke all
+  on function "better_supabase"."prescription_order_snapshot"(uuid, uuid)
+  from public, anon, authenticated;
 
 -- Drafts a prescription for an active medication order. The caller becomes the
 -- prescriber; the service role names one in attrs.prescriberId. attrs is
 -- { prescriberId, prescriberName }. Needs e_prescribing.write.
-create or replace function "better_supabase"."create_prescription"(tenant uuid, order_id uuid, attrs jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_prescription" (
+  tenant   uuid,
+  order_id uuid,
+  attrs    jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_attrs jsonb := coalesce(create_prescription.attrs, '{}'::jsonb);
@@ -136,19 +170,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prescription"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_prescription"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_prescription"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_prescription"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Signs a draft. Only the prescriber signs, as a signed-in user holding
 -- e_prescribing.sign; the service role never does. The order must still be
 -- active and not ended. The signature freezes the order into the prescription.
 -- @bsb-human-only
-create or replace function "better_supabase"."sign_prescription"(prescription_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sign_prescription" (
+  prescription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."prescriptions";
@@ -211,18 +253,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."sign_prescription"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."sign_prescription"(uuid) to authenticated, service_role;
 
 -- Records what the gateway answered for a signed prescription: with an error it
 -- stays signed so it can be sent again, otherwise it is sent. gateway is the
 -- port's key and reference the gateway's id for it. Needs e_prescribing.write.
-create or replace function "better_supabase"."record_prescription_delivery"(prescription_id uuid, gateway text, reference text default null, error text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_prescription_delivery" (
+  prescription_id uuid,
+  gateway         text,
+  reference       text default null,
+  error           text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."prescriptions";
@@ -284,17 +333,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_prescription_delivery"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_prescription_delivery"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_prescription_delivery"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_prescription_delivery"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Marks a sent prescription as dispensed, when the pharmacy reports it. Needs
 -- e_prescribing.write.
-create or replace function "better_supabase"."record_prescription_dispense"(prescription_id uuid, dispensed_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_prescription_dispense" (
+  prescription_id uuid,
+  dispensed_at    timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."prescriptions";
@@ -329,17 +387,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_prescription_dispense"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."record_prescription_dispense"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_prescription_dispense"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_prescription_dispense"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Cancels a prescription that is not dispensed. The prescriber, or a member with
 -- e_prescribing.manage, cancels; a signed or sent one needs a reason.
-create or replace function "better_supabase"."cancel_prescription"(prescription_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_prescription" (
+  prescription_id uuid,
+  reason          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."prescriptions";
@@ -381,17 +448,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_prescription"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_prescription"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_prescription"(uuid, text)
+  to authenticated, service_role;
 
 -- One prescription. Needs e_prescribing.read.
-create or replace function "better_supabase"."get_prescription"(prescription_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_prescription" (
+  prescription_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."prescriptions";
@@ -403,20 +476,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'orderId', v_row."order_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'prescriberId', v_row."prescriber_id", 'prescriberName', v_row."prescriber_name", 'status', v_row."status", 'order', v_row."snapshot", 'signedBy', v_row."signed_by", 'signedAt', v_row."signed_at", 'gateway', v_row."gateway", 'gatewayReference', v_row."gateway_reference", 'sentAt', v_row."sent_at", 'deliveryError', v_row."delivery_error", 'dispensedAt', v_row."dispensed_at", 'cancelledAt', v_row."cancelled_at", 'cancelReason', v_row."cancel_reason", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_prescription"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_prescription"(uuid) to authenticated, service_role;
 
 -- The organization's prescriptions, newest first (ADR 0749). filters is {
 -- orderId, subjectType, subjectId, status, prescriberId (each a value or a list
 -- of them), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs e_prescribing.read.
-create or replace function "better_supabase"."list_prescriptions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_prescriptions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_prescriptions.filters, '{}'::jsonb);
@@ -647,101 +725,169 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_prescriptions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."prescriptions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."prescriptions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
+create trigger bsb_updated_at
+  before update on "better_supabase"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.prescriptions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');
 
 -- blocks.e-prescribing.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_prescription"(tenant uuid, order_id uuid, attrs jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_prescription"($1, $2, $3) $$;
-revoke execute on function "api"."create_prescription"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."create_prescription"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."create_prescription" (
+  tenant   uuid,
+  order_id uuid,
+  attrs    jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_prescription"($1, $2, $3) $$;
 
-create or replace function "api"."sign_prescription"(prescription_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sign_prescription"($1) $$;
+revoke execute on function "api"."create_prescription"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."create_prescription"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."sign_prescription" (
+  prescription_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sign_prescription"($1) $$;
+
 revoke execute on function "api"."sign_prescription"(uuid) from public, anon;
+
 grant execute on function "api"."sign_prescription"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_prescription_delivery"(prescription_id uuid, gateway text, reference text default null, error text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_prescription_delivery"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_prescription_delivery"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."record_prescription_delivery"(uuid, text, text, text) to authenticated, service_role;
+create or replace function "api"."record_prescription_delivery" (
+  prescription_id uuid,
+  gateway         text,
+  reference       text default null,
+  error           text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_prescription_delivery"($1, $2, $3, $4) $$;
 
-create or replace function "api"."record_prescription_dispense"(prescription_id uuid, dispensed_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_prescription_dispense"($1, $2) $$;
+revoke execute
+  on function "api"."record_prescription_delivery"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_prescription_delivery"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_prescription_dispense" (
+  prescription_id uuid,
+  dispensed_at    timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_prescription_dispense"($1, $2) $$;
+
 revoke execute on function "api"."record_prescription_dispense"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."record_prescription_dispense"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."cancel_prescription"(prescription_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_prescription"($1, $2) $$;
+grant execute
+  on function "api"."record_prescription_dispense"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_prescription" (
+  prescription_id uuid,
+  reason          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_prescription"($1, $2) $$;
+
 revoke execute on function "api"."cancel_prescription"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_prescription"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."get_prescription"(prescription_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_prescription"($1) $$;
+create or replace function "api"."get_prescription" (
+  prescription_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_prescription"($1) $$;
+
 revoke execute on function "api"."get_prescription"(uuid) from public, anon;
+
 grant execute on function "api"."get_prescription"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_prescriptions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_prescriptions"($1, $2) $$;
+create or replace function "api"."list_prescriptions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_prescriptions"($1, $2) $$;
+
 revoke execute on function "api"."list_prescriptions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_prescriptions"(uuid, jsonb) to authenticated, service_role;

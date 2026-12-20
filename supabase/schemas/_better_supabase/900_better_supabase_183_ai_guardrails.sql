@@ -1,6 +1,6 @@
 -- better-supabase module: ai-guardrails
 -- @bsb-block ai-guardrails@2 managed
--- @bsb-hash sha256:bd650ca650fae351becbc490c74ee74fe86d7efb64e0fad53f2cb81a8994ebbf
+-- @bsb-hash sha256:e8cea7768a7083716ba07df6946cc0c1b7d68b093edef1abc4dbf29523ab652d
 -- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,46 +13,75 @@
 -- or block), the policy that decided it and a hash of the checked content,
 -- never the content. Only the service role reads and writes these tables.
 create table "better_supabase"."guardrail_policies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "agent" text not null constraint bsb_guardrail_policies_agent_check check ("agent" ~ '^(\*|[a-z0-9][a-z0-9_.:/-]{0,127})$'),
-  "stage" text not null constraint bsb_guardrail_policies_stage_check check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
-  "config" jsonb not null default '{}'::jsonb constraint bsb_guardrail_policies_config_check check (jsonb_typeof("config") = 'object'),
-  "enabled" boolean not null default true,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid,
+  "agent"      text        not null constraint bsb_guardrail_policies_agent_check
+    check ("agent" ~ '^(\*|[a-z0-9][a-z0-9_.:/-]{0,127})$'),
+  "stage"      text        not null constraint bsb_guardrail_policies_stage_check
+    check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
+  "config"     jsonb       not null default '{}'::jsonb
+    constraint bsb_guardrail_policies_config_check check (jsonb_typeof("config") = 'object'),
+  "enabled"    boolean     not null default true,
   "updated_at" timestamptz not null default now()
 );
-create unique index "bsb_guardrail_policies_key" on "better_supabase"."guardrail_policies" ((coalesce("tenant_id"::text, '')), "agent", "stage");
-alter table "better_supabase"."guardrail_policies" enable row level security;
+
+create unique index "bsb_guardrail_policies_key"
+  on "better_supabase"."guardrail_policies" ((coalesce("tenant_id"::text, '')), "agent", "stage");
+
+alter table "better_supabase"."guardrail_policies"
+  enable row level security;
+
 revoke all on "better_supabase"."guardrail_policies" from public, anon, authenticated;
+
 grant all on "better_supabase"."guardrail_policies" to service_role;
 
 create table "better_supabase"."guardrail_decisions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "agent" text not null,
-  "stage" text not null constraint bsb_guardrail_decisions_stage_check check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
-  "decision" text not null constraint bsb_guardrail_decisions_decision_check check ("decision" in ('allow', 'flag', 'redact', 'block')),
-  "policy_id" uuid references "better_supabase"."guardrail_policies" ("id") on delete set null,
-  "reasons" jsonb not null default '[]'::jsonb constraint bsb_guardrail_decisions_reasons_check check (jsonb_typeof("reasons") = 'array'),
-  "chat_id" text,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid,
+  "agent"        text        not null,
+  "stage"        text        not null constraint bsb_guardrail_decisions_stage_check
+    check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
+  "decision"     text        not null constraint bsb_guardrail_decisions_decision_check
+    check ("decision" in ('allow', 'flag', 'redact', 'block')),
+  "policy_id"    uuid        references "better_supabase"."guardrail_policies" ("id") on delete
+    set null,
+  "reasons"      jsonb       not null default '[]'::jsonb
+    constraint bsb_guardrail_decisions_reasons_check check (jsonb_typeof("reasons") = 'array'),
+  "chat_id"      text,
   "content_hash" text,
-  "created_at" timestamptz not null default now()
+  "created_at"   timestamptz not null default now()
 );
-create index "guardrail_decisions_agent_idx" on "better_supabase"."guardrail_decisions" ("agent", "created_at" desc);
-create index "guardrail_decisions_tenant_idx" on "better_supabase"."guardrail_decisions" ("tenant_id", "created_at" desc, "id" desc);
-create index "guardrail_decisions_policy_idx" on "better_supabase"."guardrail_decisions" ("policy_id");
-alter table "better_supabase"."guardrail_decisions" enable row level security;
+
+create index "guardrail_decisions_agent_idx"
+  on "better_supabase"."guardrail_decisions" ("agent", "created_at" desc);
+
+create index "guardrail_decisions_tenant_idx"
+  on "better_supabase"."guardrail_decisions" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "guardrail_decisions_policy_idx"
+  on "better_supabase"."guardrail_decisions" ("policy_id");
+
+alter table "better_supabase"."guardrail_decisions"
+  enable row level security;
+
 revoke all on "better_supabase"."guardrail_decisions" from public, anon, authenticated;
+
 grant all on "better_supabase"."guardrail_decisions" to service_role;
 
 -- Saves the policy of an agent (or * for every agent) at a stage, replacing the
 -- earlier one for the same tenant.
-create or replace function "better_supabase"."set_guardrail_policy"(agent text, stage text, config jsonb, tenant uuid default null, enabled boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_guardrail_policy" (
+  agent   text,
+  stage   text,
+  config  jsonb,
+  tenant  uuid    default null,
+  enabled boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guardrail_policies"%rowtype;
@@ -68,8 +97,14 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'agent', v_row."agent", 'stage', v_row."stage", 'config', v_row."config", 'enabled', v_row."enabled", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_guardrail_policy"(text, text, jsonb, uuid, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_guardrail_policy"(text, text, jsonb, uuid, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_guardrail_policy"(text, text, jsonb, uuid, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_guardrail_policy"(text, text, jsonb, uuid, boolean)
+  to service_role;
 
 -- The policy that applies to an agent at a stage: the tenant's own for the
 -- agent, then the tenant's for *, then the system's for the agent, then the
@@ -78,13 +113,17 @@ grant execute on function "better_supabase"."set_guardrail_policy"(text, text, j
 -- fall back to the input policy, because they carry untrusted text into the
 -- context as the user's message does, and tool_input falls back to the output
 -- policy, because the model wrote it.
-create or replace function "better_supabase"."get_guardrail_policy"(agent text, stage text, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_guardrail_policy" (
+  agent  text,
+  stage  text,
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guardrail_policies"%rowtype;
@@ -108,19 +147,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'agent', v_row."agent", 'stage', v_row."stage", 'config', v_row."config", 'enabled', v_row."enabled", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_guardrail_policy"(text, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_guardrail_policy"(text, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_guardrail_policy"(text, text, uuid) to service_role;
 
 -- Logs one decision (allow, flag, redact or block) with the reasons, the
 -- policy that decided it (null for a policy passed inline) and a hash of the
 -- content, and records guardrail.blocked for a block.
 
-create or replace function "better_supabase"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null, policy uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_guardrail_decision" (
+  agent        text,
+  stage        text,
+  decision     text,
+  reasons      jsonb default '[]'::jsonb,
+  tenant       uuid  default null,
+  chat         text  default null,
+  content_hash text  default null,
+  policy       uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."guardrail_decisions"%rowtype;
@@ -143,20 +195,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'agent', v_row."agent", 'stage', v_row."stage", 'decision', v_row."decision", 'policy_id', v_row."policy_id", 'reasons', v_row."reasons", 'chat_id', v_row."chat_id", 'content_hash', v_row."content_hash", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid)
+  to service_role;
 
 -- One page of the policies a tenant has saved (the system's when tenant is
 -- null), ordered by agent and stage, optionally for one agent. after_agent and
 -- after_stage are the last agent and stage of the previous page. It runs as
 -- invoker: only the service role may call it and it reads the table directly.
-create or replace function "better_supabase"."list_guardrail_policies"(tenant uuid default null, agent text default null, after_agent text default null, after_stage text default null, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_guardrail_policies" (
+  tenant      uuid    default null,
+  agent       text    default null,
+  after_agent text    default null,
+  after_stage text    default null,
+  max_rows    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_size integer := least(greatest(coalesce(list_guardrail_policies.max_rows, 50), 1), 200);
@@ -184,17 +250,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_guardrail_policies"(uuid, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_guardrail_policies"(uuid, text, text, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_guardrail_policies"(uuid, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_guardrail_policies"(uuid, text, text, text, integer)
+  to service_role;
 
 -- The decision log, newest first, optionally for one agent or one decision.
-create or replace function "better_supabase"."list_guardrail_decisions"(agent text default null, decision text default null, tenant uuid default null, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_guardrail_decisions" (
+  agent    text    default null,
+  decision text    default null,
+  tenant   uuid    default null,
+  max_rows integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -210,20 +287,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_guardrail_decisions"(text, text, uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_guardrail_decisions"(text, text, uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."list_guardrail_decisions"(text, text, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_guardrail_decisions"(text, text, uuid, integer)
+  to service_role;
 
 -- The policies a tenant has saved (the system's when tenant is null) as a
 -- keyset page (ADR 1077), by agent and stage. filters is { agent, stage,
 -- enabled (a value or a list), search (agent), sort (agent, updatedAt),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_guardrail_policies"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_guardrail_policies" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_guardrail_policies.filters, '{}'::jsonb);
@@ -441,20 +527,27 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_guardrail_policies"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."page_guardrail_policies"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."page_guardrail_policies"(uuid, jsonb) to service_role;
 
 -- The decision log as a keyset page (ADR 1077), newest first. A tenant reads
 -- its own decisions; null reads every tenant's. filters is { agent, decision,
 -- stage (a value or a list), search (agent), sort (createdAt, agent),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_guardrail_decisions"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_guardrail_decisions" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_guardrail_decisions.filters, '{}'::jsonb);
@@ -675,29 +768,39 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_guardrail_decisions"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."page_guardrail_decisions"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."page_guardrail_decisions"(uuid, jsonb) to service_role;
 
 -- One saved policy by id, or null.
-create or replace function "better_supabase"."get_guardrail_policy_by_id"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_guardrail_policy_by_id" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'config', x."config", 'enabled', x."enabled", 'updated_at', x."updated_at") from "better_supabase"."guardrail_policies" x where x."id" = get_guardrail_policy_by_id.id
 $$;
-revoke execute on function "better_supabase"."get_guardrail_policy_by_id"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_guardrail_policy_by_id"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_guardrail_policy_by_id"(uuid) to service_role;
 
 -- Deletes decisions older than the retention (180 days) and returns how many.
 create or replace function "better_supabase"."purge_guardrail_decisions"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -706,100 +809,184 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_guardrail_decisions"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_guardrail_decisions"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_guardrail_decisions"() to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."guardrail_policies"
+create trigger bsb_updated_at
+  before update on "better_supabase"."guardrail_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.ai-guardrails.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."set_guardrail_policy"(agent text, stage text, config jsonb, tenant uuid default null, enabled boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_guardrail_policy"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_guardrail_policy"(text, text, jsonb, uuid, boolean) from public, anon, authenticated;
-grant execute on function "api"."set_guardrail_policy"(text, text, jsonb, uuid, boolean) to service_role;
+create or replace function "api"."set_guardrail_policy" (
+  agent   text,
+  stage   text,
+  config  jsonb,
+  tenant  uuid    default null,
+  enabled boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_guardrail_policy"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."get_guardrail_policy"(agent text, stage text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_guardrail_policy"($1, $2, $3) $$;
-revoke execute on function "api"."get_guardrail_policy"(text, text, uuid) from public, anon, authenticated;
+revoke execute
+  on function "api"."set_guardrail_policy"(text, text, jsonb, uuid, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."set_guardrail_policy"(text, text, jsonb, uuid, boolean)
+  to service_role;
+
+create or replace function "api"."get_guardrail_policy" (
+  agent  text,
+  stage  text,
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_guardrail_policy"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."get_guardrail_policy"(text, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."get_guardrail_policy"(text, text, uuid) to service_role;
 
-create or replace function "api"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null, policy uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_guardrail_decision"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) from public, anon, authenticated;
-grant execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) to service_role;
+create or replace function "api"."record_guardrail_decision" (
+  agent        text,
+  stage        text,
+  decision     text,
+  reasons      jsonb default '[]'::jsonb,
+  tenant       uuid  default null,
+  chat         text  default null,
+  content_hash text  default null,
+  policy       uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_guardrail_decision"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."list_guardrail_policies"(tenant uuid default null, agent text default null, after_agent text default null, after_stage text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_guardrail_policies"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_guardrail_policies"(uuid, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "api"."list_guardrail_policies"(uuid, text, text, text, integer) to service_role;
+revoke execute
+  on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid)
+  from public, anon, authenticated;
 
-create or replace function "api"."list_guardrail_decisions"(agent text default null, decision text default null, tenant uuid default null, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_guardrail_decisions"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_guardrail_decisions"(text, text, uuid, integer) from public, anon, authenticated;
-grant execute on function "api"."list_guardrail_decisions"(text, text, uuid, integer) to service_role;
+grant execute
+  on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid)
+  to service_role;
 
-create or replace function "api"."page_guardrail_policies"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_guardrail_policies"($1, $2) $$;
-revoke execute on function "api"."page_guardrail_policies"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."list_guardrail_policies" (
+  tenant      uuid    default null,
+  agent       text    default null,
+  after_agent text    default null,
+  after_stage text    default null,
+  max_rows    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_guardrail_policies"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_guardrail_policies"(uuid, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."list_guardrail_policies"(uuid, text, text, text, integer)
+  to service_role;
+
+create or replace function "api"."list_guardrail_decisions" (
+  agent    text    default null,
+  decision text    default null,
+  tenant   uuid    default null,
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_guardrail_decisions"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_guardrail_decisions"(text, text, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."list_guardrail_decisions"(text, text, uuid, integer)
+  to service_role;
+
+create or replace function "api"."page_guardrail_policies" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_guardrail_policies"($1, $2) $$;
+
+revoke execute
+  on function "api"."page_guardrail_policies"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."page_guardrail_policies"(uuid, jsonb) to service_role;
 
-create or replace function "api"."page_guardrail_decisions"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_guardrail_decisions"($1, $2) $$;
-revoke execute on function "api"."page_guardrail_decisions"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."page_guardrail_decisions" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_guardrail_decisions"($1, $2) $$;
+
+revoke execute
+  on function "api"."page_guardrail_decisions"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."page_guardrail_decisions"(uuid, jsonb) to service_role;
 
-create or replace function "api"."get_guardrail_policy_by_id"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_guardrail_policy_by_id"($1) $$;
+create or replace function "api"."get_guardrail_policy_by_id" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_guardrail_policy_by_id"($1) $$;
+
 revoke execute on function "api"."get_guardrail_policy_by_id"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."get_guardrail_policy_by_id"(uuid) to service_role;
 
 create or replace function "api"."purge_guardrail_decisions"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_guardrail_decisions"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_guardrail_decisions"() $$;
+
 revoke execute on function "api"."purge_guardrail_decisions"() from public, anon, authenticated;
+
 grant execute on function "api"."purge_guardrail_decisions"() to service_role;

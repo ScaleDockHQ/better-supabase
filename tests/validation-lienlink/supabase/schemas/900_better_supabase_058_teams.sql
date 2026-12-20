@@ -1,70 +1,96 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:73f45347e43c4f6fb52f08e3329e77b9ba8d23db71f03acc8deefa5d681c7197
+-- @bsb-hash sha256:b6ee2c6daa6db5ca31d3039bf6021e5df2f39c1a878086a43ca4b5f890bebe18
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Teams belong to a tenant. Inbox assignment uses these rows when inbox is installed.
 create table "better_supabase"."teams" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_teams_name_check check (length("name") >= 1 and length("name") <= 200),
-  "slug" text not null constraint bsb_teams_slug_check check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_teams_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "slug"        text        not null constraint bsb_teams_slug_check
+    check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
   "description" text,
-  "status" text not null default 'active' constraint bsb_teams_status_check check ("status" in ('active', 'archived')),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "status"      text        not null default 'active' constraint bsb_teams_status_check
+    check ("status" in ('active', 'archived')),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "slug")
 );
+
 create unique index "bsb_teams_tenant_id_key" on "better_supabase"."teams" ("tenant_id", "id");
-alter table "better_supabase"."teams" enable row level security;
+
+alter table "better_supabase"."teams"
+  enable row level security;
+
 revoke all on "better_supabase"."teams" from public, anon, authenticated;
+
 grant select on "better_supabase"."teams" to authenticated;
+
 grant all on "better_supabase"."teams" to service_role;
+
 create policy bsb_teams_read on "better_supabase"."teams"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 
 create table "better_supabase"."team_members" (
-  "team_id" uuid not null references "better_supabase"."teams" ("id") on delete cascade,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
+  "team_id"    uuid        not null references "better_supabase"."teams" ("id") on delete cascade,
+  "user_id"    uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"  uuid        not null,
   "created_at" timestamptz not null default now(),
   primary key ("team_id", "user_id")
 );
+
 create index team_members_user_idx on "better_supabase"."team_members" ("user_id");
-create index team_members_membership_idx on "better_supabase"."team_members" ("tenant_id", "user_id");
-alter table "better_supabase"."team_members" enable row level security;
+
+create index team_members_membership_idx
+  on "better_supabase"."team_members" ("tenant_id", "user_id");
+
+alter table "better_supabase"."team_members"
+  enable row level security;
+
 revoke all on "better_supabase"."team_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."team_members" to authenticated;
+
 grant all on "better_supabase"."team_members" to service_role;
+
 create policy bsb_team_members_read on "better_supabase"."team_members"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
+
 alter table "better_supabase"."team_members"
   add constraint team_members_membership_fkey
   foreign key ("tenant_id", "user_id")
   references "better_supabase"."memberships" ("organization_id", "user_id")
   on delete cascade;
+
 alter table "better_supabase"."team_members"
   add constraint team_members_team_tenant_fkey
   foreign key ("tenant_id", "team_id")
   references "better_supabase"."teams" ("tenant_id", "id")
   on delete cascade;
-create index team_members_tenant_team_idx on "better_supabase"."team_members" ("tenant_id", "team_id");
 
+create index team_members_tenant_team_idx
+  on "better_supabase"."team_members" ("tenant_id", "team_id");
 
 -- A signed-in caller may only read their own teams; the service role and
 -- direct database sessions (no request role) may read anyone's.
-create or replace function "better_supabase"."team_ids_of"(member uuid)
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."team_ids_of" (
+  member uuid
+)
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if team_ids_of.member is distinct from (select auth.uid())
     and coalesce((select auth.jwt() ->> 'role'), 'service_role') <> 'service_role' then
@@ -73,17 +99,23 @@ begin
   return query select "team_id" from "better_supabase"."team_members" where "user_id" = team_ids_of.member;
 end;
 $$;
+
 revoke execute on function "better_supabase"."team_ids_of"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."team_ids_of"(uuid) to authenticated, service_role;
 
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."create_team"(tenant uuid, name text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_team" (
+  tenant      uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_slug text := trim(both '-' from regexp_replace(lower(create_team.name), '[^a-z0-9]+', '-', 'g'));
@@ -120,14 +152,23 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug);
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_team"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_team"(uuid, text, text) to authenticated, service_role;
-create or replace function "better_supabase"."update_team"(team uuid, name text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."create_team"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."update_team" (
+  team        uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -153,15 +194,21 @@ begin
   return (select jsonb_build_object('id', x."id", 'name', x."name", 'slug', x."slug", 'description', x."description", 'status', x."status") from "better_supabase"."teams" x where x."id" = update_team.team);
 end;
 $$;
-revoke execute on function "better_supabase"."update_team"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."update_team"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_team"(team uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."update_team"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_team"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_team" (
+  team uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -183,14 +230,19 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_team"(uuid) to authenticated, service_role;
-create or replace function "better_supabase"."purge_team"(team uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."purge_team" (
+  team uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -212,17 +264,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_team"(uuid) to authenticated, service_role;
 
 -- purge_team for each of team_ids in one call, all or nothing; returns how many
 -- it purged.
-create or replace function "better_supabase"."purge_teams"(team_ids uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_teams" (
+  team_ids uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_team uuid;
   v_count integer := 0;
@@ -237,15 +293,20 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_teams"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."purge_teams"(uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."create_team_member"(team uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_team_member" (
+  team   uuid,
+  member uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -276,15 +337,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."create_team_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."create_team_member"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_team_member"(team uuid, member uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."create_team_member"(uuid, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."create_team_member"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_team_member" (
+  team   uuid,
+  member uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -311,19 +379,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_team_member"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_team_member"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_team_member"(uuid, uuid)
+  to authenticated, service_role;
+
 -- Teams as a keyset page, by name unless sort says otherwise (ADR 1077).
 -- filters may hold status (a value or a list), search, sort (name,
 -- createdAt), direction, facet, count, limit and after. Without paged it
 -- returns the plain array, at most 200.
-create or replace function "better_supabase"."list_teams"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_teams" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_teams.filters, '{}'::jsonb);
@@ -589,17 +665,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_teams"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_teams"(uuid, jsonb) to authenticated, service_role;
 
 -- One team the caller may read, or null.
-create or replace function "better_supabase"."get_team"(team uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_team" (
+  team uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -629,45 +709,71 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_team"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_team"(uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."teams" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."teams"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."teams" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."teams"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."teams" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."teams"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."teams" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."team_members" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."team_members" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."team_members" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."teams"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."teams"
+create policy bsb_tenant_scope_select on "better_supabase"."team_members"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."team_members"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."team_members"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."team_members"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."teams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

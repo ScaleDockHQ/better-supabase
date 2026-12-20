@@ -1,6 +1,6 @@
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:adc1f85c3c3219177003316d545809f164358424bec47dd9659d7b863905bf3d
+-- @bsb-hash sha256:183e7b32319872fc809fd0770c2a364e322cbd1b6ffa0f1b13f39f4bb139e78c
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,72 +9,109 @@
 -- mandates stored beside them. The session keeps the protocol state; the cart
 -- and the order keep the money (bigint minor units).
 create table "better_supabase"."checkout_sessions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "cart_id" uuid not null,
-  "protocol" text not null constraint bsb_checkout_sessions_protocol_check check ("protocol" in ('acp', 'ucp')),
-  "status" text not null default 'open' constraint bsb_checkout_sessions_status_check check ("status" in ('open', 'ready', 'completed', 'canceled')),
-  "idempotency_key" text not null constraint bsb_checkout_sessions_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
-  "request_hash" text not null constraint bsb_checkout_sessions_request_hash_check check (length("request_hash") >= 1 and length("request_hash") <= 128),
-  "buyer" jsonb,
-  "order_id" uuid,
-  "expires_at" timestamptz,
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "cart_id"         uuid        not null,
+  "protocol"        text        not null constraint bsb_checkout_sessions_protocol_check
+    check ("protocol" in ('acp', 'ucp')),
+  "status"          text        not null default 'open'
+    constraint bsb_checkout_sessions_status_check
+    check ("status" in ('open', 'ready', 'completed', 'canceled')),
+  "idempotency_key" text        not null constraint bsb_checkout_sessions_idempotency_key_check
+    check (length("idempotency_key") >= 1 and length("idempotency_key") <= 255),
+  "request_hash"    text        not null constraint bsb_checkout_sessions_request_hash_check
+    check (length("request_hash") >= 1 and length("request_hash") <= 128),
+  "buyer"           jsonb,
+  "order_id"        uuid,
+  "expires_at"      timestamptz,
+  "created_by"      uuid        default auth.uid(),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("tenant_id", "idempotency_key"),
   constraint bsb_checkout_sessions_check check (("status" = 'completed') = ("order_id" is not null))
 );
-create index "checkout_sessions_list_idx" on "better_supabase"."checkout_sessions" ("tenant_id", "created_at" desc, "id");
+
+create index "checkout_sessions_list_idx"
+  on "better_supabase"."checkout_sessions" ("tenant_id", "created_at" desc, "id");
+
 create index "checkout_sessions_cart_idx" on "better_supabase"."checkout_sessions" ("cart_id");
-alter table "better_supabase"."checkout_sessions" enable row level security;
+
+alter table "better_supabase"."checkout_sessions"
+  enable row level security;
+
 revoke all on "better_supabase"."checkout_sessions" from public, anon, authenticated;
+
 grant select on "better_supabase"."checkout_sessions" to authenticated;
+
 grant all on "better_supabase"."checkout_sessions" to service_role;
+
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
 -- signing-keys block before it stores the row; closed mandates are used once.
 create table "better_supabase"."agent_mandates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "session_id" uuid references "better_supabase"."checkout_sessions" ("id") on delete set null,
-  "vct" text not null constraint bsb_agent_mandates_vct_check check ("vct" in ('mandate.checkout.open.1', 'mandate.checkout.1')),
-  "status" text not null default 'active' constraint bsb_agent_mandates_status_check check ("status" in ('active', 'consumed', 'revoked')),
-  "credential" text not null constraint bsb_agent_mandates_credential_check check (length("credential") >= 1 and length("credential") <= 16384),
-  "credential_hash" text not null constraint bsb_agent_mandates_credential_hash_check check (length("credential_hash") >= 1 and length("credential_hash") <= 128),
-  "issuer_kid" text,
-  "subject" text,
-  "expires_at" timestamptz not null,
-  "consumed_at" timestamptz,
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "session_id"      uuid        references "better_supabase"."checkout_sessions" ("id") on delete
+    set null,
+  "vct"             text        not null constraint bsb_agent_mandates_vct_check
+    check ("vct" in ('mandate.checkout.open.1', 'mandate.checkout.1')),
+  "status"          text        not null default 'active' constraint bsb_agent_mandates_status_check
+    check ("status" in ('active', 'consumed', 'revoked')),
+  "credential"      text        not null constraint bsb_agent_mandates_credential_check
+    check (length("credential") >= 1 and length("credential") <= 16384),
+  "credential_hash" text        not null constraint bsb_agent_mandates_credential_hash_check
+    check (length("credential_hash") >= 1 and length("credential_hash") <= 128),
+  "issuer_kid"      text,
+  "subject"         text,
+  "expires_at"      timestamptz not null,
+  "consumed_at"     timestamptz,
+  "created_by"      uuid        default auth.uid(),
+  "created_at"      timestamptz not null default now(),
   unique ("tenant_id", "credential_hash"),
   constraint bsb_agent_mandates_check check (("status" = 'consumed') = ("consumed_at" is not null))
 );
-create index "agent_mandates_list_idx" on "better_supabase"."agent_mandates" ("tenant_id", "created_at" desc, "id");
+
+create index "agent_mandates_list_idx"
+  on "better_supabase"."agent_mandates" ("tenant_id", "created_at" desc, "id");
+
 create index "agent_mandates_session_idx" on "better_supabase"."agent_mandates" ("session_id");
-alter table "better_supabase"."agent_mandates" enable row level security;
+
+alter table "better_supabase"."agent_mandates"
+  enable row level security;
+
 revoke all on "better_supabase"."agent_mandates" from public, anon, authenticated;
+
 grant select on "better_supabase"."agent_mandates" to authenticated;
+
 grant all on "better_supabase"."agent_mandates" to service_role;
+
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). Keys are the caller's own: the same key with
 -- another request_hash, or a key another caller used, fails with
 -- CHECKOUT_IDEMPOTENCY_CONFLICT. Needs agent_checkout.write.
-create or replace function "better_supabase"."create_checkout_session"(tenant uuid, cart_id uuid, protocol text, idempotency_key text, request_hash text, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_checkout_session" (
+  tenant          uuid,
+  cart_id         uuid,
+  protocol        text,
+  idempotency_key text,
+  request_hash    text,
+  expires_at      timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."checkout_sessions";
@@ -136,18 +173,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'buyer', v_row."buyer", 'orderId', v_row."order_id", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" in ('open', 'ready') and v_row."expires_at" is not null and v_row."expires_at" <= now()), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('replayed', false);
 end;
 $$;
-revoke execute on function "better_supabase"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Changes an open session. input may hold buyer (a JSON object), status (open,
 -- ready or canceled) and expiresAt. A completed or canceled session is final.
 -- Needs agent_checkout.write.
-create or replace function "better_supabase"."update_checkout_session"(session_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_checkout_session" (
+  session_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_input jsonb := coalesce(update_checkout_session.input, '{}'::jsonb);
@@ -198,16 +244,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'buyer', v_row."buyer", 'orderId', v_row."order_id", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" in ('open', 'ready') and v_row."expires_at" is not null and v_row."expires_at" <= now()), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_checkout_session"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_checkout_session"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_checkout_session"(session_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."update_checkout_session"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_checkout_session"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_checkout_session" (
+  session_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."checkout_sessions";
@@ -219,19 +273,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'buyer', v_row."buyer", 'orderId', v_row."order_id", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" in ('open', 'ready') and v_row."expires_at" is not null and v_row."expires_at" <= now()), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_checkout_session"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_checkout_session"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_checkout_session"(uuid)
+  to authenticated, service_role;
 
 -- Sessions, newest first. filters is { status, protocol, cartId (each a value or
 -- a list of them), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_checkout_sessions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_checkout_sessions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_checkout_sessions.filters, '{}'::jsonb);
@@ -449,19 +510,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_checkout_sessions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_checkout_sessions"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_checkout_sessions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Marks a session completed with the order its cart became. Service only: the
 -- TypeScript side calls it after the orders checkout placed the order and took
 -- the payment through the payment provider. Completing again with the same
 -- order returns the session.
-create or replace function "better_supabase"."complete_checkout_session"(session_id uuid, order_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_checkout_session" (
+  session_id uuid,
+  order_id   uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."checkout_sessions";
@@ -510,18 +578,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'buyer', v_row."buyer", 'orderId', v_row."order_id", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" in ('open', 'ready') and v_row."expires_at" is not null and v_row."expires_at" <= now()), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."complete_checkout_session"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."complete_checkout_session"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."complete_checkout_session"(uuid, uuid) to service_role;
 
 -- Stores a verified mandate. input is { vct, credential, credentialHash,
 -- issuerKid, subject, expiresAt, sessionId }. Storing the same credential
 -- again returns the stored row. Needs agent_checkout.write.
-create or replace function "better_supabase"."store_agent_mandate"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."store_agent_mandate" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_input jsonb := coalesce(store_agent_mandate.input, '{}'::jsonb);
@@ -573,18 +648,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sessionId', v_row."session_id", 'vct', v_row."vct", 'status', v_row."status", 'credential', v_row."credential", 'credentialHash', v_row."credential_hash", 'issuerKid', v_row."issuer_kid", 'subject', v_row."subject", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" = 'active' and v_row."expires_at" <= now()), 'consumedAt', v_row."consumed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."store_agent_mandate"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."store_agent_mandate"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."store_agent_mandate"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Uses a closed mandate once, for one session. An open mandate is never
 -- consumed: it keeps authorizing closed ones until it expires or is revoked.
 -- Needs agent_checkout.write.
-create or replace function "better_supabase"."consume_agent_mandate"(mandate_id uuid, session_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consume_agent_mandate" (
+  mandate_id uuid,
+  session_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."agent_mandates";
@@ -627,17 +709,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sessionId', v_row."session_id", 'vct', v_row."vct", 'status', v_row."status", 'credential', v_row."credential", 'credentialHash', v_row."credential_hash", 'issuerKid', v_row."issuer_kid", 'subject', v_row."subject", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" = 'active' and v_row."expires_at" <= now()), 'consumedAt', v_row."consumed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."consume_agent_mandate"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."consume_agent_mandate"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."consume_agent_mandate"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Revokes an active mandate; false when it was not active. Needs
 -- agent_checkout.manage.
-create or replace function "better_supabase"."revoke_agent_mandate"(mandate_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_agent_mandate" (
+  mandate_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."agent_mandates";
@@ -669,16 +757,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."revoke_agent_mandate"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_agent_mandate"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_agent_mandate"(mandate_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."revoke_agent_mandate"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."revoke_agent_mandate"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_agent_mandate" (
+  mandate_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."agent_mandates";
@@ -690,19 +784,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sessionId', v_row."session_id", 'vct', v_row."vct", 'status', v_row."status", 'credential', v_row."credential", 'credentialHash', v_row."credential_hash", 'issuerKid', v_row."issuer_kid", 'subject', v_row."subject", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" = 'active' and v_row."expires_at" <= now()), 'consumedAt', v_row."consumed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_agent_mandate"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_agent_mandate"(uuid) to authenticated, service_role;
 
 -- Mandates, newest first. filters is { sessionId, status, vct (each a value or a
 -- list of them), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_agent_mandates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_agent_mandates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_agent_mandates.filters, '{}'::jsonb);
@@ -920,147 +1019,251 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_agent_mandates"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."checkout_sessions"
+create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."checkout_sessions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.checkout_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.agent_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent_mandate","event_prefix":"agent_mandate"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.checkout_sessions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.agent_mandates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent_mandate","event_prefix":"agent_mandate"}');
 
 -- blocks.agent-checkout.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_checkout_session"(tenant uuid, cart_id uuid, protocol text, idempotency_key text, request_hash text, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_checkout_session"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."create_checkout_session" (
+  tenant          uuid,
+  cart_id         uuid,
+  protocol        text,
+  idempotency_key text,
+  request_hash    text,
+  expires_at      timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_checkout_session"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."update_checkout_session"(session_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_checkout_session"($1, $2) $$;
+revoke execute
+  on function "api"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."create_checkout_session"(uuid, uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."update_checkout_session" (
+  session_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_checkout_session"($1, $2) $$;
+
 revoke execute on function "api"."update_checkout_session"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_checkout_session"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_checkout_session"(session_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_checkout_session"($1) $$;
+grant execute
+  on function "api"."update_checkout_session"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_checkout_session" (
+  session_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_checkout_session"($1) $$;
+
 revoke execute on function "api"."get_checkout_session"(uuid) from public, anon;
+
 grant execute on function "api"."get_checkout_session"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_checkout_sessions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_checkout_sessions"($1, $2) $$;
+create or replace function "api"."list_checkout_sessions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_checkout_sessions"($1, $2) $$;
+
 revoke execute on function "api"."list_checkout_sessions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_checkout_sessions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."complete_checkout_session"(session_id uuid, order_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_checkout_session"($1, $2) $$;
-revoke execute on function "api"."complete_checkout_session"(uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."complete_checkout_session" (
+  session_id uuid,
+  order_id   uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_checkout_session"($1, $2) $$;
+
+revoke execute
+  on function "api"."complete_checkout_session"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."complete_checkout_session"(uuid, uuid) to service_role;
 
-create or replace function "api"."store_agent_mandate"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."store_agent_mandate"($1, $2) $$;
+create or replace function "api"."store_agent_mandate" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."store_agent_mandate"($1, $2) $$;
+
 revoke execute on function "api"."store_agent_mandate"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."store_agent_mandate"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."consume_agent_mandate"(mandate_id uuid, session_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."consume_agent_mandate"($1, $2) $$;
+create or replace function "api"."consume_agent_mandate" (
+  mandate_id uuid,
+  session_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."consume_agent_mandate"($1, $2) $$;
+
 revoke execute on function "api"."consume_agent_mandate"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."consume_agent_mandate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."revoke_agent_mandate"(mandate_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_agent_mandate"($1) $$;
+create or replace function "api"."revoke_agent_mandate" (
+  mandate_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_agent_mandate"($1) $$;
+
 revoke execute on function "api"."revoke_agent_mandate"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_agent_mandate"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_agent_mandate"(mandate_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_agent_mandate"($1) $$;
+create or replace function "api"."get_agent_mandate" (
+  mandate_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_agent_mandate"($1) $$;
+
 revoke execute on function "api"."get_agent_mandate"(uuid) from public, anon;
+
 grant execute on function "api"."get_agent_mandate"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_agent_mandates"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_agent_mandates"($1, $2) $$;
+create or replace function "api"."list_agent_mandates" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_agent_mandates"($1, $2) $$;
+
 revoke execute on function "api"."list_agent_mandates"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_agent_mandates"(uuid, jsonb) to authenticated, service_role;

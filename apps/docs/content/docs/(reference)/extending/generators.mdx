@@ -1,6 +1,6 @@
 ---
 title: Generators
-description: Write a codegen plugin with the public generator kit, the apiVersion 2 contract and testGeneratorPlugin.
+description: Write a codegen plugin with the public generator kit, the apiVersion 3 contract and testGeneratorPlugin.
 ---
 
 A generator writes files from the schema model when you run `better-supabase gen`.
@@ -55,7 +55,7 @@ export function tableNames(options: { output?: string } = {}) {
 
 | Field        | Meaning                                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `apiVersion` | `2`. `defineGenerator` sets it. A generator at another version fails in `gen` with the change that broke it.           |
+| `apiVersion` | `3`. `defineGenerator` sets it. A generator at another version fails in `gen` with the change that broke it.           |
 | `name`       | Unique in the config; it names the files in errors.                                                                    |
 | `version`    | Your generator's version, part of the cache key.                                                                       |
 | `options`    | The options you built it with, as JSON data. Part of the cache key.                                                    |
@@ -65,9 +65,25 @@ export function tableNames(options: { output?: string } = {}) {
 | `provides`   | What `gen` consumes from the output. `["validators"]` means the first file exports `validators`.                       |
 
 The input is plain, frozen data: `meta`, `introspection`, `extras`, `model`,
-`config` (`output`, `databaseTypesOutput`, `casing`, `json`) and `imports.runtime`.
+`provenance` (`"live"`, `"snapshot"` or `"metadata"`), `config` (`output`,
+`databaseTypesOutput`, `casing`, `json`, `defaultSchema`) and `imports.runtime`.
 No function and no provider object crosses the boundary, so
 `structuredClone(input)` gives a generator the same files.
+
+### Migrating from apiVersion 2 to 3
+
+Generator plugins target `apiVersion: 3`:
+
+- `input.provenance` reports how the schema was loaded (`"live"`, `"snapshot"`
+  or `"metadata"`) across main-thread, worker-thread and cached runs.
+- `input.config.defaultSchema` carries the configured default schema, and
+  `meta` / `model` entries carry schema-qualified identities without collapsing
+  same-named tables across schemas.
+- Array columns backed by Postgres domains expose `elementNotNull` and
+  `elementBounds` on their planned fields so validators distinguish nullable
+  arrays of non-null domain elements from non-null arrays of nullable elements.
+- Recompile against `defineGenerator` from `better-supabase/generators` (which
+  sets `apiVersion: 3`) and update any code that assumed single-schema keys.
 
 ## Worker threads
 

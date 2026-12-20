@@ -1,6 +1,6 @@
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:cff7bcaa77b47535931bb6686fce9bb7aeecca462d98e833eb0b5d56b27eae97
+-- @bsb-hash sha256:36e6bc12eafda45e68d62f50e5b6016bb986fea453e6100372343bac6b30d2ff
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,98 +9,159 @@
 -- round robin, weight, open workload or a record field, within a territory of
 -- rule conditions, skipping members on leave, outside hours or at a cap.
 create table "better_supabase"."assignment_queues" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_assignment_queues_name_check check (length("name") >= 1 and length("name") <= 200),
-  "subject_type" text not null constraint bsb_assignment_queues_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "strategy" text not null default 'round_robin' constraint bsb_assignment_queues_strategy_check check ("strategy" in ('round_robin', 'weighted', 'load', 'field')),
-  "conditions" jsonb constraint bsb_assignment_queues_conditions_check check ("conditions" is null or jsonb_typeof("conditions") = 'object'),
-  "field" text constraint bsb_assignment_queues_field_check check ("field" is null or "field" ~ '^[a-z_][a-z0-9_]{0,62}$'),
-  "daily_cap" integer constraint bsb_assignment_queues_daily_cap_check check ("daily_cap" is null or "daily_cap" > 0),
-  "weekly_cap" integer constraint bsb_assignment_queues_weekly_cap_check check ("weekly_cap" is null or "weekly_cap" > 0),
-  "hours" jsonb constraint bsb_assignment_queues_hours_check check ("hours" is null or jsonb_typeof("hours") = 'object'),
-  "rank" integer not null default 0,
-  "enabled" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "name"         text        not null constraint bsb_assignment_queues_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "subject_type" text        not null constraint bsb_assignment_queues_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "strategy"     text        not null default 'round_robin'
+    constraint bsb_assignment_queues_strategy_check
+    check ("strategy" in ('round_robin', 'weighted', 'load', 'field')),
+  "conditions"   jsonb       constraint bsb_assignment_queues_conditions_check
+    check ("conditions" is null or jsonb_typeof("conditions") = 'object'),
+  "field"        text        constraint bsb_assignment_queues_field_check
+    check ("field" is null or "field" ~ '^[a-z_][a-z0-9_]{0,62}$'),
+  "daily_cap"    integer     constraint bsb_assignment_queues_daily_cap_check
+    check ("daily_cap" is null or "daily_cap" > 0),
+  "weekly_cap"   integer     constraint bsb_assignment_queues_weekly_cap_check
+    check ("weekly_cap" is null or "weekly_cap" > 0),
+  "hours"        jsonb       constraint bsb_assignment_queues_hours_check
+    check ("hours" is null or jsonb_typeof("hours") = 'object'),
+  "rank"         integer     not null default 0,
+  "enabled"      boolean     not null default true,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "name")
 );
-create index assignment_queues_order_idx on "better_supabase"."assignment_queues" ("tenant_id", "subject_type", "rank") where "enabled";
-alter table "better_supabase"."assignment_queues" enable row level security;
+
+create index assignment_queues_order_idx
+  on "better_supabase"."assignment_queues" ("tenant_id", "subject_type", "rank")
+  where "enabled";
+
+alter table "better_supabase"."assignment_queues"
+  enable row level security;
+
 revoke all on "better_supabase"."assignment_queues" from public, anon, authenticated;
+
 grant select on "better_supabase"."assignment_queues" to authenticated;
+
 grant all on "better_supabase"."assignment_queues" to service_role;
+
 create table "better_supabase"."assignment_queue_members" (
-  "queue_id" uuid not null references "better_supabase"."assignment_queues" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "weight" integer not null default 1 constraint bsb_assignment_queue_members_weight_check check ("weight" >= 1 and "weight" <= 100),
-  "active" boolean not null default true,
-  "credit" bigint not null default 0,
-  "assigned_count" integer not null default 0,
+  "queue_id"         uuid        not null references "better_supabase"."assignment_queues" ("id")
+    on delete cascade,
+  "tenant_id"        uuid        not null,
+  "user_id"          uuid        not null references auth.users (id) on delete cascade,
+  "weight"           integer     not null default 1
+    constraint bsb_assignment_queue_members_weight_check check ("weight" >= 1 and "weight" <= 100),
+  "active"           boolean     not null default true,
+  "credit"           bigint      not null default 0,
+  "assigned_count"   integer     not null default 0,
   "last_assigned_at" timestamptz,
   primary key ("queue_id", "user_id")
 );
-create index assignment_queue_members_user_idx on "better_supabase"."assignment_queue_members" ("user_id");
-alter table "better_supabase"."assignment_queue_members" add column "capacity" integer constraint bsb_assignment_queue_members_capacity_check check ("capacity" is null or "capacity" >= 0);
-alter table "better_supabase"."assignment_queue_members" enable row level security;
+
+create index assignment_queue_members_user_idx
+  on "better_supabase"."assignment_queue_members" ("user_id");
+
+alter table "better_supabase"."assignment_queue_members"
+  add column "capacity" integer constraint bsb_assignment_queue_members_capacity_check
+    check ("capacity" is null or "capacity" >= 0);
+
+alter table "better_supabase"."assignment_queue_members"
+  enable row level security;
+
 revoke all on "better_supabase"."assignment_queue_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."assignment_queue_members" to authenticated;
+
 grant all on "better_supabase"."assignment_queue_members" to service_role;
+
 create table "better_supabase"."assignments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "queue_id" uuid references "better_supabase"."assignment_queues" ("id") on delete set null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "assigned_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "queue_id"     uuid        references "better_supabase"."assignment_queues" ("id") on delete
+    set null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "user_id"      uuid        references auth.users (id) on delete set null,
+  "assigned_at"  timestamptz not null default now()
 );
-create index assignments_subject_idx on "better_supabase"."assignments" ("tenant_id", "subject_type", "subject_id", "assigned_at" desc);
-create index assignments_queue_idx on "better_supabase"."assignments" ("queue_id") where "queue_id" is not null;
-create index assignments_user_idx on "better_supabase"."assignments" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."assignments" enable row level security;
+
+create index assignments_subject_idx
+  on "better_supabase"."assignments" ("tenant_id", "subject_type", "subject_id", "assigned_at" desc);
+
+create index assignments_queue_idx on "better_supabase"."assignments" ("queue_id")
+  where "queue_id" is not null;
+
+create index assignments_user_idx on "better_supabase"."assignments" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."assignments"
+  enable row level security;
+
 revoke all on "better_supabase"."assignments" from public, anon, authenticated;
+
 grant select on "better_supabase"."assignments" to authenticated;
+
 grant all on "better_supabase"."assignments" to service_role;
+
 create policy bsb_assignment_queues_read on "better_supabase"."assignment_queues"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))));
+
 create policy bsb_assignment_queue_members_read on "better_supabase"."assignment_queue_members"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))));
+
 create policy bsb_assignments_read on "better_supabase"."assignments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))));
 
 -- The open items a user holds in a record type, or null when the type has no
 -- open items to count (the tasks block's tasks, or a type under
 -- blocks.assignment.on). Only definer code calls it.
-create or replace function "better_supabase"."assignment_open_load"(tenant uuid, subject_type text, member uuid)
-returns bigint
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assignment_open_load" (
+  tenant       uuid,
+  subject_type text,
+  member       uuid
+)
+  returns bigint
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select case assignment_open_load.subject_type
     when 'work_item' then (select count(*) from "better_supabase"."work_item_assignees" a join "better_supabase"."work_items" i on i."id" = a."work_item_id" where a."tenant_id" = assignment_open_load.tenant and a."user_id" = assignment_open_load.member and i."state"::text not in ('completed', 'canceled') and i."archived_at" is null)
     else null::bigint
   end
 $$;
-revoke execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."assignment_open_load"(uuid, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."assignment_open_load"(uuid, text, uuid) to service_role;
 
 -- Whether a queue may give a user a record now: not on approved leave today,
 -- inside the queue's working hours, and under its daily and weekly caps.
 -- Only definer code calls it.
-create or replace function "better_supabase"."assignment_available"(tenant uuid, queue uuid, member uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assignment_available" (
+  tenant uuid,
+  queue  uuid,
+  member uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_queue "better_supabase"."assignment_queues";
   v_hours jsonb;
@@ -147,7 +208,11 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."assignment_available"(uuid, uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."assignment_available"(uuid, uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."assignment_available"(uuid, uuid, uuid) to service_role;
 
 -- Creates or changes a queue: queue is { id?, name, subjectType, strategy?,
@@ -158,12 +223,15 @@ grant execute on function "better_supabase"."assignment_available"(uuid, uuid, u
 -- record's field named by field). hours is { timeZone, start, end, days }:
 -- outside them no one is picked. dailyCap and weeklyCap limit the records a
 -- member takes per local day and ISO week.
-create or replace function "better_supabase"."upsert_assignment_queue"(tenant uuid, queue jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_assignment_queue" (
+  tenant uuid,
+  queue  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_old "better_supabase"."assignment_queues";
@@ -259,19 +327,28 @@ exception
     raise exception 'A queue needs a name of at most 200 characters, a strategy of round_robin, weighted, load or field, and positive caps' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_assignment_queue"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Replaces a queue's members: members is [{ userId, weight?, active?,
 -- capacity? }], each a member of the queue's organization. capacity is the
 -- most open items the member holds; 0 only watches. Members who stay keep their place in
 -- the rotation.
-create or replace function "better_supabase"."set_assignment_members"(queue uuid, members jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_assignment_members" (
+  queue   uuid,
+  members jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_queue "better_supabase"."assignment_queues";
   v_item jsonb;
@@ -310,15 +387,21 @@ exception when check_violation then
   raise exception 'A member''s weight is between 1 and 100 and a capacity at least 0' using errcode = '22023', hint = 'ASSIGNMENT_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."set_assignment_members"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_assignment_members"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_assignment_queue"(queue uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."set_assignment_members"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_assignment_members"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_assignment_queue" (
+  queue uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -336,18 +419,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_assignment_queue"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_assignment_queue"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_assignment_queue"(uuid)
+  to authenticated, service_role;
 
 -- The organization's queues, optionally of one subject type, in the order
 -- assign tries them, with their members.
-create or replace function "better_supabase"."list_assignment_queues"(tenant uuid, subject_type text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_assignment_queues" (
+  tenant       uuid,
+  subject_type text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', list_assignment_queues.tenant, 'assignment.read'), false) then
     raise exception 'You need assignment.read to list assignment queues' using errcode = '42501', hint = 'ASSIGNMENT_FORBIDDEN';
@@ -363,8 +453,12 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_assignment_queues"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_assignment_queues"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_assignment_queues"(uuid, text)
+  to authenticated, service_role;
 
 -- Picks an owner for a record: the first enabled queue of the subject type,
 -- by rank, whose conditions match subject (the record's fields, keyed as the
@@ -376,12 +470,17 @@ grant execute on function "better_supabase"."list_assignment_queues"(uuid, text)
 -- available member passes the record to the next queue. Returns
 -- { queueId, userId, strategy }, or null when no queue picks. The app writes
 -- the owner; this logs the pick.
-create or replace function "better_supabase"."assign_subject"(tenant uuid, subject_type text, subject_id text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assign_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  subject      jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_queue "better_supabase"."assignment_queues";
   v_fields jsonb;
@@ -463,17 +562,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."assign_subject"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."assign_subject"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assign_subject"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assign_subject"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- The picks for a record, newest first: { queueId, userId, assignedAt }.
-create or replace function "better_supabase"."assignment_history"(tenant uuid, subject_type text, subject_id text, max_count integer default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assignment_history" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  max_count    integer default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', assignment_history.tenant, 'assignment.read'), false) then
     raise exception 'You need assignment.read to read assignments' using errcode = '42501', hint = 'ASSIGNMENT_FORBIDDEN';
@@ -490,131 +600,222 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."assignment_history"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."assignment_history"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assignment_history"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assignment_history"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."assignment_queues" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."assignment_queues"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."assignment_queues" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."assignment_queues"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."assignment_queues" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."assignment_queues"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."assignment_queues" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."assignment_queues"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."assignment_queue_members" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."assignment_queue_members"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."assignment_queue_members" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."assignment_queue_members"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."assignment_queue_members" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."assignment_queue_members"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."assignment_queue_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."assignment_queue_members"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."assignments" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."assignments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assignment.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."assignments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."assignments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."assignments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."assignments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."assignments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
+create index "assignment_queue_members_tenant_idx"
+  on "better_supabase"."assignment_queue_members" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+create trigger bsb_updated_at
+  before update on "better_supabase"."assignment_queues"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.assignment_queues deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
 
 -- blocks.assignment.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_assignment_queue"(tenant uuid, queue jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_assignment_queue"($1, $2) $$;
-revoke execute on function "api"."upsert_assignment_queue"(uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_assignment_queue"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_assignment_queue" (
+  tenant uuid,
+  queue  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_assignment_queue"($1, $2) $$;
 
-create or replace function "api"."set_assignment_members"(queue uuid, members jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_assignment_members"($1, $2) $$;
+revoke execute on function "api"."upsert_assignment_queue"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_assignment_queue"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."set_assignment_members" (
+  queue   uuid,
+  members jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_assignment_members"($1, $2) $$;
+
 revoke execute on function "api"."set_assignment_members"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_assignment_members"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_assignment_queue"(queue uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_assignment_queue"($1) $$;
+create or replace function "api"."delete_assignment_queue" (
+  queue uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_assignment_queue"($1) $$;
+
 revoke execute on function "api"."delete_assignment_queue"(uuid) from public, anon;
+
 grant execute on function "api"."delete_assignment_queue"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_assignment_queues"(tenant uuid, subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_assignment_queues"($1, $2) $$;
+create or replace function "api"."list_assignment_queues" (
+  tenant       uuid,
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_assignment_queues"($1, $2) $$;
+
 revoke execute on function "api"."list_assignment_queues"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_assignment_queues"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."assign_subject"(tenant uuid, subject_type text, subject_id text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assign_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."assign_subject"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."assign_subject"(uuid, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."assign_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  subject      jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assign_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."assignment_history"(tenant uuid, subject_type text, subject_id text, max_count integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assignment_history"($1, $2, $3, $4) $$;
+revoke execute on function "api"."assign_subject"(uuid, text, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."assign_subject"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."assignment_history" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  max_count    integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assignment_history"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."assignment_history"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."assignment_history"(uuid, text, text, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."assignment_history"(uuid, text, text, integer)
+  to authenticated, service_role;

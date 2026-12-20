@@ -1,81 +1,116 @@
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:47255d1190e03c3803dfc727175dd35d28a9f53b540a87fd409faa1d399fdef9
+-- @bsb-hash sha256:9fc94e4ed50c23f3e36a1d09013608c817c12b969bbcca5045bb7303676edc6d
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."documents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "name" text not null default 'body' constraint bsb_documents_name_check check ("name" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "name"         text        not null default 'body' constraint bsb_documents_name_check
+    check ("name" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("subject_type", "subject_id", "name")
 );
-create index "documents_tenant_idx" on "better_supabase"."documents" ("tenant_id", "updated_at" desc);
-alter table "better_supabase"."documents" enable row level security;
+
+create index "documents_tenant_idx"
+  on "better_supabase"."documents" ("tenant_id", "updated_at" desc);
+
+alter table "better_supabase"."documents"
+  enable row level security;
+
 revoke all on "better_supabase"."documents" from public, anon, authenticated;
+
 grant select on "better_supabase"."documents" to authenticated;
+
 grant all on "better_supabase"."documents" to service_role;
+
 create policy bsb_documents_read on "better_supabase"."documents"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
-  "seq" bigint generated always as identity primary key,
-  "document_id" uuid not null references "better_supabase"."documents" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "payload" bytea not null,
-  "actor" uuid,
-  "created_at" timestamptz not null default now()
+  "seq"         bigint      generated always as identity primary key,
+  "document_id" uuid        not null references "better_supabase"."documents" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "payload"     bytea       not null,
+  "actor"       uuid,
+  "created_at"  timestamptz not null default now()
 );
-create index "document_updates_document_idx" on "better_supabase"."document_updates" ("document_id", "seq");
-alter table "better_supabase"."document_updates" enable row level security;
+
+create index "document_updates_document_idx"
+  on "better_supabase"."document_updates" ("document_id", "seq");
+
+alter table "better_supabase"."document_updates"
+  enable row level security;
+
 revoke all on "better_supabase"."document_updates" from public, anon, authenticated;
+
 grant all on "better_supabase"."document_updates" to service_role;
 
 create table "better_supabase"."document_snapshots" (
-  "document_id" uuid primary key references "better_supabase"."documents" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "state" bytea not null,
-  "seq" bigint not null,
-  "created_at" timestamptz not null default now()
+  "document_id" uuid        primary key references "better_supabase"."documents" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "state"       bytea       not null,
+  "seq"         bigint      not null,
+  "created_at"  timestamptz not null default now()
 );
-alter table "better_supabase"."document_snapshots" enable row level security;
+
+alter table "better_supabase"."document_snapshots"
+  enable row level security;
+
 revoke all on "better_supabase"."document_snapshots" from public, anon, authenticated;
+
 grant all on "better_supabase"."document_snapshots" to service_role;
 
 create table "better_supabase"."document_suggestions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "document_id" uuid not null references "better_supabase"."documents" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "payload" bytea not null,
-  "summary" text constraint bsb_document_suggestions_summary_check check (length("summary") >= 1 and length("summary") <= 500),
-  "status" text not null default 'open' constraint bsb_document_suggestions_status_check check ("status" in ('open', 'accepted', 'rejected', 'withdrawn')),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "note" text constraint bsb_document_suggestions_note_check check (length("note") >= 1 and length("note") <= 500)
+  "id"          uuid        primary key default gen_random_uuid(),
+  "document_id" uuid        not null references "better_supabase"."documents" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "payload"     bytea       not null,
+  "summary"     text        constraint bsb_document_suggestions_summary_check
+    check (length("summary") >= 1 and length("summary") <= 500),
+  "status"      text        not null default 'open' constraint bsb_document_suggestions_status_check
+    check ("status" in ('open', 'accepted', 'rejected', 'withdrawn')),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "decided_by"  uuid,
+  "decided_at"  timestamptz,
+  "note"        text        constraint bsb_document_suggestions_note_check
+    check (length("note") >= 1 and length("note") <= 500)
 );
-create index "document_suggestions_document_idx" on "better_supabase"."document_suggestions" ("document_id", "status", "created_at");
-alter table "better_supabase"."document_suggestions" enable row level security;
+
+create index "document_suggestions_document_idx"
+  on "better_supabase"."document_suggestions" ("document_id", "status", "created_at");
+
+alter table "better_supabase"."document_suggestions"
+  enable row level security;
+
 revoke all on "better_supabase"."document_suggestions" from public, anon, authenticated;
+
 grant all on "better_supabase"."document_suggestions" to service_role;
 
 -- Whether the caller may read (or, with write, edit) a document. The
 -- realtime policies call it with the id from the topic.
-create or replace function "better_supabase"."document_access"(document_id uuid, write boolean)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."document_access" (
+  document_id uuid,
+  write       boolean
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -302,15 +337,22 @@ begin
   end);
 end;
 $$;
-revoke execute on function "better_supabase"."document_access"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."document_access"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."document_topic_access"(topic text, write boolean)
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."document_access"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."document_access"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."document_topic_access" (
+  topic text,
+  write boolean
+)
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select case
     when document_topic_access.topic like 'documents:%'
       and substr(document_topic_access.topic, 11) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -318,17 +360,28 @@ as $$
     else false
   end
 $$;
-revoke execute on function "better_supabase"."document_topic_access"(text, boolean) from public, anon;
-grant execute on function "better_supabase"."document_topic_access"(text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."document_topic_access"(text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."document_topic_access"(text, boolean)
+  to authenticated, service_role;
 
 -- The state to start from: the latest snapshot and the updates after it.
 -- Creates the document on first open when the caller may edit it.
-create or replace function "better_supabase"."open_document"(tenant uuid, subject_type text, subject_id text, name text default 'body')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_document" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  name         text default 'body'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -890,30 +943,45 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."open_document"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."open_document"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."document_updates_after"(document_id uuid, after_seq bigint)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."open_document"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."open_document"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."document_updates_after" (
+  document_id uuid,
+  after_seq   bigint
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('seq', x."seq", 'update', replace(encode(x."payload", 'base64'), E'\n', '')) order by x."seq"), '[]'::jsonb)
   from "better_supabase"."document_updates" x
   where x."document_id" = document_updates_after.document_id and x."seq" > document_updates_after.after_seq
 $$;
-revoke execute on function "better_supabase"."document_updates_after"(uuid, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."document_updates_after"(uuid, bigint)
+  from public, anon, authenticated;
 
 -- Appends a Yjs update (base64) and returns its sequence number. Past
 -- options.compactAfter updates since the snapshot, enqueues documents.compact.
-create or replace function "better_supabase"."push_document_update"(document_id uuid, payload text)
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."push_document_update" (
+  document_id uuid,
+  payload     text
+)
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -1164,17 +1232,25 @@ begin
   return v_seq;
 end;
 $$;
+
 revoke execute on function "better_supabase"."push_document_update"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."push_document_update"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."push_document_update"(uuid, text)
+  to authenticated, service_role;
 
 -- Stores a Yjs update (base64) as a suggestion instead of appending it.
 -- Editors and readers with the suggest permission can suggest.
-create or replace function "better_supabase"."suggest_document_change"(document_id uuid, payload text, summary text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."suggest_document_change" (
+  document_id uuid,
+  payload     text,
+  summary     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -1489,17 +1565,26 @@ begin
   return jsonb_build_object('id', v_suggestion."id", 'documentId', v_suggestion."document_id", 'summary', v_suggestion."summary", 'status', v_suggestion."status", 'createdBy', v_suggestion."created_by", 'createdAt', v_suggestion."created_at", 'decidedBy', v_suggestion."decided_by", 'decidedAt', v_suggestion."decided_at", 'note', v_suggestion."note", 'update', replace(encode(v_suggestion."payload", 'base64'), E'\n', ''));
 end;
 $$;
-revoke execute on function "better_supabase"."suggest_document_change"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."suggest_document_change"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."suggest_document_change"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."suggest_document_change"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Suggestions on a document, oldest first; status 'all' lists every one.
-create or replace function "better_supabase"."list_document_suggestions"(document_id uuid, status text default 'open')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_document_suggestions" (
+  document_id uuid,
+  status      text default 'open'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -1587,18 +1672,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_document_suggestions"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_document_suggestions"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_document_suggestions"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_document_suggestions"(uuid, text)
+  to authenticated, service_role;
 
 -- Accepting appends the suggestion to the update log with its author as the
 -- actor and returns the sequence number as 'seq'. Editors accept or reject;
 -- the author withdraws.
-create or replace function "better_supabase"."decide_document_suggestion"(suggestion_id uuid, decision text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_document_suggestion" (
+  suggestion_id uuid,
+  decision      text,
+  note          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -1881,18 +1976,27 @@ begin
   return jsonb_build_object('id', v_suggestion."id", 'documentId', v_suggestion."document_id", 'summary', v_suggestion."summary", 'status', v_suggestion."status", 'createdBy', v_suggestion."created_by", 'createdAt', v_suggestion."created_at", 'decidedBy', v_suggestion."decided_by", 'decidedAt', v_suggestion."decided_at", 'note', v_suggestion."note", 'update', replace(encode(v_suggestion."payload", 'base64'), E'\n', '')) || jsonb_build_object('seq', v_seq);
 end;
 $$;
-revoke execute on function "better_supabase"."decide_document_suggestion"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."decide_document_suggestion"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_document_suggestion"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_document_suggestion"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Updates after a sequence number, for a client that reconnects. When they
 -- were compacted away, the snapshot comes back too.
-create or replace function "better_supabase"."pull_document_updates"(document_id uuid, after_seq bigint)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pull_document_updates" (
+  document_id uuid,
+  after_seq   bigint
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -1984,18 +2088,26 @@ begin
   return jsonb_build_object('updates', "better_supabase"."document_updates_after"(v_doc."id", pull_document_updates.after_seq));
 end;
 $$;
+
 revoke execute on function "better_supabase"."pull_document_updates"(uuid, bigint) from public, anon;
-grant execute on function "better_supabase"."pull_document_updates"(uuid, bigint) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."pull_document_updates"(uuid, bigint)
+  to authenticated, service_role;
 
 -- Stores the merged state of every update through a sequence number and
 -- drops those updates. Yjs merges in JavaScript, so the compaction job (or
 -- a manager) sends the state.
-create or replace function "better_supabase"."compact_document"(document_id uuid, state text, through_seq bigint)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compact_document" (
+  document_id uuid,
+  state       text,
+  through_seq bigint
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -2099,18 +2211,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."compact_document"(uuid, text, bigint) from public, anon;
-grant execute on function "better_supabase"."compact_document"(uuid, text, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."compact_document"(uuid, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."compact_document"(uuid, text, bigint)
+  to authenticated, service_role;
 
 -- Documents with at least min_updates updates since their snapshot, for a
 -- compaction sweep without the queue block.
-create or replace function "better_supabase"."documents_to_compact"(min_updates integer default 200, max_documents integer default 50)
-returns uuid[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."documents_to_compact" (
+  min_updates   integer default 200,
+  max_documents integer default 50
+)
+  returns uuid[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(array_agg(t.document_id), '{}'::uuid[]) from (
   select x."document_id" as document_id
   from "better_supabase"."document_updates" x
@@ -2122,16 +2243,24 @@ as $$
   limit greatest(coalesce(documents_to_compact.max_documents, 50), 1)
   ) t
 $$;
-revoke execute on function "better_supabase"."documents_to_compact"(integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."documents_to_compact"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."documents_to_compact"(integer, integer) to service_role;
 
 -- Saves the client's merged state as a version of subject 'document'.
-create or replace function "better_supabase"."upsert_document_version"(document_id uuid, state text, label text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_document_version" (
+  document_id uuid,
+  state       text,
+  label       text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -2357,16 +2486,24 @@ begin
     null, nullif(trim(upsert_document_version.label), ''), 'manual', false, auth.uid());
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_document_version"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_document_version"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_document_versions"(document_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_document_version"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_document_version"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_document_versions" (
+  document_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -2453,17 +2590,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_document_versions"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_document_versions"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_document_versions"(uuid)
+  to authenticated, service_role;
 
 -- A saved state, for a preview or for the client to restore from.
-create or replace function "better_supabase"."get_document_version"(document_id uuid, version_id uuid)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_document_version" (
+  document_id uuid,
+  version_id  uuid
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -2553,17 +2697,25 @@ begin
   return v_state;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_document_version"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."get_document_version"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_document_version"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Names a version, which keeps it out of retention; a null or blank label
 -- removes the name. Editors of the document can name its versions.
-create or replace function "better_supabase"."name_document_version"(document_id uuid, version_id uuid, label text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."name_document_version" (
+  document_id uuid,
+  version_id  uuid,
+  label       text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_doc "better_supabase"."documents"%rowtype;
@@ -2803,27 +2955,42 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."name_document_version"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."name_document_version"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."name_document_version"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."name_document_version"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Readers join documents:{document} and track presence; editors broadcast
 -- updates on it.
 create policy bsb_documents_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension in ('broadcast', 'presence')
         and "better_supabase"."document_topic_access"((select realtime.topic()), false));
+
 create policy bsb_documents_send on realtime.messages
-  for insert to authenticated
-  with check (((realtime.messages.extension = 'broadcast' and "better_supabase"."document_topic_access"((select realtime.topic()), true))
-        or (realtime.messages.extension = 'presence' and "better_supabase"."document_topic_access"((select realtime.topic()), false))) and (select better_supabase.actor_may_write()));
+  for insert
+  to authenticated
+  with
+    check
+    (((realtime.messages.extension = 'broadcast' and
+    "better_supabase"."document_topic_access"((select realtime.topic()), true))
+        or
+          (realtime.messages.extension = 'presence' and
+          "better_supabase"."document_topic_access"((select realtime.topic()), false))) and
+          (select better_supabase.actor_may_write()));
 
 -- on with cascade: deleting a subject row deletes its documents rows.
 create or replace function "better_supabase"."documents_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -2832,17 +2999,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."documents_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."documents_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_documents_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."documents_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."documents_subject_deleted_product"();
 
 create or replace function "better_supabase"."documents_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -2851,179 +3023,313 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."documents_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."documents_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_documents_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."documents_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."documents_subject_deleted_product_variant"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."documents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."documents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."documents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."documents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."documents"
+create trigger bsb_updated_at
+  before update on "better_supabase"."documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_document_index"
   after insert or delete on "better_supabase"."documents"
-  for each row execute function "better_supabase"."search_index_row"('document', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('document', 'id');
+
 create trigger "bsb_search_document_index_u"
   after update of "id", "tenant_id", "name" on "better_supabase"."documents"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name")
   execute function "better_supabase"."search_index_row"('document', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document","event_prefix":"document"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_suggestions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_suggestion","event_prefix":"document_suggestion"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.documents deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document","event_prefix":"document"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.document_suggestions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_suggestion","event_prefix":"document_suggestion"}');
 
 -- blocks.documents.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."document_access"(document_id uuid, write boolean)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."document_access"($1, $2) $$;
+create or replace function "api"."document_access" (
+  document_id uuid,
+  write       boolean
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."document_access"($1, $2) $$;
+
 revoke execute on function "api"."document_access"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."document_access"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."document_topic_access"(topic text, write boolean)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."document_topic_access"($1, $2) $$;
+create or replace function "api"."document_topic_access" (
+  topic text,
+  write boolean
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."document_topic_access"($1, $2) $$;
+
 revoke execute on function "api"."document_topic_access"(text, boolean) from public, anon;
-grant execute on function "api"."document_topic_access"(text, boolean) to authenticated, service_role;
 
-create or replace function "api"."open_document"(tenant uuid, subject_type text, subject_id text, name text default 'body')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_document"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."document_topic_access"(text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."open_document" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  name         text default 'body'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_document"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."open_document"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."open_document"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."push_document_update"(document_id uuid, payload text)
-returns bigint
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."push_document_update"($1, $2) $$;
+grant execute
+  on function "api"."open_document"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."push_document_update" (
+  document_id uuid,
+  payload     text
+)
+  returns bigint
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."push_document_update"($1, $2) $$;
+
 revoke execute on function "api"."push_document_update"(uuid, text) from public, anon;
+
 grant execute on function "api"."push_document_update"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."suggest_document_change"(document_id uuid, payload text, summary text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."suggest_document_change"($1, $2, $3) $$;
+create or replace function "api"."suggest_document_change" (
+  document_id uuid,
+  payload     text,
+  summary     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."suggest_document_change"($1, $2, $3) $$;
+
 revoke execute on function "api"."suggest_document_change"(uuid, text, text) from public, anon;
-grant execute on function "api"."suggest_document_change"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_document_suggestions"(document_id uuid, status text default 'open')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_document_suggestions"($1, $2) $$;
+grant execute
+  on function "api"."suggest_document_change"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_document_suggestions" (
+  document_id uuid,
+  status      text default 'open'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_document_suggestions"($1, $2) $$;
+
 revoke execute on function "api"."list_document_suggestions"(uuid, text) from public, anon;
-grant execute on function "api"."list_document_suggestions"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."decide_document_suggestion"(suggestion_id uuid, decision text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_document_suggestion"($1, $2, $3) $$;
+grant execute
+  on function "api"."list_document_suggestions"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."decide_document_suggestion" (
+  suggestion_id uuid,
+  decision      text,
+  note          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_document_suggestion"($1, $2, $3) $$;
+
 revoke execute on function "api"."decide_document_suggestion"(uuid, text, text) from public, anon;
-grant execute on function "api"."decide_document_suggestion"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."pull_document_updates"(document_id uuid, after_seq bigint)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pull_document_updates"($1, $2) $$;
+grant execute
+  on function "api"."decide_document_suggestion"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."pull_document_updates" (
+  document_id uuid,
+  after_seq   bigint
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pull_document_updates"($1, $2) $$;
+
 revoke execute on function "api"."pull_document_updates"(uuid, bigint) from public, anon;
+
 grant execute on function "api"."pull_document_updates"(uuid, bigint) to authenticated, service_role;
 
-create or replace function "api"."compact_document"(document_id uuid, state text, through_seq bigint)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compact_document"($1, $2, $3) $$;
-revoke execute on function "api"."compact_document"(uuid, text, bigint) from public, anon;
-grant execute on function "api"."compact_document"(uuid, text, bigint) to authenticated, service_role;
+create or replace function "api"."compact_document" (
+  document_id uuid,
+  state       text,
+  through_seq bigint
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compact_document"($1, $2, $3) $$;
 
-create or replace function "api"."documents_to_compact"(min_updates integer default 200, max_documents integer default 50)
-returns uuid[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."documents_to_compact"($1, $2) $$;
-revoke execute on function "api"."documents_to_compact"(integer, integer) from public, anon, authenticated;
+revoke execute on function "api"."compact_document"(uuid, text, bigint) from public, anon;
+
+grant execute
+  on function "api"."compact_document"(uuid, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."documents_to_compact" (
+  min_updates   integer default 200,
+  max_documents integer default 50
+)
+  returns uuid[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."documents_to_compact"($1, $2) $$;
+
+revoke execute
+  on function "api"."documents_to_compact"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."documents_to_compact"(integer, integer) to service_role;
 
-create or replace function "api"."upsert_document_version"(document_id uuid, state text, label text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_document_version"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_document_version"(uuid, text, text) from public, anon;
-grant execute on function "api"."upsert_document_version"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_document_version" (
+  document_id uuid,
+  state       text,
+  label       text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_document_version"($1, $2, $3) $$;
 
-create or replace function "api"."list_document_versions"(document_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_document_versions"($1) $$;
+revoke execute on function "api"."upsert_document_version"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."upsert_document_version"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_document_versions" (
+  document_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_document_versions"($1) $$;
+
 revoke execute on function "api"."list_document_versions"(uuid) from public, anon;
+
 grant execute on function "api"."list_document_versions"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_document_version"(document_id uuid, version_id uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_document_version"($1, $2) $$;
+create or replace function "api"."get_document_version" (
+  document_id uuid,
+  version_id  uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_document_version"($1, $2) $$;
+
 revoke execute on function "api"."get_document_version"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."get_document_version"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."name_document_version"(document_id uuid, version_id uuid, label text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."name_document_version"($1, $2, $3) $$;
+create or replace function "api"."name_document_version" (
+  document_id uuid,
+  version_id  uuid,
+  label       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."name_document_version"($1, $2, $3) $$;
+
 revoke execute on function "api"."name_document_version"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."name_document_version"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."name_document_version"(uuid, uuid, text)
+  to authenticated, service_role;

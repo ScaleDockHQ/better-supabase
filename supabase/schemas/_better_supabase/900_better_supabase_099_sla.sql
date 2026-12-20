@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@2 managed
--- @bsb-hash sha256:c98893c554267d65b2def715ba02209da205a60b5dff9306776dfc7acbfc2360
+-- @bsb-hash sha256:80e31d0335e4aa0a9aaa86b8d239ba804253f4333509b96377cf3be04ea0a267
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,99 +10,153 @@
 -- record waits, with warnings and breaches recorded by a job.
 -- A holiday calendar: dates, as { on, name }, that business-hours clocks skip.
 create table "better_supabase"."sla_calendars" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
-  "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "name"       text        not null constraint bsb_sla_calendars_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "holidays"   jsonb       not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check
+    check (jsonb_typeof("holidays") = 'array'),
   -- The IANA zone its business hours and holidays are in; null uses
   -- blocks.sla.options.businessHours.timeZone.
-  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check
+    check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
 );
-alter table "better_supabase"."sla_calendars" enable row level security;
+
+alter table "better_supabase"."sla_calendars"
+  enable row level security;
+
 revoke all on "better_supabase"."sla_calendars" from public, anon, authenticated;
+
 grant select on "better_supabase"."sla_calendars" to authenticated;
+
 grant all on "better_supabase"."sla_calendars" to service_role;
+
 create policy bsb_sla_calendars_read on "better_supabase"."sla_calendars"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))));
 
 create table "better_supabase"."sla_policies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "name" text not null constraint bsb_sla_policies_name_check check (length("name") >= 1 and length("name") <= 200),
-  "priority" text,
-  "first_response_minutes" integer constraint bsb_sla_policies_first_response_minutes_check check ("first_response_minutes" > 0),
-  "next_response_minutes" integer constraint bsb_sla_policies_next_response_minutes_check check ("next_response_minutes" > 0),
-  "resolution_minutes" integer constraint bsb_sla_policies_resolution_minutes_check check ("resolution_minutes" > 0),
-  "warn_at_bps" integer not null default 8000 constraint bsb_sla_policies_warn_at_bps_check check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
-  "business_hours" boolean not null default false,
-  "escalations" jsonb not null default '[]'::jsonb constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
-  "criteria" jsonb constraint bsb_sla_policies_criteria_check check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
-  "targets" jsonb constraint bsb_sla_policies_targets_check check ("targets" is null or jsonb_typeof("targets") = 'object'),
-  "priority_matrix" jsonb constraint bsb_sla_policies_priority_matrix_check check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
-  "calendar_id" uuid references "better_supabase"."sla_calendars" ("id") on delete set null,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"                     uuid        primary key default gen_random_uuid(),
+  "tenant_id"              uuid        not null,
+  "subject_type"           text        not null,
+  "name"                   text        not null constraint bsb_sla_policies_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "priority"               text,
+  "first_response_minutes" integer     constraint bsb_sla_policies_first_response_minutes_check
+    check ("first_response_minutes" > 0),
+  "next_response_minutes"  integer     constraint bsb_sla_policies_next_response_minutes_check
+    check ("next_response_minutes" > 0),
+  "resolution_minutes"     integer     constraint bsb_sla_policies_resolution_minutes_check
+    check ("resolution_minutes" > 0),
+  "warn_at_bps"            integer     not null default 8000
+    constraint bsb_sla_policies_warn_at_bps_check
+    check ("warn_at_bps" >= 1 and "warn_at_bps" <= 9999),
+  "business_hours"         boolean     not null default false,
+  "escalations"            jsonb       not null default '[]'::jsonb
+    constraint bsb_sla_policies_escalations_check check (jsonb_typeof("escalations") = 'array'),
+  "criteria"               jsonb       constraint bsb_sla_policies_criteria_check
+    check ("criteria" is null or jsonb_typeof("criteria") = 'object'),
+  "targets"                jsonb       constraint bsb_sla_policies_targets_check
+    check ("targets" is null or jsonb_typeof("targets") = 'object'),
+  "priority_matrix"        jsonb       constraint bsb_sla_policies_priority_matrix_check
+    check ("priority_matrix" is null or jsonb_typeof("priority_matrix") = 'object'),
+  "calendar_id"            uuid        references "better_supabase"."sla_calendars" ("id") on delete
+    set null,
+  "archived_at"            timestamptz,
+  "created_at"             timestamptz not null default now(),
+  "updated_at"             timestamptz not null default now()
 );
-create unique index sla_policies_match_idx on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", '')) where "archived_at" is null and "criteria" is null;
+
+create unique index sla_policies_match_idx
+  on "better_supabase"."sla_policies" ("tenant_id", "subject_type", coalesce("priority", ''))
+  where "archived_at" is null and "criteria" is null;
+
 create index sla_policies_calendar_idx on "better_supabase"."sla_policies" ("calendar_id");
-alter table "better_supabase"."sla_policies" enable row level security;
+
+alter table "better_supabase"."sla_policies"
+  enable row level security;
+
 revoke all on "better_supabase"."sla_policies" from public, anon, authenticated;
+
 grant select on "better_supabase"."sla_policies" to authenticated;
+
 grant all on "better_supabase"."sla_policies" to service_role;
+
 create policy bsb_sla_policies_read on "better_supabase"."sla_policies"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))));
 
 create table "better_supabase"."sla_clocks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "policy_id" uuid references "better_supabase"."sla_policies" ("id") on delete set null,
-  "metric" text not null constraint bsb_sla_clocks_metric_check check ("metric" in ('first_response', 'next_response', 'resolution')),
-  "started_at" timestamptz not null,
-  "due_at" timestamptz not null,
-  "paused_at" timestamptz,
-  "paused_seconds" integer not null default 0,
-  "warned_at" timestamptz,
-  "breached_at" timestamptz,
-  "failed_at" timestamptz,
-  "priority" text,
-  "met_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "subject_type"   text        not null,
+  "subject_id"     text        not null,
+  "policy_id"      uuid        references "better_supabase"."sla_policies" ("id") on delete
+    set null,
+  "metric"         text        not null constraint bsb_sla_clocks_metric_check
+    check ("metric" in ('first_response', 'next_response', 'resolution')),
+  "started_at"     timestamptz not null,
+  "due_at"         timestamptz not null,
+  "paused_at"      timestamptz,
+  "paused_seconds" integer     not null default 0,
+  "warned_at"      timestamptz,
+  "breached_at"    timestamptz,
+  "failed_at"      timestamptz,
+  "priority"       text,
+  "met_at"         timestamptz,
+  "created_at"     timestamptz not null default now()
 );
-create unique index sla_clocks_open_idx on "better_supabase"."sla_clocks" ("subject_type", "subject_id", "metric") where "met_at" is null;
-create index sla_clocks_due_idx on "better_supabase"."sla_clocks" ("due_at") where "met_at" is null and "paused_at" is null;
+
+create unique index sla_clocks_open_idx
+  on "better_supabase"."sla_clocks" ("subject_type", "subject_id", "metric")
+  where "met_at" is null;
+
+create index sla_clocks_due_idx on "better_supabase"."sla_clocks" ("due_at")
+  where "met_at" is null and "paused_at" is null;
+
 create index sla_clocks_policy_idx on "better_supabase"."sla_clocks" ("policy_id");
-alter table "better_supabase"."sla_clocks" enable row level security;
+
+alter table "better_supabase"."sla_clocks"
+  enable row level security;
+
 revoke all on "better_supabase"."sla_clocks" from public, anon, authenticated;
+
 grant select on "better_supabase"."sla_clocks" to authenticated;
+
 grant all on "better_supabase"."sla_clocks" to service_role;
 
 -- One row per fired ladder step, so a step runs once per clock.
 create table "better_supabase"."sla_escalations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "clock_id" uuid not null references "better_supabase"."sla_clocks" ("id") on delete cascade,
-  "at_bps" integer not null,
-  "action" text not null constraint bsb_sla_escalations_action_check check ("action" in ('notify', 'reassign', 'page')),
-  "target" text,
-  "result" text not null,
-  "fired_at" timestamptz not null default now(),
+  "id"        uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  "clock_id"  uuid        not null references "better_supabase"."sla_clocks" ("id")
+    on delete cascade,
+  "at_bps"    integer     not null,
+  "action"    text        not null constraint bsb_sla_escalations_action_check
+    check ("action" in ('notify', 'reassign', 'page')),
+  "target"    text,
+  "result"    text        not null,
+  "fired_at"  timestamptz not null default now(),
   unique ("clock_id", "at_bps", "action")
 );
-alter table "better_supabase"."sla_escalations" enable row level security;
+
+alter table "better_supabase"."sla_escalations"
+  enable row level security;
+
 revoke all on "better_supabase"."sla_escalations" from public, anon, authenticated;
+
 grant select on "better_supabase"."sla_escalations" to authenticated;
+
 grant all on "better_supabase"."sla_escalations" to service_role;
+
 create policy bsb_sla_escalations_read on "better_supabase"."sla_escalations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))));
 
 -- Whether the caller may read the subject a row of sla names, apart from
@@ -110,14 +164,18 @@ create policy bsb_sla_escalations_read on "better_supabase"."sla_escalations"
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."sla_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case sla_subject_readable.subject_type
     when 'company' then return coalesce(exists (select 1 from "better_supabase"."companies" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant), false);
@@ -148,30 +206,118 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."sla_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."sla_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sla_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sla_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and case "better_supabase"."sla_clocks"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
-    else (coalesce("better_supabase"."sla_clocks"."subject_type" = any(array['company', 'person', 'deal', 'activity', 'quote', 'work_item', 'work_project', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'case', 'form', 'document', 'application']), false) = false or ("better_supabase"."sla_clocks"."tenant_id", "better_supabase"."sla_clocks"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."sla_subject_readable"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", "better_supabase"."sla_clocks"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and case
+    "better_supabase"."sla_clocks"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."sla_clocks"."tenant_id") and
+      ("better_supabase"."sla_clocks"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."sla_clocks"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."sla_clocks"."tenant_id" and
+      (("better_supabase"."sla_clocks"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."sla_clocks"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."id" =
+      "better_supabase"."sla_clocks"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."sla_clocks"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."sla_clocks"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."sla_clocks"."tenant_id")
+    else
+      (coalesce("better_supabase"."sla_clocks"."subject_type" = any(array['company', 'person',
+      'deal',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'case',
+      'form',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."sla_clocks"."tenant_id", "better_supabase"."sla_clocks"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant)
+      cross join unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."sla_subject_readable"("better_supabase"."sla_clocks"."subject_type",
+      "better_supabase"."sla_clocks"."subject_id", "better_supabase"."sla_clocks"."tenant_id")
   end);
 
 -- The time minutes of working time after start: business hours on the
 -- configured weekdays in time_zone (a calendar's zone, else the configured
 -- one), skipping the holidays (dates in that zone), or plain minutes.
 
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
-returns timestamptz
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_due_at" (
+  start     timestamptz,
+  minutes   integer,
+  business  boolean,
+  holidays  date[]      default null,
+  time_zone text        default null
+)
+  returns timestamptz
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
@@ -202,33 +348,47 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text)
+  to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
-create or replace function "better_supabase"."sla_holidays"(calendar uuid)
-returns date[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_holidays" (
+  calendar uuid
+)
+  returns date[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (select coalesce(array_agg((h ->> 'on')::date), '{}'::date[]) from "better_supabase"."sla_calendars" c cross join lateral jsonb_array_elements(c."holidays") h where c."id" = sla_holidays.calendar)
 $$;
+
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
 
 -- The time zone of a holiday calendar, or null for the configured one.
-create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_time_zone" (
+  calendar uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
 $$;
+
 revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
@@ -237,12 +397,16 @@ grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_rol
 -- record type's rule fields; null matches every record), targets (minutes per
 -- priority: { "urgent": { firstResponseMinutes, nextResponseMinutes,
 -- resolutionMinutes } }) and calendarId (a holiday calendar).
-create or replace function "better_supabase"."upsert_sla_policy"(tenant uuid, policy uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_sla_policy" (
+  tenant uuid,
+  policy uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_sla_policy.policy;
   v_fields jsonb;
@@ -340,19 +504,29 @@ begin
   return (select to_jsonb(x) from "better_supabase"."sla_policies" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
 -- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
 -- timeZone is an IANA zone for its business hours, or null for the
 -- configured one.
-create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_sla_calendar" (
+  tenant   uuid,
+  calendar uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_sla_calendar.calendar;
 begin
@@ -404,17 +578,25 @@ begin
   return (select to_jsonb(x) from "better_supabase"."sla_calendars" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_sla_calendar"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_sla_calendar"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_sla_calendar"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_sla_calendar"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's holiday calendars by name.
-create or replace function "better_supabase"."list_sla_calendars"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sla_calendars" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_sla_calendars.tenant, 'sla.read'), false)) then
     raise exception 'not allowed to read service levels' using errcode = '42501', hint = 'SLA_FORBIDDEN';
@@ -425,16 +607,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_sla_calendars"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_sla_calendars"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_sla_calendars"(uuid)
+  to authenticated, service_role;
 
 -- Removes a calendar; policies that used it count every working day again.
-create or replace function "better_supabase"."delete_sla_calendar"(calendar uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_sla_calendar" (
+  calendar uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -455,19 +643,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_sla_calendar"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_sla_calendar"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_sla_calendar"(uuid)
+  to authenticated, service_role;
 
 -- The columns of a record, as the rule fields' columns name them. Reads the
 -- table directly, so only definer code calls it. PL/pgSQL binds the subject
 -- tables at call time, so a module installed later can register a subject.
-create or replace function "better_supabase"."sla_subject_row"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_subject_row" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return case sla_subject_row.subject_type
     when 'message' then (select to_jsonb(s) from "better_supabase"."messages" s where s."id" = (sla_subject_row.subject_id)::uuid)
@@ -543,7 +738,11 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."sla_subject_row"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sla_subject_row"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sla_subject_row"(text, text) to service_role;
 
 -- Starts a record's clocks from the policy for its type and priority (the
@@ -552,12 +751,18 @@ grant execute on function "better_supabase"."sla_subject_row"(text, text) to ser
 -- record meets). Starting again, as when the priority changes, recomputes
 -- the due times of the open clocks from when they started.
 
-create or replace function "better_supabase"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_sla_clocks" (
+  subject_type text,
+  subject_id   text,
+  priority     text,
+  trusted      boolean default false,
+  policy       uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text := (case start_sla_clocks.subject_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (start_sla_clocks.subject_id)::uuid)
@@ -773,19 +978,29 @@ begin
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."start_sla_clocks"(text, text, text, boolean, uuid)
+  to authenticated, service_role;
 
 -- Moves a record's clocks: responded meets the response clock and starts
 -- the next-response clock; resolved meets every open clock; reopened starts
 -- a new resolution clock; paused and resumed stop and restart them, moving
 -- the due times by the pause.
-create or replace function "better_supabase"."record_sla_event"(subject_type text, subject_id text, event text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_sla_event" (
+  subject_type text,
+  subject_id   text,
+  event        text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text := (case record_sla_event.subject_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (record_sla_event.subject_id)::uuid)
@@ -1007,21 +1222,28 @@ begin
   return "better_supabase"."sla_clocks_of"(record_sla_event.subject_type, record_sla_event.subject_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_sla_event"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_sla_event"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_sla_event"(text, text, text)
+  to authenticated, service_role;
 
 -- A record's clocks the caller can see, newest first, with their state:
 -- running, paused, met, breached; whether it failed (breached once, even if
 -- met since: the flag stays); the seconds left; and the seconds since the
 -- start, in total (elapsedSeconds) and paused (pausedSeconds, the open pause
 -- included), until the clock was met.
-create or replace function "better_supabase"."sla_clocks_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_clocks_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object(
     'state', case
       when x."met_at" is not null then 'met'
@@ -1040,38 +1262,57 @@ as $$
   from "better_supabase"."sla_clocks" x
   where x."subject_type" = sla_clocks_of.subject_type and x."subject_id" = sla_clocks_of.subject_id
 $$;
+
 revoke execute on function "better_supabase"."sla_clocks_of"(text, text) from public, anon;
-grant execute on function "better_supabase"."sla_clocks_of"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sla_clocks_of"(text, text)
+  to authenticated, service_role;
 
 -- The priority an impact and an urgency give in the priority matrix of the
 -- record type's policy. The matrix counts only when exactly one active policy
 -- of the type has one; otherwise, or for a pair the matrix doesn't list, null.
-create or replace function "better_supabase"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_priority_of" (
+  tenant       uuid,
+  subject_type text,
+  impact       text,
+  urgency      text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case when count(*) = 1 then (array_agg(x."priority_matrix" -> sla_priority_of.impact ->> sla_priority_of.urgency))[1] end
   from "better_supabase"."sla_policies" x
   where x."tenant_id" = sla_priority_of.tenant and x."subject_type" = sla_priority_of.subject_type and x."archived_at" is null
     and x."priority_matrix" is not null
 $$;
-revoke execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sla_priority_of"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sla_priority_of"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The active policies that fit a record at a priority, best first: the exact
 -- priority before the one without, policies with criteria first, by name.
 -- With options.autoLink "unique", start_sla_clocks links nothing while more
 -- than one is listed; pass the chosen one as its policy argument.
-create or replace function "better_supabase"."sla_matching_policies"(subject_type text, subject_id text, priority text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sla_matching_policies" (
+  subject_type text,
+  subject_id   text,
+  priority     text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text := (case sla_matching_policies.subject_type
       when 'message' then (select s."tenant_id"::text from "better_supabase"."messages" s where s."id" = (sla_matching_policies.subject_id)::uuid)
@@ -1247,17 +1488,23 @@ begin
   return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."sla_matching_policies"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."sla_matching_policies"(text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sla_matching_policies"(text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sla_matching_policies"(text, text, text)
+  to authenticated, service_role;
 
 -- Records warnings and breaches of running clocks and notifies the record's
 -- watchers. Run it every minute or so from a job. Returns how many changed.
 create or replace function "better_supabase"."check_sla_clocks"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_clock "better_supabase"."sla_clocks";
   v_count integer := 0;
@@ -1358,201 +1605,349 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_sla_clocks"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."check_sla_clocks"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."sla_policies" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."sla_policies"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."sla_policies" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sla_policies"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sla_policies" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."sla_policies"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sla_policies" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sla_policies"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."sla_calendars" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."sla_calendars"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."sla_calendars" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sla_calendars"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sla_calendars" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."sla_calendars"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sla_calendars" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sla_calendars"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."sla_escalations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."sla_escalations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."sla_escalations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sla_escalations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sla_escalations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."sla_escalations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sla_escalations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sla_escalations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sla_clocks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."sla_clocks"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "sla_policies_tenant_idx" on "better_supabase"."sla_policies" ("tenant_id");
+
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
+
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+create trigger bsb_updated_at
+  before update on "better_supabase"."sla_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."sla_calendars"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_policy","event_prefix":"sla_policy","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_calendar","event_prefix":"sla_calendar"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.sla_policies deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_policy","event_prefix":"sla_policy","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.sla_calendars deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_calendar","event_prefix":"sla_calendar"}');
 
 -- blocks.sla.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sla_due_at"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
-grant execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
+create or replace function "api"."sla_due_at" (
+  start     timestamptz,
+  minutes   integer,
+  business  boolean,
+  holidays  date[]      default null,
+  time_zone text        default null
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sla_due_at"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."upsert_sla_policy"(tenant uuid, policy uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_sla_policy"($1, $2, $3) $$;
+revoke execute
+  on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text)
+  from public, anon;
+
+grant execute
+  on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_sla_policy" (
+  tenant uuid,
+  policy uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_sla_policy"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_sla_calendar"($1, $2, $3) $$;
+grant execute
+  on function "api"."upsert_sla_policy"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_sla_calendar" (
+  tenant   uuid,
+  calendar uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_sla_calendar"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_sla_calendar"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_sla_calendar"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_sla_calendars"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_sla_calendars"($1) $$;
+grant execute
+  on function "api"."upsert_sla_calendar"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_sla_calendars" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_sla_calendars"($1) $$;
+
 revoke execute on function "api"."list_sla_calendars"(uuid) from public, anon;
+
 grant execute on function "api"."list_sla_calendars"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_sla_calendar"(calendar uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_sla_calendar"($1) $$;
+create or replace function "api"."delete_sla_calendar" (
+  calendar uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_sla_calendar"($1) $$;
+
 revoke execute on function "api"."delete_sla_calendar"(uuid) from public, anon;
+
 grant execute on function "api"."delete_sla_calendar"(uuid) to authenticated, service_role;
 
-create or replace function "api"."start_sla_clocks"(subject_type text, subject_id text, priority text, trusted boolean default false, policy uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) from public, anon;
-grant execute on function "api"."start_sla_clocks"(text, text, text, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."start_sla_clocks" (
+  subject_type text,
+  subject_id   text,
+  priority     text,
+  trusted      boolean default false,
+  policy       uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_sla_clocks"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."record_sla_event"(subject_type text, subject_id text, event text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_sla_event"($1, $2, $3) $$;
+revoke execute
+  on function "api"."start_sla_clocks"(text, text, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."start_sla_clocks"(text, text, text, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."record_sla_event" (
+  subject_type text,
+  subject_id   text,
+  event        text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_sla_event"($1, $2, $3) $$;
+
 revoke execute on function "api"."record_sla_event"(text, text, text) from public, anon;
+
 grant execute on function "api"."record_sla_event"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."sla_clocks_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sla_clocks_of"($1, $2) $$;
+create or replace function "api"."sla_clocks_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sla_clocks_of"($1, $2) $$;
+
 revoke execute on function "api"."sla_clocks_of"(text, text) from public, anon;
+
 grant execute on function "api"."sla_clocks_of"(text, text) to authenticated, service_role;
 
-create or replace function "api"."sla_priority_of"(tenant uuid, subject_type text, impact text, urgency text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sla_priority_of"($1, $2, $3, $4) $$;
-revoke execute on function "api"."sla_priority_of"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."sla_priority_of"(uuid, text, text, text) to authenticated, service_role;
+create or replace function "api"."sla_priority_of" (
+  tenant       uuid,
+  subject_type text,
+  impact       text,
+  urgency      text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sla_priority_of"($1, $2, $3, $4) $$;
 
-create or replace function "api"."sla_matching_policies"(subject_type text, subject_id text, priority text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sla_matching_policies"($1, $2, $3) $$;
+revoke execute on function "api"."sla_priority_of"(uuid, text, text, text) from public, anon;
+
+grant execute
+  on function "api"."sla_priority_of"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."sla_matching_policies" (
+  subject_type text,
+  subject_id   text,
+  priority     text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sla_matching_policies"($1, $2, $3) $$;
+
 revoke execute on function "api"."sla_matching_policies"(text, text, text) from public, anon;
-grant execute on function "api"."sla_matching_policies"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."sla_matching_policies"(text, text, text)
+  to authenticated, service_role;
 
 create or replace function "api"."check_sla_clocks"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_sla_clocks"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_sla_clocks"() $$;
+
 revoke execute on function "api"."check_sla_clocks"() from public, anon, authenticated;
+
 grant execute on function "api"."check_sla_clocks"() to service_role;

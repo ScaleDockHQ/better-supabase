@@ -1,6 +1,6 @@
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:450922180793a7fb9673a7b456b8900f145fa68f18eaf8a5ba48af008a95859b
+-- @bsb-hash sha256:bac92d8ae19183a6e77abaea4fb001023b899befa2aacb1c3e5d3c24b20f5e34
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,146 +9,247 @@
 -- with usage limits and stacking rules; orders prices carts with them.
 
 create table "better_supabase"."promotions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
-  "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
-  "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
-  "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
-  "scope" text not null default 'order' constraint bsb_promotions_scope_check check ("scope" in ('order', 'products', 'categories', 'collections')),
-  "target_ids" uuid[] not null default '{}',
-  "starts_at" timestamptz,
-  "ends_at" timestamptz,
-  "usage_limit" integer constraint bsb_promotions_usage_limit_check check ("usage_limit" > 0),
-  "per_customer_limit" integer constraint bsb_promotions_per_customer_limit_check check ("per_customer_limit" > 0),
-  "redemptions" integer not null default 0 constraint bsb_promotions_redemptions_check check ("redemptions" >= 0),
-  "stackable" boolean not null default false,
-  "priority" integer not null default 0,
-  "automatic" boolean not null default false,
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "name"               text        not null constraint bsb_promotions_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"        text        constraint bsb_promotions_description_check
+    check (length("description") <= 2000),
+  "kind"               text        not null constraint bsb_promotions_kind_check
+    check ("kind" in ('percentage', 'fixed', 'free_shipping')),
+  "discount_bps"       integer     constraint bsb_promotions_discount_bps_check
+    check ("discount_bps" > 0 and "discount_bps" <= 10000),
+  "currency"           char(3)     constraint bsb_promotions_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "amount"             bigint      constraint bsb_promotions_amount_check check ("amount" > 0),
+  "min_subtotal"       bigint      constraint bsb_promotions_min_subtotal_check
+    check ("min_subtotal" > 0),
+  "scope"              text        not null default 'order' constraint bsb_promotions_scope_check
+    check ("scope" in ('order', 'products', 'categories', 'collections')),
+  "target_ids"         uuid[]      not null default '{}',
+  "starts_at"          timestamptz,
+  "ends_at"            timestamptz,
+  "usage_limit"        integer     constraint bsb_promotions_usage_limit_check
+    check ("usage_limit" > 0),
+  "per_customer_limit" integer     constraint bsb_promotions_per_customer_limit_check
+    check ("per_customer_limit" > 0),
+  "redemptions"        integer     not null default 0 constraint bsb_promotions_redemptions_check
+    check ("redemptions" >= 0),
+  "stackable"          boolean     not null default false,
+  "priority"           integer     not null default 0,
+  "automatic"          boolean     not null default false,
+  "active"             boolean     not null default true,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
   constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
-  constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
-  constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
+  constraint bsb_promotions_check2
+    check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
+  constraint bsb_promotions_check3
+    check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
 );
-create index promotions_tenant_idx on "better_supabase"."promotions" ("tenant_id", "active", "automatic");
-alter table "better_supabase"."promotions" enable row level security;
+
+create index promotions_tenant_idx
+  on "better_supabase"."promotions" ("tenant_id", "active", "automatic");
+
+alter table "better_supabase"."promotions"
+  enable row level security;
+
 revoke all on "better_supabase"."promotions" from public, anon, authenticated;
+
 grant select on "better_supabase"."promotions" to authenticated;
+
 grant all on "better_supabase"."promotions" to service_role;
+
 create policy bsb_promotions_read on "better_supabase"."promotions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))));
 
 create table "better_supabase"."promotion_codes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete cascade,
-  "code" text not null constraint bsb_promotion_codes_code_check check ("code" ~ '^[A-Z0-9_-]{3,40}$'),
-  "usage_limit" integer constraint bsb_promotion_codes_usage_limit_check check ("usage_limit" > 0),
-  "redemptions" integer not null default 0 constraint bsb_promotion_codes_redemptions_check check ("redemptions" >= 0),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "promotion_id" uuid        not null references "better_supabase"."promotions" ("id")
+    on delete cascade,
+  "code"         text        not null constraint bsb_promotion_codes_code_check
+    check ("code" ~ '^[A-Z0-9_-]{3,40}$'),
+  "usage_limit"  integer     constraint bsb_promotion_codes_usage_limit_check
+    check ("usage_limit" > 0),
+  "redemptions"  integer     not null default 0 constraint bsb_promotion_codes_redemptions_check
+    check ("redemptions" >= 0),
+  "created_at"   timestamptz not null default now(),
   unique ("tenant_id", "code")
 );
+
 create index promotion_codes_promotion_idx on "better_supabase"."promotion_codes" ("promotion_id");
-alter table "better_supabase"."promotion_codes" enable row level security;
+
+alter table "better_supabase"."promotion_codes"
+  enable row level security;
+
 revoke all on "better_supabase"."promotion_codes" from public, anon, authenticated;
+
 grant select on "better_supabase"."promotion_codes" to authenticated;
+
 grant all on "better_supabase"."promotion_codes" to service_role;
+
 create policy bsb_promotion_codes_read on "better_supabase"."promotion_codes"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))));
 
 create table "better_supabase"."cart_promotion_codes" (
-  "tenant_id" uuid not null,
-  "cart_id" uuid not null references "better_supabase"."carts" ("id") on delete cascade,
-  "code_id" uuid not null references "better_supabase"."promotion_codes" ("id") on delete cascade,
+  "tenant_id"  uuid        not null,
+  "cart_id"    uuid        not null references "better_supabase"."carts" ("id") on delete cascade,
+  "code_id"    uuid        not null references "better_supabase"."promotion_codes" ("id")
+    on delete cascade,
   "created_at" timestamptz not null default now(),
   primary key ("cart_id", "code_id")
 );
+
 create index cart_promotion_codes_code_idx on "better_supabase"."cart_promotion_codes" ("code_id");
-alter table "better_supabase"."cart_promotion_codes" enable row level security;
+
+alter table "better_supabase"."cart_promotion_codes"
+  enable row level security;
+
 revoke all on "better_supabase"."cart_promotion_codes" from public, anon, authenticated;
+
 grant select on "better_supabase"."cart_promotion_codes" to authenticated;
+
 grant all on "better_supabase"."cart_promotion_codes" to service_role;
+
 create policy bsb_cart_promotion_codes_read on "better_supabase"."cart_promotion_codes"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or exists (select 1 from "better_supabase"."carts" x where x."id" = "cart_id" and x."user_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or exists
+    (select 1 from "better_supabase"."carts" x
+    where x."id" = "cart_id" and x."user_id" = (select auth.uid())));
 
 create table "better_supabase"."promotion_redemptions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete no action,
-  "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "customer_id" uuid references auth.users (id) on delete set null,
-  "email" text,
-  "currency" char(3) not null constraint bsb_promotion_redemptions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "amount" bigint not null constraint bsb_promotion_redemptions_amount_check check ("amount" >= 0),
-  "status" text not null default 'redeemed' constraint bsb_promotion_redemptions_status_check check ("status" in ('redeemed', 'released')),
-  "created_at" timestamptz not null default now(),
-  "released_at" timestamptz,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "promotion_id" uuid        not null references "better_supabase"."promotions" ("id")
+    on delete no action,
+  "code_id"      uuid        references "better_supabase"."promotion_codes" ("id") on delete
+    set null,
+  "order_id"     uuid        not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "customer_id"  uuid        references auth.users (id) on delete set null,
+  "email"        text,
+  "currency"     char(3)     not null constraint bsb_promotion_redemptions_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "amount"       bigint      not null constraint bsb_promotion_redemptions_amount_check
+    check ("amount" >= 0),
+  "status"       text        not null default 'redeemed'
+    constraint bsb_promotion_redemptions_status_check check ("status" in ('redeemed', 'released')),
+  "created_at"   timestamptz not null default now(),
+  "released_at"  timestamptz,
   unique ("order_id", "promotion_id")
 );
-create index promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
-create index promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");
-create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
-alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
-  check ("email" = lower("email"));
-alter table "better_supabase"."promotion_redemptions" enable row level security;
-revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
-grant select on "better_supabase"."promotion_redemptions" to authenticated;
-grant all on "better_supabase"."promotion_redemptions" to service_role;
-create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_redemptions"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
-alter table "better_supabase"."promotion_redemptions" alter column "order_id" drop not null;
-alter table "better_supabase"."promotion_redemptions" add column "document_type" text;
-alter table "better_supabase"."promotion_redemptions" add column "document_id" uuid;
-alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_target"
+create index promotion_redemptions_promotion_idx
+  on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
+
+create index promotion_redemptions_customer_idx
+  on "better_supabase"."promotion_redemptions" ("customer_id");
+
+create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
+
+alter table "better_supabase"."promotion_redemptions"
+  add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
+
+alter table "better_supabase"."promotion_redemptions"
+  enable row level security;
+
+revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
+
+grant select on "better_supabase"."promotion_redemptions" to authenticated;
+
+grant all on "better_supabase"."promotion_redemptions" to service_role;
+
+create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_redemptions"
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or
+    "customer_id" = (select auth.uid()));
+
+alter table "better_supabase"."promotion_redemptions"
+  alter column "order_id" drop not null;
+
+alter table "better_supabase"."promotion_redemptions"
+  add column "document_type" text;
+
+alter table "better_supabase"."promotion_redemptions"
+  add column "document_id" uuid;
+
+alter table "better_supabase"."promotion_redemptions"
+  add constraint "bsb_promotions_redemption_target"
   check (("order_id" is not null and "document_type" is null and "document_id" is null)
     or ("order_id" is null and "document_type" is not null and "document_id" is not null));
-create unique index promotion_redemptions_document_key on "better_supabase"."promotion_redemptions" ("document_id", "document_type", "promotion_id");
+
+create unique index promotion_redemptions_document_key
+  on "better_supabase"."promotion_redemptions" ("document_id", "document_type", "promotion_id");
 
 -- Discounts on a whole document (a quote or an invoice): a percentage in
 -- basis points or a fixed amount, by hand or from a promotion code. They apply
 -- in sequence after the document's own discount, before tax.
 create table "better_supabase"."document_discounts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null constraint bsb_document_discounts_subject_type_check check ("subject_type" in ('quote', 'invoice')),
-  "subject_id" uuid not null,
-  "kind" text not null constraint bsb_document_discounts_kind_check check ("kind" in ('percentage', 'fixed')),
-  "discount_bps" integer constraint bsb_document_discounts_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
-  "currency" text constraint bsb_document_discounts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "amount" bigint constraint bsb_document_discounts_amount_check check ("amount" > 0),
-  "label" text constraint bsb_document_discounts_label_check check (length("label") >= 1 and length("label") <= 200),
-  "promotion_id" uuid references "better_supabase"."promotions" ("id") on delete no action,
-  "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
-  "sequence" integer not null constraint bsb_document_discounts_sequence_check check ("sequence" > 0),
-  "created_at" timestamptz not null default now(),
-  constraint bsb_document_discounts_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
-  constraint bsb_document_discounts_check1 check (("kind" = 'fixed') = ("amount" is not null and "currency" is not null)),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null constraint bsb_document_discounts_subject_type_check
+    check ("subject_type" in ('quote', 'invoice')),
+  "subject_id"   uuid        not null,
+  "kind"         text        not null constraint bsb_document_discounts_kind_check
+    check ("kind" in ('percentage', 'fixed')),
+  "discount_bps" integer     constraint bsb_document_discounts_discount_bps_check
+    check ("discount_bps" > 0 and "discount_bps" <= 10000),
+  "currency"     text        constraint bsb_document_discounts_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "amount"       bigint      constraint bsb_document_discounts_amount_check check ("amount" > 0),
+  "label"        text        constraint bsb_document_discounts_label_check
+    check (length("label") >= 1 and length("label") <= 200),
+  "promotion_id" uuid        references "better_supabase"."promotions" ("id") on delete no action,
+  "code_id"      uuid        references "better_supabase"."promotion_codes" ("id") on delete
+    set null,
+  "sequence"     integer     not null constraint bsb_document_discounts_sequence_check
+    check ("sequence" > 0),
+  "created_at"   timestamptz not null default now(),
+  constraint bsb_document_discounts_check check (("kind" = 'percentage') = ("discount_bps" is
+    not null)),
+  constraint bsb_document_discounts_check1 check (("kind" = 'fixed') = ("amount" is
+    not null and "currency" is not null)),
   unique ("subject_id", "subject_type", "promotion_id")
 );
-create index document_discounts_tenant_idx on "better_supabase"."document_discounts" ("tenant_id", "subject_type");
-create index document_discounts_promotion_idx on "better_supabase"."document_discounts" ("promotion_id");
+
+create index document_discounts_tenant_idx
+  on "better_supabase"."document_discounts" ("tenant_id", "subject_type");
+
+create index document_discounts_promotion_idx
+  on "better_supabase"."document_discounts" ("promotion_id");
+
 create index document_discounts_code_idx on "better_supabase"."document_discounts" ("code_id");
-alter table "better_supabase"."document_discounts" enable row level security;
+
+alter table "better_supabase"."document_discounts"
+  enable row level security;
+
 revoke all on "better_supabase"."document_discounts" from public, anon, authenticated;
+
 grant select on "better_supabase"."document_discounts" to authenticated;
+
 grant all on "better_supabase"."document_discounts" to service_role;
+
 create policy bsb_document_discounts_read on "better_supabase"."document_discounts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read')))
-  or ("subject_type" = 'quote' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
-  or ("subject_type" = 'invoice' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read')))));
+  or
+    ("subject_type" = 'quote' and "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('quotes.read'))))
+  or
+    ("subject_type" = 'invoice' and "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('invoices.read')))));
 
 -- Creates or updates a promotion. data holds name, description, kind
 -- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
@@ -157,12 +258,16 @@ create policy bsb_document_discounts_read on "better_supabase"."document_discoun
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
 
-create or replace function "better_supabase"."upsert_promotion"(tenant uuid, promotion uuid, data jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_promotion" (
+  tenant    uuid,
+  promotion uuid,
+  data      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := upsert_promotion.tenant;
@@ -286,17 +391,24 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_promotion"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_promotion"(uuid, uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_promotion"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- before_promotion_activate(promotion) runs after the write, so it reads
 -- the promotion as it will be; raising refuses the activation.
-create or replace function "better_supabase"."set_promotion_active"(promotion uuid, active boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_promotion_active" (
+  promotion uuid,
+  active    boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -328,16 +440,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_promotion_active"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_promotion_active"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_promotion_active"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Deletes a promotion nobody redeemed; deactivate one that was.
-create or replace function "better_supabase"."delete_promotion"(promotion uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_promotion" (
+  promotion uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -361,19 +479,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_promotion"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_promotion"(uuid) to authenticated, service_role;
 
 -- Adds codes to a promotion: the given ones, or count generated ones of
 -- the prefix and eight random characters. Codes are stored upper case and
 -- are unique per organization.
-create or replace function "better_supabase"."create_promotion_codes"(promotion uuid, codes text[] default null,
-  count integer default null, prefix text default null, usage_limit integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_promotion_codes" (
+  promotion   uuid,
+  codes       text[]  default null,
+  count       integer default null,
+  prefix      text    default null,
+  usage_limit integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -448,16 +573,24 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."create_promotion_codes"(uuid, text[], integer, text, integer) from public, anon;
-grant execute on function "better_supabase"."create_promotion_codes"(uuid, text[], integer, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_promotion_codes"(uuid, text[], integer, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_promotion_codes"(uuid, text[], integer, text, integer)
+  to authenticated, service_role;
 
 -- Deletes a code nobody redeemed.
-create or replace function "better_supabase"."delete_promotion_code"(code uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_promotion_code" (
+  code uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_used integer;
@@ -482,17 +615,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_promotion_code"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_promotion_code"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_promotion_code"(uuid)
+  to authenticated, service_role;
 
 -- Puts a code on the caller's open cart. Whether it applies (minimum
 -- subtotal, products, stacking) shows when the cart is priced.
-create or replace function "better_supabase"."apply_promotion_code"(cart uuid, code text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_promotion_code" (
+  cart uuid,
+  code text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_code record;
@@ -532,15 +672,22 @@ begin
   return jsonb_build_object('codeId', v_code.id, 'code', v_code.code, 'promotionId', v_code.promotion);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_promotion_code"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."apply_promotion_code"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."remove_promotion_code"(cart uuid, code text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."apply_promotion_code"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."apply_promotion_code"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."remove_promotion_code" (
+  cart uuid,
+  code text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
 begin
@@ -561,16 +708,22 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."remove_promotion_code"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."remove_promotion_code"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."remove_promotion_code"(uuid, text)
+  to authenticated, service_role;
 
 -- Rounds half to even, like money everywhere else in the commerce blocks.
-create or replace function "better_supabase"."round_half_even"(p_value numeric)
-returns bigint
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."round_half_even" (
+  p_value numeric
+)
+  returns bigint
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when p_value - floor(p_value) > 0.5 then floor(p_value)::bigint + 1
     when p_value - floor(p_value) < 0.5 then floor(p_value)::bigint
@@ -578,7 +731,10 @@ as $$
     else floor(p_value)::bigint + 1
   end
 $$;
-revoke execute on function "better_supabase"."round_half_even"(numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."round_half_even"(numeric)
+  from public, anon, authenticated;
 
 -- The cart's discounts: lines maps a line id to its discount, applied
 -- lists the promotions in the order they applied, and problems the codes
@@ -586,12 +742,15 @@ revoke execute on function "better_supabase"."round_half_even"(numeric) from pub
 -- promotion that isn't stackable never combines with another. p_lines
 -- are the priced lines (id, productId, subtotal as text). Internal: the
 -- orders cart_totals calls it.
-create or replace function "better_supabase"."cart_discounts"(p_cart uuid, p_lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cart_discounts" (
+  p_cart  uuid,
+  p_lines jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_promo record;
@@ -716,18 +875,24 @@ begin
   return jsonb_build_object('lines', v_disc, 'applied', v_applied, 'freeShipping', v_free, 'problems', v_problems);
 end;
 $$;
-revoke execute on function "better_supabase"."cart_discounts"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."cart_discounts"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Records the order's promotions inside checkout. The promotion row lock
 -- keeps usage limits under concurrent checkouts; a limit reached since the
 -- cart was priced fails the checkout (PROMOTIONS_LIMIT_REACHED).
 -- Internal: the orders place_order calls it.
-create or replace function "better_supabase"."redeem_promotions"(p_order uuid, p_applied jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."redeem_promotions" (
+  p_order   uuid,
+  p_applied jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_entry jsonb;
@@ -769,16 +934,21 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."redeem_promotions"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."redeem_promotions"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Gives a cancelled order's redemptions back to their limits. Internal:
 -- the orders cancel_order and expire_orders call it.
-create or replace function "better_supabase"."release_promotions"(p_order uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_promotions" (
+  p_order uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row record;
   v_count integer := 0;
@@ -797,16 +967,22 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."release_promotions"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."release_promotions"(uuid)
+  from public, anon, authenticated;
 
 -- Moves the codes of a cart merged into another, up to what a cart
 -- holds. Internal: the orders merge_carts calls it.
-create or replace function "better_supabase"."move_cart_codes"(p_from uuid, p_to uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_cart_codes" (
+  p_from uuid,
+  p_to   uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -822,36 +998,50 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."move_cart_codes"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."move_cart_codes"(uuid, uuid)
+  from public, anon, authenticated;
 
 -- The document's discounts in the order they apply, under the table's read
 -- policy: promotions.read, or the document's own read permission.
-create or replace function "better_supabase"."list_document_discounts"(subject_type text, subject_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_document_discounts" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select (select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'kind', x."kind", 'discountBps', x."discount_bps",
       'amount', x."amount"::text, 'currency', x."currency", 'label', x."label",
       'promotionId', x."promotion_id", 'codeId', x."code_id", 'sequence', x."sequence") order by x."sequence", x."created_at", x."id"), '[]'::jsonb)
     from "better_supabase"."document_discounts" x where x."subject_id" = list_document_discounts.subject_id and x."subject_type" = list_document_discounts.subject_type)
 $$;
+
 revoke execute on function "better_supabase"."list_document_discounts"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."list_document_discounts"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_document_discounts"(text, uuid)
+  to authenticated, service_role;
 
 -- Replaces a document's own discounts, the ones no promotion gave:
 -- discounts is a list of { kind (percentage or fixed), discountBps or amount
 -- (minor units as text, in the document's currency), label }. They apply
 -- first, in list order; the promotions' discounts follow. Only a document
 -- whose lines can change takes it, as a caller who may edit the document.
-create or replace function "better_supabase"."set_document_discounts"(subject_type text, subject_id uuid, discounts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_document_discounts" (
+  subject_type text,
+  subject_id   uuid,
+  discounts    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_doc record;
   v_count integer;
@@ -931,8 +1121,14 @@ begin
     from "better_supabase"."document_discounts" x where x."subject_id" = set_document_discounts.subject_id and x."subject_type" = set_document_discounts.subject_type);
 end;
 $$;
-revoke execute on function "better_supabase"."set_document_discounts"(text, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_document_discounts"(text, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_document_discounts"(text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_document_discounts"(text, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Applies a promotion code to a document as a discount after the document's
 -- other discounts, and redeems it for the document. A document takes an
@@ -941,12 +1137,16 @@ grant execute on function "better_supabase"."set_document_discounts"(text, uuid,
 -- minimum subtotal (the document's subtotal before the promotion); a
 -- promotion that isn't stackable never combines with another one. Applying
 -- the same promotion again returns its discount and changes nothing.
-create or replace function "better_supabase"."apply_document_promotion"(subject_type text, subject_id uuid, code text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_document_promotion" (
+  subject_type text,
+  subject_id   uuid,
+  code         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_doc record;
   v_code record;
@@ -1063,18 +1263,28 @@ begin
     'code', v_code.code, 'applied', true, 'amount', v_amount::text);
 end;
 $$;
-revoke execute on function "better_supabase"."apply_document_promotion"(text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."apply_document_promotion"(text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."apply_document_promotion"(text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."apply_document_promotion"(text, uuid, text)
+  to authenticated, service_role;
 
 -- Takes a promotion code's discount off a document and releases its
 -- redemption, so the code and the promotion count one use less. Resolves to
 -- false when the document didn't hold the code.
-create or replace function "better_supabase"."remove_document_promotion"(subject_type text, subject_id uuid, code text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_document_promotion" (
+  subject_type text,
+  subject_id   uuid,
+  code         text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_doc record;
   v_removed record;
@@ -1129,207 +1339,359 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."remove_document_promotion"(text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."remove_document_promotion"(text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."remove_document_promotion"(text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."remove_document_promotion"(text, uuid, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."promotions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."promotions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."promotions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."promotions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."promotions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."promotions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."promotions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."promotions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."promotion_codes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."promotion_codes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."promotion_codes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."promotion_codes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."promotion_codes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."promotion_codes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."promotion_codes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."promotion_codes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."cart_promotion_codes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."cart_promotion_codes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or exists (select 1 from "better_supabase"."carts" x where x."id" = "cart_id" and x."user_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or exists
+      (select 1 from "better_supabase"."carts" x
+      where x."id" = "cart_id" and x."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."cart_promotion_codes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."cart_promotion_codes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."cart_promotion_codes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."cart_promotion_codes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."cart_promotion_codes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."cart_promotion_codes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."promotion_redemptions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."promotion_redemptions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or
+      "customer_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."promotion_redemptions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."promotion_redemptions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."promotion_redemptions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."promotion_redemptions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemptions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemptions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."document_discounts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."document_discounts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."document_discounts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."document_discounts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."document_discounts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."document_discounts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."document_discounts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."document_discounts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
-create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
+create index "cart_promotion_codes_tenant_idx"
+  on "better_supabase"."cart_promotion_codes" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."promotions"
+create index "promotion_redemptions_tenant_idx"
+  on "better_supabase"."promotion_redemptions" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.promotions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.promotions deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
 
 -- blocks.promotions.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_promotion"(tenant uuid, promotion uuid, data jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_promotion"($1, $2, $3) $$;
+create or replace function "api"."upsert_promotion" (
+  tenant    uuid,
+  promotion uuid,
+  data      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_promotion"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_promotion"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_promotion"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_promotion_active"(promotion uuid, active boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_promotion_active"($1, $2) $$;
+create or replace function "api"."set_promotion_active" (
+  promotion uuid,
+  active    boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_promotion_active"($1, $2) $$;
+
 revoke execute on function "api"."set_promotion_active"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."set_promotion_active"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."delete_promotion"(promotion uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_promotion"($1) $$;
+create or replace function "api"."delete_promotion" (
+  promotion uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_promotion"($1) $$;
+
 revoke execute on function "api"."delete_promotion"(uuid) from public, anon;
+
 grant execute on function "api"."delete_promotion"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_promotion_codes"(promotion uuid, codes text[] default null, count integer default null, prefix text default null, usage_limit integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_promotion_codes"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_promotion_codes"(uuid, text[], integer, text, integer) from public, anon;
-grant execute on function "api"."create_promotion_codes"(uuid, text[], integer, text, integer) to authenticated, service_role;
+create or replace function "api"."create_promotion_codes" (
+  promotion   uuid,
+  codes       text[]  default null,
+  count       integer default null,
+  prefix      text    default null,
+  usage_limit integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_promotion_codes"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."delete_promotion_code"(code uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_promotion_code"($1) $$;
+revoke execute
+  on function "api"."create_promotion_codes"(uuid, text[], integer, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."create_promotion_codes"(uuid, text[], integer, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_promotion_code" (
+  code uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_promotion_code"($1) $$;
+
 revoke execute on function "api"."delete_promotion_code"(uuid) from public, anon;
+
 grant execute on function "api"."delete_promotion_code"(uuid) to authenticated, service_role;
 
-create or replace function "api"."apply_promotion_code"(cart uuid, code text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_promotion_code"($1, $2) $$;
+create or replace function "api"."apply_promotion_code" (
+  cart uuid,
+  code text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_promotion_code"($1, $2) $$;
+
 revoke execute on function "api"."apply_promotion_code"(uuid, text) from public, anon;
+
 grant execute on function "api"."apply_promotion_code"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."remove_promotion_code"(cart uuid, code text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_promotion_code"($1, $2) $$;
+create or replace function "api"."remove_promotion_code" (
+  cart uuid,
+  code text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_promotion_code"($1, $2) $$;
+
 revoke execute on function "api"."remove_promotion_code"(uuid, text) from public, anon;
+
 grant execute on function "api"."remove_promotion_code"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_document_discounts"(subject_type text, subject_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_document_discounts"($1, $2) $$;
+create or replace function "api"."list_document_discounts" (
+  subject_type text,
+  subject_id   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_document_discounts"($1, $2) $$;
+
 revoke execute on function "api"."list_document_discounts"(text, uuid) from public, anon;
+
 grant execute on function "api"."list_document_discounts"(text, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_document_discounts"(subject_type text, subject_id uuid, discounts jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_document_discounts"($1, $2, $3) $$;
+create or replace function "api"."set_document_discounts" (
+  subject_type text,
+  subject_id   uuid,
+  discounts    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_document_discounts"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_document_discounts"(text, uuid, jsonb) from public, anon;
-grant execute on function "api"."set_document_discounts"(text, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."apply_document_promotion"(subject_type text, subject_id uuid, code text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_document_promotion"($1, $2, $3) $$;
+grant execute
+  on function "api"."set_document_discounts"(text, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."apply_document_promotion" (
+  subject_type text,
+  subject_id   uuid,
+  code         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_document_promotion"($1, $2, $3) $$;
+
 revoke execute on function "api"."apply_document_promotion"(text, uuid, text) from public, anon;
-grant execute on function "api"."apply_document_promotion"(text, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."remove_document_promotion"(subject_type text, subject_id uuid, code text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_document_promotion"($1, $2, $3) $$;
+grant execute
+  on function "api"."apply_document_promotion"(text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."remove_document_promotion" (
+  subject_type text,
+  subject_id   uuid,
+  code         text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_document_promotion"($1, $2, $3) $$;
+
 revoke execute on function "api"."remove_document_promotion"(text, uuid, text) from public, anon;
-grant execute on function "api"."remove_document_promotion"(text, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."remove_document_promotion"(text, uuid, text)
+  to authenticated, service_role;

@@ -1,18 +1,21 @@
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
--- @bsb-hash sha256:5efaa604903f81733d4ce38b3e1a6efbf6dbbb5167694d539c95a48deb0a06fb
+-- @bsb-hash sha256:33975a04d32e00276b11c9d11c8b3118472a94b80c2fefc78513a86e7d42ab43
 -- Third-party tokens and API keys in Supabase Vault as bs:cred:<provider>:<name>, behind security definer credential_get, credential_set and credential_delete functions only the service role may call. vaultCredentials() in better-supabase/credentials resolves credential references through them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Third-party credentials live in the app's "large_app"."integration_credentials", each row naming its Vault secret. Only the service role reads or writes them.
-create or replace function "better_supabase"."credential_get"(provider text, name text)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_get" (
+  provider text,
+  name     text
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_provider text := credential_get.provider;
   v_name text := credential_get.name;
@@ -43,17 +46,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."credential_get"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_get"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_get"(text, text) to service_role;
 
 -- Stores or replaces a credential; returns its row's Vault id, or null when
 -- the table keeps the secret in a column.
-create or replace function "better_supabase"."credential_set"(provider text, name text, secret text, description text default null)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_set" (
+  provider    text,
+  name        text,
+  secret      text,
+  description text default null
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_provider text := credential_set.provider;
   v_name text := credential_set.name;
@@ -117,16 +129,23 @@ begin
   return v_vault;
 end;
 $$;
-revoke execute on function "better_supabase"."credential_set"(text, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_set"(text, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_set"(text, text, text, text) to service_role;
 
 -- Deletes a credential; false when there was none.
-create or replace function "better_supabase"."credential_delete"(provider text, name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."credential_delete" (
+  provider text,
+  name     text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_provider text := credential_delete.provider;
   v_name text := credential_delete.name;
@@ -164,15 +183,19 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."credential_delete"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."credential_delete"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."credential_delete"(text, text) to service_role;
 
 create or replace function "better_supabase"."drop_credential_vault_secret"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' or old."vault_secret_id" is distinct from new."vault_secret_id" then
     delete from vault.secrets vs where vs.id = old."vault_secret_id";
@@ -180,6 +203,12 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."drop_credential_vault_secret"() from public, anon, authenticated;
-create trigger "bsb_credential_vault" after delete or update of "vault_secret_id" on "large_app"."integration_credentials"
-  for each row execute function "better_supabase"."drop_credential_vault_secret"();
+
+revoke execute
+  on function "better_supabase"."drop_credential_vault_secret"()
+  from public, anon, authenticated;
+
+create trigger "bsb_credential_vault"
+  after delete or update of "vault_secret_id" on "large_app"."integration_credentials"
+  for each row
+  execute function "better_supabase"."drop_credential_vault_secret"();

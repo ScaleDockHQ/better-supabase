@@ -1,6 +1,6 @@
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:08a5f58b61e56e3314ddd6a3fcfee09e6614a57a427cd21220817f98ad9727a6
+-- @bsb-hash sha256:4a48fd2ee31eb723e102658262efe79a8c0f563d419858d5c5e820db5d4e13fa
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,122 +9,202 @@
 -- matrix, assessed before and after controls, treated, reviewed and closed.
 
 create table "better_supabase"."risk_matrices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_risk_matrices_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_risk_matrices_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "key"           text        not null constraint bsb_risk_matrices_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"          text        not null constraint bsb_risk_matrices_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- [{ value, label }] with values 1 to n; upsert_risk_matrix checks the shape.
-  "likelihood_levels" jsonb not null constraint bsb_risk_matrices_likelihood_levels_check check (jsonb_typeof("likelihood_levels") = 'array'),
-  "impact_levels" jsonb not null constraint bsb_risk_matrices_impact_levels_check check (jsonb_typeof("impact_levels") = 'array'),
+  "likelihood_levels" jsonb not null constraint bsb_risk_matrices_likelihood_levels_check
+    check (jsonb_typeof("likelihood_levels") = 'array'),
+  "impact_levels" jsonb       not null constraint bsb_risk_matrices_impact_levels_check
+    check (jsonb_typeof("impact_levels") = 'array'),
   -- [{ key, label, min, max }] covering every score once.
-  "bands" jsonb not null constraint bsb_risk_matrices_bands_check check (jsonb_typeof("bands") = 'array'),
-  "scoring" text not null default 'product' constraint bsb_risk_matrices_scoring_check check ("scoring" in ('product', 'sum')),
-  "is_default" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "bands" jsonb not null constraint bsb_risk_matrices_bands_check
+    check (jsonb_typeof("bands") = 'array'),
+  "scoring"       text        not null default 'product' constraint bsb_risk_matrices_scoring_check
+    check ("scoring" in ('product', 'sum')),
+  "is_default"    boolean     not null default false,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-create unique index "risk_matrices_default_key" on "better_supabase"."risk_matrices" ("tenant_id") where "is_default";
-alter table "better_supabase"."risk_matrices" enable row level security;
+
+create unique index "risk_matrices_default_key" on "better_supabase"."risk_matrices" ("tenant_id")
+  where "is_default";
+
+alter table "better_supabase"."risk_matrices"
+  enable row level security;
+
 revoke all on "better_supabase"."risk_matrices" from public, anon, authenticated;
+
 grant select on "better_supabase"."risk_matrices" to authenticated;
+
 grant all on "better_supabase"."risk_matrices" to service_role;
+
 create policy bsb_risk_matrices_read on "better_supabase"."risk_matrices"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
   -- RSK-0001, from the numbering block when it numbers risks.
-  "number" text not null constraint bsb_risks_number_check check (length("number") >= 1 and length("number") <= 100),
-  "sequence" bigint not null,
-  "matrix_id" uuid not null,
-  "title" text not null constraint bsb_risks_title_check check (length("title") >= 1 and length("title") <= 300),
-  "description" text constraint bsb_risks_description_check check ("description" is null or length("description") <= 10000),
+  "number" text not null constraint bsb_risks_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "sequence"              bigint      not null,
+  "matrix_id"             uuid        not null,
+  "title"                 text        not null constraint bsb_risks_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "description"           text        constraint bsb_risks_description_check
+    check ("description" is null or length("description") <= 10000),
   -- One of options.categories; the functions check it.
-  "category" text not null constraint bsb_risks_category_check check (length("category") >= 1 and length("category") <= 63),
-  "cause" text constraint bsb_risks_cause_check check ("cause" is null or length("cause") <= 4000),
-  "consequence" text constraint bsb_risks_consequence_check check ("consequence" is null or length("consequence") <= 4000),
-  "owner_id" uuid,
-  "status" text not null default 'identified' constraint bsb_risks_status_check check ("status" in ('identified', 'assessed', 'treating', 'accepted', 'closed')),
-  "treatment" text constraint bsb_risks_treatment_check check ("treatment" is null or "treatment" in ('mitigate', 'accept', 'transfer', 'avoid')),
+  "category" text not null constraint bsb_risks_category_check
+    check (length("category") >= 1 and length("category") <= 63),
+  "cause"                 text        constraint bsb_risks_cause_check
+    check ("cause" is null or length("cause") <= 4000),
+  "consequence"           text        constraint bsb_risks_consequence_check
+    check ("consequence" is null or length("consequence") <= 4000),
+  "owner_id"              uuid,
+  "status"                text        not null default 'identified'
+    constraint bsb_risks_status_check
+    check ("status" in ('identified', 'assessed', 'treating', 'accepted', 'closed')),
+  "treatment"             text        constraint bsb_risks_treatment_check
+    check ("treatment" is null or "treatment" in ('mitigate', 'accept', 'transfer', 'avoid')),
   -- An assessment or a review moves next_review_on this many months ahead (12 when null).
-  "review_interval_months" integer constraint bsb_risks_review_interval_months_check check ("review_interval_months" is null or "review_interval_months" >= 1 and "review_interval_months" <= 120),
-  "next_review_on" date,
-  "reviewed_at" timestamptz,
+  "review_interval_months" integer constraint bsb_risks_review_interval_months_check
+    check
+    ("review_interval_months" is null or "review_interval_months" >= 1 and "review_interval_months"
+    <= 120),
+  "next_review_on"        date,
+  "reviewed_at"           timestamptz,
   -- The review date notify_due_risk_reviews last reported, so each lapse notifies once.
   "review_notified_for" date,
-  "inherent_likelihood" integer constraint bsb_risks_inherent_likelihood_check check ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10),
-  "inherent_impact" integer constraint bsb_risks_inherent_impact_check check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10),
-  "inherent_score" integer constraint bsb_risks_inherent_score_check check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100),
-  "inherent_band" text,
-  "residual_likelihood" integer constraint bsb_risks_residual_likelihood_check check ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10),
-  "residual_impact" integer constraint bsb_risks_residual_impact_check check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10),
-  "residual_score" integer constraint bsb_risks_residual_score_check check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100),
-  "residual_band" text,
+  "inherent_likelihood"   integer     constraint bsb_risks_inherent_likelihood_check
+    check
+    ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10),
+  "inherent_impact"       integer     constraint bsb_risks_inherent_impact_check
+    check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10),
+  "inherent_score"        integer     constraint bsb_risks_inherent_score_check
+    check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100),
+  "inherent_band"         text,
+  "residual_likelihood"   integer     constraint bsb_risks_residual_likelihood_check
+    check
+    ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10),
+  "residual_impact"       integer     constraint bsb_risks_residual_impact_check
+    check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10),
+  "residual_score"        integer     constraint bsb_risks_residual_score_check
+    check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100),
+  "residual_band"         text,
   "current_assessment_id" uuid,
-  "closed_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "closed_at"             timestamptz,
+  "archived_at"           timestamptz,
+  "created_by"            uuid,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
   unique ("tenant_id", "number"),
   unique ("tenant_id", "id"),
   constraint bsb_risks_check check ("status" <> 'closed' or "closed_at" is not null),
-  foreign key ("tenant_id", "matrix_id") references "better_supabase"."risk_matrices" ("tenant_id", "id") on delete restrict
+  foreign key ("tenant_id", "matrix_id")
+    references "better_supabase"."risk_matrices" ("tenant_id", "id") on delete restrict
 );
-create index "risks_tenant_idx" on "better_supabase"."risks" ("tenant_id", "status", "residual_score" desc);
-create index "risks_list_idx" on "better_supabase"."risks" ("tenant_id", (coalesce("residual_score", -1)) desc, "sequence", "id");
+
+create index "risks_tenant_idx"
+  on "better_supabase"."risks" ("tenant_id", "status", "residual_score" desc);
+
+create index "risks_list_idx"
+  on "better_supabase"."risks"
+  ("tenant_id", (coalesce("residual_score", -1)) desc, "sequence", "id");
+
 create index "risks_matrix_idx" on "better_supabase"."risks" ("tenant_id", "matrix_id");
-create index "risks_owner_idx" on "better_supabase"."risks" ("tenant_id", "owner_id") where "owner_id" is not null;
-create index "risks_review_idx" on "better_supabase"."risks" ("next_review_on") where "status" <> 'closed';
-alter table "better_supabase"."risks" enable row level security;
+
+create index "risks_owner_idx" on "better_supabase"."risks" ("tenant_id", "owner_id")
+  where "owner_id" is not null;
+
+create index "risks_review_idx" on "better_supabase"."risks" ("next_review_on")
+  where "status" <> 'closed';
+
+alter table "better_supabase"."risks"
+  enable row level security;
+
 revoke all on "better_supabase"."risks" from public, anon, authenticated;
+
 grant select on "better_supabase"."risks" to authenticated;
+
 grant all on "better_supabase"."risks" to service_role;
+
 create policy bsb_risks_read on "better_supabase"."risks"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risk_assessments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "risk_id" uuid not null,
-  "inherent_likelihood" integer constraint bsb_risk_assessments_inherent_likelihood_check check ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10) not null,
-  "inherent_impact" integer constraint bsb_risk_assessments_inherent_impact_check check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10) not null,
-  "inherent_score" integer constraint bsb_risk_assessments_inherent_score_check check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100) not null,
-  "inherent_band" text not null,
-  "residual_likelihood" integer constraint bsb_risk_assessments_residual_likelihood_check check ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10) not null,
-  "residual_impact" integer constraint bsb_risk_assessments_residual_impact_check check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10) not null,
-  "residual_score" integer constraint bsb_risk_assessments_residual_score_check check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100) not null,
-  "residual_band" text not null,
-  "rationale" text constraint bsb_risk_assessments_rationale_check check ("rationale" is null or length("rationale") <= 10000),
-  "version_id" uuid references "better_supabase"."versions" ("id") on delete set null,
-  "assessed_by" uuid,
-  "assessed_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "risk_id") references "better_supabase"."risks" ("tenant_id", "id") on delete cascade
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "risk_id"             uuid        not null,
+  "inherent_likelihood" integer     constraint bsb_risk_assessments_inherent_likelihood_check
+    check
+    ("inherent_likelihood" is null or "inherent_likelihood" >= 1 and "inherent_likelihood" <= 10)
+    not null,
+  "inherent_impact"     integer     constraint bsb_risk_assessments_inherent_impact_check
+    check ("inherent_impact" is null or "inherent_impact" >= 1 and "inherent_impact" <= 10)
+    not null,
+  "inherent_score"      integer     constraint bsb_risk_assessments_inherent_score_check
+    check ("inherent_score" is null or "inherent_score" >= 1 and "inherent_score" <= 100) not null,
+  "inherent_band"       text        not null,
+  "residual_likelihood" integer     constraint bsb_risk_assessments_residual_likelihood_check
+    check
+    ("residual_likelihood" is null or "residual_likelihood" >= 1 and "residual_likelihood" <= 10)
+    not null,
+  "residual_impact"     integer     constraint bsb_risk_assessments_residual_impact_check
+    check ("residual_impact" is null or "residual_impact" >= 1 and "residual_impact" <= 10)
+    not null,
+  "residual_score"      integer     constraint bsb_risk_assessments_residual_score_check
+    check ("residual_score" is null or "residual_score" >= 1 and "residual_score" <= 100) not null,
+  "residual_band"       text        not null,
+  "rationale"           text        constraint bsb_risk_assessments_rationale_check
+    check ("rationale" is null or length("rationale") <= 10000),
+  "version_id"          uuid        references "better_supabase"."versions" ("id") on delete
+    set null,
+  "assessed_by"         uuid,
+  "assessed_at"         timestamptz not null default now(),
+  foreign key ("tenant_id", "risk_id") references "better_supabase"."risks" ("tenant_id", "id")
+    on delete cascade
 );
-create index "risk_assessments_history_idx" on "better_supabase"."risk_assessments" ("tenant_id", "risk_id", "assessed_at" desc);
-create index "risk_assessments_version_idx" on "better_supabase"."risk_assessments" ("version_id") where "version_id" is not null;
-alter table "better_supabase"."risk_assessments" enable row level security;
-revoke all on "better_supabase"."risk_assessments" from public, anon, authenticated;
-grant select on "better_supabase"."risk_assessments" to authenticated;
-grant all on "better_supabase"."risk_assessments" to service_role;
-create policy bsb_risk_assessments_read on "better_supabase"."risk_assessments"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
+create index "risk_assessments_history_idx"
+  on "better_supabase"."risk_assessments" ("tenant_id", "risk_id", "assessed_at" desc);
+
+create index "risk_assessments_version_idx" on "better_supabase"."risk_assessments" ("version_id")
+  where "version_id" is not null;
+
+alter table "better_supabase"."risk_assessments"
+  enable row level security;
+
+revoke all on "better_supabase"."risk_assessments" from public, anon, authenticated;
+
+grant select on "better_supabase"."risk_assessments" to authenticated;
+
+grant all on "better_supabase"."risk_assessments" to service_role;
+
+create policy bsb_risk_assessments_read on "better_supabase"."risk_assessments"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 -- The organization's default matrix, seeded from options.defaultMatrix when it
 -- has no matrix yet. The other functions call it; it is not an entry point.
-create or replace function "better_supabase"."ensure_risk_matrix"(tenant uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ensure_risk_matrix" (
+  tenant uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -154,19 +234,33 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."ensure_risk_matrix"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ensure_risk_matrix"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ensure_risk_matrix"(uuid) to service_role;
 
 -- Creates a matrix or, with matrix_id, changes one. likelihood_levels and
 -- impact_levels are [{ value, label }] with values 1 to n; bands are
 -- [{ key, label, min, max }] covering every score once. A matrix risks use
 -- keeps its level counts, and their scores and bands follow the new rules.
-create or replace function "better_supabase"."upsert_risk_matrix"(tenant uuid, key text, name text, likelihood_levels jsonb, impact_levels jsonb, bands jsonb, scoring text default 'product', is_default boolean default false, matrix_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_risk_matrix" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  likelihood_levels jsonb,
+  impact_levels     jsonb,
+  bands             jsonb,
+  scoring           text    default 'product',
+  is_default        boolean default false,
+  matrix_id         uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risk_matrices";
@@ -318,17 +412,29 @@ exception when unique_violation then
   raise exception 'another matrix of this organization has this key' using errcode = '22023', hint = 'RISK_MATRIX_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean,
+    uuid)
+  to authenticated, service_role;
 
 -- The organization's matrices, the default first. Seeds the default matrix
 -- the first time.
-create or replace function "better_supabase"."list_risk_matrices"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risk_matrices" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_risk_matrices.tenant is not null and coalesce(better_supabase.can('tenant', list_risk_matrices.tenant, 'risks.read'), false))) then
     raise exception 'not allowed to read risks' using errcode = '42501', hint = 'RISK_FORBIDDEN';
@@ -340,18 +446,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_risk_matrices"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_risk_matrices"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_risk_matrices"(uuid)
+  to authenticated, service_role;
 
 -- A risk the caller writes: input is { title, description, category, cause,
 -- consequence, ownerId, matrixId, reviewIntervalMonths, fields }. It starts
 -- identified, on the organization's default matrix without matrixId.
-create or replace function "better_supabase"."create_risk"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_risk" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -439,17 +552,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_risk"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_risk"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_risk"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a risk's title, description, category, cause, consequence, owner,
 -- review interval, extra fields, or its matrix before the first assessment.
-create or replace function "better_supabase"."update_risk"(risk_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_risk" (
+  risk_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -538,19 +658,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_risk"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_risk"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."update_risk"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_risk"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Scores a risk before (inherent) and after (residual) its controls on its
 -- matrix, records the assessment with a frozen version of the risk, and moves
 -- its next review ahead. An identified risk becomes assessed.
-create or replace function "better_supabase"."assess_risk"(risk_id uuid, inherent_likelihood integer, inherent_impact integer, residual_likelihood integer, residual_impact integer, rationale text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assess_risk" (
+  risk_id             uuid,
+  inherent_likelihood integer,
+  inherent_impact     integer,
+  residual_likelihood integer,
+  residual_impact     integer,
+  rationale           text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -648,17 +778,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text) from public, anon;
-grant execute on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  to authenticated, service_role;
 
 -- Sets how a risk is treated: mitigate and transfer make it treating, accept
 -- makes it accepted (risks.manage) and avoid closes it.
-create or replace function "better_supabase"."set_risk_treatment"(risk_id uuid, treatment text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_risk_treatment" (
+  risk_id   uuid,
+  treatment text,
+  note      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -709,18 +849,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_risk_treatment"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_risk_treatment"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_risk_treatment"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_risk_treatment"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Records that a risk was reviewed and moves its next review ahead by its
 -- review interval (12 months when unset).
 -- @bsb-human-only
-create or replace function "better_supabase"."review_risk"(risk_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."review_risk" (
+  risk_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -768,16 +917,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."review_risk"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."review_risk"(uuid, text) to authenticated, service_role;
 
 -- Closes a risk with a reason. A closed risk takes no more changes.
-create or replace function "better_supabase"."close_risk"(risk_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_risk" (
+  risk_id uuid,
+  reason  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -837,16 +991,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_risk"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."close_risk"(uuid, text) to authenticated, service_role;
 
 -- Archives a risk of any status: it leaves the lists and the heatmap, and keeps its assessments.
-create or replace function "better_supabase"."archive_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -886,16 +1044,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_risk"(uuid) to authenticated, service_role;
 
 -- Restores an archived risk to the lists and the heatmap.
-create or replace function "better_supabase"."restore_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -935,17 +1097,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'matrixId', v_row."matrix_id", 'title', v_row."title", 'description', v_row."description", 'category', v_row."category", 'cause', v_row."cause", 'consequence', v_row."consequence", 'ownerId', v_row."owner_id", 'status', v_row."status", 'treatment', v_row."treatment", 'reviewIntervalMonths', v_row."review_interval_months", 'nextReviewOn', v_row."next_review_on", 'reviewedAt', v_row."reviewed_at", 'inherent', case when v_row."inherent_score" is null then null else jsonb_build_object('likelihood', v_row."inherent_likelihood", 'impact', v_row."inherent_impact", 'score', v_row."inherent_score", 'band', v_row."inherent_band") end, 'residual', case when v_row."residual_score" is null then null else jsonb_build_object('likelihood', v_row."residual_likelihood", 'impact', v_row."residual_impact", 'score', v_row."residual_score", 'band', v_row."residual_band") end, 'currentAssessmentId', v_row."current_assessment_id", 'closedAt', v_row."closed_at", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_risk"(uuid) to authenticated, service_role;
 
 -- A risk with its matrix, its assessments (newest first), its barriers (the
 -- mitigated_by links) and the cases it materialized as.
-create or replace function "better_supabase"."get_risk"(risk_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."risks";
@@ -977,7 +1143,9 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_risk"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_risk"(uuid) to authenticated, service_role;
 
 -- The organization's risks, the highest residual score first. filters is
@@ -986,12 +1154,15 @@ grant execute on function "better_supabase"."get_risk"(uuid) to authenticated, s
 -- totalCap }; closed risks are left out unless status asks for them. Pages by
 -- keyset (after is the previous nextCursor; there is no offset, ADR 1357). facet returns { facet, values } and count
 -- returns { value, exact } under the same filters (ADR 0749).
-create or replace function "better_supabase"."list_risks"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risks" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_risks.filters, '{}'::jsonb);
@@ -1289,18 +1460,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_risks"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_risks"(uuid, jsonb) to authenticated, service_role;
 
 -- The open risks linked to a record (ADR 0822): a relation from the risk to
 -- the record, of any kind. The highest residual score first.
-create or replace function "better_supabase"."list_risks_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_risks_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_risks_for_subject.tenant is not null and coalesce(better_supabase.can('tenant', list_risks_for_subject.tenant, 'risks.read'), false))) then
@@ -1324,17 +1502,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_risks_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- A matrix (the default without matrix_id) with one cell per likelihood and
 -- impact: the open risks scored there, on their residual or inherent score.
-create or replace function "better_supabase"."risk_heatmap"(tenant uuid, matrix_id uuid default null, basis text default 'residual')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."risk_heatmap" (
+  tenant    uuid,
+  matrix_id uuid default null,
+  basis     text default 'residual'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_matrix "better_supabase"."risk_matrices";
@@ -1378,18 +1566,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."risk_heatmap"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."risk_heatmap"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."risk_heatmap"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Reports each open risk whose review date has come once per date: a
 -- risk.review_date_reached event and, with notifications, a notification to its owner.
 -- Run it daily from a job (the risks.reviews block timer).
 create or replace function "better_supabase"."notify_due_risk_reviews"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."risks"%rowtype;
   v_claims text;
@@ -1437,251 +1629,446 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_due_risk_reviews"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_due_risk_reviews"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_due_risk_reviews"() to service_role;
 
 -- Seeds the rows every organization starts with for risks. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_risks_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_risks_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."risk_matrices" ("tenant_id", "key", "name", "likelihood_levels", "impact_levels", "bands", "scoring", "is_default")
   select p_tenant, 'default', 'Default 5x5', '[{"value":1,"label":"Rare"},{"value":2,"label":"Unlikely"},{"value":3,"label":"Possible"},{"value":4,"label":"Likely"},{"value":5,"label":"Almost certain"}]'::jsonb, '[{"value":1,"label":"Insignificant"},{"value":2,"label":"Minor"},{"value":3,"label":"Moderate"},{"value":4,"label":"Major"},{"value":5,"label":"Severe"}]'::jsonb, '[{"key":"low","label":"Low","min":1,"max":4},{"key":"medium","label":"Medium","min":5,"max":9},{"key":"high","label":"High","min":10,"max":16},{"key":"critical","label":"Critical","min":17,"max":25}]'::jsonb, 'product', (not exists (select 1 from "better_supabase"."risk_matrices" d where d."tenant_id" = p_tenant and d."is_default"))
   where not exists (select 1 from "better_supabase"."risk_matrices" x where x."tenant_id" = p_tenant and x."key" is not distinct from 'default');
 end;
 $$;
-revoke execute on function "better_supabase"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."seed_risks_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."seed_risks_defaults"(uuid, text, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."risk_matrices" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."risk_matrices"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."risk_matrices" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risk_matrices"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risk_matrices" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."risk_matrices"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risk_matrices" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."risks" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."risks" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risks" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risks" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."risk_assessments" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."risk_assessments" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."risk_assessments" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risk_matrices"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."risk_matrices"
+create policy bsb_tenant_scope_select on "better_supabase"."risks"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risks"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."risks"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risks"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."risk_assessments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."risk_assessments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."risk_assessments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."risk_matrices"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."risks"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."risks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_risk_index"
   after insert or delete on "better_supabase"."risks"
-  for each row execute function "better_supabase"."search_index_row"('risk', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('risk', 'id');
+
 create trigger "bsb_search_risk_index_u"
-  after update of "id", "tenant_id", "title", "number", "description", "cause", "consequence", "archived_at" on "better_supabase"."risks"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."number" is distinct from new."number" or old."description" is distinct from new."description" or old."cause" is distinct from new."cause" or old."consequence" is distinct from new."consequence" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id",
+    "title",
+    "number", "description", "cause", "consequence", "archived_at" on "better_supabase"."risks"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."number" is distinct from new."number" or
+    old."description" is distinct from new."description" or old."cause" is distinct from new."cause"
+    or old."consequence" is distinct from new."consequence" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('risk', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk","event_prefix":"risk","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risks deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk","event_prefix":"risk","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
 
 -- blocks.risks.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."ensure_risk_matrix"(tenant uuid)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ensure_risk_matrix"($1) $$;
+create or replace function "api"."ensure_risk_matrix" (
+  tenant uuid
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ensure_risk_matrix"($1) $$;
+
 revoke execute on function "api"."ensure_risk_matrix"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."ensure_risk_matrix"(uuid) to service_role;
 
-create or replace function "api"."upsert_risk_matrix"(tenant uuid, key text, name text, likelihood_levels jsonb, impact_levels jsonb, bands jsonb, scoring text default 'product', is_default boolean default false, matrix_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_risk_matrix"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_risk_matrix" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  likelihood_levels jsonb,
+  impact_levels     jsonb,
+  bands             jsonb,
+  scoring           text    default 'product',
+  is_default        boolean default false,
+  matrix_id         uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_risk_matrix"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."list_risk_matrices"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risk_matrices"($1) $$;
+revoke execute
+  on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_risk_matrix"(uuid, text, text, jsonb, jsonb, jsonb, text, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_risk_matrices" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risk_matrices"($1) $$;
+
 revoke execute on function "api"."list_risk_matrices"(uuid) from public, anon;
+
 grant execute on function "api"."list_risk_matrices"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_risk"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_risk"($1, $2) $$;
+create or replace function "api"."create_risk" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_risk"($1, $2) $$;
+
 revoke execute on function "api"."create_risk"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_risk"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_risk"(risk_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_risk"($1, $2) $$;
+create or replace function "api"."update_risk" (
+  risk_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_risk"($1, $2) $$;
+
 revoke execute on function "api"."update_risk"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_risk"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."assess_risk"(risk_id uuid, inherent_likelihood integer, inherent_impact integer, residual_likelihood integer, residual_impact integer, rationale text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assess_risk"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text) from public, anon;
-grant execute on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text) to authenticated, service_role;
+create or replace function "api"."assess_risk" (
+  risk_id             uuid,
+  inherent_likelihood integer,
+  inherent_impact     integer,
+  residual_likelihood integer,
+  residual_impact     integer,
+  rationale           text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assess_risk"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_risk_treatment"(risk_id uuid, treatment text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_risk_treatment"($1, $2, $3) $$;
+revoke execute
+  on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."assess_risk"(uuid, integer, integer, integer, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_risk_treatment" (
+  risk_id   uuid,
+  treatment text,
+  note      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_risk_treatment"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_risk_treatment"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_risk_treatment"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."review_risk"(risk_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."review_risk"($1, $2) $$;
+grant execute
+  on function "api"."set_risk_treatment"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."review_risk" (
+  risk_id uuid,
+  note    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."review_risk"($1, $2) $$;
+
 revoke execute on function "api"."review_risk"(uuid, text) from public, anon;
+
 grant execute on function "api"."review_risk"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."close_risk"(risk_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_risk"($1, $2) $$;
+create or replace function "api"."close_risk" (
+  risk_id uuid,
+  reason  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_risk"($1, $2) $$;
+
 revoke execute on function "api"."close_risk"(uuid, text) from public, anon;
+
 grant execute on function "api"."close_risk"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_risk"($1) $$;
+create or replace function "api"."archive_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_risk"($1) $$;
+
 revoke execute on function "api"."archive_risk"(uuid) from public, anon;
+
 grant execute on function "api"."archive_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_risk"($1) $$;
+create or replace function "api"."restore_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_risk"($1) $$;
+
 revoke execute on function "api"."restore_risk"(uuid) from public, anon;
+
 grant execute on function "api"."restore_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_risk"(risk_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_risk"($1) $$;
+create or replace function "api"."get_risk" (
+  risk_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_risk"($1) $$;
+
 revoke execute on function "api"."get_risk"(uuid) from public, anon;
+
 grant execute on function "api"."get_risk"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_risks"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risks"($1, $2) $$;
+create or replace function "api"."list_risks" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risks"($1, $2) $$;
+
 revoke execute on function "api"."list_risks"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_risks"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_risks_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_risks_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_risks_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_risks_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_risks_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_risks_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."risk_heatmap"(tenant uuid, matrix_id uuid default null, basis text default 'residual')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."risk_heatmap"($1, $2, $3) $$;
+revoke execute
+  on function "api"."list_risks_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_risks_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."risk_heatmap" (
+  tenant    uuid,
+  matrix_id uuid default null,
+  basis     text default 'residual'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."risk_heatmap"($1, $2, $3) $$;
+
 revoke execute on function "api"."risk_heatmap"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."risk_heatmap"(uuid, uuid, text) to authenticated, service_role;
 
 create or replace function "api"."notify_due_risk_reviews"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_due_risk_reviews"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_due_risk_reviews"() $$;
+
 revoke execute on function "api"."notify_due_risk_reviews"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_due_risk_reviews"() to service_role;
 
-create or replace function "api"."seed_risks_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
-revoke execute on function "api"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."seed_risks_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."seed_risks_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."seed_risks_defaults"(uuid, text, text) to service_role;

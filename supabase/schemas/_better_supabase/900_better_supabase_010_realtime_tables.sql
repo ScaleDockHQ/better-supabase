@@ -1,17 +1,17 @@
 -- better-supabase module: realtime-tables
 -- @bsb-block realtime-tables@1 managed
--- @bsb-hash sha256:50c3ecbf9e2ca4a8f2d7c75215a99c845891e4c4b2ee4c53922a1cfe27c65585
+-- @bsb-hash sha256:6acbbf3d1e230ede038a1abe94f5f632e74d09594eb92f11b99f9b76dd91551d
 -- Broadcasts a change signal (no row data) once per statement on bsb:t:<schema>.<table>[:<tenant>], or bsb:t:<schema>.<table>:u:<user> for realtime.users tables, for live queries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Clients refetch through RLS, so the payload carries no row data.
 create or replace function better_supabase.broadcast_changes()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   base text := 'bsb:t:' || tg_table_schema || '.' || tg_table_name
     || case when tg_nargs > 1 and tg_argv[1] = 'user' then ':u' else '' end;
@@ -52,11 +52,11 @@ revoke execute on function better_supabase.broadcast_changes() from public, anon
 -- other rows of the statement reuse it. A bulk write still sends one message
 -- per row, so a table written in bulk should use track_realtime instead.
 create or replace function better_supabase.broadcast_topic()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   topic text;
   event text := tg_op;
@@ -172,11 +172,13 @@ revoke execute on function better_supabase.broadcast_topic() from public, anon, 
 -- defaulting to true. Returns how many messages it handed to realtime.send,
 -- which reports a failed insert as a warning, not an error. It runs as the
 -- caller, and only the service role may call it: any topic is allowed.
-create or replace function better_supabase.broadcast_many(messages jsonb)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.broadcast_many (
+  messages jsonb
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   sent integer;
 begin
@@ -206,6 +208,7 @@ end;
 $$;
 
 revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+
 grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
 
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
@@ -213,15 +216,15 @@ grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
 -- a tenant column the table lacks is an error, so no tenant table goes global.
 -- user_column broadcasts per user (bsb:t:<table>:u:<user id>) instead.
 
-create or replace function better_supabase.track_realtime(
-  target regclass,
-  tenant_column text default null,
-  user_column text default null
+create or replace function better_supabase.track_realtime (
+  target        regclass,
+  tenant_column text     default null,
+  user_column   text     default null
 )
-returns void
-language plpgsql
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   scope_column text := coalesce(user_column, tenant_column);
   scope_kind text := case when user_column is null then 'tenant' else 'user' end;
@@ -262,11 +265,13 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.untrack_realtime(target regclass)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.untrack_realtime (
+  target regclass
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   execute format('drop trigger if exists bsb_realtime on %s', target);
   execute format('drop trigger if exists bsb_realtime_insert on %s', target);
@@ -275,21 +280,29 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.track_realtime(regclass, text, text) from public, anon, authenticated;
-revoke execute on function better_supabase.untrack_realtime(regclass) from public, anon, authenticated;
+revoke execute
+  on function better_supabase.track_realtime(regclass, text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.untrack_realtime(regclass)
+  from public, anon, authenticated;
 
 -- Signed-in users receive unscoped topics, topics of tenants they are members of
 -- right now (checked live, not from the token claim) and
 -- their own user topics (bsb:t:<table>:u:<user id>).
 -- Anonymous users (signInAnonymously()) are authenticated too, but receive nothing.
 create policy bsb_realtime_tables_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
     and (select realtime.topic()) like 'bsb:t:%'
     and not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false)
     and (
       split_part((select realtime.topic()), ':', 4) = ''
-      or (split_part((select realtime.topic()), ':', 5) = '' and split_part((select realtime.topic()), ':', 4) in (
+      or
+        (split_part((select realtime.topic()), ':', 5) = '' and split_part((select
+        realtime.topic()), ':', 4) in (
         select t.m::text from (select better_supabase.member_organization_ids() as m) t
       ))
       or (split_part((select realtime.topic()), ':', 4) = 'u'

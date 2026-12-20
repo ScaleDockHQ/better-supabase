@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:2354ae984df37ad8c90afbc1929bc7857b6a099799f0c0fc6c7d06e3fcd9489b
+-- @bsb-hash sha256:6adb261e7658cdd7a79c147e7e597def3ad5ff2ffe8f890a374c43b75e4272d6
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,59 +9,75 @@
 -- is stored. A key acts as its user (user_id), as its tenant (organization_id
 -- without user_id), or as a user inside one tenant (both).
 create table "better_supabase"."api_keys" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "name" text not null constraint bsb_api_keys_name_check check (length(trim("name")) > 0),
-  "prefix" text not null constraint bsb_api_keys_prefix_check check ("prefix" ~ '^[a-z][a-z0-9]*$'),
-  "public_id" text not null unique constraint bsb_api_keys_public_id_check check ("public_id" ~ '^[0-9a-f]{16}$'),
-  "secret_hash" text not null constraint bsb_api_keys_secret_hash_check check ("secret_hash" ~ '^[0-9a-f]{64}$'),
-  "scopes" text[] not null default '{}',
-  "rate_limit" integer constraint bsb_api_keys_rate_limit_check check ("rate_limit" > 0),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid,
+  "user_id"           uuid        references auth.users (id) on delete cascade,
+  "name"              text        not null constraint bsb_api_keys_name_check
+    check (length(trim("name")) > 0),
+  "prefix"            text        not null constraint bsb_api_keys_prefix_check
+    check ("prefix" ~ '^[a-z][a-z0-9]*$'),
+  "public_id"         text        not null unique constraint bsb_api_keys_public_id_check
+    check ("public_id" ~ '^[0-9a-f]{16}$'),
+  "secret_hash"       text        not null constraint bsb_api_keys_secret_hash_check
+    check ("secret_hash" ~ '^[0-9a-f]{64}$'),
+  "scopes"            text[]      not null default '{}',
+  "rate_limit"        integer     constraint bsb_api_keys_rate_limit_check check ("rate_limit" > 0),
   "window_started_at" timestamptz,
-  "window_hits" integer not null default 0,
-  "expires_at" timestamptz,
-  "last_used_at" timestamptz,
-  "revoked_at" timestamptz,
-  "rotated_from" uuid references "better_supabase"."api_keys" ("id") on delete set null,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "window_hits"       integer     not null default 0,
+  "expires_at"        timestamptz,
+  "last_used_at"      timestamptz,
+  "revoked_at"        timestamptz,
+  "rotated_from"      uuid        references "better_supabase"."api_keys" ("id") on delete set null,
+  "created_by"        uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"        timestamptz not null default now(),
   constraint bsb_api_keys_check check ("tenant_id" is not null or "user_id" is not null)
 );
+
 -- verify_api_key updates the counters on every request; free space on each
 -- page keeps those updates HOT (no index writes).
-alter table "better_supabase"."api_keys" set (fillfactor = 80);
+alter table "better_supabase"."api_keys"
+  set (fillfactor = 80);
+
 create index api_keys_tenant_idx on "better_supabase"."api_keys" ("tenant_id");
+
 create index api_keys_user_idx on "better_supabase"."api_keys" ("user_id");
+
 create index api_keys_rotated_from_idx on "better_supabase"."api_keys" ("rotated_from");
+
 create index api_keys_created_by_idx on "better_supabase"."api_keys" ("created_by");
+
 -- What a key is for (blocks.api-keys.options.kinds), such as client or export.
-alter table "better_supabase"."api_keys" add column "kind" text;
-alter table "better_supabase"."api_keys" enable row level security;
+alter table "better_supabase"."api_keys"
+  add column "kind" text;
+
+alter table "better_supabase"."api_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."api_keys" from public, anon, authenticated;
+
 grant all on "better_supabase"."api_keys" to service_role;
 
 -- Creates a key. TypeScript generates the public id and the secret and sends
 -- only the secret's SHA-256. A tenant key needs api_keys.manage; a personal
 -- key in a tenant needs api_keys.own there.
 
-create or replace function "better_supabase"."create_api_key"(
-  name text,
-  public_id text,
+create or replace function "better_supabase"."create_api_key" (
+  name        text,
+  public_id   text,
   secret_hash text,
-  tenant uuid default null,
-  personal boolean default false,
-  scopes text[] default '{}',
-  expires_at timestamptz default null,
-  rate_limit integer default null,
-  prefix text default 'bs',
-  kind text default null
+  tenant      uuid        default null,
+  personal    boolean     default false,
+  scopes      text[]      default '{}',
+  expires_at  timestamptz default null,
+  rate_limit  integer     default null,
+  prefix      text        default 'bs',
+  kind        text        default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   owner uuid := case when personal then auth.uid() end;
   created "better_supabase"."api_keys";
@@ -188,13 +204,15 @@ end;
 $$;
 
 -- A tenant's keys for its managers, or the caller's own keys.
-create or replace function "better_supabase"."list_api_keys"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_api_keys" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   -- One plain filter per branch, so each reads through the tenant or user index.
   if list_api_keys.tenant is null then
@@ -280,13 +298,16 @@ end;
 $$;
 
 -- A tenant's API keys for its managers (the caller's own otherwise) or, without a tenant, the caller's personal keys, as a keyset page, newest first (ADR 1077). filters is { userId, revoked (each a value or a list), search, sort (createdAt, name, expiresAt, lastUsedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_api_keys"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_api_keys" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_api_keys.filters, '{}'::jsonb);
@@ -808,12 +829,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."revoke_api_key"(key uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_api_key" (
+  key uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   found "better_supabase"."api_keys";
 begin
@@ -842,17 +865,17 @@ $$;
 
 -- Replaces a key with a new secret. The old key keeps working for grace,
 -- so deployments can switch over.
-create or replace function "better_supabase"."rotate_api_key"(
-  key uuid,
-  public_id text,
+create or replace function "better_supabase"."rotate_api_key" (
+  key         uuid,
+  public_id   text,
   secret_hash text,
-  grace interval default interval '1 day'
+  grace       interval default interval '1 day'
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   old "better_supabase"."api_keys";
   created "better_supabase"."api_keys";
@@ -974,12 +997,15 @@ $$;
 -- { status: 'ok', key } or { status: 'invalid' }, or
 -- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
-create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_api_key" (
+  public_id   text,
+  secret_hash text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   found "better_supabase"."api_keys";
   started timestamptz;
@@ -1049,12 +1075,14 @@ $$;
 -- without an API key (a signed-in user) are not limited by scopes. Wrap the
 -- calls in (select ...) so they run once per statement, not once per row:
 --   using (organization_id = (select better_supabase.api_key_tenant()) and (select better_supabase.has_scope('deals:read')))
-create or replace function "better_supabase"."has_scope"(scope text)
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."has_scope" (
+  scope text
+)
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select case
     when auth.jwt() -> 'api_key' is null then true
     else coalesce(auth.jwt() -> 'api_key' -> 'scopes', '[]'::jsonb) ?| array['*', has_scope.scope]
@@ -1063,108 +1091,199 @@ $$;
 
 -- The tenant of the request's tenant API key, or null.
 create or replace function "better_supabase"."api_key_tenant"()
-returns uuid
-language sql
-stable
-set search_path = ''
-as $$
+  returns uuid
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select nullif(auth.jwt() -> 'api_key' ->> 'organization_id', '')::uuid
 $$;
 
-revoke execute on function "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) from public, anon;
+revoke execute
+  on function
+    "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz,
+    integer, text, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."list_api_keys"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."page_api_keys"(uuid, jsonb) from public, anon;
+
 revoke execute on function "better_supabase"."revoke_api_key"(uuid) from public, anon;
-revoke execute on function "better_supabase"."rotate_api_key"(uuid, text, text, interval) from public, anon;
-revoke execute on function "better_supabase"."verify_api_key"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rotate_api_key"(uuid, text, text, interval)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."verify_api_key"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz,
+    integer, text, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."list_api_keys"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."page_api_keys"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_api_keys"(uuid, jsonb)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."revoke_api_key"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."rotate_api_key"(uuid, text, text, interval) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rotate_api_key"(uuid, text, text, interval)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."verify_api_key"(text, text) to service_role;
+
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
+
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.api_keys deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.api_keys deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');
 
 -- blocks.api-keys.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_api_key"(name text, public_id text, secret_hash text, tenant uuid default null, personal boolean default false, scopes text[] default '{}', expires_at timestamptz default null, rate_limit integer default null, prefix text default 'bs', kind text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_api_key"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) from public, anon;
-grant execute on function "api"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) to authenticated, service_role;
+create or replace function "api"."create_api_key" (
+  name        text,
+  public_id   text,
+  secret_hash text,
+  tenant      uuid        default null,
+  personal    boolean     default false,
+  scopes      text[]      default '{}',
+  expires_at  timestamptz default null,
+  rate_limit  integer     default null,
+  prefix      text        default 'bs',
+  kind        text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_api_key"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."list_api_keys"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_api_keys"($1) $$;
+revoke execute
+  on function
+    "api"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text,
+    text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_api_keys" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_api_keys"($1) $$;
+
 revoke execute on function "api"."list_api_keys"(uuid) from public, anon;
+
 grant execute on function "api"."list_api_keys"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_api_keys"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_api_keys"($1, $2) $$;
+create or replace function "api"."page_api_keys" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_api_keys"($1, $2) $$;
+
 revoke execute on function "api"."page_api_keys"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_api_keys"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."revoke_api_key"(key uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_api_key"($1) $$;
+create or replace function "api"."revoke_api_key" (
+  key uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_api_key"($1) $$;
+
 revoke execute on function "api"."revoke_api_key"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_api_key"(uuid) to authenticated, service_role;
 
-create or replace function "api"."rotate_api_key"(key uuid, public_id text, secret_hash text, grace interval default interval '1 day')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rotate_api_key"($1, $2, $3, $4) $$;
-revoke execute on function "api"."rotate_api_key"(uuid, text, text, interval) from public, anon;
-grant execute on function "api"."rotate_api_key"(uuid, text, text, interval) to authenticated, service_role;
+create or replace function "api"."rotate_api_key" (
+  key         uuid,
+  public_id   text,
+  secret_hash text,
+  grace       interval default interval '1 day'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rotate_api_key"($1, $2, $3, $4) $$;
 
-create or replace function "api"."verify_api_key"(public_id text, secret_hash text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."verify_api_key"($1, $2) $$;
+revoke execute on function "api"."rotate_api_key"(uuid, text, text, interval) from public, anon;
+
+grant execute
+  on function "api"."rotate_api_key"(uuid, text, text, interval)
+  to authenticated, service_role;
+
+create or replace function "api"."verify_api_key" (
+  public_id   text,
+  secret_hash text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."verify_api_key"($1, $2) $$;
+
 revoke execute on function "api"."verify_api_key"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."verify_api_key"(text, text) to service_role;
 
-create or replace function "api"."has_scope"(scope text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."has_scope"($1) $$;
+create or replace function "api"."has_scope" (
+  scope text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."has_scope"($1) $$;
+
 revoke execute on function "api"."has_scope"(text) from public;
+
 grant execute on function "api"."has_scope"(text) to anon, authenticated, service_role;
 
 create or replace function "api"."api_key_tenant"()
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."api_key_tenant"() $$;
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."api_key_tenant"() $$;
+
 revoke execute on function "api"."api_key_tenant"() from public;
+
 grant execute on function "api"."api_key_tenant"() to anon, authenticated, service_role;

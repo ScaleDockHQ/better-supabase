@@ -250,9 +250,14 @@ const access = await supabaseAccessFrom(
 | `auth`           | `/auth/v1`      |
 | `realtime`       | `/realtime/v1`  |
 
-The default is `rest`, `storage` and `functions`. The policy applies to a
-sandbox that already runs through `forChat`, so a resumed chat gets a fresh
-token.
+The default is `rest`, `storage` and `functions`. The first `forChat` call
+creates the sandbox with the policy in place and skips a redundant update. A
+subsequent `forChat` or `getSandboxSession` call on an existing sandbox
+refreshes `networkPolicy` through `sandbox.update({ networkPolicy })` so a
+resumed chat receives a fresh token instead of an expired one. Because policy
+updates run when the sandbox is opened for a turn, a long-running command
+already executing inside the sandbox keeps the policy it started with until the
+next refresh.
 
 ### With eve
 

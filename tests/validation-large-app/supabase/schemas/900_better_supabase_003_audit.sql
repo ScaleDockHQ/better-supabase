@@ -1,33 +1,50 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:d4d7cbb19abcf6720b082a7c13cb0dc1c36bc3a7e02c16681b8230de9fe2f170
+-- @bsb-hash sha256:3f62d007198dd4010d659143f81fb46bb3ba8dd0f88c17b26c8992ff4f995d30
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."audited_tables" (
   "target" regclass primary key,
-  "ignore" text[] not null default '{}'
+  "ignore" text[]   not null default '{}'
 );
+
 -- The primary key columns, read when the table is registered; composite keys are joined with ','.
-alter table "better_supabase"."audited_tables" add column "key_columns" text[] not null default '{id}';
+alter table "better_supabase"."audited_tables"
+  add column "key_columns" text[] not null default '{id}';
+
 -- Per-table event naming and redaction.
-alter table "better_supabase"."audited_tables" add column "redact" text[] not null default '{}';
-alter table "better_supabase"."audited_tables" add column "category" text;
-alter table "better_supabase"."audited_tables" add column "event_prefix" text;
-alter table "better_supabase"."audited_tables" add column "target_type" text;
-alter table "better_supabase"."audited_tables" add column "tenant_column" text;
-alter table "better_supabase"."audited_tables" add column "label_column" text;
-alter table "better_supabase"."audited_tables" enable row level security;
+alter table "better_supabase"."audited_tables"
+  add column "redact" text[] not null default '{}';
+
+alter table "better_supabase"."audited_tables"
+  add column "category" text;
+
+alter table "better_supabase"."audited_tables"
+  add column "event_prefix" text;
+
+alter table "better_supabase"."audited_tables"
+  add column "target_type" text;
+
+alter table "better_supabase"."audited_tables"
+  add column "tenant_column" text;
+
+alter table "better_supabase"."audited_tables"
+  add column "label_column" text;
+
+alter table "better_supabase"."audited_tables"
+  enable row level security;
+
 revoke all on "better_supabase"."audited_tables" from public, anon, authenticated;
 
 -- The request headers, or null outside a Data API request.
 create or replace function better_supabase.request_headers()
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return nullif(current_setting('request.headers', true), '')::jsonb;
 exception when others then
@@ -36,12 +53,14 @@ end;
 $$;
 
 -- One request header, or null outside a Data API request.
-create or replace function better_supabase.request_header(name text)
-returns text
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function better_supabase.request_header (
+  name text
+)
+  returns text
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return nullif(current_setting('request.headers', true), '')::jsonb ->> request_header.name;
 exception when others then
@@ -49,23 +68,25 @@ exception when others then
 end;
 $$;
 
-create or replace function better_supabase.request_id_or_null(value text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.request_id_or_null (
+  value text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case when value ~ '^[A-Za-z0-9._:;,@/+=-]{1,128}$' then value end;
 $$;
 
 -- The client address the API gateway appended to x-forwarded-for (the
 -- right-most hop; clients can forge the ones before it), or null.
 create or replace function better_supabase.request_ip()
-returns inet
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns inet
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return nullif(trim(reverse(split_part(reverse(nullif(current_setting('request.headers', true), '')::json ->> 'x-forwarded-for'), ',', 1))), '')::inet;
 exception when others then
@@ -76,41 +97,92 @@ $$;
 -- large_app.audit_logs is the app's table, and it has every column this block needs.
 -- Set when an admin acted as the user (the act claim).
 -- Semantic events (audit_event) and the per-table registry fill these.
-alter table "large_app"."audit_logs" add column if not exists "event_type" text;
-alter table "large_app"."audit_logs" add column if not exists "category" text;
-alter table "large_app"."audit_logs" add column if not exists "outcome" text;
-alter table "large_app"."audit_logs" add column if not exists "source" text;
-alter table "large_app"."audit_logs" add column if not exists "target_type" text;
-alter table "large_app"."audit_logs" add column if not exists "safe_metadata" jsonb;
-alter table "large_app"."audit_logs" add column if not exists "idempotency_key" text;
+alter table "large_app"."audit_logs"
+  add column if not exists "event_type" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "category" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "outcome" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "source" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "target_type" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "safe_metadata" jsonb;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "idempotency_key" text;
+
 -- Who acted and on what, as it was then, for audit pages.
-alter table "large_app"."audit_logs" add column if not exists "actor_kind" text;
-alter table "large_app"."audit_logs" add column if not exists "actor_label" text;
-alter table "large_app"."audit_logs" add column if not exists "tenant_label" text;
-alter table "large_app"."audit_logs" add column if not exists "target_label" text;
-alter table "large_app"."audit_logs" add column if not exists "summary" text;
-alter table "large_app"."audit_logs" add column if not exists "request_id" text;
-alter table "large_app"."audit_logs" add column if not exists "correlation_id" text;
-alter table "large_app"."audit_logs" add column if not exists "scope" text;
-create index if not exists audit_events_organization_idx on "large_app"."audit_logs" ("organization_id", "occurred_at" desc, "id" desc);
-create index if not exists audit_events_actor_idx on "large_app"."audit_logs" ("organization_id", "actor_id", "occurred_at" desc, "id" desc);
-create index if not exists audit_events_event_type_idx on "large_app"."audit_logs" ("organization_id", "event_type", "occurred_at" desc, "id" desc);
+alter table "large_app"."audit_logs"
+  add column if not exists "actor_kind" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "actor_label" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "tenant_label" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "target_label" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "summary" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "request_id" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "correlation_id" text;
+
+alter table "large_app"."audit_logs"
+  add column if not exists "scope" text;
+
+create index if not exists audit_events_organization_idx
+  on "large_app"."audit_logs" ("organization_id", "occurred_at" desc, "id" desc);
+
+create index if not exists audit_events_actor_idx
+  on "large_app"."audit_logs" ("organization_id", "actor_id", "occurred_at" desc, "id" desc);
+
+create index if not exists audit_events_event_type_idx
+  on "large_app"."audit_logs" ("organization_id", "event_type", "occurred_at" desc, "id" desc);
+
 create index if not exists audit_events_occurred_at_idx on "large_app"."audit_logs" ("occurred_at");
-create index if not exists audit_events_correlation_idx on "large_app"."audit_logs" ("correlation_id") where "correlation_id" is not null;
-create unique index if not exists audit_events_idempotency_idx on "large_app"."audit_logs" ("idempotency_key", "organization_id") nulls not distinct where "idempotency_key" is not null;
-alter table "large_app"."audit_logs" enable row level security;
+
+create index if not exists audit_events_correlation_idx
+  on "large_app"."audit_logs" ("correlation_id")
+  where "correlation_id" is not null;
+
+create unique index if not exists audit_events_idempotency_idx
+  on "large_app"."audit_logs" ("idempotency_key", "organization_id") nulls not distinct
+  where "idempotency_key" is not null;
+
+alter table "large_app"."audit_logs"
+  enable row level security;
+
 grant select on "large_app"."audit_logs" to service_role;
+
 -- large_app.audit_log_restricted_details is the app's table, and it has every column this block needs.
-alter table "large_app"."audit_log_restricted_details" add column if not exists "session_id" text;
-alter table "large_app"."audit_log_restricted_details" add column if not exists "changed_values" jsonb;
-alter table "large_app"."audit_log_restricted_details" enable row level security;
+alter table "large_app"."audit_log_restricted_details"
+  add column if not exists "session_id" text;
+
+alter table "large_app"."audit_log_restricted_details"
+  add column if not exists "changed_values" jsonb;
+
+alter table "large_app"."audit_log_restricted_details"
+  enable row level security;
 
 create or replace function better_supabase.audit_row_change()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   entry record;
   settings jsonb;
@@ -242,6 +314,7 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.audit_row_change() from public, anon, authenticated;
 
 -- Statement-level audit (audit(..., statement => true)): the transition tables
@@ -249,11 +322,11 @@ revoke execute on function better_supabase.audit_row_change() from public, anon,
 -- one insert. An update that changes a key column is audited as a delete and an
 -- insert.
 create or replace function better_supabase.audit_statement_change()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   entry record;
   settings jsonb;
@@ -471,6 +544,7 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.audit_statement_change() from public, anon, authenticated;
 
 -- select better_supabase.audit('public.customers', ignore => '{updated_at}');
@@ -501,29 +575,29 @@ revoke execute on function better_supabase.audit_statement_change() from public,
 -- returning boolean, with null for the row an insert or delete lacks: redact
 -- then masks the redact columns only for rows it answers true for, and a row
 -- skip_when answers true for gets no entry.
-create or replace function better_supabase.audit(
-  target regclass,
-  ignore text[] default '{}',
-  replace_trigger boolean default false,
-  redact text[] default '{}',
-  category text default null,
-  event_prefix text default null,
-  target_type text default null,
-  tenant_column text default null,
-  label_column text default null,
-  tenant_path text default null,
+create or replace function better_supabase.audit (
+  target          regclass,
+  ignore          text[]       default '{}',
+  replace_trigger boolean      default false,
+  redact          text[]       default '{}',
+  category        text         default null,
+  event_prefix    text         default null,
+  target_type     text         default null,
+  tenant_column   text         default null,
+  label_column    text         default null,
+  tenant_path     text         default null,
   tenant_function regprocedure default null,
-  deferred boolean default false,
-  statement boolean default false,
-  archive_column text default null,
-  archive_value text default null,
-  redact_when regprocedure default null,
-  skip_when regprocedure default null
+  deferred        boolean      default false,
+  statement       boolean      default false,
+  archive_column  text         default null,
+  archive_value   text         default null,
+  redact_when     regprocedure default null,
+  skip_when       regprocedure default null
 )
-returns void
-language plpgsql
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   keys text[];
   path_steps jsonb := '[]';
@@ -643,12 +717,14 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.audit_settings(target regclass)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function better_supabase.audit_settings (
+  target regclass
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(
     (select convert_from(substring(t.tgargs from 1 for position('\x00'::bytea in t.tgargs) - 1), 'utf8')::jsonb
      from pg_catalog.pg_trigger t
@@ -661,11 +737,13 @@ as $$
   )
 $$;
 
-create or replace function better_supabase.unaudit(target regclass)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.unaudit (
+  target regclass
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   execute format('drop trigger if exists bsb_audit on %s', target);
   execute format('drop trigger if exists bsb_audit_update on %s', target);
@@ -676,11 +754,13 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.unaudit(target text)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.unaudit (
+  target text
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   relation regclass := pg_catalog.to_regclass(unaudit.target);
 begin
@@ -693,10 +773,10 @@ end;
 $$;
 
 create or replace function better_supabase.audit_forget_dropped()
-returns event_trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns event_trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."audited_tables" a
   where a."target"::oid in (
@@ -706,22 +786,21 @@ begin
 end;
 $$;
 
-
 -- The audit() calls for every table in schema_name with tenant_column,
 -- except tables whose name matches an exempt pattern (like 'audit_%').
 -- Paste them into a schema file: static calls keep their place in a
 -- pg-delta diff, where a loop over the catalog runs before the tables exist.
 --   select better_supabase.audit_schema_calls('public', 'tenant_id', '{audit_%}');
-create or replace function better_supabase.audit_schema_calls(
-  schema_name text,
+create or replace function better_supabase.audit_schema_calls (
+  schema_name   text,
   tenant_column text,
-  exempt text[] default '{}'
+  exempt        text[] default '{}'
 )
-returns setof text
-language sql
-stable
-set search_path = ''
-as $$
+  returns setof text
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select format('select better_supabase.audit(%L);', format('%I.%I', n.nspname, c.relname))
   from pg_catalog.pg_class c
   join pg_catalog.pg_namespace n on n.oid = c.relnamespace
@@ -738,15 +817,15 @@ $$;
 
 -- Registers those tables now, for a migration or a one-off script; tables
 -- already registered keep their own settings. Returns how many it added.
-create or replace function better_supabase.audit_schema(
-  schema_name text,
+create or replace function better_supabase.audit_schema (
+  schema_name   text,
   tenant_column text,
-  exempt text[] default '{}'
+  exempt        text[] default '{}'
 )
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   registered integer := 0;
   target regclass;
@@ -775,13 +854,27 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text, regprocedure, boolean, boolean, text, text, regprocedure, regprocedure) from public, anon, authenticated;
+revoke execute
+  on function
+    better_supabase.audit(regclass, text[], boolean, text[], text, text, text, text, text, text,
+    regprocedure, boolean, boolean, text, text, regprocedure, regprocedure)
+  from public, anon, authenticated;
+
 revoke execute on function better_supabase.unaudit(regclass) from public, anon, authenticated;
+
 revoke execute on function better_supabase.unaudit(text) from public, anon, authenticated;
+
 revoke execute on function better_supabase.audit_forget_dropped() from public, anon, authenticated;
+
 revoke execute on function better_supabase.audit_settings(regclass) from public, anon, authenticated;
-revoke execute on function better_supabase.audit_schema_calls(text, text, text[]) from public, anon, authenticated;
-revoke execute on function better_supabase.audit_schema(text, text, text[]) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.audit_schema_calls(text, text, text[])
+  from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.audit_schema(text, text, text[])
+  from public, anon, authenticated;
 
 -- Records a semantic app event (invoice.sent, member.invited) next to the
 -- row changes. A repeated idempotency_key returns the first entry's id.
@@ -796,39 +889,39 @@ revoke execute on function better_supabase.audit_schema(text, text, text[]) from
 -- restricted table, with no row when every restricted value is empty; without
 -- that table, passing it fails instead of dropping the details.
 
-create or replace function better_supabase.audit_event(
-  event_type text,
-  category text default null,
-  outcome text default 'success',
-  source text default null,
-  target_type text default null,
-  record_id text default null,
-  tenant uuid default null,
-  metadata jsonb default '{}',
-  idempotency_key text default null,
-  restricted jsonb default null,
-  actor_id uuid default null,
-  summary text default null,
-  target_label text default null,
-  correlation_id text default null,
-  actor_kind text default null,
-  actor_label text default null,
-  ip inet default null,
-  user_agent text default null,
-  session_id text default null,
-  request_id text default null,
-  scope text default null,
-  support_session uuid default null,
-  impersonated_by uuid default null,
-  impersonation_reason text default null,
-  summary_key text default null,
-  summary_params jsonb default null
+create or replace function better_supabase.audit_event (
+  event_type           text,
+  category             text  default null,
+  outcome              text  default 'success',
+  source               text  default null,
+  target_type          text  default null,
+  record_id            text  default null,
+  tenant               uuid  default null,
+  metadata             jsonb default '{}',
+  idempotency_key      text  default null,
+  restricted           jsonb default null,
+  actor_id             uuid  default null,
+  summary              text  default null,
+  target_label         text  default null,
+  correlation_id       text  default null,
+  actor_kind           text  default null,
+  actor_label          text  default null,
+  ip                   inet  default null,
+  user_agent           text  default null,
+  session_id           text  default null,
+  request_id           text  default null,
+  scope                text  default null,
+  support_session      uuid  default null,
+  impersonated_by      uuid  default null,
+  impersonation_reason text  default null,
+  summary_key          text  default null,
+  summary_params       jsonb default null
 )
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   existing text;
   v_integration boolean := better_supabase.import_run() is not null;
@@ -895,18 +988,30 @@ begin
   return entry_id::text;
 end;
 $$;
-revoke execute on function better_supabase.audit_event(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function better_supabase.audit_event(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb) to "service_role";
+
+revoke execute
+  on function
+    better_supabase.audit_event(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid,
+    text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    better_supabase.audit_event(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid,
+    text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb)
+  to "service_role";
 
 -- audit_event for a batch of events in one call (the outbox sink): each
 -- element takes audit_event's argument names as keys, keeps its checks and
 -- returns {"id"} or {"error"} in order.
-create or replace function better_supabase.audit_event_many(events jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.audit_event_many (
+  events jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   batch_event jsonb;
   results jsonb := '[]';
@@ -967,7 +1072,9 @@ begin
   return results;
 end;
 $$;
+
 revoke execute on function better_supabase.audit_event_many(jsonb) from public, anon, authenticated;
+
 grant execute on function better_supabase.audit_event_many(jsonb) to "service_role";
 
 -- audit_event for the app's own security definer functions: it honours
@@ -976,39 +1083,39 @@ grant execute on function better_supabase.audit_event_many(jsonb) to "service_ro
 -- blocks.audit.options.trustedRoles may execute it. A function owned by
 -- postgres calls it on behalf of a client with the real actor context.
 
-create or replace function better_supabase.audit_event_trusted(
-  event_type text,
-  category text default null,
-  outcome text default 'success',
-  source text default null,
-  target_type text default null,
-  record_id text default null,
-  tenant uuid default null,
-  metadata jsonb default '{}',
-  idempotency_key text default null,
-  restricted jsonb default null,
-  actor_id uuid default null,
-  summary text default null,
-  target_label text default null,
-  correlation_id text default null,
-  actor_kind text default null,
-  actor_label text default null,
-  ip inet default null,
-  user_agent text default null,
-  session_id text default null,
-  request_id text default null,
-  scope text default null,
-  support_session uuid default null,
-  impersonated_by uuid default null,
-  impersonation_reason text default null,
-  summary_key text default null,
-  summary_params jsonb default null
+create or replace function better_supabase.audit_event_trusted (
+  event_type           text,
+  category             text  default null,
+  outcome              text  default 'success',
+  source               text  default null,
+  target_type          text  default null,
+  record_id            text  default null,
+  tenant               uuid  default null,
+  metadata             jsonb default '{}',
+  idempotency_key      text  default null,
+  restricted           jsonb default null,
+  actor_id             uuid  default null,
+  summary              text  default null,
+  target_label         text  default null,
+  correlation_id       text  default null,
+  actor_kind           text  default null,
+  actor_label          text  default null,
+  ip                   inet  default null,
+  user_agent           text  default null,
+  session_id           text  default null,
+  request_id           text  default null,
+  scope                text  default null,
+  support_session      uuid  default null,
+  impersonated_by      uuid  default null,
+  impersonation_reason text  default null,
+  summary_key          text  default null,
+  summary_params       jsonb default null
 )
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   existing text;
   v_integration boolean := better_supabase.import_run() is not null;
@@ -1059,29 +1166,44 @@ begin
   return entry_id::text;
 end;
 $$;
-revoke execute on function better_supabase.audit_event_trusted(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function better_supabase.audit_event_trusted(text, text, text, text, text, text, uuid, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb) to "service_role";
+
+revoke execute
+  on function
+    better_supabase.audit_event_trusted(text, text, text, text, text, text, uuid, jsonb, text,
+    jsonb,
+    uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    better_supabase.audit_event_trusted(text, text, text, text, text, text, uuid, jsonb, text,
+    jsonb,
+    uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text, text, jsonb)
+  to "service_role";
 
 -- Tables the app must not edit: append_only refuses update, delete and
 -- truncate for every role; function_writes also takes the Data API write
 -- privileges away, so rows arrive only through security definer functions.
 create or replace function better_supabase.append_only_guard()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   raise exception '% is append-only', tg_table_name
     using errcode = '42501', hint = 'TABLE_APPEND_ONLY';
 end;
 $$;
+
 revoke execute on function better_supabase.append_only_guard() from public, anon, authenticated;
 
-create or replace function better_supabase.append_only(target regclass)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.append_only (
+  target regclass
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   execute format('drop trigger if exists bsb_append_only on %s', target);
   execute format('create trigger bsb_append_only before update or delete on %s for each row execute function better_supabase.append_only_guard()', target);
@@ -1090,11 +1212,13 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.function_writes(target regclass)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.function_writes (
+  target regclass
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   execute format('revoke insert, update, delete, truncate on %s from public, anon, authenticated', target);
 end;
@@ -1103,12 +1227,15 @@ $$;
 -- The hash chain for any table: chain_seq, prev_hash and row_hash columns the
 -- table declares, linked per tenant column value (or one chain without a
 -- tenant column) under an advisory lock.
-create or replace function better_supabase.chain_row_hash(entry jsonb, prev bytea)
-returns bytea
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.chain_row_hash (
+  entry jsonb,
+  prev  bytea
+)
+  returns bytea
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select pg_catalog.sha256(
     coalesce(prev, ''::bytea)
     || pg_catalog.convert_to(pg_catalog.jsonb_strip_nulls(entry - 'prev_hash' - 'row_hash')::text, 'UTF8')
@@ -1116,12 +1243,12 @@ as $$
 $$;
 
 create or replace function better_supabase.chain_link()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-set "TimeZone" = 'UTC'
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  set "TimeZone" = 'UTC'
+  as $$
 declare
   v_column text := nullif(tg_argv[0], '');
   v_key text := coalesce(case when v_column is null then '' else pg_catalog.to_jsonb(new) ->> v_column end, '');
@@ -1170,13 +1297,17 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function better_supabase.chain_link() from public, anon, authenticated;
 
-create or replace function better_supabase.chain(target regclass, tenant_column text default null)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.chain (
+  target        regclass,
+  tenant_column text     default null
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_tenant text := coalesce(tenant_column, (
     select a.attname::text from pg_catalog.pg_attribute a
@@ -1195,31 +1326,41 @@ $$;
 
 -- Signed heads of any chained table, recorded by a signing job.
 create table better_supabase.chain_checkpoints (
-  id bigint generated always as identity primary key,
-  table_name text not null,
-  tenant text,
-  chain_seq bigint not null,
-  row_hash bytea not null,
-  key_id text not null,
-  signature text not null,
+  id         bigint      generated always as identity primary key,
+  table_name text        not null,
+  tenant     text,
+  chain_seq  bigint      not null,
+  row_hash   bytea       not null,
+  key_id     text        not null,
+  signature  text        not null,
   created_at timestamptz not null default now()
 );
-create index chain_checkpoints_idx on better_supabase.chain_checkpoints (table_name, tenant, chain_seq desc);
-alter table better_supabase.chain_checkpoints enable row level security;
+
+create index chain_checkpoints_idx
+  on better_supabase.chain_checkpoints (table_name, tenant, chain_seq desc);
+
+alter table better_supabase.chain_checkpoints
+  enable row level security;
+
 revoke all on better_supabase.chain_checkpoints from public, anon, authenticated;
+
 grant all on better_supabase.chain_checkpoints to service_role;
 
 -- Walks one chain in order. Returns valid, checked and the last hash, or the
 -- first broken row and why: hash (the row changed), link (prev_hash doesn't
 -- match), gap (a row is missing) or checkpoint (a signed head disagrees).
-create or replace function better_supabase.verify_chain(target regclass, tenant_column text default null, tenant text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-set "TimeZone" = 'UTC'
-as $$
+create or replace function better_supabase.verify_chain (
+  target        regclass,
+  tenant_column text     default null,
+  tenant        text     default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  set "TimeZone" = 'UTC'
+  as $$
 declare
   v_seq bigint;
   v_link bytea;
@@ -1274,15 +1415,17 @@ begin
 end;
 $$;
 
-
 -- Each tenant's latest row that no checkpoint covers yet, for the signing job.
-create or replace function better_supabase.chain_heads(target regclass, tenant_column text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.chain_heads (
+  target        regclass,
+  tenant_column text     default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text := case when tenant_column is null then 'null::text' else format('t.%I::text', tenant_column) end;
   v_heads jsonb;
@@ -1306,13 +1449,17 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.list_chain_checkpoints(target regclass, tenant text default null, max_rows integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.list_chain_checkpoints (
+  target   regclass,
+  tenant   text     default null,
+  max_rows integer  default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -1334,14 +1481,19 @@ $$;
 
 -- The proof for one row: the rows from it up to the first signed checkpoint
 -- that covers it (or the chain head when none does), and that checkpoint.
-create or replace function better_supabase.chain_proof(target regclass, tenant_column text, tenant text, seq bigint)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-set "TimeZone" = 'UTC'
-as $$
+create or replace function better_supabase.chain_proof (
+  target        regclass,
+  tenant_column text,
+  tenant        text,
+  seq           bigint
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  set "TimeZone" = 'UTC'
+  as $$
 declare
   v_where text := case
     when tenant_column is null then 'true'
@@ -1375,14 +1527,20 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.record_chain_checkpoint(
-  target regclass, tenant_column text, tenant text, seq bigint, hash text, key_id text, signature text
+create or replace function better_supabase.record_chain_checkpoint (
+  target        regclass,
+  tenant_column text,
+  tenant        text,
+  seq           bigint,
+  hash          text,
+  key_id        text,
+  signature     text
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_found boolean;
   v_where text := case
@@ -1406,20 +1564,54 @@ begin
   return jsonb_build_object('id', v_id::text, 'tenant', record_chain_checkpoint.tenant, 'seq', seq, 'hash', hash, 'keyId', key_id, 'signature', record_chain_checkpoint.signature);
 end;
 $$;
-revoke execute on function better_supabase.chain_heads(regclass, text) from public, anon, authenticated;
-revoke execute on function better_supabase.list_chain_checkpoints(regclass, text, integer) from public, anon, authenticated;
-revoke execute on function better_supabase.chain_proof(regclass, text, text, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.chain_heads(regclass, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.list_chain_checkpoints(regclass, text, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.chain_proof(regclass, text, text, bigint)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.chain_heads(regclass, text) to service_role;
-grant execute on function better_supabase.list_chain_checkpoints(regclass, text, integer) to service_role;
+
+grant execute
+  on function better_supabase.list_chain_checkpoints(regclass, text, integer)
+  to service_role;
+
 grant execute on function better_supabase.chain_proof(regclass, text, text, bigint) to service_role;
+
 revoke execute on function better_supabase.append_only(regclass) from public, anon, authenticated;
-revoke execute on function better_supabase.function_writes(regclass) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.function_writes(regclass)
+  from public, anon, authenticated;
+
 revoke execute on function better_supabase.chain(regclass, text) from public, anon, authenticated;
-revoke execute on function better_supabase.chain_row_hash(jsonb, bytea) from public, anon, authenticated;
-revoke execute on function better_supabase.verify_chain(regclass, text, text) from public, anon, authenticated;
-revoke execute on function better_supabase.record_chain_checkpoint(regclass, text, text, bigint, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.chain_row_hash(jsonb, bytea)
+  from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.verify_chain(regclass, text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function
+    better_supabase.record_chain_checkpoint(regclass, text, text, bigint, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.verify_chain(regclass, text, text) to service_role;
-grant execute on function better_supabase.record_chain_checkpoint(regclass, text, text, bigint, text, text, text) to service_role;
+
+grant execute
+  on function
+    better_supabase.record_chain_checkpoint(regclass, text, text, bigint, text, text, text)
+  to service_role;
 
 -- Members read their tenant's entries with the audit.view permission;
 -- platform staff read every entry. PL/pgSQL resolves tenant_ids_with and
@@ -1429,12 +1621,12 @@ grant execute on function better_supabase.record_chain_checkpoint(regclass, text
 -- tenant column for everyone (ADR 1301). Security definer: the scan reads the
 -- log, which a policy helper can't do under its own policy.
 create or replace function "better_supabase"."audit_read_tenants"()
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if (select coalesce(better_supabase.is_platform('platform.users.manage'), false)) then
     return query with recursive t (id) as (
@@ -1449,24 +1641,32 @@ begin
   return query select t::uuid from better_supabase.tenant_ids_with('audit.view') t;
 end;
 $$;
+
 create or replace function "better_supabase"."audit_reads_all"()
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   return (select coalesce(better_supabase.is_platform('platform.users.manage'), false));
 end;
 $$;
+
 revoke execute on function "better_supabase"."audit_read_tenants"() from public, anon;
+
 revoke execute on function "better_supabase"."audit_reads_all"() from public, anon;
+
 grant execute on function "better_supabase"."audit_read_tenants"() to authenticated, service_role;
+
 grant execute on function "better_supabase"."audit_reads_all"() to authenticated, service_role;
+
 create policy bsb_audit_read on "large_app"."audit_logs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
     or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())));
+
 grant select on "large_app"."audit_logs" to authenticated;
 
 -- Deletes up to batch entries older than older_than and returns how many.
@@ -1477,17 +1677,17 @@ grant select on "large_app"."audit_logs" to authenticated;
 -- Nightly with pg_cron or the jobs drain route:
 --   select better_supabase.purge_audit_log();
 
-create or replace function better_supabase.purge_audit_log(
+create or replace function better_supabase.purge_audit_log (
   older_than interval default '1 year',
-  batch integer default 10000,
-  tenant uuid default null,
-  for_tenant boolean default false
+  batch      integer  default 10000,
+  tenant     uuid     default null,
+  for_tenant boolean  default false
 )
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   purged integer := 0;
   gone integer;
@@ -1563,21 +1763,33 @@ begin
   return purged;
 end;
 $$;
-revoke execute on function better_supabase.purge_audit_log(interval, integer, uuid, boolean) from public, anon, authenticated;
-grant execute on function better_supabase.purge_audit_log(interval, integer, uuid, boolean) to service_role;
+
+revoke execute
+  on function better_supabase.purge_audit_log(interval, integer, uuid, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.purge_audit_log(interval, integer, uuid, boolean)
+  to service_role;
 
 -- Tenants with entries older than older_than, for a retention callback in TypeScript.
-create or replace function better_supabase.audit_events_tenants(older_than interval default '1 day')
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.audit_events_tenants (
+  older_than interval default '1 day'
+)
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select distinct l."organization_id" from "large_app"."audit_logs" l
   where l."occurred_at" < now() - older_than
 $$;
-revoke execute on function better_supabase.audit_events_tenants(interval) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.audit_events_tenants(interval)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.audit_events_tenants(interval) to service_role;
 
 -- A page of the entries the caller can read, newest first unless ascending:
@@ -1586,32 +1798,32 @@ grant execute on function better_supabase.audit_events_tenants(interval) to serv
 -- Page with the last entry's occurred_at and id as cursor_at and cursor_id
 -- (keyset, there is no offset); count_audit_events gives the total.
 
-create or replace function "better_supabase"."list_audit_events"(
-  for_tenants uuid[] default null,
-  for_event_types text[] default null,
-  for_actors uuid[] default null,
-  for_target_types text[] default null,
-  for_records text[] default null,
-  for_categories text[] default null,
-  for_outcomes text[] default null,
-  search text default null,
-  for_sources text[] default null,
-  for_actor_kinds text[] default null,
-  for_correlation_ids text[] default null,
-  since timestamptz default null,
-  until timestamptz default null,
-  cursor_at timestamptz default null,
-  cursor_id text default null,
-  max_items integer default 50,
-  ascending boolean default false,
-  entry_fields text default 'full'
+create or replace function "better_supabase"."list_audit_events" (
+  for_tenants         uuid[]      default null,
+  for_event_types     text[]      default null,
+  for_actors          uuid[]      default null,
+  for_target_types    text[]      default null,
+  for_records         text[]      default null,
+  for_categories      text[]      default null,
+  for_outcomes        text[]      default null,
+  search              text        default null,
+  for_sources         text[]      default null,
+  for_actor_kinds     text[]      default null,
+  for_correlation_ids text[]      default null,
+  since               timestamptz default null,
+  until               timestamptz default null,
+  cursor_at           timestamptz default null,
+  cursor_id           text        default null,
+  max_items           integer     default 50,
+  ascending           boolean     default false,
+  entry_fields        text        default 'full'
 )
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_where text := 'true';
   v_order text := case when ascending then 'asc' else 'desc' end;
@@ -1679,30 +1891,43 @@ begin
   return result;
 end;
 $$;
-revoke execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text) from public, anon;
-grant execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text) to authenticated, service_role;
-create or replace function "better_supabase"."count_audit_events"(
-  for_tenants uuid[] default null,
-  for_event_types text[] default null,
-  for_actors uuid[] default null,
-  for_target_types text[] default null,
-  for_records text[] default null,
-  for_categories text[] default null,
-  for_outcomes text[] default null,
-  search text default null,
-  for_sources text[] default null,
-  for_actor_kinds text[] default null,
-  for_correlation_ids text[] default null,
-  since timestamptz default null,
-  until timestamptz default null,
-  cap integer default null
+
+revoke execute
+  on function
+    "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[],
+    text,
+    text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[],
+    text,
+    text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."count_audit_events" (
+  for_tenants         uuid[]      default null,
+  for_event_types     text[]      default null,
+  for_actors          uuid[]      default null,
+  for_target_types    text[]      default null,
+  for_records         text[]      default null,
+  for_categories      text[]      default null,
+  for_outcomes        text[]      default null,
+  search              text        default null,
+  for_sources         text[]      default null,
+  for_actor_kinds     text[]      default null,
+  for_correlation_ids text[]      default null,
+  since               timestamptz default null,
+  until               timestamptz default null,
+  cap                 integer     default null
 )
-returns bigint
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_where text := 'true';
   result bigint;
@@ -1749,18 +1974,30 @@ begin
   return result;
 end;
 $$;
-revoke execute on function "better_supabase"."count_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."count_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."count_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[],
+    text, text[], text[], text[], timestamptz, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."count_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[],
+    text, text[], text[], text[], timestamptz, timestamptz, integer)
+  to authenticated, service_role;
 
 -- One full entry by id, as list_audit_events returns it with entry_fields
 -- 'full'. The read policy decides, so an entry the caller can't read is null.
-create or replace function "better_supabase"."get_audit_event"(entry_id text)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_audit_event" (
+  entry_id text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   result jsonb;
 begin
@@ -1770,18 +2007,22 @@ begin
   return result;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_audit_event"(text) from public, anon;
+
 grant execute on function "better_supabase"."get_audit_event"(text) to authenticated, service_role;
 
 -- The distinct event types the caller can read, found by skipping through the
 -- event type index (a recursive loose scan) instead of reading every row.
-create or replace function "better_supabase"."audit_event_types"(for_tenants uuid[] default null)
-returns text[]
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."audit_event_types" (
+  for_tenants uuid[] default null
+)
+  returns text[]
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_types text[] := '{}';
   v_next text;
@@ -1808,17 +2049,23 @@ begin
   return v_types;
 end;
 $$;
+
 revoke execute on function "better_supabase"."audit_event_types"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."audit_event_types"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."audit_event_types"(uuid[])
+  to authenticated, service_role;
 
 -- The restricted details of one entry for a member with the reveal
 -- permission in its tenant, or platform staff, recorded as audit.revealed.
-create or replace function "better_supabase"."reveal_audit_entry"(entry text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reveal_audit_entry" (
+  entry text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   owner uuid;
   found_entry boolean;
@@ -1846,18 +2093,24 @@ begin
   return coalesce(details, jsonb_build_object('entry', entry));
 end;
 $$;
+
 revoke execute on function "better_supabase"."reveal_audit_entry"(text) from public, anon;
-grant execute on function "better_supabase"."reveal_audit_entry"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reveal_audit_entry"(text)
+  to authenticated, service_role;
 
 -- The restricted details of the entries the caller may reveal, for an
 -- export; entries it may not reveal are left out. One audit.revealed entry
 -- per tenant lists the revealed entry ids.
-create or replace function "better_supabase"."reveal_audit_entries"(entries text[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reveal_audit_entries" (
+  entries text[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   visible jsonb;
   details jsonb;
@@ -1891,26 +2144,41 @@ begin
   return details;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reveal_audit_entries"(text[]) from public, anon;
-grant execute on function "better_supabase"."reveal_audit_entries"(text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reveal_audit_entries"(text[])
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."audit_logs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."audit_logs"
+  as restrictive
+  for select
+  to public
   using (
     "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
     or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())))
   );
-create policy bsb_tenant_scope_insert on "large_app"."audit_logs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."audit_logs"
+  as restrictive
+  for insert
+  to public
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."audit_logs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."audit_logs"
+  as restrictive
+  for update
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."audit_logs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."audit_logs"
+  as restrictive
+  for delete
+  to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

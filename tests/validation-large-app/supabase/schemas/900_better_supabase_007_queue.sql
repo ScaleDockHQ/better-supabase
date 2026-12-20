@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:8ea8b07be040acfd99d5eff4df1b14efcbd30331a2003198de711082106a1ece
+-- @bsb-hash sha256:510de88749973c8ae1af97e8de5febae03e23a6bc39085f03dafdb82e4b65d40
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,10 +11,10 @@ create extension if not exists pgmq;
 
 -- Wakes listenForWork (better-supabase/postgres) on channel better_supabase_work.
 create or replace function better_supabase.job_queue_notify()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if exists (select 1 from new_rows) then
     perform pg_catalog.pg_notify('better_supabase_work', pg_catalog.json_build_object('kind', 'queue', 'queue', tg_argv[0])::text);
@@ -22,6 +22,7 @@ begin
   return null;
 end;
 $$;
+
 revoke all on function better_supabase.job_queue_notify() from public;
 
 -- Deduplicated enqueues look the key up under an advisory lock, so each
@@ -29,12 +30,14 @@ revoke all on function better_supabase.job_queue_notify() from public;
 -- Each queue table also gets the statement trigger that notifies
 -- better_supabase_work, and autovacuum settings for a table whose rows all
 -- turn over.
-create or replace function better_supabase.index_job_queue(queue text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.index_job_queue (
+  queue text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   execute format(
     'create or replace trigger bsb_notify_work after insert on pgmq.%I referencing new table as new_rows for each statement execute function better_supabase.job_queue_notify(%L)',
@@ -76,12 +79,14 @@ end;
 $$;
 
 -- Queue names: lowercase letters, digits and underscores (pgmq's rule).
-create or replace function better_supabase.ensure_job_queue(queue text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.ensure_job_queue (
+  queue text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is null then
     -- Two first enqueues can both see no queue; the slower create then fails.
@@ -101,19 +106,19 @@ $$;
 -- returns its id, and a waiting message moves to the earlier of its time and
 -- the new delay. With dedupe_running false only a message no worker has
 -- claimed yet counts, so a change made during a run queues one follow-up.
-create or replace function better_supabase.enqueue_job(
-  queue text,
-  payload jsonb default '{}',
-  delay integer default 0,
-  max_attempts integer default 5,
-  dedupe_key text default null,
+create or replace function better_supabase.enqueue_job (
+  queue          text,
+  payload        jsonb   default '{}',
+  delay          integer default 0,
+  max_attempts   integer default 5,
+  dedupe_key     text    default null,
   dedupe_running boolean default true
 )
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   existing bigint;
 begin
@@ -144,18 +149,21 @@ $$;
 -- Enqueues once per dedupe_key: while a message with the key is waiting,
 -- running or still archived (until purge_job_archive removes it), returns
 -- its id with duplicate true instead.
-create or replace function better_supabase.enqueue_job_once(
-  queue text,
-  payload jsonb,
-  dedupe_key text,
-  delay integer default 0,
+create or replace function better_supabase.enqueue_job_once (
+  queue        text,
+  payload      jsonb,
+  dedupe_key   text,
+  delay        integer default 0,
   max_attempts integer default 5
 )
-returns table (id bigint, duplicate boolean)
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    id        bigint,
+    duplicate boolean
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   existing bigint;
 begin
@@ -186,12 +194,22 @@ $$;
 -- this claim picks up without a change. Call it once per transaction, since
 -- claims that pile up in one transaction get slower with each one (720 against
 -- 78 microseconds per message at 10,000), and claim a batch for cheap handlers.
-create or replace function better_supabase.claim_jobs(queue text, lease integer default 300, batch integer default 1)
-returns table (id bigint, attempts integer, enqueued_at timestamptz, visible_until timestamptz, message jsonb)
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.claim_jobs (
+  queue text,
+  lease integer default 300,
+  batch integer default 1
+)
+  RETURNS TABLE (
+    id            bigint,
+    attempts      integer,
+    enqueued_at   timestamptz,
+    visible_until timestamptz,
+    message       jsonb
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   r record;
   dead bigint[] := '{}';
@@ -220,13 +238,17 @@ $$;
 -- The queues among queues that have a message claim_jobs takes now, so a
 -- drain skips the empty ones in one round trip. A queue without its pgmq
 -- table has none.
-create or replace function better_supabase.ready_job_queues(queues text[])
-returns table (queue text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.ready_job_queues (
+  queues text[]
+)
+  RETURNS TABLE (
+    queue text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_name text;
   v_ready boolean;
@@ -247,18 +269,18 @@ $$;
 -- Each claim bumps read_ct, so a stale worker (its lease expired and another
 -- worker claimed the message) no longer matches and gets false / null.
 
-create or replace function better_supabase.complete_job(
-  queue text,
-  job_id bigint,
+create or replace function better_supabase.complete_job (
+  queue   text,
+  job_id  bigint,
   attempt integer,
-  outcome text default null,
-  note text default null
+  outcome text    default null,
+  note    text    default null
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   hit bigint;
 begin
@@ -282,19 +304,19 @@ $$;
 -- 20s, 40s, ... at most an hour) until max_attempts, then archives the
 -- message with dead = true.
 
-create or replace function better_supabase.fail_job(
-  queue text,
-  job_id bigint,
-  attempt integer,
-  error text,
-  retry_in integer default null,
+create or replace function better_supabase.fail_job (
+  queue     text,
+  job_id    bigint,
+  attempt   integer,
+  error     text,
+  retry_in  integer default null,
   permanent boolean default false
 )
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   msg jsonb;
 begin
@@ -315,12 +337,17 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.extend_job_lease(queue text, job_id bigint, attempt integer, lease integer)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.extend_job_lease (
+  queue   text,
+  job_id  bigint,
+  attempt integer,
+  lease   integer
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   hit bigint;
 begin
@@ -337,17 +364,17 @@ $$;
 -- pgmq keeps completed and dead messages in pgmq.a_<queue>. Deletes up to
 -- batch of them archived longer than older_than, or dead_older_than for dead
 -- letters, which are kept longer so they can be replayed.
-create or replace function better_supabase.purge_job_archive(
-  queue text,
-  older_than interval default '7 days',
-  batch integer default 10000,
+create or replace function better_supabase.purge_job_archive (
+  queue           text,
+  older_than      interval default '7 days',
+  batch           integer  default 10000,
   dead_older_than interval default '30 days'
 )
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   purged integer;
 begin
@@ -367,12 +394,15 @@ $$;
 -- Enqueues a dead letter again with its payload, attempts and dedupe key,
 -- and removes it from the archive. Returns the new id, or null when job_id
 -- is not a dead letter of the queue.
-create or replace function better_supabase.replay_dead_job(queue text, job_id bigint)
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.replay_dead_job (
+  queue  text,
+  job_id bigint
+)
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   msg jsonb;
 begin
@@ -395,13 +425,21 @@ $$;
 -- Counts for an admin page: ready (visible now), in flight (claimed, or
 -- waiting out a retry backoff), delayed (enqueued for later, never claimed),
 -- dead letters, and the age of the oldest message not yet done.
-create or replace function better_supabase.job_queue_stats(queue text)
-returns table (ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.job_queue_stats (
+  queue text
+)
+  RETURNS TABLE (
+    ready              bigint,
+    in_flight          bigint,
+    delayed            bigint,
+    dead               bigint,
+    oldest_age_seconds double precision
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is null then
     return query select 0::bigint, 0::bigint, 0::bigint, 0::bigint, null::double precision;
@@ -422,13 +460,16 @@ $$;
 -- One message's state without its payload: waiting, running, done or dead.
 -- Null when the id is unknown or purge_job_archive removed it, and for a dead
 -- letter that replay_dead_job moved to a new id.
-create or replace function better_supabase.get_job(queue text, job_id bigint)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.get_job (
+  queue  text,
+  job_id bigint
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   found jsonb;
 begin
@@ -472,13 +513,23 @@ end;
 $$;
 
 -- A queue's dead letters, newest first, before before_id when given.
-create or replace function better_supabase.list_dead_jobs(queue text, max_rows integer default 100, before_id bigint default null)
-returns table (id bigint, attempts integer, enqueued_at timestamptz, died_at timestamptz, message jsonb)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.list_dead_jobs (
+  queue     text,
+  max_rows  integer default 100,
+  before_id bigint  default null
+)
+  RETURNS TABLE (
+    id          bigint,
+    attempts    integer,
+    enqueued_at timestamptz,
+    died_at     timestamptz,
+    message     jsonb
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if pg_catalog.to_regclass(format('pgmq.%I', 'a_' || queue)) is null then
     return;
@@ -494,12 +545,16 @@ $$;
 
 -- Enqueues dead letters again: the ids given, or the newest batch of them.
 -- Returns how many went back on the queue.
-create or replace function better_supabase.retry_dead_jobs(queue text, ids bigint[] default null, batch integer default 1000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.retry_dead_jobs (
+  queue text,
+  ids   bigint[] default null,
+  batch integer  default 1000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   dead_id bigint;
   retried integer := 0;
@@ -517,11 +572,13 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.schedule_has_work(probe text)
-returns boolean
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.schedule_has_work (
+  probe text
+)
+  returns boolean
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_probe regprocedure := pg_catalog.to_regprocedure(probe || '()');
   v_work boolean;
@@ -539,12 +596,14 @@ $$;
 -- Whether the drain scheduler understands a schedule: five cron fields (lists,
 -- ranges, steps, JAN or MON names) inside their ranges, a macro such as @daily,
 -- or an interval such as 5 minutes. assertCron in TypeScript applies the same rules.
-create or replace function better_supabase.cron_schedule_valid(schedule text)
-returns boolean
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.cron_schedule_valid (
+  schedule text
+)
+  returns boolean
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_text text := btrim(coalesce(schedule, ''), E' \t\r\n');
   v_fields text[];
@@ -611,21 +670,21 @@ $$;
 -- select better_supabase.schedule_job('nightly-digest', '0 3 * * *', 'emails', '{"kind": "digest"}');
 -- For another time zone or a tenant per schedule, set
 -- blocks.queue.options.scheduler to "drain".
-create or replace function better_supabase.schedule_job(
+create or replace function better_supabase.schedule_job (
   job_name text,
   schedule text,
-  queue text,
-  payload jsonb default '{}',
-  timezone text default 'UTC',
+  queue    text,
+  payload  jsonb       default '{}',
+  timezone text        default 'UTC',
   next_run timestamptz default null,
-  tenant text default null,
-  probe text default null
+  tenant   text        default null,
+  probe    text        default null
 )
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   -- pg_cron is optional: its functions are looked up, not named, so
   -- plpgsql_check (supabase db lint) passes without the extension.
@@ -664,12 +723,14 @@ begin
 end;
 $$;
 
-create or replace function better_supabase.unschedule_job(job_name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.unschedule_job (
+  job_name text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_unschedule regprocedure := pg_catalog.to_regprocedure('cron.unschedule(text)');
   v_jobs regclass := pg_catalog.to_regclass('cron.job');
@@ -694,33 +755,63 @@ end;
 $$;
 
 -- pg_cron enqueues the runs itself, so the drain route has no schedules to claim.
-create or replace function better_supabase.claim_due_schedules(lease integer default 60, batch integer default 100)
-returns table (job_name text, schedule text, timezone text, queue text, payload jsonb, next_run timestamptz, first_after timestamptz)
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.claim_due_schedules (
+  lease integer default 60,
+  batch integer default 100
+)
+  RETURNS TABLE (
+    job_name    text,
+    schedule    text,
+    timezone    text,
+    queue       text,
+    payload     jsonb,
+    next_run    timestamptz,
+    first_after timestamptz
+  )
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select null::text, null::text, null::text, null::text, null::jsonb, null::timestamptz, null::timestamptz where false;
 $$;
 
-create or replace function better_supabase.advance_schedule(job_name text, ran timestamptz, next_run timestamptz)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.advance_schedule (
+  job_name text,
+  ran      timestamptz,
+  next_run timestamptz
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select false;
 $$;
 
 -- pg_cron's jobs whose name starts with name_prefix. pg_cron keeps no queue,
 -- payload, tenant or next run, so those are null.
-create or replace function better_supabase.list_schedules(name_prefix text default null, for_tenant text default null)
-returns table (job_name text, schedule text, timezone text, queue text, tenant text, next_run timestamptz, last_run timestamptz, lock_expires_at timestamptz, created_at timestamptz, payload jsonb, probe text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.list_schedules (
+  name_prefix text default null,
+  for_tenant  text default null
+)
+  RETURNS TABLE (
+    job_name        text,
+    schedule        text,
+    timezone        text,
+    queue           text,
+    tenant          text,
+    next_run        timestamptz,
+    last_run        timestamptz,
+    lock_expires_at timestamptz,
+    created_at      timestamptz,
+    payload         jsonb,
+    probe           text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_jobs regclass := pg_catalog.to_regclass('cron.job');
 begin
@@ -735,12 +826,14 @@ end;
 $$;
 
 -- pg_cron schedules have no tenant, so there is nothing to remove.
-create or replace function better_supabase.unschedule_tenant(tenant text)
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.unschedule_tenant (
+  tenant text
+)
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select 0;
 $$;
 
@@ -750,11 +843,11 @@ $$;
 -- with the bearer token in jobs_tick_token, usually CRON_SECRET. Returns the
 -- pg_net request id, or null with a warning while a secret is missing.
 create or replace function better_supabase.http_tick()
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_url text;
   v_token text;
@@ -804,22 +897,36 @@ $$;
 -- busy (another holder does; retry_after_ms says when it ends) or completed
 -- (a holder finished it, and it stays finished until its keep time ends).
 create table "better_supabase"."job_leases" (
-  "scope" text not null default '',
-  "key" text not null,
-  "holder" uuid not null,
-  "state" text not null default 'held' constraint bsb_job_leases_state_check check ("state" in ('held', 'completed')),
+  "scope"      text        not null default '',
+  "key"        text        not null,
+  "holder"     uuid        not null,
+  "state"      text        not null default 'held' constraint bsb_job_leases_state_check
+    check ("state" in ('held', 'completed')),
   "expires_at" timestamptz not null,
   primary key ("scope", "key")
 );
-alter table "better_supabase"."job_leases" enable row level security;
+
+alter table "better_supabase"."job_leases"
+  enable row level security;
+
 revoke all on "better_supabase"."job_leases" from public, anon, authenticated;
+
 grant all on "better_supabase"."job_leases" to service_role;
 
-create or replace function better_supabase.claim_lease(scope text, key text, lease_seconds integer default 60)
-returns table (lease_state text, lease_holder uuid, lease_expires_at timestamptz, retry_after_ms integer)
-language plpgsql
-set search_path = ''
-as $$
+create or replace function better_supabase.claim_lease (
+  scope         text,
+  key           text,
+  lease_seconds integer default 60
+)
+  RETURNS TABLE (
+    lease_state      text,
+    lease_holder     uuid,
+    lease_expires_at timestamptz,
+    retry_after_ms   integer
+  )
+  language plpgsql
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   token uuid := gen_random_uuid();
@@ -856,11 +963,16 @@ $$;
 
 -- Moves the expiry of a held lease the holder still has; false once it ran out
 -- or another holder took it over.
-create or replace function better_supabase.extend_lease_claim(scope text, key text, holder uuid, lease_seconds integer default 60)
-returns boolean
-language sql
-set search_path = ''
-as $$
+create or replace function better_supabase.extend_lease_claim (
+  scope         text,
+  key           text,
+  holder        uuid,
+  lease_seconds integer default 60
+)
+  returns boolean
+  language sql
+  set search_path = ''
+  as $$
   with extended as (
     update "better_supabase"."job_leases" l
     set "expires_at" = now() + make_interval(secs => greatest(coalesce(extend_lease_claim.lease_seconds, 60), 1))
@@ -875,11 +987,16 @@ $$;
 -- Marks the work done: later claims answer completed for keep_seconds (a day by
 -- default), then the key can be claimed again. False when another holder took
 -- the lease over.
-create or replace function better_supabase.complete_lease(scope text, key text, holder uuid, keep_seconds integer default 86400)
-returns boolean
-language sql
-set search_path = ''
-as $$
+create or replace function better_supabase.complete_lease (
+  scope        text,
+  key          text,
+  holder       uuid,
+  keep_seconds integer default 86400
+)
+  returns boolean
+  language sql
+  set search_path = ''
+  as $$
   with done as (
     update "better_supabase"."job_leases" l
     set "state" = 'completed',
@@ -893,11 +1010,15 @@ $$;
 
 -- On failure: gives the lease up so the next claim succeeds at once. False when
 -- another holder has it now, or it was completed.
-create or replace function better_supabase.release_lease_claim(scope text, key text, holder uuid)
-returns boolean
-language sql
-set search_path = ''
-as $$
+create or replace function better_supabase.release_lease_claim (
+  scope  text,
+  key    text,
+  holder uuid
+)
+  returns boolean
+  language sql
+  set search_path = ''
+  as $$
   with released as (
     delete from "better_supabase"."job_leases" l
     where l."scope" = release_lease_claim.scope and l."key" = release_lease_claim.key
@@ -908,58 +1029,169 @@ as $$
 $$;
 
 revoke execute on function better_supabase.index_job_queue(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.index_job_queue(text) to service_role;
+
 revoke execute on function better_supabase.ensure_job_queue(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.ensure_job_queue(text) to service_role;
-revoke execute on function better_supabase.enqueue_job(text, jsonb, integer, integer, text, boolean) from public, anon, authenticated;
-grant execute on function better_supabase.enqueue_job(text, jsonb, integer, integer, text, boolean) to service_role;
-revoke execute on function better_supabase.enqueue_job_once(text, jsonb, text, integer, integer) from public, anon, authenticated;
-grant execute on function better_supabase.enqueue_job_once(text, jsonb, text, integer, integer) to service_role;
-revoke execute on function better_supabase.claim_jobs(text, integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.enqueue_job(text, jsonb, integer, integer, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.enqueue_job(text, jsonb, integer, integer, text, boolean)
+  to service_role;
+
+revoke execute
+  on function better_supabase.enqueue_job_once(text, jsonb, text, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.enqueue_job_once(text, jsonb, text, integer, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.claim_jobs(text, integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.claim_jobs(text, integer, integer) to service_role;
+
 revoke execute on function better_supabase.ready_job_queues(text[]) from public, anon, authenticated;
+
 grant execute on function better_supabase.ready_job_queues(text[]) to service_role;
-revoke execute on function better_supabase.complete_job(text, bigint, integer, text, text) from public, anon, authenticated;
-grant execute on function better_supabase.complete_job(text, bigint, integer, text, text) to service_role;
-revoke execute on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean) from public, anon, authenticated;
-grant execute on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean) to service_role;
-revoke execute on function better_supabase.extend_job_lease(text, bigint, integer, integer) from public, anon, authenticated;
-grant execute on function better_supabase.extend_job_lease(text, bigint, integer, integer) to service_role;
-revoke execute on function better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text, text) from public, anon, authenticated;
-grant execute on function better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text, text) to service_role;
+
+revoke execute
+  on function better_supabase.complete_job(text, bigint, integer, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.complete_job(text, bigint, integer, text, text)
+  to service_role;
+
+revoke execute
+  on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean)
+  to service_role;
+
+revoke execute
+  on function better_supabase.extend_job_lease(text, bigint, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.extend_job_lease(text, bigint, integer, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text, text)
+  to service_role;
+
 revoke execute on function better_supabase.schedule_has_work(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.schedule_has_work(text) to service_role;
-revoke execute on function better_supabase.cron_schedule_valid(text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.cron_schedule_valid(text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.cron_schedule_valid(text) to service_role;
+
 revoke execute on function better_supabase.unschedule_job(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.unschedule_job(text) to service_role;
-revoke execute on function better_supabase.list_schedules(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.list_schedules(text, text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.list_schedules(text, text) to service_role;
+
 revoke execute on function better_supabase.unschedule_tenant(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.unschedule_tenant(text) to service_role;
-revoke execute on function better_supabase.claim_due_schedules(integer, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.claim_due_schedules(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.claim_due_schedules(integer, integer) to service_role;
-revoke execute on function better_supabase.advance_schedule(text, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function better_supabase.advance_schedule(text, timestamptz, timestamptz) to service_role;
-revoke execute on function better_supabase.purge_job_archive(text, interval, integer, interval) from public, anon, authenticated;
-grant execute on function better_supabase.purge_job_archive(text, interval, integer, interval) to service_role;
-revoke execute on function better_supabase.replay_dead_job(text, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.advance_schedule(text, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.advance_schedule(text, timestamptz, timestamptz)
+  to service_role;
+
+revoke execute
+  on function better_supabase.purge_job_archive(text, interval, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.purge_job_archive(text, interval, integer, interval)
+  to service_role;
+
+revoke execute
+  on function better_supabase.replay_dead_job(text, bigint)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
+
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
+
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
+
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
-revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.list_dead_jobs(text, integer, bigint)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.list_dead_jobs(text, integer, bigint) to service_role;
-revoke execute on function better_supabase.retry_dead_jobs(text, bigint[], integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.retry_dead_jobs(text, bigint[], integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.retry_dead_jobs(text, bigint[], integer) to service_role;
+
 revoke execute on function better_supabase.http_tick() from public, anon, authenticated;
+
 grant execute on function better_supabase.http_tick() to service_role;
-revoke execute on function better_supabase.claim_lease(text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.claim_lease(text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.claim_lease(text, text, integer) to service_role;
-revoke execute on function better_supabase.extend_lease_claim(text, text, uuid, integer) from public, anon, authenticated;
-grant execute on function better_supabase.extend_lease_claim(text, text, uuid, integer) to service_role;
-revoke execute on function better_supabase.complete_lease(text, text, uuid, integer) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.extend_lease_claim(text, text, uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.extend_lease_claim(text, text, uuid, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.complete_lease(text, text, uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.complete_lease(text, text, uuid, integer) to service_role;
-revoke execute on function better_supabase.release_lease_claim(text, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.release_lease_claim(text, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.release_lease_claim(text, text, uuid) to service_role;

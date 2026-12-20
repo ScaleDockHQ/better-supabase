@@ -881,6 +881,74 @@ describe("db diff", () => {
     expect(missingFile.stderr).toContain("missing.sql");
   });
 
+  it("emits matching text and JSON routine diagnostics on fresh and cached plans", async () => {
+    const sharedWarnings = [
+      {
+        code: "invalid_routine_body",
+        severity: "warning" as const,
+        message: "column nope does not exist",
+        file: "supabase/schemas/fn.sql",
+        line: 9,
+        routineState: "invalid" as const,
+      },
+      {
+        code: "routine_body_not_validated",
+        severity: "warning" as const,
+        message: "could not validate dynamic sql",
+        file: "supabase/schemas/fn2.sql",
+        line: 3,
+        routineState: "unvalidated" as const,
+      },
+    ];
+
+    const sharedDiagnostics = sharedWarnings.map((warning) => ({
+      code: warning.code,
+      severity: warning.severity,
+      message: warning.message,
+      context: { file: warning.file, line: warning.line },
+    }));
+
+    const freshHarness = deps(
+      { code: 0 },
+      "create table public.ok (id int);\n",
+      {
+        cache: "miss",
+        warnings: sharedWarnings,
+        diagnostics: sharedDiagnostics,
+      },
+    );
+
+    const fresh = await diff([], freshHarness);
+
+    const cachedHarness = deps(
+      { code: 0 },
+      "create table public.ok (id int);\n",
+      {
+        cache: "hit",
+        warnings: sharedWarnings,
+        diagnostics: sharedDiagnostics,
+      },
+    );
+
+    const cached = await diff([], cachedHarness);
+
+    expect(fresh.code).toBe(0);
+    expect(cached.code).toBe(0);
+    expect(freshHarness.lines).toEqual([
+      "[invalid_routine_body (invalid)] supabase/schemas/fn.sql:9: column nope does not exist",
+      "[routine_body_not_validated (unvalidated)] supabase/schemas/fn2.sql:3: could not validate dynamic sql",
+    ]);
+    expect(cachedHarness.lines.filter((line) => line.startsWith("["))).toEqual(
+      freshHarness.lines,
+    );
+    expect((cached.data as { warnings: unknown }).warnings).toEqual(
+      (fresh.data as { warnings: unknown }).warnings,
+    );
+    expect((cached.data as { diagnostics: unknown }).diagnostics).toEqual(
+      (fresh.data as { diagnostics: unknown }).diagnostics,
+    );
+  });
+
   it("rolls back the first migration segment when a second segment collides with a concurrent writer", async () => {
     const migrationsDir = join(root, "supabase/migrations");
     await mkdir(migrationsDir, { recursive: true });

@@ -1,6 +1,6 @@
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:3d9a43b0db6a68f9e304a72534118a2f96fdbca2d76be73e06d5e05797defb41
+-- @bsb-hash sha256:38631ff0c7f303d67681428728338988d35e08c25a757c7a0551881be42c4a63
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,79 +10,125 @@
 -- to come back to, with a reminder) on config.recordTypes records.
 
 create table "better_supabase"."subject_collections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "scope" text not null default 'user' constraint bsb_subject_collections_scope_check check ("scope" in ('user', 'team', 'tenant')),
-  "owner_id" uuid references auth.users (id) on delete cascade,
-  "team_id" text,
-  "name" text not null constraint bsb_subject_collections_name_check check (length("name") >= 1 and length("name") <= 120),
-  "description" text constraint bsb_subject_collections_description_check check (length("description") <= 2000),
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "scope"        text        not null default 'user' constraint bsb_subject_collections_scope_check
+    check ("scope" in ('user', 'team', 'tenant')),
+  "owner_id"     uuid        references auth.users (id) on delete cascade,
+  "team_id"      text,
+  "name"         text        not null constraint bsb_subject_collections_name_check
+    check (length("name") >= 1 and length("name") <= 120),
+  "description"  text        constraint bsb_subject_collections_description_check
+    check (length("description") <= 2000),
+  "archived_at"  timestamptz,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_subject_collections_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_subject_collections_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
-create index subject_collections_tenant_type_idx on "better_supabase"."subject_collections" ("tenant_id", "subject_type", lower("name"));
-create index subject_collections_owner_idx on "better_supabase"."subject_collections" ("owner_id") where "owner_id" is not null;
-alter table "better_supabase"."subject_collections" enable row level security;
+
+create index subject_collections_tenant_type_idx
+  on "better_supabase"."subject_collections" ("tenant_id", "subject_type", lower("name"));
+
+create index subject_collections_owner_idx on "better_supabase"."subject_collections" ("owner_id")
+  where "owner_id" is not null;
+
+alter table "better_supabase"."subject_collections"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_collections" from public, anon, authenticated;
+
 grant select on "better_supabase"."subject_collections" to authenticated;
+
 grant all on "better_supabase"."subject_collections" to service_role;
 
 create table "better_supabase"."subject_collection_entries" (
-  "collection_id" uuid not null references "better_supabase"."subject_collections" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "rank" text collate "C" not null,
-  "added_by" uuid,
-  "added_at" timestamptz not null default now(),
+  "collection_id" uuid        not null references "better_supabase"."subject_collections" ("id")
+    on delete cascade,
+  "tenant_id"     uuid        not null,
+  "subject_type"  text        not null,
+  "subject_id"    text        not null,
+  "rank"          text        collate "C" not null,
+  "added_by"      uuid,
+  "added_at"      timestamptz not null default now(),
   primary key ("collection_id", "subject_id")
 );
-create index subject_collection_entries_rank_idx on "better_supabase"."subject_collection_entries" ("collection_id", "rank", "subject_id");
-create index subject_collection_entries_subject_idx on "better_supabase"."subject_collection_entries" ("subject_type", "subject_id");
-alter table "better_supabase"."subject_collection_entries" enable row level security;
+
+create index subject_collection_entries_rank_idx
+  on "better_supabase"."subject_collection_entries" ("collection_id", "rank", "subject_id");
+
+create index subject_collection_entries_subject_idx
+  on "better_supabase"."subject_collection_entries" ("subject_type", "subject_id");
+
+alter table "better_supabase"."subject_collection_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_collection_entries" from public, anon, authenticated;
+
 grant select on "better_supabase"."subject_collection_entries" to authenticated;
+
 grant all on "better_supabase"."subject_collection_entries" to service_role;
 
 create table "better_supabase"."collection_favorites" (
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "rank" text collate "C" not null,
-  "created_at" timestamptz not null default now(),
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "rank"         text        collate "C" not null,
+  "created_at"   timestamptz not null default now(),
   primary key ("user_id", "subject_type", "subject_id")
 );
-create index "collection_favorites_user_rank_idx" on "better_supabase"."collection_favorites" ("user_id", "tenant_id", "rank");
-create index "collection_favorites_subject_idx" on "better_supabase"."collection_favorites" ("subject_type", "subject_id");
-alter table "better_supabase"."collection_favorites" enable row level security;
+
+create index "collection_favorites_user_rank_idx"
+  on "better_supabase"."collection_favorites" ("user_id", "tenant_id", "rank");
+
+create index "collection_favorites_subject_idx"
+  on "better_supabase"."collection_favorites" ("subject_type", "subject_id");
+
+alter table "better_supabase"."collection_favorites"
+  enable row level security;
+
 revoke all on "better_supabase"."collection_favorites" from public, anon, authenticated;
+
 grant select on "better_supabase"."collection_favorites" to authenticated;
+
 grant all on "better_supabase"."collection_favorites" to service_role;
 
 create table "better_supabase"."collection_star_folders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
+  "id"        uuid primary key default gen_random_uuid(),
+  "user_id"   uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
-  "name" text not null constraint bsb_collection_star_folders_name_check check (length("name") >= 1 and length("name") <= 120),
-  "rank" text collate "C" not null default 'V'
+  "name"      text not null constraint bsb_collection_star_folders_name_check
+    check (length("name") >= 1 and length("name") <= 120),
+  "rank"      text collate "C" not null default 'V'
 );
-alter table "better_supabase"."collection_star_folders" enable row level security;
-alter table "better_supabase"."collection_favorites" add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
-create index "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
-create index "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;
 
-create or replace function "better_supabase"."save_star_folder"(tenant uuid, id uuid, name text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+alter table "better_supabase"."collection_star_folders"
+  enable row level security;
+
+alter table "better_supabase"."collection_favorites"
+  add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id")
+    on delete set null;
+
+create index "collection_star_folders_user_idx"
+  on "better_supabase"."collection_star_folders" ("user_id");
+
+create index "collection_favorites_folder_idx"
+  on "better_supabase"."collection_favorites" ("folder_id")
+  where "folder_id" is not null;
+
+create or replace function "better_supabase"."save_star_folder" (
+  tenant uuid,
+  id     uuid,
+  name   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."collection_star_folders";
 begin
@@ -102,15 +148,21 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."save_star_folder"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."save_star_folder"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."remove_star_folder"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."save_star_folder"(uuid, uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."save_star_folder"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."remove_star_folder" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -123,15 +175,23 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."remove_star_folder"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_star_folder"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."move_star"(subject_type text, subject_id text, folder uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."remove_star_folder"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."remove_star_folder"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."move_star" (
+  subject_type text,
+  subject_id   text,
+  folder       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -147,29 +207,43 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."move_star"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."move_star"(text, text, uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."move_star"(text, text, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."move_star"(text, text, uuid)
+  to authenticated, service_role;
 
 create table "better_supabase"."saved_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "note" text constraint bsb_saved_items_note_check check (length("note") <= 1000),
-  "remind_at" timestamptz,
-  "reminded_at" timestamptz,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "note"         text        constraint bsb_saved_items_note_check check (length("note") <= 1000),
+  "remind_at"    timestamptz,
+  "reminded_at"  timestamptz,
   "completed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "created_at"   timestamptz not null default now(),
   unique ("user_id", "subject_type", "subject_id")
 );
-create index saved_items_user_idx on "better_supabase"."saved_items" ("user_id", "tenant_id", "created_at" desc, "id" desc);
-create index saved_items_subject_idx on "better_supabase"."saved_items" ("subject_type", "subject_id");
-create index saved_items_due_idx on "better_supabase"."saved_items" ("remind_at") where "reminded_at" is null and "completed_at" is null;
-alter table "better_supabase"."saved_items" enable row level security;
+
+create index saved_items_user_idx
+  on "better_supabase"."saved_items" ("user_id", "tenant_id", "created_at" desc, "id" desc);
+
+create index saved_items_subject_idx
+  on "better_supabase"."saved_items" ("subject_type", "subject_id");
+
+create index saved_items_due_idx on "better_supabase"."saved_items" ("remind_at")
+  where "reminded_at" is null and "completed_at" is null;
+
+alter table "better_supabase"."saved_items"
+  enable row level security;
+
 revoke all on "better_supabase"."saved_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."saved_items" to authenticated;
+
 grant all on "better_supabase"."saved_items" to service_role;
 
 -- A collection is visible to its owner, its team's members or the whole
@@ -177,24 +251,34 @@ grant all on "better_supabase"."saved_items" to service_role;
 -- read its record, so a shared list never shows a record to someone who
 -- can't open it. Stars and saved items are the caller's own.
 create policy bsb_subject_collections_read on "better_supabase"."subject_collections"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))) and (
   ("scope" = 'user' and "owner_id" = (select auth.uid()))
-  or ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+  or
+    ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select
+    auth.uid())) t))
   or "scope" = 'tenant'
 ));
+
 create policy bsb_subject_collection_entries_read on "better_supabase"."subject_collection_entries"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
-  and exists (select 1 from "better_supabase"."subject_collections" c where c."id" = "collection_id")
+  and exists (select 1 from "better_supabase"."subject_collections" c
+    where c."id" = "collection_id")
   and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
+
 create policy bsb_collection_favorites_read on "better_supabase"."collection_favorites"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid())
   and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
   and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
+
 create policy bsb_saved_items_read on "better_supabase"."saved_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid())
   and "tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read')))
   and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
@@ -202,12 +286,19 @@ create policy bsb_saved_items_read on "better_supabase"."saved_items"
 -- A list of one subject type, owned by the caller (scope user), a team
 -- they belong to, or the whole tenant. Shared scopes need collections.share.
 
-create or replace function "better_supabase"."create_collection"(tenant uuid, subject_type text, name text, scope text, team text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_collection" (
+  tenant       uuid,
+  subject_type text,
+  name         text,
+  scope        text,
+  team         text,
+  description  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_scope text := coalesce(create_collection.scope, 'user');
@@ -281,17 +372,27 @@ begin
     'updatedAt', x."updated_at") from "better_supabase"."subject_collections" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_collection"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_collection"(uuid, text, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_collection"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_collection"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
 
 -- A null name keeps it; an empty description clears it, a null one keeps it.
 
-create or replace function "better_supabase"."rename_collection"(collection uuid, name text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rename_collection" (
+  collection  uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_collections";
 begin
@@ -335,17 +436,24 @@ begin
     'updatedAt', x."updated_at") from "better_supabase"."subject_collections" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."rename_collection"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."rename_collection"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rename_collection"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Archives a collection (archived true) or restores it. An archived
 -- collection keeps its entries but takes no changes to them.
-create or replace function "better_supabase"."archive_collection"(collection uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_collection" (
+  collection uuid,
+  archived   boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_collections";
 begin
@@ -377,18 +485,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_collection"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_collection"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_collection"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The collections the caller sees in a tenant, by name: every subject type
 -- when subject_type is null, archived ones only with include_archived.
-create or replace function "better_supabase"."list_collections"(tenant uuid, subject_type text, include_archived boolean)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_collections" (
+  tenant           uuid,
+  subject_type     text,
+  include_archived boolean
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'organizationId', x."tenant_id",
@@ -407,20 +523,29 @@ as $$
     and (list_collections.subject_type is null or x."subject_type" = list_collections.subject_type)
     and (coalesce(list_collections.include_archived, false) or x."archived_at" is null)
 $$;
-revoke execute on function "better_supabase"."list_collections"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_collections"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_collections"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_collections"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. Row security decides what is visible.
-create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_collections" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_collections.filters, '{}'::jsonb);
@@ -707,17 +832,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_collections"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_collections"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_collections"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One collection the caller sees (row security decides), or null.
-create or replace function "better_supabase"."get_collection"(collection uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_collection" (
+  collection uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'organizationId', x."tenant_id",
@@ -734,18 +865,24 @@ as $$
   from "better_supabase"."subject_collections" x
   where x."id" = get_collection.collection
 $$;
+
 revoke execute on function "better_supabase"."get_collection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_collection"(uuid) to authenticated, service_role;
 
 -- Adds records to the end of a collection, in the order given. Ids already
 -- in it are skipped; one the caller can't read fails the whole call.
 -- subject_type, when given, must be the collection's.
-create or replace function "better_supabase"."create_collection_entries"(collection uuid, subject_ids text[], subject_type text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_collection_entries" (
+  collection   uuid,
+  subject_ids  text[],
+  subject_type text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."subject_collections";
@@ -895,16 +1032,25 @@ begin
   return jsonb_build_object('added', to_jsonb(v_added));
 end;
 $$;
-revoke execute on function "better_supabase"."create_collection_entries"(uuid, text[], text) from public, anon;
-grant execute on function "better_supabase"."create_collection_entries"(uuid, text[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_collection_entries"(uuid, text[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_collection_entries"(uuid, text[], text)
+  to authenticated, service_role;
 
 -- Removes the records the caller can read from a collection; returns how many.
-create or replace function "better_supabase"."delete_collection_entries"(collection uuid, subject_ids text[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_collection_entries" (
+  collection  uuid,
+  subject_ids text[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_collections";
   v_id text;
@@ -948,15 +1094,25 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_collection_entries"(uuid, text[]) from public, anon;
-grant execute on function "better_supabase"."delete_collection_entries"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."rank_collection_entry"(collection uuid, subject_id text, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."delete_collection_entries"(uuid, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_collection_entries"(uuid, text[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."rank_collection_entry" (
+  collection uuid,
+  subject_id text,
+  rank       text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_collections";
 begin
@@ -989,19 +1145,30 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."rank_collection_entry"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."rank_collection_entry"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rank_collection_entry"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rank_collection_entry"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A page of a collection's entries in rank order, with each record's title
 -- and URL. after_rank and after_id continue after the previous page's last
 -- entry. Entries whose record the caller can't read are left out.
-create or replace function "better_supabase"."collection_entries"(collection uuid, after_rank text, after_id text, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."collection_entries" (
+  collection uuid,
+  after_rank text,
+  after_id   text,
+  page_size  integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.rank, p.id), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -1022,18 +1189,27 @@ as $$
     limit least(greatest(coalesce(collection_entries.page_size, 50), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."collection_entries"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."collection_entries"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."collection_entries"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."collection_entries"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- The ids of a collection's records the caller can read, in rank order, at
 -- most max_ids (default 500, up to 1000): a saved view's "in list" filter.
-create or replace function "better_supabase"."collection_subject_ids"(collection uuid, max_ids integer)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."collection_subject_ids" (
+  collection uuid,
+  max_ids    integer
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(array_agg(p.id order by p.rank, p.id), '{}')
   from (
     select e."subject_id" collate "C" as id, e."rank" as rank
@@ -1043,17 +1219,26 @@ as $$
     limit least(greatest(coalesce(collection_subject_ids.max_ids, 500), 1), 1000)
   ) p
 $$;
-revoke execute on function "better_supabase"."collection_subject_ids"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."collection_subject_ids"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."collection_subject_ids"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."collection_subject_ids"(uuid, integer)
+  to authenticated, service_role;
 
 -- The active collections the caller sees that hold a record, by name.
-create or replace function "better_supabase"."collections_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."collections_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'organizationId', x."tenant_id",
@@ -1073,17 +1258,25 @@ as $$
     and e."subject_id" = collections_of.subject_id
     and x."archived_at" is null
 $$;
+
 revoke execute on function "better_supabase"."collections_of"(text, text) from public, anon;
-grant execute on function "better_supabase"."collections_of"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."collections_of"(text, text)
+  to authenticated, service_role;
 
 -- Stars a record the caller can read, at the end of their favorites. A
 -- record already starred keeps its place.
-create or replace function "better_supabase"."star_subject"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."star_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := auth.uid();
@@ -1197,15 +1390,22 @@ begin
     where f."user_id" = v_user and f."subject_type" = star_subject.subject_type and f."subject_id" = star_subject.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."star_subject"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."star_subject"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."unstar_subject"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."star_subject"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."star_subject"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."unstar_subject" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1215,15 +1415,23 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."unstar_subject"(text, text) from public, anon;
-grant execute on function "better_supabase"."unstar_subject"(text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."rank_star"(subject_type text, subject_id text, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."unstar_subject"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."unstar_subject"(text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."rank_star" (
+  subject_type text,
+  subject_id   text,
+  rank         text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1236,18 +1444,25 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_star"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."rank_star"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_star"(text, text, text)
+  to authenticated, service_role;
 
 -- The caller's stars in a tenant in sidebar order, with each record's title
 -- and URL: every subject type when subject_type is null.
-create or replace function "better_supabase"."starred_subjects"(tenant uuid, subject_type text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."starred_subjects" (
+  tenant       uuid,
+  subject_type text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'subjectType', f."subject_type",
       'subjectId', f."subject_id",
@@ -1262,17 +1477,27 @@ as $$
     and f."tenant_id" = starred_subjects.tenant
     and (starred_subjects.subject_type is null or f."subject_type" = starred_subjects.subject_type)
 $$;
+
 revoke execute on function "better_supabase"."starred_subjects"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."starred_subjects"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."starred_subjects"(uuid, text)
+  to authenticated, service_role;
 
 -- Saves a record the caller can read for later. Saving it again replaces the
 -- note and reminder and reopens a completed item.
-create or replace function "better_supabase"."upsert_for_later"(tenant uuid, subject_type text, subject_id text, note text default null, remind_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_for_later" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  note         text        default null,
+  remind_at    timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := auth.uid();
@@ -1388,17 +1613,26 @@ begin
     where s."user_id" = v_user and s."subject_type" = upsert_for_later.subject_type and s."subject_id" = upsert_for_later.subject_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_for_later"(uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."upsert_for_later"(uuid, text, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_for_later"(uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_for_later"(uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Marks one of the caller's saved items completed, or open again with
 -- completed false.
-create or replace function "better_supabase"."complete_saved_item"(item uuid, completed boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_saved_item" (
+  item      uuid,
+  completed boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1409,15 +1643,21 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_saved_item"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."complete_saved_item"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_saved_item"(item uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."complete_saved_item"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."complete_saved_item"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_saved_item" (
+  item uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1427,18 +1667,26 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_saved_item"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_saved_item"(uuid) to authenticated, service_role;
 
 -- The caller's saved items in a tenant, the newest first, with each record's
 -- title and URL: the open ones, or the completed ones with completed true.
-create or replace function "better_supabase"."list_saved_items"(tenant uuid, completed boolean default false, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_saved_items" (
+  tenant    uuid,
+  completed boolean     default false,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  max_rows  integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(item order by created_at desc, id desc), '[]'::jsonb)
   from (
     select s."created_at" as created_at, s."id" as id, jsonb_build_object(
@@ -1464,18 +1712,26 @@ as $$
     limit least(greatest(coalesce(list_saved_items.max_rows, 50), 1), 200)
   ) page
 $$;
-revoke execute on function "better_supabase"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer)
+  to authenticated, service_role;
 
 -- Service role. Claims the open saved items whose reminder time has passed,
 -- records saved_item.reminded for each and returns them. A claimed item is not
 -- returned again until it is saved with a new reminder.
-create or replace function "better_supabase"."remind_due_saved_items"(max_rows integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remind_due_saved_items" (
+  max_rows integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."saved_items"%rowtype;
   v_out jsonb := '[]'::jsonb;
@@ -1510,16 +1766,20 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."remind_due_saved_items"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."remind_due_saved_items"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."remind_due_saved_items"(integer) to service_role;
 
 -- on with cascade: deleting a subject row deletes its collections rows.
 create or replace function "better_supabase"."collections_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -1530,17 +1790,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."collections_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."collections_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_collections_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."collections_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."collections_subject_deleted_product"();
 
 create or replace function "better_supabase"."collections_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -1551,316 +1816,542 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."collections_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."collections_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_collections_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."collections_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."collections_subject_deleted_product_variant"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."subject_collections" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."subject_collections"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subject_collections"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subject_collections" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."subject_collections"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subject_collections" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subject_collections"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_entries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."subject_collection_entries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subject_collection_entries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subject_collection_entries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."subject_collection_entries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subject_collection_entries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subject_collection_entries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."collection_favorites"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."collection_favorites"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."collection_favorites" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."collection_favorites"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."collection_favorites" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."collection_favorites"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."saved_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."saved_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('collections.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."saved_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."saved_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."saved_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."saved_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."saved_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
-create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index "subject_collection_entries_tenant_idx"
+  on "better_supabase"."subject_collection_entries" ("tenant_id");
+
+create index "collection_favorites_tenant_idx"
+  on "better_supabase"."collection_favorites" ("tenant_id");
+
 create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+create trigger bsb_updated_at
+  before update on "better_supabase"."subject_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.subject_collections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.subject_collections deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');
 
 -- blocks.collections.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."save_star_folder"(tenant uuid, id uuid, name text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_star_folder"($1, $2, $3) $$;
+create or replace function "api"."save_star_folder" (
+  tenant uuid,
+  id     uuid,
+  name   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_star_folder"($1, $2, $3) $$;
+
 revoke execute on function "api"."save_star_folder"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."save_star_folder"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."remove_star_folder"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_star_folder"($1) $$;
+create or replace function "api"."remove_star_folder" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_star_folder"($1) $$;
+
 revoke execute on function "api"."remove_star_folder"(uuid) from public, anon;
+
 grant execute on function "api"."remove_star_folder"(uuid) to authenticated, service_role;
 
-create or replace function "api"."move_star"(subject_type text, subject_id text, folder uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_star"($1, $2, $3) $$;
+create or replace function "api"."move_star" (
+  subject_type text,
+  subject_id   text,
+  folder       uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_star"($1, $2, $3) $$;
+
 revoke execute on function "api"."move_star"(text, text, uuid) from public, anon;
+
 grant execute on function "api"."move_star"(text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."create_collection"(tenant uuid, subject_type text, name text, scope text, team text, description text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_collection"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_collection"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "api"."create_collection"(uuid, text, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."create_collection" (
+  tenant       uuid,
+  subject_type text,
+  name         text,
+  scope        text,
+  team         text,
+  description  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_collection"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."rename_collection"(collection uuid, name text, description text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rename_collection"($1, $2, $3) $$;
+revoke execute
+  on function "api"."create_collection"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_collection"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."rename_collection" (
+  collection  uuid,
+  name        text,
+  description text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rename_collection"($1, $2, $3) $$;
+
 revoke execute on function "api"."rename_collection"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."rename_collection"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."archive_collection"(collection uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_collection"($1, $2) $$;
+create or replace function "api"."archive_collection" (
+  collection uuid,
+  archived   boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_collection"($1, $2) $$;
+
 revoke execute on function "api"."archive_collection"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_collection"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_collections"(tenant uuid, subject_type text, include_archived boolean)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_collections"($1, $2, $3) $$;
-revoke execute on function "api"."list_collections"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."list_collections"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."list_collections" (
+  tenant           uuid,
+  subject_type     text,
+  include_archived boolean
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_collections"($1, $2, $3) $$;
 
-create or replace function "api"."page_collections"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_collections"($1, $2) $$;
+revoke execute on function "api"."list_collections"(uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_collections"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_collections" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_collections"($1, $2) $$;
+
 revoke execute on function "api"."page_collections"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_collections"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_collection"(collection uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_collection"($1) $$;
+create or replace function "api"."get_collection" (
+  collection uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_collection"($1) $$;
+
 revoke execute on function "api"."get_collection"(uuid) from public, anon;
+
 grant execute on function "api"."get_collection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_collection_entries"(collection uuid, subject_ids text[], subject_type text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_collection_entries"($1, $2, $3) $$;
+create or replace function "api"."create_collection_entries" (
+  collection   uuid,
+  subject_ids  text[],
+  subject_type text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_collection_entries"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_collection_entries"(uuid, text[], text) from public, anon;
-grant execute on function "api"."create_collection_entries"(uuid, text[], text) to authenticated, service_role;
 
-create or replace function "api"."delete_collection_entries"(collection uuid, subject_ids text[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_collection_entries"($1, $2) $$;
+grant execute
+  on function "api"."create_collection_entries"(uuid, text[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_collection_entries" (
+  collection  uuid,
+  subject_ids text[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_collection_entries"($1, $2) $$;
+
 revoke execute on function "api"."delete_collection_entries"(uuid, text[]) from public, anon;
-grant execute on function "api"."delete_collection_entries"(uuid, text[]) to authenticated, service_role;
 
-create or replace function "api"."rank_collection_entry"(collection uuid, subject_id text, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_collection_entry"($1, $2, $3) $$;
+grant execute
+  on function "api"."delete_collection_entries"(uuid, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."rank_collection_entry" (
+  collection uuid,
+  subject_id text,
+  rank       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_collection_entry"($1, $2, $3) $$;
+
 revoke execute on function "api"."rank_collection_entry"(uuid, text, text) from public, anon;
-grant execute on function "api"."rank_collection_entry"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."collection_entries"(collection uuid, after_rank text, after_id text, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."collection_entries"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."rank_collection_entry"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."collection_entries" (
+  collection uuid,
+  after_rank text,
+  after_id   text,
+  page_size  integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."collection_entries"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."collection_entries"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."collection_entries"(uuid, text, text, integer) to authenticated, service_role;
 
-create or replace function "api"."collection_subject_ids"(collection uuid, max_ids integer)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."collection_subject_ids"($1, $2) $$;
+grant execute
+  on function "api"."collection_entries"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."collection_subject_ids" (
+  collection uuid,
+  max_ids    integer
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."collection_subject_ids"($1, $2) $$;
+
 revoke execute on function "api"."collection_subject_ids"(uuid, integer) from public, anon;
-grant execute on function "api"."collection_subject_ids"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."collections_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."collections_of"($1, $2) $$;
+grant execute
+  on function "api"."collection_subject_ids"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."collections_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."collections_of"($1, $2) $$;
+
 revoke execute on function "api"."collections_of"(text, text) from public, anon;
+
 grant execute on function "api"."collections_of"(text, text) to authenticated, service_role;
 
-create or replace function "api"."star_subject"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."star_subject"($1, $2, $3) $$;
+create or replace function "api"."star_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."star_subject"($1, $2, $3) $$;
+
 revoke execute on function "api"."star_subject"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."star_subject"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."unstar_subject"(subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unstar_subject"($1, $2) $$;
+create or replace function "api"."unstar_subject" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unstar_subject"($1, $2) $$;
+
 revoke execute on function "api"."unstar_subject"(text, text) from public, anon;
+
 grant execute on function "api"."unstar_subject"(text, text) to authenticated, service_role;
 
-create or replace function "api"."rank_star"(subject_type text, subject_id text, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_star"($1, $2, $3) $$;
+create or replace function "api"."rank_star" (
+  subject_type text,
+  subject_id   text,
+  rank         text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_star"($1, $2, $3) $$;
+
 revoke execute on function "api"."rank_star"(text, text, text) from public, anon;
+
 grant execute on function "api"."rank_star"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."starred_subjects"(tenant uuid, subject_type text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."starred_subjects"($1, $2) $$;
+create or replace function "api"."starred_subjects" (
+  tenant       uuid,
+  subject_type text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."starred_subjects"($1, $2) $$;
+
 revoke execute on function "api"."starred_subjects"(uuid, text) from public, anon;
+
 grant execute on function "api"."starred_subjects"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."upsert_for_later"(tenant uuid, subject_type text, subject_id text, note text default null, remind_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_for_later"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_for_later"(uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."upsert_for_later"(uuid, text, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."upsert_for_later" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  note         text        default null,
+  remind_at    timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_for_later"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."complete_saved_item"(item uuid, completed boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_saved_item"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_for_later"(uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_for_later"(uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."complete_saved_item" (
+  item      uuid,
+  completed boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_saved_item"($1, $2) $$;
+
 revoke execute on function "api"."complete_saved_item"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."complete_saved_item"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."delete_saved_item"(item uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_saved_item"($1) $$;
+create or replace function "api"."delete_saved_item" (
+  item uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_saved_item"($1) $$;
+
 revoke execute on function "api"."delete_saved_item"(uuid) from public, anon;
+
 grant execute on function "api"."delete_saved_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_saved_items"(tenant uuid, completed boolean default false, before timestamptz default null, before_id uuid default null, max_rows integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_saved_items"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_saved_items" (
+  tenant    uuid,
+  completed boolean     default false,
+  before    timestamptz default null,
+  before_id uuid        default null,
+  max_rows  integer     default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_saved_items"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."remind_due_saved_items"(max_rows integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remind_due_saved_items"($1) $$;
+revoke execute
+  on function "api"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_saved_items"(uuid, boolean, timestamptz, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."remind_due_saved_items" (
+  max_rows integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remind_due_saved_items"($1) $$;
+
 revoke execute on function "api"."remind_due_saved_items"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."remind_due_saved_items"(integer) to service_role;

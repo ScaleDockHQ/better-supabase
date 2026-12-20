@@ -1,6 +1,6 @@
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:52217af6d65f82500125ca7ab28cb0259849468010d888ebe75a926f09c007fc
+-- @bsb-hash sha256:b4ad63f1bbe937c1a1c007e1410a46e7710a40d0b5a6cbeda18fb6b686231f52
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,68 +8,107 @@
 -- Content entries per organization: typed, localized pages and posts with a
 -- slug, drafted, scheduled and published, readable by anyone once published.
 create table "better_supabase"."content_entries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
   -- One of options.types and options.locales; the functions check both.
   "type" text not null,
-  "locale" text not null,
-  "slug" text not null constraint bsb_content_entries_slug_check check (length("slug") <= 200 and "slug" ~ '^[a-z0-9]+(?:[-/][a-z0-9]+)*$'),
-  "title" text not null constraint bsb_content_entries_title_check check (length("title") >= 1 and length("title") <= 300),
-  "summary" text constraint bsb_content_entries_summary_check check ("summary" is null or length("summary") <= 2000),
-  "body" jsonb not null default '{}'::jsonb constraint bsb_content_entries_body_check check (jsonb_typeof("body") in ('object', 'array')),
-  "status" text not null default 'draft' constraint bsb_content_entries_status_check check ("status" in ('draft', 'scheduled', 'published', 'archived')),
-  "publish_at" timestamptz,
-  "published_at" timestamptz,
-  "author_id" uuid references auth.users (id) on delete set null,
+  "locale"              text        not null,
+  "slug"                text        not null constraint bsb_content_entries_slug_check
+    check (length("slug") <= 200 and "slug" ~ '^[a-z0-9]+(?:[-/][a-z0-9]+)*$'),
+  "title"               text        not null constraint bsb_content_entries_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "summary"             text        constraint bsb_content_entries_summary_check
+    check ("summary" is null or length("summary") <= 2000),
+  "body"                jsonb       not null default '{}'::jsonb
+    constraint bsb_content_entries_body_check check (jsonb_typeof("body") in ('object', 'array')),
+  "status"              text        not null default 'draft'
+    constraint bsb_content_entries_status_check
+    check ("status" in ('draft', 'scheduled', 'published', 'archived')),
+  "publish_at"          timestamptz,
+  "published_at"        timestamptz,
+  "author_id"           uuid        references auth.users (id) on delete set null,
   -- Entries in one group translate each other, one per locale.
   "translation_group_id" uuid not null default gen_random_uuid(),
-  "cover_attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
+  "cover_attachment_id" uuid        references "better_supabase"."attachments" ("id") on delete
+    set null,
   -- The latest publish request, when options.requireApproval is on.
   "approval_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"          uuid,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   unique ("tenant_id", "type", "locale", "slug"),
   unique ("tenant_id", "translation_group_id", "locale"),
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
-  constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
+  constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is
+    not null)
 );
-create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
-create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
-create index "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
+
+create index "content_entries_published_idx"
+  on "better_supabase"."content_entries"
+  ("tenant_id", "type", "locale", "published_at" desc, "id" desc)
+  where "status" = 'published';
+
+create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at")
+  where "status" = 'scheduled';
+
+create index "content_entries_updated_idx"
+  on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
+
 create index "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
+
 -- What a model wrote: the model and the time, and the person who reviewed the
 -- text since its last change, if anyone did.
 alter table "better_supabase"."content_entries"
-  add column "ai_model" text constraint bsb_content_entries_ai_model_check check (length("ai_model") >= 1 and length("ai_model") <= 200),
+  add column "ai_model" text constraint bsb_content_entries_ai_model_check
+    check (length("ai_model") >= 1 and length("ai_model") <= 200),
   add column "ai_generated_at" timestamptz,
   add column "ai_reviewed_by" uuid references auth.users (id) on delete set null,
   add column "ai_reviewed_at" timestamptz;
-alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_ai_origin_check"
-  check (("ai_model" is null) = ("ai_generated_at" is null) and ("ai_reviewed_at" is null or "ai_model" is not null) and ("ai_reviewed_by" is null or "ai_reviewed_at" is not null));
-create index "content_entries_ai_reviewed_by_idx" on "better_supabase"."content_entries" ("ai_reviewed_by") where "ai_reviewed_by" is not null;
 
-create index "content_entries_cover_idx" on "better_supabase"."content_entries" ("cover_attachment_id");
+alter table "better_supabase"."content_entries"
+  add constraint "bsb_content_entries_ai_origin_check"
+  check
+    (("ai_model" is null) = ("ai_generated_at" is null) and ("ai_reviewed_at" is null or "ai_model"
+    is not null) and ("ai_reviewed_by" is null or "ai_reviewed_at" is not null));
 
-alter table "better_supabase"."content_entries" enable row level security;
+create index "content_entries_ai_reviewed_by_idx"
+  on "better_supabase"."content_entries" ("ai_reviewed_by")
+  where "ai_reviewed_by" is not null;
+
+create index "content_entries_cover_idx"
+  on "better_supabase"."content_entries" ("cover_attachment_id");
+
+alter table "better_supabase"."content_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."content_entries" from public, anon, authenticated;
+
 grant select on "better_supabase"."content_entries" to authenticated;
+
 grant all on "better_supabase"."content_entries" to service_role;
+
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_locale"
+
+alter table "better_supabase"."content_entries"
+  add constraint "bsb_content_entries_locale"
   check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
+
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf, aiOrigin }. It starts as a draft.
 -- translationOf names an entry of the same type whose translation group it
 -- joins; aiOrigin { model, generatedAt, reviewed } says a model wrote it.
-create or replace function "better_supabase"."create_content_entry"(tenant uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_content_entry" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -189,18 +228,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_content_entry"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_content_entry"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_content_entry"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes an entry's slug, title, summary, body, cover or AI origin. A change to
 -- a draft withdraws its pending publish request, so the approver sees what goes
 -- live. New text drops the review of generated text.
-create or replace function "better_supabase"."update_content_entry"(entry_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_content_entry" (
+  entry_id uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -316,17 +362,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_content_entry"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_content_entry"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_content_entry"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes an entry down: archived entries leave the public reads. A draft needs
 -- the write permission; a scheduled or published entry needs publish.
-create or replace function "better_supabase"."archive_content_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -373,17 +425,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_content_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_content_entry"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_content_entry"(uuid)
+  to authenticated, service_role;
 
 -- Brings an archived entry back as a draft; publishing it again is a separate
 -- step with its own permission.
-create or replace function "better_supabase"."restore_content_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -423,17 +481,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_content_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_content_entry"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_content_entry"(uuid)
+  to authenticated, service_role;
 
 -- One entry with its translations, or null when there is none the caller reads.
-create or replace function "better_supabase"."get_content_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -449,20 +513,25 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_content_entry"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_content_entry"(uuid) to authenticated, service_role;
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
 -- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_content_entries" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_content_entries.filters, '{}'::jsonb);
@@ -781,18 +850,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_content_entries"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_content_entries"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_content_entries"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Publishes an entry now: sets it live, records a frozen "published" version
 -- when versions is installed and writes content_entry.published. Publish,
 -- the approval and the scheduler call it; it isn't granted to anyone.
-create or replace function "better_supabase"."content_entry_go_live"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."content_entry_go_live" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -841,16 +916,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
-revoke execute on function "better_supabase"."content_entry_go_live"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."content_entry_go_live"(uuid)
+  from public, anon, authenticated;
 
 -- Publishes an entry now. With options.requireApproval a writer's call opens
 -- a publish request instead, and the entry goes live once it is approved.
-create or replace function "better_supabase"."publish_content_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -876,18 +956,25 @@ begin
   return "better_supabase"."content_entry_go_live"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."publish_content_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."publish_content_entry"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."publish_content_entry"(uuid)
+  to authenticated, service_role;
 
 -- Schedules an entry to go live at a future time; null unschedules it. With
 -- options.requireApproval a writer's call opens a publish request, and the
 -- entry is scheduled (or published, once the time has passed) when approved.
-create or replace function "better_supabase"."schedule_content_entry"(entry_id uuid, at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."schedule_content_entry" (
+  entry_id uuid,
+  at       timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -955,18 +1042,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
-revoke execute on function "better_supabase"."schedule_content_entry"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."schedule_content_entry"(uuid, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."schedule_content_entry"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."schedule_content_entry"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Runs once a publish request is approved: schedules the entry when its time
 -- is still ahead, and publishes it otherwise. Approvals calls it; it isn't
 -- granted to anyone.
-create or replace function "better_supabase"."content_entry_approved"(entry_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."content_entry_approved" (
+  entry_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."content_entries";
@@ -995,16 +1090,19 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."content_entry_approved"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."content_entry_approved"(uuid)
+  from public, anon, authenticated;
 
 -- Publishes the scheduled entries whose time has come, at most 500 a call,
 -- and returns how many. The content block's publish timer calls it.
 create or replace function "better_supabase"."publish_due_content_entries"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_count integer := 0;
@@ -1025,19 +1123,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."publish_due_content_entries"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."publish_due_content_entries"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."publish_due_content_entries"() to service_role;
 
 -- A published entry by type, slug and locale, or null. A slug the locale
 -- lacks falls back to the default locale. Each entry lists its published
 -- translations.
-create or replace function "better_supabase"."public_content_entry"(tenant uuid, type text, slug text, locale text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."public_content_entry" (
+  tenant uuid,
+  type   text,
+  slug   text,
+  locale text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_locale text := coalesce(nullif(public_content_entry.locale, ''), 'en');
@@ -1065,21 +1172,34 @@ begin
   );
 end;
 $$;
-revoke all on function "better_supabase"."public_content_entry"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entry"(uuid, text, text, text) to anon, authenticated, service_role;
+
+revoke all
+  on function "better_supabase"."public_content_entry"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."public_content_entry"(uuid, text, text, text)
+  to anon, authenticated, service_role;
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
 -- (default 20); before and before_id (the last entry's publishedAt and id)
 -- page back.
 
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."public_content_entries" (
+  tenant    uuid,
+  type      text        default null,
+  locale    text        default null,
+  page_size integer     default 20,
+  before    timestamptz default null,
+  before_id uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at", 'aiOrigin', case when x."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('generatedAt', x."ai_generated_at", 'reviewedAt', x."ai_reviewed_at")) end) as item, x."published_at" as published, x."id" as id
@@ -1093,146 +1213,242 @@ as $$
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
+
+revoke all
+  on function
+    "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid)
+  to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."content_entries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."content_entries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."content_entries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."content_entries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+create trigger bsb_updated_at
+  before update on "better_supabase"."content_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_content_entry_index"
   after insert or delete on "better_supabase"."content_entries"
-  for each row execute function "better_supabase"."search_index_row"('content_entry', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('content_entry', 'id');
+
 create trigger "bsb_search_content_entry_index_u"
   after update of "id", "tenant_id", "title", "summary" on "better_supabase"."content_entries"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."summary" is distinct from new."summary")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."summary" is distinct from new."summary")
   execute function "better_supabase"."search_index_row"('content_entry', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.content_entries deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
 
 -- blocks.content.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_content_entry"(tenant uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_content_entry"($1, $2) $$;
+create or replace function "api"."create_content_entry" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_content_entry"($1, $2) $$;
+
 revoke execute on function "api"."create_content_entry"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_content_entry"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_content_entry"(entry_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_content_entry"($1, $2) $$;
+create or replace function "api"."update_content_entry" (
+  entry_id uuid,
+  attrs    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_content_entry"($1, $2) $$;
+
 revoke execute on function "api"."update_content_entry"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_content_entry"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_content_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_content_entry"($1) $$;
+create or replace function "api"."archive_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_content_entry"($1) $$;
+
 revoke execute on function "api"."archive_content_entry"(uuid) from public, anon;
+
 grant execute on function "api"."archive_content_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_content_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_content_entry"($1) $$;
+create or replace function "api"."restore_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_content_entry"($1) $$;
+
 revoke execute on function "api"."restore_content_entry"(uuid) from public, anon;
+
 grant execute on function "api"."restore_content_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_content_entry"(entry_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_content_entry"($1) $$;
+create or replace function "api"."get_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_content_entry"($1) $$;
+
 revoke execute on function "api"."get_content_entry"(uuid) from public, anon;
+
 grant execute on function "api"."get_content_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_content_entries"($1, $2) $$;
+create or replace function "api"."list_content_entries" (
+  tenant  uuid,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_content_entries"($1, $2) $$;
+
 revoke execute on function "api"."list_content_entries"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_content_entries"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."publish_content_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_content_entry"($1) $$;
+create or replace function "api"."publish_content_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_content_entry"($1) $$;
+
 revoke execute on function "api"."publish_content_entry"(uuid) from public, anon;
+
 grant execute on function "api"."publish_content_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."schedule_content_entry"(entry_id uuid, at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."schedule_content_entry"($1, $2) $$;
+create or replace function "api"."schedule_content_entry" (
+  entry_id uuid,
+  at       timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."schedule_content_entry"($1, $2) $$;
+
 revoke execute on function "api"."schedule_content_entry"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."schedule_content_entry"(uuid, timestamptz) to authenticated, service_role;
+
+grant execute
+  on function "api"."schedule_content_entry"(uuid, timestamptz)
+  to authenticated, service_role;
 
 create or replace function "api"."publish_due_content_entries"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_due_content_entries"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_due_content_entries"() $$;
+
 revoke execute on function "api"."publish_due_content_entries"() from public, anon, authenticated;
+
 grant execute on function "api"."publish_due_content_entries"() to service_role;
 
-create or replace function "api"."public_content_entry"(tenant uuid, type text, slug text, locale text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."public_content_entry"($1, $2, $3, $4) $$;
-revoke execute on function "api"."public_content_entry"(uuid, text, text, text) from public;
-grant execute on function "api"."public_content_entry"(uuid, text, text, text) to anon, authenticated, service_role;
+create or replace function "api"."public_content_entry" (
+  tenant uuid,
+  type   text,
+  slug   text,
+  locale text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."public_content_entry"($1, $2, $3, $4) $$;
 
-create or replace function "api"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public;
-grant execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
+revoke execute on function "api"."public_content_entry"(uuid, text, text, text) from public;
+
+grant execute
+  on function "api"."public_content_entry"(uuid, text, text, text)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."public_content_entries" (
+  tenant    uuid,
+  type      text        default null,
+  locale    text        default null,
+  page_size integer     default 20,
+  before    timestamptz default null,
+  before_id uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid)
+  from public;
+
+grant execute
+  on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid)
+  to anon, authenticated, service_role;

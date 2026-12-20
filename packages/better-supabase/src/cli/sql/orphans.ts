@@ -10,12 +10,37 @@ import {
   moduleDataDir,
   moduleFileVersion,
 } from "../../sql/index.ts";
+import { byCodePoint } from "../compare.ts";
+
+async function walkSqlFiles(
+  root: string,
+  dir: string,
+): Promise<readonly string[]> {
+  const entries = await readdir(resolve(root, dir), {
+    withFileTypes: true,
+  }).catch(() => []);
+
+  const found: string[] = [];
+
+  for (const entry of entries.toSorted((a, b) => byCodePoint(a.name, b.name))) {
+    const path = `${dir}/${entry.name}`;
+
+    if (entry.isDirectory()) {
+      found.push(...(await walkSqlFiles(root, path)));
+    } else if (entry.isFile() && entry.name.endsWith(".sql")) {
+      found.push(path);
+    }
+  }
+
+  return found;
+}
 
 /**
- * Block schema and data files in `sql.dir` and the data folder that no
- * installed block renders any more: files of a removed or renamed block, or
- * from an earlier position. Only files with a `@bsb-block` or `@bsb-block-data`
- * line count, so the app's own files are never listed.
+ * Block schema and data files in `sql.dir` (flat or structured nested folders)
+ * and the data folder that no installed block renders any more: files of a
+ * removed or renamed block, or from an earlier position or layout. Only files
+ * with a `@bsb-block` or `@bsb-block-data` line count, so the app's own files
+ * are never listed.
  */
 export async function orphanedBlockFiles(
   config: ResolvedConfig,
@@ -24,26 +49,28 @@ export async function orphanedBlockFiles(
 ): Promise<string[]> {
   const prefix = sqlLayout.prefix ?? CONFIG_DEFAULTS.sql.prefix;
 
-  const dirs = [
-    (sqlLayout.dir ?? CONFIG_DEFAULTS.sql.dir).replace(/\/$/, ""),
-    moduleDataDir(sqlLayout),
-  ];
+  const schemaDir = (sqlLayout.dir ?? CONFIG_DEFAULTS.sql.dir).replace(
+    /\/$/,
+    "",
+  );
 
+  const dataDir = moduleDataDir(sqlLayout);
+  const dirs = [schemaDir, dataDir];
   const orphans: string[] = [];
 
   for (const dir of new Set(dirs)) {
-    const entries: string[] = await readdir(resolve(config.root, dir)).catch(
-      () => [],
-    );
+    const isDataDir = dir === dataDir && dir !== schemaDir;
+    const paths = await walkSqlFiles(config.root, dir);
 
-    for (const name of entries.toSorted()) {
-      const path = `${dir}/${name}`;
+    for (const path of paths) {
+      if (rendered.has(path)) {
+        continue;
+      }
 
-      if (
-        !name.startsWith(`${prefix}_`) ||
-        !name.endsWith(".sql") ||
-        rendered.has(path)
-      ) {
+      const rel = path.slice(dir.length + 1);
+      const isNested = rel.includes("/");
+
+      if ((isDataDir || !isNested) && !rel.startsWith(`${prefix}_`)) {
         continue;
       }
 

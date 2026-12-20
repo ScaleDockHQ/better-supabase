@@ -18,6 +18,7 @@ import { BROADCAST_ONCE_SQL } from "../../../src/cli/broadcast-once.ts";
 import { migrationsDir, runSql } from "../../../src/cli/commands/sql.ts";
 import { getIfExists } from "../../../src/cli/core/io.ts";
 import { SQL_ARGS } from "../../../src/cli/sql/args.ts";
+import { formatRenderedSqlFile } from "../../../src/cli/sql/format.ts";
 import { hasMigrationSuffix } from "../../../src/cli/sql/migration-names.ts";
 import { VERSION } from "../../../src/cli/version.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
@@ -548,7 +549,9 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect(file).toContain(
       "create extension if not exists vector with schema public;",
     );
-    expect(file).toContain("query public.vector, k integer default 10");
+    expect(file.replaceAll(/\s+/g, " ")).toContain(
+      "query public.vector, k integer default 10",
+    );
     expect((await sql(["sync"], config)).output).toContain("Unchanged");
   });
 
@@ -839,8 +842,9 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect(file).toContain(
       'grant select on table "public"."notes" to authenticated;',
     );
+    expect(file).toContain('grant select on table "public"."tags" to anon;');
     expect(file).toContain(
-      'grant select on table "public"."tags" to anon;\ngrant select on table "public"."tags" to authenticated;',
+      'grant select on table "public"."tags" to authenticated;',
     );
   });
 
@@ -862,10 +866,10 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     );
 
     expect(file).toContain(
-      [
-        'revoke all on table "public"."jobs" from public, anon, authenticated, service_role;',
-        'grant select, insert, update, delete on table "public"."jobs" to service_role;',
-      ].join("\n"),
+      'revoke all on table "public"."jobs" from public, anon, authenticated, service_role;',
+    );
+    expect(file).toContain(
+      'grant select, insert, update, delete on table "public"."jobs" to service_role;',
     );
     expect(file).toContain(
       'grant select on table "public"."notes" to authenticated;',
@@ -1015,7 +1019,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
       "utf-8",
     );
 
-    expect(tenant).toContain(
+    expect(tenant.replaceAll(/\s+/g, " ")).toContain(
       `create trigger "bsb_same_tenant_customer_id" before insert or update of "customer_id", "organization_id" on "public"."tasks"`,
     );
   });
@@ -1408,7 +1412,9 @@ create policy b on public.notes for select to authenticated using (true);
     expect(await readFile(path, "utf-8")).toBe(edited);
 
     expect((await sql(["sync", "--force"], config)).code).toBe(0);
-    expect(await readFile(path, "utf-8")).toBe(file!.contents);
+    expect(await readFile(path, "utf-8")).toBe(
+      (await formatRenderedSqlFile(file!)).contents,
+    );
   });
 
   it("removes block files no installed block writes, and moves 2-digit names", async () => {
@@ -1444,7 +1450,9 @@ create policy b on public.notes for select to authenticated using (true);
     expect(synced.code).toBe(0);
     expect(await getIfExists(twoDigit)).toBeUndefined();
     expect(await getIfExists(orphan)).toBeUndefined();
-    expect(await readFile(current, "utf-8")).toBe(file!.contents);
+    expect(await readFile(current, "utf-8")).toBe(
+      (await formatRenderedSqlFile(file!)).contents,
+    );
     expect(await readFile(mine, "utf-8")).toBe("create table mine ();\n");
   });
 

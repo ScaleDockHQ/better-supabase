@@ -1,6 +1,6 @@
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:081825674ca2399fc70d8aab21681576a89e7e36194cac19273ed5c4acd513cb
+-- @bsb-hash sha256:5ac3cb4440006d55ebb6856dc5428e1d832efc19d282c187fb0a6aa08d7a2141
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,122 +15,180 @@
 -- CredentialProvider), and the row keeps only when it expires and the lease
 -- of the worker that refreshes it, so one worker refreshes at a time.
 create table "better_supabase"."connections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
   -- The member who connected their own account; null for a tenant-wide one.
   "user_id" uuid,
-  "provider" text not null constraint bsb_connections_provider_check check ("provider" ~ '^[a-z][a-z0-9_-]{0,39}$'),
+  "provider"            text        not null constraint bsb_connections_provider_check
+    check ("provider" ~ '^[a-z][a-z0-9_-]{0,39}$'),
   -- The provider's id of the connected account, such as an email address.
-  "account_id" text not null constraint bsb_connections_account_id_check check (length("account_id") >= 1 and length("account_id") <= 320),
-  "label" text constraint bsb_connections_label_check check ("label" is null or length("label") <= 200),
-  "scopes" text[] not null default '{}',
+  "account_id" text not null constraint bsb_connections_account_id_check
+    check (length("account_id") >= 1 and length("account_id") <= 320),
+  "label"               text        constraint bsb_connections_label_check
+    check ("label" is null or length("label") <= 200),
+  "scopes"              text[]      not null default '{}',
   -- reauthorize: the provider refused the refresh, and a person has to
   -- connect the account again. disabled: switched off by an admin.
-  "status" text not null default 'active' constraint bsb_connections_status_check check ("status" in ('active', 'reauthorize', 'disabled')),
-  "credential_ref" jsonb,
+  "status" text not null default 'active' constraint bsb_connections_status_check
+    check ("status" in ('active', 'reauthorize', 'disabled')),
+  "credential_ref"      jsonb,
   -- When the access token expires.
   "expires_at" timestamptz,
-  "refresh_claim" uuid,
+  "refresh_claim"       uuid,
   "refresh_lease_until" timestamptz,
-  "last_refreshed_at" timestamptz,
-  "last_error" text constraint bsb_connections_last_error_check check ("last_error" is null or length("last_error") <= 2000),
-  "last_error_at" timestamptz,
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "last_refreshed_at"   timestamptz,
+  "last_error"          text        constraint bsb_connections_last_error_check
+    check ("last_error" is null or length("last_error") <= 2000),
+  "last_error_at"       timestamptz,
+  "metadata"            jsonb       not null default '{}'::jsonb,
+  "created_by"          uuid,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "provider", "account_id", "user_id")
 );
-create index "connections_user_idx" on "better_supabase"."connections" ("user_id") where "user_id" is not null;
-create index "connections_expiry_idx" on "better_supabase"."connections" ("expires_at") where "status" = 'active';
-alter table "better_supabase"."connections" enable row level security;
+
+create index "connections_user_idx" on "better_supabase"."connections" ("user_id")
+  where "user_id" is not null;
+
+create index "connections_expiry_idx" on "better_supabase"."connections" ("expires_at")
+  where "status" = 'active';
+
+alter table "better_supabase"."connections"
+  enable row level security;
+
 revoke all on "better_supabase"."connections" from public, anon, authenticated;
+
 grant select on "better_supabase"."connections" to authenticated;
+
 grant all on "better_supabase"."connections" to service_role;
+
 create policy bsb_connections_read on "better_supabase"."connections"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or "user_id" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or
+    "user_id" = (select auth.uid()));
 
 -- The sync state of one resource of a connection, such as one Google
 -- calendar: the provider's cursor or sync token, whether the next run lists
 -- everything again (the provider dropped the token), the lease of the worker
 -- that syncs, the health and when to try again.
 create table "better_supabase"."connection_syncs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "connection_id" uuid not null references "better_supabase"."connections" ("id") on delete cascade,
-  "resource" text not null constraint bsb_connection_syncs_resource_check check (length("resource") >= 1 and length("resource") <= 500),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "connection_id"   uuid        not null references "better_supabase"."connections" ("id")
+    on delete cascade,
+  "resource"        text        not null constraint bsb_connection_syncs_resource_check
+    check (length("resource") >= 1 and length("resource") <= 500),
   -- The local record the resource syncs into, such as a calendar.
   "target_type" text,
-  "target_id" text,
-  "cursor" text constraint bsb_connection_syncs_cursor_check check ("cursor" is null or length("cursor") <= 4000),
-  "full_resync" boolean not null default true,
+  "target_id"       text,
+  "cursor"          text        constraint bsb_connection_syncs_cursor_check
+    check ("cursor" is null or length("cursor") <= 4000),
+  "full_resync"     boolean     not null default true,
   -- failing: the last run failed and the next waits out a backoff. disabled:
   -- too many failures in a row; only reset_connection_sync starts it again.
-  "status" text not null default 'idle' constraint bsb_connection_syncs_status_check check ("status" in ('idle', 'failing', 'disabled')),
-  "claim" uuid,
-  "lease_until" timestamptz,
-  "last_run_at" timestamptz,
+  "status" text not null default 'idle' constraint bsb_connection_syncs_status_check
+    check ("status" in ('idle', 'failing', 'disabled')),
+  "claim"           uuid,
+  "lease_until"     timestamptz,
+  "last_run_at"     timestamptz,
   "last_success_at" timestamptz,
-  "last_error" text constraint bsb_connection_syncs_last_error_check check ("last_error" is null or length("last_error") <= 2000),
-  "last_error_at" timestamptz,
-  "failures" integer not null default 0 constraint bsb_connection_syncs_failures_check check ("failures" >= 0),
+  "last_error"      text        constraint bsb_connection_syncs_last_error_check
+    check ("last_error" is null or length("last_error") <= 2000),
+  "last_error_at"   timestamptz,
+  "failures"        integer     not null default 0 constraint bsb_connection_syncs_failures_check
+    check ("failures" >= 0),
   "next_attempt_at" timestamptz not null default now(),
-  "disabled_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "disabled_at"     timestamptz,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("connection_id", "resource")
 );
-create index "connection_syncs_due_idx" on "better_supabase"."connection_syncs" ("next_attempt_at") where "status" <> 'disabled';
+
+create index "connection_syncs_due_idx" on "better_supabase"."connection_syncs" ("next_attempt_at")
+  where "status" <> 'disabled';
+
 create index "connection_syncs_tenant_idx" on "better_supabase"."connection_syncs" ("tenant_id");
-alter table "better_supabase"."connection_syncs" enable row level security;
+
+alter table "better_supabase"."connection_syncs"
+  enable row level security;
+
 revoke all on "better_supabase"."connection_syncs" from public, anon, authenticated;
+
 grant select on "better_supabase"."connection_syncs" to authenticated;
+
 grant all on "better_supabase"."connection_syncs" to service_role;
+
 create policy bsb_connection_syncs_read on "better_supabase"."connection_syncs"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists (select 1 from "better_supabase"."connections" own where own."id" = "connection_id" and own."user_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists
+    (select 1 from "better_supabase"."connections" own
+    where own."id" = "connection_id" and own."user_id" = (select auth.uid())));
 
 -- Which local record an external item became: one row per connection,
 -- resource and external id, with the provider's etag (or a content hash) the
 -- record was last written from, so a sync applies only what changed.
 create table "better_supabase"."connection_mappings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "connection_id" uuid not null references "better_supabase"."connections" ("id") on delete cascade,
-  "resource" text not null default '',
-  "external_id" text not null constraint bsb_connection_mappings_external_id_check check (length("external_id") >= 1 and length("external_id") <= 1024),
-  "subject_type" text,
-  "subject_id" text,
-  "etag" text constraint bsb_connection_mappings_etag_check check ("etag" is null or length("etag") <= 1024),
-  "last_seen_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "connection_id" uuid        not null references "better_supabase"."connections" ("id")
+    on delete cascade,
+  "resource"      text        not null default '',
+  "external_id"   text        not null constraint bsb_connection_mappings_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 1024),
+  "subject_type"  text,
+  "subject_id"    text,
+  "etag"          text        constraint bsb_connection_mappings_etag_check
+    check ("etag" is null or length("etag") <= 1024),
+  "last_seen_at"  timestamptz not null default now(),
   -- When the provider deleted the item; the row stays so a late update of
   -- the same id is recognized.
   "removed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("connection_id", "resource", "external_id"),
   constraint bsb_connection_mappings_check check (("subject_type" is null) = ("subject_id" is null))
 );
-create index "connection_mappings_subject_idx" on "better_supabase"."connection_mappings" ("tenant_id", "subject_type", "subject_id") where "subject_id" is not null;
-alter table "better_supabase"."connection_mappings" enable row level security;
+
+create index "connection_mappings_subject_idx"
+  on "better_supabase"."connection_mappings" ("tenant_id", "subject_type", "subject_id")
+  where "subject_id" is not null;
+
+alter table "better_supabase"."connection_mappings"
+  enable row level security;
+
 revoke all on "better_supabase"."connection_mappings" from public, anon, authenticated;
+
 grant select on "better_supabase"."connection_mappings" to authenticated;
+
 grant all on "better_supabase"."connection_mappings" to service_role;
+
 create policy bsb_connection_mappings_read on "better_supabase"."connection_mappings"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists (select 1 from "better_supabase"."connections" own where own."id" = "connection_id" and own."user_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists
+    (select 1 from "better_supabase"."connections" own
+    where own."id" = "connection_id" and own."user_id" = (select auth.uid())));
 
 -- Connects an account, or updates the one with the same tenant, provider,
 -- account and user. connection: { userId, label, scopes, status,
 -- credentialRef, tokenExpiresAt, metadata, createdBy, fields }; keys left
 -- out keep their value, and fields sets the app's extra columns. The server calls it after the OAuth callback stored the token.
-create or replace function "better_supabase"."upsert_connection"(tenant uuid, provider text, account_id text, connection jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_connection" (
+  tenant     uuid,
+  provider   text,
+  account_id text,
+  connection jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item jsonb := coalesce(upsert_connection.connection, '{}'::jsonb);
@@ -199,47 +257,63 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'label', v_row."label", 'scopes', to_jsonb(v_row."scopes"), 'status', v_row."status", 'credentialRef', v_row."credential_ref", 'tokenExpiresAt', v_row."expires_at", 'lastRefreshedAt', v_row."last_refreshed_at", 'lastError', v_row."last_error", 'lastErrorAt', v_row."last_error_at", 'metadata', v_row."metadata", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_connection"(uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_connection"(uuid, text, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_connection"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."upsert_connection"(uuid, text, text, jsonb)
+  to service_role;
 
 -- One connection the caller can see, or null.
-create or replace function "better_supabase"."get_connection"(connection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_connection" (
+  connection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'provider', x."provider", 'accountId', x."account_id", 'label', x."label", 'scopes', to_jsonb(x."scopes"), 'status', x."status", 'credentialRef', x."credential_ref", 'tokenExpiresAt', x."expires_at", 'lastRefreshedAt', x."last_refreshed_at", 'lastError', x."last_error", 'lastErrorAt', x."last_error_at", 'metadata', x."metadata", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."connections" x where x."id" = get_connection.connection_id
 $$;
+
 revoke execute on function "better_supabase"."get_connection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_connection"(uuid) to authenticated, service_role;
 
 -- The tenant's connections the caller can see: all of them with the read
 -- permission, else the caller's own.
-create or replace function "better_supabase"."list_connections"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_connections" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'provider', x."provider", 'accountId', x."account_id", 'label', x."label", 'scopes', to_jsonb(x."scopes"), 'status', x."status", 'credentialRef', x."credential_ref", 'tokenExpiresAt', x."expires_at", 'lastRefreshedAt', x."last_refreshed_at", 'lastError', x."last_error", 'lastErrorAt', x."last_error_at", 'metadata', x."metadata", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."provider", x."account_id", x."id"), '[]'::jsonb)
   from "better_supabase"."connections" x where x."tenant_id" = list_connections.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_connections"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_connections"(uuid) to authenticated, service_role;
 
 -- Disconnects an account: deletes the row with its sync state and mappings
 -- and returns it, so the caller revokes its credential_ref through the
 -- CredentialProvider. The manage permission deletes any connection of the
 -- tenant, a member their own. Null when the caller sees no such row.
-create or replace function "better_supabase"."delete_connection"(connection_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_connection" (
+  connection_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."connections"%rowtype;
@@ -271,18 +345,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'label', v_row."label", 'scopes', to_jsonb(v_row."scopes"), 'status', v_row."status", 'credentialRef', v_row."credential_ref", 'tokenExpiresAt', v_row."expires_at", 'lastRefreshedAt', v_row."last_refreshed_at", 'lastError', v_row."last_error", 'lastErrorAt', v_row."last_error_at", 'metadata', v_row."metadata", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_connection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_connection"(uuid) to authenticated, service_role;
 
 -- Claims the refresh of a connection's token for lease_seconds, so one worker
 -- refreshes at a time. Returns the connection with the claim, or null when
 -- another worker holds the lease or the connection is not active.
-create or replace function "better_supabase"."claim_connection_refresh"(connection_id uuid, lease_seconds integer default 60)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_connection_refresh" (
+  connection_id uuid,
+  lease_seconds integer default 60
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."connections"%rowtype;
@@ -303,18 +382,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'label', v_row."label", 'scopes', to_jsonb(v_row."scopes"), 'status', v_row."status", 'credentialRef', v_row."credential_ref", 'tokenExpiresAt', v_row."expires_at", 'lastRefreshedAt', v_row."last_refreshed_at", 'lastError', v_row."last_error", 'lastErrorAt', v_row."last_error_at", 'metadata', v_row."metadata", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('claim', v_row."refresh_claim");
 end;
 $$;
-revoke execute on function "better_supabase"."claim_connection_refresh"(uuid, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_connection_refresh"(uuid, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_connection_refresh"(uuid, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_connection_refresh"(uuid, integer)
+  to service_role;
 
 -- Ends a claimed refresh that worked: the new expiry, and the new
 -- credential_ref when the provider rotated it. False when the claim is no
 -- longer the connection's (the lease ran out and another worker took it).
-create or replace function "better_supabase"."complete_connection_refresh"(connection_id uuid, claim uuid, expires_at timestamptz, credential_ref jsonb default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_connection_refresh" (
+  connection_id  uuid,
+  claim          uuid,
+  expires_at     timestamptz,
+  credential_ref jsonb       default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   update "better_supabase"."connections" x set
@@ -330,18 +420,29 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb)
+  to service_role;
 
 -- Ends a claimed refresh that failed. reauthorize: the provider refused the
 -- grant (OAuth invalid_grant), so the connection waits for a person to
 -- connect it again and records connection.updated.
-create or replace function "better_supabase"."fail_connection_refresh"(connection_id uuid, claim uuid, error text, reauthorize boolean default false)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_connection_refresh" (
+  connection_id uuid,
+  claim         uuid,
+  error         text,
+  reauthorize   boolean default false
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."connections"%rowtype;
@@ -373,18 +474,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."fail_connection_refresh"(uuid, uuid, text, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."fail_connection_refresh"(uuid, uuid, text, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."fail_connection_refresh"(uuid, uuid, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."fail_connection_refresh"(uuid, uuid, text, boolean)
+  to service_role;
 
 -- Active connections whose token expires within within_seconds and whose
 -- refresh no worker holds, soonest first.
-create or replace function "better_supabase"."due_connection_refreshes"(within_seconds integer default 300, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_connection_refreshes" (
+  within_seconds integer default 300,
+  max_rows       integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'provider', x."provider", 'accountId', x."account_id", 'label', x."label", 'scopes', to_jsonb(x."scopes"), 'status', x."status", 'credentialRef', x."credential_ref", 'tokenExpiresAt', x."expires_at", 'lastRefreshedAt', x."last_refreshed_at", 'lastError', x."last_error", 'lastErrorAt', x."last_error_at", 'metadata', x."metadata", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."expires_at"), '[]'::jsonb)
   from (
     select * from "better_supabase"."connections" y
@@ -395,19 +505,32 @@ as $$
     limit least(greatest(coalesce(due_connection_refreshes.max_rows, 100), 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."due_connection_refreshes"(integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."due_connection_refreshes"(integer, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."due_connection_refreshes"(integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."due_connection_refreshes"(integer, integer)
+  to service_role;
 
 -- Claims a run of one resource's sync for lease_seconds, creating its state
 -- on first use. Returns the state with the claim, or null when another
 -- worker holds the lease, the sync is disabled, its backoff has not passed
 -- (unless force) or the connection is not active.
-create or replace function "better_supabase"."claim_connection_sync"(connection_id uuid, resource text, target_type text default null, target_id text default null, lease_seconds integer default 300, force boolean default false)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_connection_sync" (
+  connection_id uuid,
+  resource      text,
+  target_type   text    default null,
+  target_id     text    default null,
+  lease_seconds integer default 300,
+  force         boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -443,18 +566,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'connectionId', v_row."connection_id", 'resource', v_row."resource", 'targetType', v_row."target_type", 'targetId', v_row."target_id", 'cursor', v_row."cursor", 'fullResync', v_row."full_resync", 'status', v_row."status", 'lastRunAt', v_row."last_run_at", 'lastSuccessAt', v_row."last_success_at", 'lastError', v_row."last_error", 'lastErrorAt', v_row."last_error_at", 'failures', v_row."failures", 'nextAttemptAt', v_row."next_attempt_at", 'disabledAt', v_row."disabled_at") || jsonb_build_object('claim', v_row."claim");
 end;
 $$;
-revoke execute on function "better_supabase"."claim_connection_sync"(uuid, text, text, text, integer, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_connection_sync"(uuid, text, text, text, integer, boolean) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_connection_sync"(uuid, text, text, text, integer, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_connection_sync"(uuid, text, text, text, integer, boolean)
+  to service_role;
 
 -- Ends a claimed run that worked: stores the provider's new cursor, clears the
 -- full resync flag and the failures, and schedules the next run at next_at
 -- (default now). False when the claim is no longer the sync's.
-create or replace function "better_supabase"."complete_connection_sync"(sync_id uuid, claim uuid, cursor text, next_at timestamptz default null)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_connection_sync" (
+  sync_id uuid,
+  claim   uuid,
+  cursor  text,
+  next_at timestamptz default null
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   update "better_supabase"."connection_syncs" x set
@@ -473,8 +607,14 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."complete_connection_sync"(uuid, uuid, text, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_connection_sync"(uuid, uuid, text, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."complete_connection_sync"(uuid, uuid, text, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."complete_connection_sync"(uuid, uuid, text, timestamptz)
+  to service_role;
 
 -- Ends a claimed run that failed. The next attempt waits base_seconds times
 -- two to the power of the failures so far, at most max_seconds; after
@@ -482,12 +622,20 @@ grant execute on function "better_supabase"."complete_connection_sync"(uuid, uui
 -- provider dropped the cursor (Google answers 410 Gone), so the next run lists
 -- everything again. Returns { failures, nextAttemptAt, disabled }, or null
 -- when the claim is no longer the sync's.
-create or replace function "better_supabase"."fail_connection_sync"(sync_id uuid, claim uuid, error text, full_resync boolean default false, max_failures integer default 8, base_seconds integer default 60, max_seconds integer default 21600)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fail_connection_sync" (
+  sync_id      uuid,
+  claim        uuid,
+  error        text,
+  full_resync  boolean default false,
+  max_failures integer default 8,
+  base_seconds integer default 60,
+  max_seconds  integer default 21600
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."connection_syncs"%rowtype;
@@ -516,17 +664,28 @@ begin
   return jsonb_build_object('failures', v_row."failures", 'nextAttemptAt', v_row."next_attempt_at", 'disabled', v_row."status" = 'disabled');
 end;
 $$;
-revoke execute on function "better_supabase"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer)
+  to service_role;
 
 -- Starts a failing or disabled sync again now, with the manage permission.
 -- full_resync drops the cursor so the next run lists everything.
-create or replace function "better_supabase"."reset_connection_sync"(sync_id uuid, full_resync boolean default false)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reset_connection_sync" (
+  sync_id     uuid,
+  full_resync boolean default false
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -553,32 +712,46 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."reset_connection_sync"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."reset_connection_sync"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reset_connection_sync"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reset_connection_sync"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The sync state of a connection's resources the caller can see.
-create or replace function "better_supabase"."list_connection_syncs"(connection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_connection_syncs" (
+  connection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'connectionId', x."connection_id", 'resource', x."resource", 'targetType', x."target_type", 'targetId', x."target_id", 'cursor', x."cursor", 'fullResync', x."full_resync", 'status', x."status", 'lastRunAt', x."last_run_at", 'lastSuccessAt', x."last_success_at", 'lastError', x."last_error", 'lastErrorAt', x."last_error_at", 'failures', x."failures", 'nextAttemptAt', x."next_attempt_at", 'disabledAt', x."disabled_at") order by x."resource"), '[]'::jsonb)
   from "better_supabase"."connection_syncs" x where x."connection_id" = list_connection_syncs.connection_id
 $$;
+
 revoke execute on function "better_supabase"."list_connection_syncs"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_connection_syncs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_connection_syncs"(uuid)
+  to authenticated, service_role;
 
 -- Syncs whose next attempt is due, not disabled, unleased and of an active
 -- connection, the longest waiting first, with the connection's provider.
-create or replace function "better_supabase"."due_connection_syncs"(max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_connection_syncs" (
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'connectionId', x."connection_id", 'resource', x."resource", 'targetType', x."target_type", 'targetId', x."target_id", 'cursor', x."cursor", 'fullResync', x."full_resync", 'status', x."status", 'lastRunAt', x."last_run_at", 'lastSuccessAt', x."last_success_at", 'lastError', x."last_error", 'lastErrorAt', x."last_error_at", 'failures', x."failures", 'nextAttemptAt', x."next_attempt_at", 'disabledAt', x."disabled_at") || jsonb_build_object('provider', x.provider) order by x."next_attempt_at"), '[]'::jsonb)
   from (
     select y.*, k."provider" as provider from "better_supabase"."connection_syncs" y
@@ -590,19 +763,27 @@ as $$
     limit least(greatest(coalesce(due_connection_syncs.max_rows, 100), 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."due_connection_syncs"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_connection_syncs"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."due_connection_syncs"(integer) to service_role;
 
 -- Of items [{ externalId, etag }], the ones a sync has to apply: no mapping
 -- yet, no local record, a deleted mapping or another etag. Each comes back
 -- with the mapping's subjectType and subjectId when there is one.
-create or replace function "better_supabase"."changed_connection_mappings"(connection_id uuid, resource text, items jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."changed_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  items         jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('externalId', i.external_id, 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'removedAt', x."removed_at") order by i.position), '[]'::jsonb)
   from (
     select distinct on (e.item ->> 'externalId') e.item ->> 'externalId' as external_id, e.item ->> 'etag' as etag, e.position
@@ -617,19 +798,29 @@ as $$
   where x."id" is null or x."subject_id" is null or x."removed_at" is not null
     or x."etag" is distinct from i.etag
 $$;
-revoke execute on function "better_supabase"."changed_connection_mappings"(uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."changed_connection_mappings"(uuid, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."changed_connection_mappings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."changed_connection_mappings"(uuid, text, jsonb)
+  to service_role;
 
 -- Records what a sync applied: items [{ externalId, etag, subjectType,
 -- subjectId, deleted }]. Every item counts as seen now; the result lists the
 -- mappings that changed (new, another etag or record, deleted or back) with
 -- created and deleted flags, so a caller can tell what the batch moved.
-create or replace function "better_supabase"."upsert_connection_mappings"(connection_id uuid, resource text, items jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  items         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -683,36 +874,56 @@ begin
   return v_changed;
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_connection_mappings"(uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."upsert_connection_mappings"(uuid, text, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_connection_mappings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."upsert_connection_mappings"(uuid, text, jsonb)
+  to service_role;
 
 -- The mappings of the given external ids, deleted ones included.
-create or replace function "better_supabase"."find_connection_mappings"(connection_id uuid, resource text, external_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  external_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'removedAt', x."removed_at") order by x."external_id"), '[]'::jsonb)
   from "better_supabase"."connection_mappings" x
   where x."connection_id" = find_connection_mappings.connection_id
     and x."resource" = coalesce(find_connection_mappings.resource, '')
     and x."external_id" = any(find_connection_mappings.external_ids)
 $$;
-revoke execute on function "better_supabase"."find_connection_mappings"(uuid, text, text[]) from public, anon, authenticated;
-grant execute on function "better_supabase"."find_connection_mappings"(uuid, text, text[]) to service_role;
+
+revoke execute
+  on function "better_supabase"."find_connection_mappings"(uuid, text, text[])
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."find_connection_mappings"(uuid, text, text[])
+  to service_role;
 
 -- The live mappings a full listing did not see since seen_before: items the
 -- provider no longer has, which the caller deletes locally and then records
 -- as deleted.
-create or replace function "better_supabase"."stale_connection_mappings"(connection_id uuid, resource text, seen_before timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."stale_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  seen_before   timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('externalId', x."external_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'etag', x."etag", 'lastSeenAt', x."last_seen_at", 'removedAt', x."removed_at") order by x."external_id"), '[]'::jsonb)
   from "better_supabase"."connection_mappings" x
   where x."connection_id" = stale_connection_mappings.connection_id
@@ -720,248 +931,451 @@ as $$
     and x."removed_at" is null
     and x."last_seen_at" < stale_connection_mappings.seen_before
 $$;
-revoke execute on function "better_supabase"."stale_connection_mappings"(uuid, text, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."stale_connection_mappings"(uuid, text, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."stale_connection_mappings"(uuid, text, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."stale_connection_mappings"(uuid, text, timestamptz)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."connections" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."connections"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or "user_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or
+      "user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."connections" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."connections"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."connections" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."connections"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."connections" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."connections"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."connection_syncs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."connection_syncs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists (select 1 from "better_supabase"."connections" own where own."id" = "connection_id" and own."user_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or
+      exists (select 1 from "better_supabase"."connections" own
+      where own."id" = "connection_id" and own."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."connection_syncs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."connection_syncs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."connection_syncs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."connection_syncs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."connection_syncs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."connection_syncs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."connection_mappings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."connection_mappings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or exists (select 1 from "better_supabase"."connections" own where own."id" = "connection_id" and own."user_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('connections.read'))) or
+      exists (select 1 from "better_supabase"."connections" own
+      where own."id" = "connection_id" and own."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."connection_mappings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."connection_mappings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."connection_mappings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."connection_mappings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."connection_mappings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "connection_mappings_tenant_idx" on "better_supabase"."connection_mappings" ("tenant_id");
+create index "connection_mappings_tenant_idx"
+  on "better_supabase"."connection_mappings" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."connections"
+create trigger bsb_updated_at
+  before update on "better_supabase"."connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."connection_syncs"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."connection_syncs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."connection_mappings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."connection_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.connections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connection","event_prefix":"connection"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.connections deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connection","event_prefix":"connection"}');
 
 -- blocks.connections.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_connection"(tenant uuid, provider text, account_id text, connection jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_connection"($1, $2, $3, $4) $$;
-revoke execute on function "api"."upsert_connection"(uuid, text, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."upsert_connection" (
+  tenant     uuid,
+  provider   text,
+  account_id text,
+  connection jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_connection"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."upsert_connection"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_connection"(uuid, text, text, jsonb) to service_role;
 
-create or replace function "api"."get_connection"(connection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_connection"($1) $$;
+create or replace function "api"."get_connection" (
+  connection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_connection"($1) $$;
+
 revoke execute on function "api"."get_connection"(uuid) from public, anon;
+
 grant execute on function "api"."get_connection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_connections"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_connections"($1) $$;
+create or replace function "api"."list_connections" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_connections"($1) $$;
+
 revoke execute on function "api"."list_connections"(uuid) from public, anon;
+
 grant execute on function "api"."list_connections"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_connection"(connection_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_connection"($1) $$;
+create or replace function "api"."delete_connection" (
+  connection_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_connection"($1) $$;
+
 revoke execute on function "api"."delete_connection"(uuid) from public, anon;
+
 grant execute on function "api"."delete_connection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."claim_connection_refresh"(connection_id uuid, lease_seconds integer default 60)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_connection_refresh"($1, $2) $$;
-revoke execute on function "api"."claim_connection_refresh"(uuid, integer) from public, anon, authenticated;
+create or replace function "api"."claim_connection_refresh" (
+  connection_id uuid,
+  lease_seconds integer default 60
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_connection_refresh"($1, $2) $$;
+
+revoke execute
+  on function "api"."claim_connection_refresh"(uuid, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."claim_connection_refresh"(uuid, integer) to service_role;
 
-create or replace function "api"."complete_connection_refresh"(connection_id uuid, claim uuid, expires_at timestamptz, credential_ref jsonb default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_connection_refresh"($1, $2, $3, $4) $$;
-revoke execute on function "api"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb) from public, anon, authenticated;
-grant execute on function "api"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb) to service_role;
+create or replace function "api"."complete_connection_refresh" (
+  connection_id  uuid,
+  claim          uuid,
+  expires_at     timestamptz,
+  credential_ref jsonb       default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_connection_refresh"($1, $2, $3, $4) $$;
 
-create or replace function "api"."fail_connection_refresh"(connection_id uuid, claim uuid, error text, reauthorize boolean default false)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_connection_refresh"($1, $2, $3, $4) $$;
-revoke execute on function "api"."fail_connection_refresh"(uuid, uuid, text, boolean) from public, anon, authenticated;
+revoke execute
+  on function "api"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."complete_connection_refresh"(uuid, uuid, timestamptz, jsonb)
+  to service_role;
+
+create or replace function "api"."fail_connection_refresh" (
+  connection_id uuid,
+  claim         uuid,
+  error         text,
+  reauthorize   boolean default false
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_connection_refresh"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."fail_connection_refresh"(uuid, uuid, text, boolean)
+  from public, anon, authenticated;
+
 grant execute on function "api"."fail_connection_refresh"(uuid, uuid, text, boolean) to service_role;
 
-create or replace function "api"."due_connection_refreshes"(within_seconds integer default 300, max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_connection_refreshes"($1, $2) $$;
-revoke execute on function "api"."due_connection_refreshes"(integer, integer) from public, anon, authenticated;
+create or replace function "api"."due_connection_refreshes" (
+  within_seconds integer default 300,
+  max_rows       integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_connection_refreshes"($1, $2) $$;
+
+revoke execute
+  on function "api"."due_connection_refreshes"(integer, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."due_connection_refreshes"(integer, integer) to service_role;
 
-create or replace function "api"."claim_connection_sync"(connection_id uuid, resource text, target_type text default null, target_id text default null, lease_seconds integer default 300, force boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_connection_sync"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."claim_connection_sync"(uuid, text, text, text, integer, boolean) from public, anon, authenticated;
-grant execute on function "api"."claim_connection_sync"(uuid, text, text, text, integer, boolean) to service_role;
+create or replace function "api"."claim_connection_sync" (
+  connection_id uuid,
+  resource      text,
+  target_type   text    default null,
+  target_id     text    default null,
+  lease_seconds integer default 300,
+  force         boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_connection_sync"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."complete_connection_sync"(sync_id uuid, claim uuid, cursor text, next_at timestamptz default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_connection_sync"($1, $2, $3, $4) $$;
-revoke execute on function "api"."complete_connection_sync"(uuid, uuid, text, timestamptz) from public, anon, authenticated;
-grant execute on function "api"."complete_connection_sync"(uuid, uuid, text, timestamptz) to service_role;
+revoke execute
+  on function "api"."claim_connection_sync"(uuid, text, text, text, integer, boolean)
+  from public, anon, authenticated;
 
-create or replace function "api"."fail_connection_sync"(sync_id uuid, claim uuid, error text, full_resync boolean default false, max_failures integer default 8, base_seconds integer default 60, max_seconds integer default 21600)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fail_connection_sync"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer) from public, anon, authenticated;
-grant execute on function "api"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer) to service_role;
+grant execute
+  on function "api"."claim_connection_sync"(uuid, text, text, text, integer, boolean)
+  to service_role;
 
-create or replace function "api"."reset_connection_sync"(sync_id uuid, full_resync boolean default false)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reset_connection_sync"($1, $2) $$;
+create or replace function "api"."complete_connection_sync" (
+  sync_id uuid,
+  claim   uuid,
+  cursor  text,
+  next_at timestamptz default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_connection_sync"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."complete_connection_sync"(uuid, uuid, text, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."complete_connection_sync"(uuid, uuid, text, timestamptz)
+  to service_role;
+
+create or replace function "api"."fail_connection_sync" (
+  sync_id      uuid,
+  claim        uuid,
+  error        text,
+  full_resync  boolean default false,
+  max_failures integer default 8,
+  base_seconds integer default 60,
+  max_seconds  integer default 21600
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fail_connection_sync"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."fail_connection_sync"(uuid, uuid, text, boolean, integer, integer, integer)
+  to service_role;
+
+create or replace function "api"."reset_connection_sync" (
+  sync_id     uuid,
+  full_resync boolean default false
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reset_connection_sync"($1, $2) $$;
+
 revoke execute on function "api"."reset_connection_sync"(uuid, boolean) from public, anon;
-grant execute on function "api"."reset_connection_sync"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_connection_syncs"(connection_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_connection_syncs"($1) $$;
+grant execute
+  on function "api"."reset_connection_sync"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_connection_syncs" (
+  connection_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_connection_syncs"($1) $$;
+
 revoke execute on function "api"."list_connection_syncs"(uuid) from public, anon;
+
 grant execute on function "api"."list_connection_syncs"(uuid) to authenticated, service_role;
 
-create or replace function "api"."due_connection_syncs"(max_rows integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_connection_syncs"($1) $$;
+create or replace function "api"."due_connection_syncs" (
+  max_rows integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_connection_syncs"($1) $$;
+
 revoke execute on function "api"."due_connection_syncs"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."due_connection_syncs"(integer) to service_role;
 
-create or replace function "api"."changed_connection_mappings"(connection_id uuid, resource text, items jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."changed_connection_mappings"($1, $2, $3) $$;
-revoke execute on function "api"."changed_connection_mappings"(uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."changed_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  items         jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."changed_connection_mappings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."changed_connection_mappings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."changed_connection_mappings"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."upsert_connection_mappings"(connection_id uuid, resource text, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_connection_mappings"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_connection_mappings"(uuid, text, jsonb) from public, anon, authenticated;
+create or replace function "api"."upsert_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  items         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_connection_mappings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."upsert_connection_mappings"(uuid, text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."upsert_connection_mappings"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."find_connection_mappings"(connection_id uuid, resource text, external_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_connection_mappings"($1, $2, $3) $$;
-revoke execute on function "api"."find_connection_mappings"(uuid, text, text[]) from public, anon, authenticated;
+create or replace function "api"."find_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  external_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_connection_mappings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."find_connection_mappings"(uuid, text, text[])
+  from public, anon, authenticated;
+
 grant execute on function "api"."find_connection_mappings"(uuid, text, text[]) to service_role;
 
-create or replace function "api"."stale_connection_mappings"(connection_id uuid, resource text, seen_before timestamptz)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stale_connection_mappings"($1, $2, $3) $$;
-revoke execute on function "api"."stale_connection_mappings"(uuid, text, timestamptz) from public, anon, authenticated;
+create or replace function "api"."stale_connection_mappings" (
+  connection_id uuid,
+  resource      text,
+  seen_before   timestamptz
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stale_connection_mappings"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."stale_connection_mappings"(uuid, text, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."stale_connection_mappings"(uuid, text, timestamptz) to service_role;

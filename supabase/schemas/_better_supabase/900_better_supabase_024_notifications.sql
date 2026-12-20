@@ -1,70 +1,110 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:f85354dcefa6aa1b1bb288f50fdbd76fa09172fe6a7b313c89789bccc9990a57
+-- @bsb-hash sha256:a04b7bc6eefe28546ae6793352507e372465c3fe303d58aee72eed6db71d476f
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."notification_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "type" text not null,
-  "actor_id" uuid references auth.users (id) on delete set null,
-  "subject_type" text,
-  "subject_id" text,
-  "subject_label" text,
-  "summary" text,
-  "action_path" text,
-  "actions" jsonb,
-  "priority" text not null default 'normal',
-  "data" jsonb not null default '{}',
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid,
+  "type"            text        not null,
+  "actor_id"        uuid        references auth.users (id) on delete set null,
+  "subject_type"    text,
+  "subject_id"      text,
+  "subject_label"   text,
+  "summary"         text,
+  "action_path"     text,
+  "actions"         jsonb,
+  "priority"        text        not null default 'normal',
+  "data"            jsonb       not null default '{}',
   "idempotency_key" text,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now()
+  "created_by"      uuid        references auth.users (id) on delete set null,
+  "created_at"      timestamptz not null default now()
 );
-create unique index notification_events_key_idx on "better_supabase"."notification_events" ("idempotency_key", "tenant_id") nulls not distinct where "idempotency_key" is not null;
-create index notification_events_subject_idx on "better_supabase"."notification_events" ("subject_type", "subject_id");
+
+create unique index notification_events_key_idx
+  on "better_supabase"."notification_events" ("idempotency_key", "tenant_id") nulls not distinct
+  where "idempotency_key" is not null;
+
+create index notification_events_subject_idx
+  on "better_supabase"."notification_events" ("subject_type", "subject_id");
+
 create index notification_events_actor_idx on "better_supabase"."notification_events" ("actor_id");
-create index notification_events_created_by_idx on "better_supabase"."notification_events" ("created_by");
-create index notification_events_created_at_idx on "better_supabase"."notification_events" ("created_at");
-alter table "better_supabase"."notification_events" add constraint bsb_notification_events_priority_check
+
+create index notification_events_created_by_idx
+  on "better_supabase"."notification_events" ("created_by");
+
+create index notification_events_created_at_idx
+  on "better_supabase"."notification_events" ("created_at");
+
+alter table "better_supabase"."notification_events"
+  add constraint bsb_notification_events_priority_check
   check ("priority" in ('low', 'normal', 'high', 'urgent'));
-alter table "better_supabase"."notification_events" enable row level security;
+
+alter table "better_supabase"."notification_events"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_events" from public, anon, authenticated;
+
 grant select on "better_supabase"."notification_events" to authenticated;
+
 grant all on "better_supabase"."notification_events" to service_role;
 
 create table "better_supabase"."notification_recipients" (
-  "id" uuid primary key default gen_random_uuid(),
-  "event_id" uuid not null references "better_supabase"."notification_events" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "read_at" timestamptz,
-  "dismissed_at" timestamptz,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "event_id"      uuid        not null references "better_supabase"."notification_events" ("id")
+    on delete cascade,
+  "tenant_id"     uuid,
+  "user_id"       uuid        not null references auth.users (id) on delete cascade,
+  "read_at"       timestamptz,
+  "dismissed_at"  timestamptz,
   "snoozed_until" timestamptz,
-  "resolved_at" timestamptz,
-  "resolution" jsonb,
-  "delivered_at" timestamptz not null default now(),
-  "created_at" timestamptz not null default now(),
+  "resolved_at"   timestamptz,
+  "resolution"    jsonb,
+  "delivered_at"  timestamptz not null default now(),
+  "created_at"    timestamptz not null default now(),
   unique ("event_id", "user_id")
 );
-create index notification_recipients_inbox_idx on "better_supabase"."notification_recipients" ("user_id", "created_at" desc, "id" desc) where "dismissed_at" is null;
-create index notification_recipients_unread_idx on "better_supabase"."notification_recipients" ("user_id") where "read_at" is null and "dismissed_at" is null;
-create index notification_recipients_user_idx on "better_supabase"."notification_recipients" ("user_id");
-alter table "better_supabase"."notification_recipients" enable row level security;
+
+create index notification_recipients_inbox_idx
+  on "better_supabase"."notification_recipients" ("user_id", "created_at" desc, "id" desc)
+  where "dismissed_at" is null;
+
+create index notification_recipients_unread_idx
+  on "better_supabase"."notification_recipients" ("user_id")
+  where "read_at" is null and "dismissed_at" is null;
+
+create index notification_recipients_user_idx
+  on "better_supabase"."notification_recipients" ("user_id");
+
+alter table "better_supabase"."notification_recipients"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_recipients" from public, anon, authenticated;
+
 grant select on "better_supabase"."notification_recipients" to authenticated;
-grant update ("read_at", "dismissed_at", "snoozed_until") on "better_supabase"."notification_recipients" to authenticated;
+
+grant update ("read_at", "dismissed_at", "snoozed_until")
+  on "better_supabase"."notification_recipients"
+  to authenticated;
+
 grant all on "better_supabase"."notification_recipients" to service_role;
+
 create policy bsb_notification_recipients_read on "better_supabase"."notification_recipients"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
+
 create policy bsb_notification_recipients_update on "better_supabase"."notification_recipients"
-  for update to authenticated
+  for update
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
   with check (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
+
 create policy bsb_notification_events_read on "better_supabase"."notification_events"
-  for select to authenticated
+  for select
+  to authenticated
   using (
   exists (
     select 1 from "better_supabase"."notification_recipients" r
@@ -73,12 +113,15 @@ create policy bsb_notification_events_read on "better_supabase"."notification_ev
   )
 );
 
-create or replace function "better_supabase"."snooze_notification"(id uuid, until timestamptz)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."snooze_notification" (
+  id    uuid,
+  until timestamptz
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -93,34 +136,55 @@ begin
   return v_count > 0;
 end;
 $$;
-revoke execute on function "better_supabase"."snooze_notification"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."snooze_notification"(uuid, timestamptz) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."snooze_notification"(uuid, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."snooze_notification"(uuid, timestamptz)
+  to authenticated, service_role;
 
 create table "better_supabase"."notification_deliveries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "recipient_id" uuid not null references "better_supabase"."notification_recipients" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "channel" text not null,
-  "status" text not null default 'pending' constraint bsb_notification_deliveries_status_check check ("status" in ('pending', 'sent', 'failed', 'skipped', 'held', 'digested')),
-  "provider" text,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "recipient_id"        uuid        not null
+    references "better_supabase"."notification_recipients" ("id") on delete cascade,
+  "tenant_id"           uuid,
+  "channel"             text        not null,
+  "status"              text        not null default 'pending'
+    constraint bsb_notification_deliveries_status_check
+    check ("status" in ('pending', 'sent', 'failed', 'skipped', 'held', 'digested')),
+  "provider"            text,
   "provider_message_id" text,
-  "error" text,
-  "attempts" integer not null default 0,
-  "attempted_at" timestamptz,
-  "next_attempt_at" timestamptz not null default now(),
-  "delivered_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "error"               text,
+  "attempts"            integer     not null default 0,
+  "attempted_at"        timestamptz,
+  "next_attempt_at"     timestamptz not null default now(),
+  "delivered_at"        timestamptz,
+  "created_at"          timestamptz not null default now(),
   unique ("recipient_id", "channel")
 );
-create index notification_deliveries_pending_idx on "better_supabase"."notification_deliveries" ("channel", "created_at") where "status" = 'pending';
-create index notification_deliveries_leased_idx on "better_supabase"."notification_deliveries" ("channel", "attempted_at") where "status" = 'pending' and "attempted_at" is not null;
-alter table "better_supabase"."notification_deliveries" enable row level security;
+
+create index notification_deliveries_pending_idx
+  on "better_supabase"."notification_deliveries" ("channel", "created_at")
+  where "status" = 'pending';
+
+create index notification_deliveries_leased_idx
+  on "better_supabase"."notification_deliveries" ("channel", "attempted_at")
+  where "status" = 'pending' and "attempted_at" is not null;
+
+alter table "better_supabase"."notification_deliveries"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_deliveries" from public, anon, authenticated;
+
 grant select on "better_supabase"."notification_deliveries" to authenticated;
+
 grant all on "better_supabase"."notification_deliveries" to service_role;
+
 create policy bsb_notification_deliveries_read on "better_supabase"."notification_deliveries"
-  for select to authenticated
+  for select
+  to authenticated
   using (
   exists (
     select 1 from "better_supabase"."notification_recipients" r
@@ -130,116 +194,219 @@ create policy bsb_notification_deliveries_read on "better_supabase"."notificatio
 );
 
 create table "better_supabase"."notification_subscriptions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "level" text not null default 'participating' constraint bsb_notification_subscriptions_level_check check ("level" in ('participating', 'all', 'ignore')),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid,
+  "user_id"      uuid        not null references auth.users (id) on delete cascade,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "level"        text        not null default 'participating'
+    constraint bsb_notification_subscriptions_level_check
+    check ("level" in ('participating', 'all', 'ignore')),
+  "created_at"   timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "user_id", "subject_type", "subject_id")
 );
-create index notification_subscriptions_user_idx on "better_supabase"."notification_subscriptions" ("user_id");
-create index notification_subscriptions_subject_idx on "better_supabase"."notification_subscriptions" ("tenant_id", "subject_type", "subject_id");
-alter table "better_supabase"."notification_subscriptions" add column "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "better_supabase"."notification_subscriptions"
+
+create index notification_subscriptions_user_idx
+  on "better_supabase"."notification_subscriptions" ("user_id");
+
+create index notification_subscriptions_subject_idx
+  on "better_supabase"."notification_subscriptions" ("tenant_id", "subject_type", "subject_id");
+
+alter table "better_supabase"."notification_subscriptions"
+  add column "updated_at" timestamptz not null default now();
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."notification_subscriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "better_supabase"."notification_subscriptions" enable row level security;
+
+alter table "better_supabase"."notification_subscriptions"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_subscriptions" from public, anon, authenticated;
-grant select, insert, update, delete on "better_supabase"."notification_subscriptions" to authenticated;
+
+grant select, insert, update, delete
+  on "better_supabase"."notification_subscriptions"
+  to authenticated;
+
 grant all on "better_supabase"."notification_subscriptions" to service_role;
-create policy "bsb_notification_subscriptions_own_read" on "better_supabase"."notification_subscriptions"
-  for select to authenticated
+
+create policy "bsb_notification_subscriptions_own_read"
+  on "better_supabase"."notification_subscriptions"
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
-create policy "bsb_notification_subscriptions_own_insert" on "better_supabase"."notification_subscriptions"
-  for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
-create policy "bsb_notification_subscriptions_own_update" on "better_supabase"."notification_subscriptions"
-  for update to authenticated
+
+create policy "bsb_notification_subscriptions_own_insert"
+  on "better_supabase"."notification_subscriptions"
+  for insert
+  to authenticated
+  with
+    check
+    (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('notifications.read'))))) and
+    (select better_supabase.actor_may_write()));
+
+create policy "bsb_notification_subscriptions_own_update"
+  on "better_supabase"."notification_subscriptions"
+  for update
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
-create policy "bsb_notification_subscriptions_own_delete" on "better_supabase"."notification_subscriptions"
-  for delete to authenticated
+  with
+    check
+    (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('notifications.read'))))) and
+    (select better_supabase.actor_may_write()));
+
+create policy "bsb_notification_subscriptions_own_delete"
+  on "better_supabase"."notification_subscriptions"
+  for delete
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 
 create table "better_supabase"."notification_preferences" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid,
-  "type" text not null,
-  "channel" text not null,
-  "enabled" boolean not null default true,
-  "cadence" text not null default 'immediate' constraint bsb_notification_preferences_cadence_check check ("cadence" in ('immediate', 'daily', 'weekly', 'off')),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "user_id"    uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"  uuid,
+  "type"       text        not null,
+  "channel"    text        not null,
+  "enabled"    boolean     not null default true,
+  "cadence"    text        not null default 'immediate'
+    constraint bsb_notification_preferences_cadence_check
+    check ("cadence" in ('immediate', 'daily', 'weekly', 'off')),
   "created_at" timestamptz not null default now(),
   unique nulls not distinct ("user_id", "tenant_id", "type", "channel")
 );
-alter table "better_supabase"."notification_preferences" add column "updated_at" timestamptz not null default now();
-create trigger bsb_updated_at before update on "better_supabase"."notification_preferences"
+
+alter table "better_supabase"."notification_preferences"
+  add column "updated_at" timestamptz not null default now();
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."notification_preferences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "better_supabase"."notification_preferences" enable row level security;
+
+alter table "better_supabase"."notification_preferences"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_preferences" from public, anon, authenticated;
-grant select, insert, update, delete on "better_supabase"."notification_preferences" to authenticated;
+
+grant select, insert, update, delete
+  on "better_supabase"."notification_preferences"
+  to authenticated;
+
 grant all on "better_supabase"."notification_preferences" to service_role;
-create policy "bsb_notification_preferences_own_read" on "better_supabase"."notification_preferences"
-  for select to authenticated
+
+create policy "bsb_notification_preferences_own_read"
+  on "better_supabase"."notification_preferences"
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
-create policy "bsb_notification_preferences_own_insert" on "better_supabase"."notification_preferences"
-  for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
-create policy "bsb_notification_preferences_own_update" on "better_supabase"."notification_preferences"
-  for update to authenticated
+
+create policy "bsb_notification_preferences_own_insert"
+  on "better_supabase"."notification_preferences"
+  for insert
+  to authenticated
+  with
+    check
+    (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('notifications.read'))))) and
+    (select better_supabase.actor_may_write()));
+
+create policy "bsb_notification_preferences_own_update"
+  on "better_supabase"."notification_preferences"
+  for update
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
-create policy "bsb_notification_preferences_own_delete" on "better_supabase"."notification_preferences"
-  for delete to authenticated
+  with
+    check
+    (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('notifications.read'))))) and
+    (select better_supabase.actor_may_write()));
+
+create policy "bsb_notification_preferences_own_delete"
+  on "better_supabase"."notification_preferences"
+  for delete
+  to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 
 create table "better_supabase"."notification_suppressions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "channel" text not null default 'email',
-  "address" text not null constraint bsb_notification_suppressions_address_check check ("address" = lower("address")),
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "reason" text not null constraint bsb_notification_suppressions_reason_check check ("reason" in ('bounce', 'complaint', 'manual')),
-  "provider" text,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "channel"           text        not null default 'email',
+  "address"           text        not null constraint bsb_notification_suppressions_address_check
+    check ("address" = lower("address")),
+  "user_id"           uuid        references auth.users (id) on delete cascade,
+  "reason"            text        not null constraint bsb_notification_suppressions_reason_check
+    check ("reason" in ('bounce', 'complaint', 'manual')),
+  "provider"          text,
   "provider_event_id" text,
-  "detail" jsonb not null default '{}',
-  "created_at" timestamptz not null default now(),
+  "detail"            jsonb       not null default '{}',
+  "created_at"        timestamptz not null default now(),
   unique ("channel", "address")
 );
-create index notification_suppressions_user_idx on "better_supabase"."notification_suppressions" ("user_id");
-alter table "better_supabase"."notification_suppressions" enable row level security;
+
+create index notification_suppressions_user_idx
+  on "better_supabase"."notification_suppressions" ("user_id");
+
+alter table "better_supabase"."notification_suppressions"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_suppressions" from public, anon, authenticated;
+
 grant select on "better_supabase"."notification_suppressions" to authenticated;
+
 grant all on "better_supabase"."notification_suppressions" to service_role;
+
 create policy bsb_notification_suppressions_read on "better_supabase"."notification_suppressions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
-alter table "better_supabase"."notification_deliveries" add column "provider_status" text constraint bsb_notification_deliveries_provider_status_check check ("provider_status" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained'));
-alter table "better_supabase"."notification_deliveries" add column "provider_status_at" timestamptz;
-alter table "better_supabase"."notification_deliveries" add column "template_key" text;
-create index notification_deliveries_provider_message_idx on "better_supabase"."notification_deliveries" ("provider", "provider_message_id") where "provider_message_id" is not null;
+alter table "better_supabase"."notification_deliveries"
+  add column "provider_status" text constraint bsb_notification_deliveries_provider_status_check
+    check
+    ("provider_status" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained'));
+
+alter table "better_supabase"."notification_deliveries"
+  add column "provider_status_at" timestamptz;
+
+alter table "better_supabase"."notification_deliveries"
+  add column "template_key" text;
+
+create index notification_deliveries_provider_message_idx
+  on "better_supabase"."notification_deliveries" ("provider", "provider_message_id")
+  where "provider_message_id" is not null;
 
 create table "better_supabase"."notification_delivery_events" (
-  "id" uuid primary key default gen_random_uuid(),
-  "delivery_id" uuid not null references "better_supabase"."notification_deliveries" ("id") on delete cascade,
-  "tenant_id" uuid,
-  "kind" text not null constraint bsb_notification_delivery_events_kind_check check ("kind" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained')),
-  "provider" text,
-  "provider_event_id" text unique,
-  "occurred_at" timestamptz not null default now(),
-  "detail" jsonb not null default '{}',
-  "created_at" timestamptz not null default now()
+  "id"                uuid        primary key default gen_random_uuid(),
+  "delivery_id"       uuid        not null
+    references "better_supabase"."notification_deliveries" ("id") on delete cascade,
+  "tenant_id"         uuid,
+  "kind"              text        not null constraint bsb_notification_delivery_events_kind_check
+    check ("kind" in ('delayed', 'delivered', 'opened', 'clicked', 'bounced', 'complained')),
+  "provider"          text,
+  "provider_event_id" text        unique,
+  "occurred_at"       timestamptz not null default now(),
+  "detail"            jsonb       not null default '{}',
+  "created_at"        timestamptz not null default now()
 );
-create index notification_delivery_events_delivery_idx on "better_supabase"."notification_delivery_events" ("delivery_id", "occurred_at");
-alter table "better_supabase"."notification_delivery_events" enable row level security;
+
+create index notification_delivery_events_delivery_idx
+  on "better_supabase"."notification_delivery_events" ("delivery_id", "occurred_at");
+
+alter table "better_supabase"."notification_delivery_events"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_delivery_events" from public, anon, authenticated;
+
 grant select on "better_supabase"."notification_delivery_events" to authenticated;
+
 grant all on "better_supabase"."notification_delivery_events" to service_role;
-create policy bsb_notification_delivery_events_read on "better_supabase"."notification_delivery_events"
-  for select to authenticated
+
+create policy bsb_notification_delivery_events_read
+  on "better_supabase"."notification_delivery_events"
+  for select
+  to authenticated
   using (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -250,37 +417,55 @@ create policy bsb_notification_delivery_events_read on "better_supabase"."notifi
 -- One email of the notifications a member held back: what was folded, and how
 -- sending it went.
 create table "better_supabase"."notification_digests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid,
-  "channel" text not null,
-  "cadence" text not null constraint bsb_notification_digests_cadence_check check ("cadence" in ('daily', 'weekly')),
-  "items" jsonb not null,
-  "item_count" integer not null,
-  "status" text not null default 'pending' constraint bsb_notification_digests_status_check check ("status" in ('pending', 'sent', 'failed', 'skipped')),
-  "attempts" integer not null default 0,
-  "attempted_at" timestamptz,
-  "error" text,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "user_id"             uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"           uuid,
+  "channel"             text        not null,
+  "cadence"             text        not null constraint bsb_notification_digests_cadence_check
+    check ("cadence" in ('daily', 'weekly')),
+  "items"               jsonb       not null,
+  "item_count"          integer     not null,
+  "status"              text        not null default 'pending'
+    constraint bsb_notification_digests_status_check
+    check ("status" in ('pending', 'sent', 'failed', 'skipped')),
+  "attempts"            integer     not null default 0,
+  "attempted_at"        timestamptz,
+  "error"               text,
   "provider_message_id" text,
-  "sent_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "sent_at"             timestamptz,
+  "created_at"          timestamptz not null default now()
 );
-create index notification_digests_tenant_idx on "better_supabase"."notification_digests" ("tenant_id");
+
+create index notification_digests_tenant_idx
+  on "better_supabase"."notification_digests" ("tenant_id");
+
 create index notification_digests_user_idx on "better_supabase"."notification_digests" ("user_id");
-create index notification_digests_pending_idx on "better_supabase"."notification_digests" ("created_at") where "status" = 'pending';
-alter table "better_supabase"."notification_digests" enable row level security;
+
+create index notification_digests_pending_idx
+  on "better_supabase"."notification_digests" ("created_at")
+  where "status" = 'pending';
+
+alter table "better_supabase"."notification_digests"
+  enable row level security;
+
 revoke all on "better_supabase"."notification_digests" from public, anon, authenticated;
+
 grant all on "better_supabase"."notification_digests" to service_role;
 
 -- A member's choice for a type on a channel: the tenant's exact type, the
 -- tenant's '*', the exact type anywhere, '*' anywhere, then the channel default.
-create or replace function "better_supabase"."notification_enabled"(member uuid, tenant uuid, type text, channel text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notification_enabled" (
+  member  uuid,
+  tenant  uuid,
+  type    text,
+  channel text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select p."enabled" and p."cadence" is distinct from 'off'
     from "better_supabase"."notification_preferences" p
@@ -292,19 +477,27 @@ as $$
     limit 1
   ), case notification_enabled.channel when 'in_app' then true else false end)
 $$;
-revoke execute on function "better_supabase"."notification_enabled"(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."notification_enabled"(uuid, uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."notification_enabled"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."notification_enabled"(uuid, uuid, text, text)
+  to service_role;
 
 -- Sends one notification: the event once (per key), a recipient row per
 -- member who wants it on some channel, and a delivery per enabled channel.
 -- Clients can't insert notifications; they call this, which checks the send
 -- permission and records them as the actor.
-create or replace function "better_supabase"."send_notification"(notification jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_notification" (
+  notification jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := notification ->> 'type';
   v_tenant uuid := nullif(notification ->> 'tenant', '')::uuid;
@@ -496,23 +689,28 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."notify"(notification jsonb)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notify" (
+  notification jsonb
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$
   select ("better_supabase"."send_notification"(notification) ->> 'id')::uuid
 $$;
+
 -- send_notification for a batch in one call (the outbox sink): each
 -- element is one notification, keeps its checks and returns
 -- {"notification"} (null when nobody was left) or {"error"} in order.
-create or replace function "better_supabase"."send_notifications"(events jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_notifications" (
+  events jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   batch_event jsonb;
   results jsonb := '[]';
@@ -548,34 +746,45 @@ begin
   return results;
 end;
 $$;
+
 revoke execute on function "better_supabase"."send_notification"(jsonb) from public, anon;
-grant execute on function "better_supabase"."send_notification"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."send_notification"(jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."notify"(jsonb) from public, anon;
+
 grant execute on function "better_supabase"."notify"(jsonb) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."send_notifications"(jsonb) from public, anon;
-grant execute on function "better_supabase"."send_notifications"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."send_notifications"(jsonb)
+  to authenticated, service_role;
+
 -- The signed-in user's notifications, newest first, without dismissed ones.
 -- status: all, unread, read or unresolved. Page with the last item's
 -- created_at and id (before, before_id).
-create or replace function "better_supabase"."list_notifications"(
-  tenant uuid default null,
-  status text default 'all',
-  types text[] default null,
-  before timestamptz default null,
-  max_items integer default 50,
-  before_id uuid default null,
-  subject_types text[] default null,
-  search text default null,
-  read boolean default null,
-  resolved boolean default null,
-  dismissed boolean default false
+create or replace function "better_supabase"."list_notifications" (
+  tenant        uuid        default null,
+  status        text        default 'all',
+  types         text[]      default null,
+  before        timestamptz default null,
+  max_items     integer     default 50,
+  before_id     uuid        default null,
+  subject_types text[]      default null,
+  search        text        default null,
+  read          boolean     default null,
+  resolved      boolean     default null,
+  dismissed     boolean     default false
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_where text;
   result jsonb;
@@ -637,30 +846,30 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."notification_page"(
-  tenant uuid default null,
-  status text default 'all',
-  types text[] default null,
-  subject_types text[] default null,
-  search text default null,
-  max_items integer default 50,
-  read boolean default null,
-  resolved boolean default null,
-  dismissed boolean default false,
-  before timestamptz default null,
-  before_id uuid default null,
-  total_cap integer default 10000,
-  exclude_types text[] default null,
-  subject_ids text[] default null,
-  any_of jsonb default null,
-  order_by text default 'newest'
+create or replace function "better_supabase"."notification_page" (
+  tenant        uuid        default null,
+  status        text        default 'all',
+  types         text[]      default null,
+  subject_types text[]      default null,
+  search        text        default null,
+  max_items     integer     default 50,
+  read          boolean     default null,
+  resolved      boolean     default null,
+  dismissed     boolean     default false,
+  before        timestamptz default null,
+  before_id     uuid        default null,
+  total_cap     integer     default 10000,
+  exclude_types text[]      default null,
+  subject_ids   text[]      default null,
+  any_of        jsonb       default null,
+  order_by      text        default 'newest'
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_where text;
   v_total_where text;
@@ -798,13 +1007,17 @@ $$;
 -- Unread and, for the types in actionable, unresolved counts. Each count stops
 -- at cap (default 100, null counts every row), so a badge reads at most cap
 -- rows through the unread index however large the inbox is.
-create or replace function "better_supabase"."notification_counts"(tenant uuid default null, actionable text[] default null, cap integer default 100)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notification_counts" (
+  tenant     uuid    default null,
+  actionable text[]  default null,
+  cap        integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'unread', (
       select count(*) from (
@@ -837,13 +1050,15 @@ as $$
   ) act on true
 $$;
 
-create or replace function "better_supabase"."get_notification"(id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_notification" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', rc."id", 'event_id', ev."id", 'type', ev."type", 'data', ev."data", 'created_at', rc."created_at", 'read_at', rc."read_at", 'tenant', ev."tenant_id", 'actor_id', ev."actor_id", 'subject_type', ev."subject_type", 'subject_id', ev."subject_id", 'subject_label', ev."subject_label", 'summary', ev."summary", 'action_path', ev."action_path", 'actions', ev."actions", 'priority', ev."priority", 'resolved_at', rc."resolved_at", 'resolution', rc."resolution")
   from "better_supabase"."notification_recipients" rc
   join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
@@ -851,12 +1066,15 @@ as $$
     and rc."user_id" = auth.uid()
 $$;
 
-create or replace function "better_supabase"."mark_notifications_unread"(ids uuid[], tenant uuid default null)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_notifications_unread" (
+  ids    uuid[],
+  tenant uuid   default null
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select better_supabase.raise_actor_readonly() where not (better_supabase.actor_may_write());
 
   with rc as (
@@ -876,12 +1094,15 @@ as $$
   join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
 $$;
 
-create or replace function "better_supabase"."mark_notifications_read"(ids uuid[] default null, tenant uuid default null)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_notifications_read" (
+  ids    uuid[] default null,
+  tenant uuid   default null
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select better_supabase.raise_actor_readonly() where not (better_supabase.actor_may_write());
 
   with rc as (
@@ -906,12 +1127,14 @@ as $$
   join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
 $$;
 
-create or replace function "better_supabase"."dismiss_notifications"(ids uuid[])
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dismiss_notifications" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select better_supabase.raise_actor_readonly() where not (better_supabase.actor_may_write());
 
   with rc as (
@@ -934,12 +1157,18 @@ $$;
 -- resolved (and read), e.g. once the approval it asked for is given.
 -- resolution records how, e.g. {"action": "approve"}.
 
-create or replace function "better_supabase"."resolve_notifications"(type text, subject_type text, subject_id text, tenant uuid default null, resolution jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_notifications" (
+  type         text,
+  subject_type text,
+  subject_id   text,
+  tenant       uuid  default null,
+  resolution   jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_changed jsonb;
 begin
@@ -978,13 +1207,15 @@ $$;
 -- The public profile fields of the actors behind the caller's notifications,
 -- keyed by user id, for list({ include: ['actor'] }). Only actors of the
 -- caller's own notifications.
-create or replace function "better_supabase"."notification_actors"(ids uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notification_actors" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(pr."id"::text, jsonb_build_object('id', pr."id", 'username', pr."username", 'fullName', pr."full_name", 'firstName', pr."first_name", 'lastName', pr."last_name", 'avatar', pr."avatar_url", 'avatarPath', pr."avatar_path")), '{}')
   from "better_supabase"."profiles" pr
   where pr."id" = any(notification_actors.ids)
@@ -994,24 +1225,76 @@ as $$
       where rc."user_id" = auth.uid() and ev."actor_id" = pr."id"
     )
 $$;
-revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
-grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
-grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
-revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
-grant execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[],
+    text, boolean, boolean, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[],
+    text, boolean, boolean, boolean)
+  to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean,
+    boolean, timestamptz, uuid, integer, text[], text[], jsonb, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean,
+    boolean, timestamptz, uuid, integer, text[], text[], jsonb, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase".notification_counts(uuid, text[], integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase".notification_counts(uuid, text[], integer)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase".mark_notifications_unread(uuid[], uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase".mark_notifications_unread(uuid[], uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase".mark_notifications_read(uuid[], uuid) from public, anon;
-grant execute on function "better_supabase".mark_notifications_read(uuid[], uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase".mark_notifications_read(uuid[], uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase".dismiss_notifications(uuid[]) from public, anon;
-grant execute on function "better_supabase".dismiss_notifications(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase".dismiss_notifications(uuid[])
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase".get_notification(uuid) from public, anon;
+
 grant execute on function "better_supabase".get_notification(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase".resolve_notifications(text, text, text, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase".resolve_notifications(text, text, text, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase".resolve_notifications(text, text, text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase".resolve_notifications(text, text, text, uuid, jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase".notification_actors(uuid[]) from public, anon;
-grant execute on function "better_supabase".notification_actors(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase".notification_actors(uuid[])
+  to authenticated, service_role;
 
 -- Watches (all), follows (participating) or ignores a subject; a null level
 -- removes the choice. The service can set it for another member. With
@@ -1019,12 +1302,19 @@ grant execute on function "better_supabase".notification_actors(uuid[]) to authe
 -- sender (the send permission in the tenant) may set it for another member,
 -- to make the author or an assignee follow without overriding their choice.
 
-create or replace function "better_supabase"."set_notification_subscription"(subject_type text, subject_id text, level text, tenant uuid default null, member uuid default null, if_absent boolean default false)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_notification_subscription" (
+  subject_type text,
+  subject_id   text,
+  level        text,
+  tenant       uuid    default null,
+  member       uuid    default null,
+  if_absent    boolean default false
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := coalesce(set_notification_subscription.member, auth.uid());
 begin
@@ -1069,19 +1359,33 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
 -- everywhere (tenant null); a null enabled removes the choice. The service
 -- sets it for another member, such as a one-click unsubscribe (RFC 8058).
 
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_notification_preference" (
+  type    text,
+  channel text,
+  enabled boolean,
+  tenant  uuid    default null,
+  member  uuid    default null
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
@@ -1109,16 +1413,26 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_notification_subscriptions" (
+  tenant       uuid default null,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'subject_type', s."subject_type",
     'subject_id', s."subject_id",
@@ -1132,16 +1446,24 @@ as $$
     and (list_notification_subscriptions.subject_type is null or s."subject_type" = list_notification_subscriptions.subject_type)
     and (list_notification_subscriptions.subject_id is null or s."subject_id" = list_notification_subscriptions.subject_id)
 $$;
-revoke execute on function "better_supabase"."list_notification_subscriptions"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_notification_subscriptions"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_notification_preferences"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."list_notification_subscriptions"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_notification_subscriptions"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_notification_preferences" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'type', p."type",
     'channel', p."channel",
@@ -1153,16 +1475,26 @@ as $$
   where p."user_id" = auth.uid()
     and (list_notification_preferences.tenant is null or p."tenant_id" is null or p."tenant_id" = list_notification_preferences.tenant)
 $$;
+
 revoke execute on function "better_supabase"."list_notification_preferences"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_notification_preferences"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_notification_preferences"(uuid)
+  to authenticated, service_role;
+
 -- Leases up to max_items due deliveries of one channel and returns them
 -- with the notification and the recipient's email, for a NotificationChannel.
-create or replace function "better_supabase"."claim_notification_deliveries"(channel text, max_items integer default 50, lease interval default '5 minutes', max_attempts integer default 5)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_notification_deliveries" (
+  channel      text,
+  max_items    integer  default 50,
+  lease        interval default '5 minutes',
+  max_attempts integer  default 5
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   claimed jsonb;
 begin
@@ -1212,12 +1544,20 @@ $$;
 -- waits a random time up to 30 seconds, doubling per attempt to an hour,
 -- and after max_attempts the delivery is failed instead. template_key
 -- names the template the channel composed, for list_subject_deliveries.
-create or replace function "better_supabase"."complete_notification_delivery"(delivery uuid, status text, provider text default null, provider_message_id text default null, error text default null, max_attempts integer default 5, template_key text default null)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_notification_delivery" (
+  delivery            uuid,
+  status              text,
+  provider            text    default null,
+  provider_message_id text    default null,
+  error               text    default null,
+  max_attempts        integer default 5,
+  template_key        text    default null
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text := complete_notification_delivery.status;
 begin
@@ -1244,20 +1584,39 @@ begin
   return v_status;
 end;
 $$;
-revoke execute on function "better_supabase"."claim_notification_deliveries"(text, integer, interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_notification_deliveries"(text, integer, interval, integer) to service_role;
-revoke execute on function "better_supabase"."complete_notification_delivery"(uuid, text, text, text, text, integer, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_notification_delivery"(uuid, text, text, text, text, integer, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_notification_deliveries"(text, integer, interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_notification_deliveries"(text, integer, interval, integer)
+  to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."complete_notification_delivery"(uuid, text, text, text, text, integer, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."complete_notification_delivery"(uuid, text, text, text, text, integer, text)
+  to service_role;
 
 -- How a member wants a type on a channel: immediate, daily, weekly or off,
 -- chosen the way notification_enabled chooses, immediate when nothing is set.
-create or replace function "better_supabase"."notification_cadence"(member uuid, tenant uuid, type text, channel text)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."notification_cadence" (
+  member  uuid,
+  tenant  uuid,
+  type    text,
+  channel text
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select p."cadence" from "better_supabase"."notification_preferences" p
     where p."user_id" = notification_cadence.member
@@ -1268,17 +1627,28 @@ as $$
     limit 1
   ), 'immediate')
 $$;
-revoke execute on function "better_supabase"."notification_cadence"(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."notification_cadence"(uuid, uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."notification_cadence"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."notification_cadence"(uuid, uuid, text, text)
+  to service_role;
 
 -- Sets how often a type on a channel reaches the caller: immediate, daily,
 -- weekly or off, for one organization or everywhere (tenant null).
-create or replace function "better_supabase"."set_notification_cadence"(type text, channel text, cadence text, tenant uuid default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_notification_cadence" (
+  type    text,
+  channel text,
+  cadence text,
+  tenant  uuid default null
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1299,18 +1669,26 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_cadence"(text, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_cadence"(text, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_notification_cadence"(text, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_notification_cadence"(text, text, text, uuid)
+  to authenticated, service_role;
 
 -- Folds each member's held deliveries into one pending digest per channel once
 -- the oldest of them is a day (daily) or a week (weekly) old. Returns how many
 -- digests and deliveries it folded. The 'digest_run' housekeeping job.
-create or replace function "better_supabase"."run_notification_digests"(max_digests integer default 100)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_notification_digests" (
+  max_digests integer default 100
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_group record;
   v_ids uuid[];
@@ -1356,17 +1734,25 @@ begin
   return jsonb_build_object('digests', v_digests, 'items', v_items);
 end;
 $$;
-revoke execute on function "better_supabase"."run_notification_digests"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_notification_digests"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_notification_digests"(integer) to service_role;
 
 -- Leases up to max_items pending digests with the recipient's email, for a
 -- sender that mails each one.
-create or replace function "better_supabase"."claim_notification_digests"(max_items integer default 50, lease interval default '5 minutes', max_attempts integer default 5)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_notification_digests" (
+  max_items    integer  default 50,
+  lease        interval default '5 minutes',
+  max_attempts integer  default 5
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   claimed jsonb;
 begin
@@ -1401,12 +1787,18 @@ end;
 $$;
 
 -- Records how sending a digest went: sent, failed, skipped, or pending to retry.
-create or replace function "better_supabase"."complete_notification_digest"(digest uuid, status text, provider_message_id text default null, error text default null, max_attempts integer default 5)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_notification_digest" (
+  digest              uuid,
+  status              text,
+  provider_message_id text    default null,
+  error               text    default null,
+  max_attempts        integer default 5
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_outcome text := complete_notification_digest.status;
 begin
@@ -1429,19 +1821,38 @@ begin
   return v_outcome;
 end;
 $$;
-revoke execute on function "better_supabase"."claim_notification_digests"(integer, interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."claim_notification_digests"(integer, interval, integer) to service_role;
-revoke execute on function "better_supabase"."complete_notification_digest"(uuid, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."complete_notification_digest"(uuid, text, text, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."claim_notification_digests"(integer, interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."claim_notification_digests"(integer, interval, integer)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."complete_notification_digest"(uuid, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."complete_notification_digest"(uuid, text, text, text, integer)
+  to service_role;
 
 -- Stops a channel from sending to an address after a bounce, a complaint
 -- or by hand. The first suppression wins; returns whether it is new.
-create or replace function "better_supabase"."suppress_notification_address"(address text, reason text, channel text default 'email', provider text default null, provider_event_id text default null, detail jsonb default '{}')
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."suppress_notification_address" (
+  address           text,
+  reason            text,
+  channel           text  default 'email',
+  provider          text  default null,
+  provider_event_id text  default null,
+  detail            jsonb default '{}'
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_address text := lower(btrim(suppress_notification_address.address));
@@ -1466,15 +1877,24 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."suppress_notification_address"(text, text, text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."suppress_notification_address"(text, text, text, text, text, jsonb) to service_role;
 
-create or replace function "better_supabase"."unsuppress_notification_address"(address text, channel text default 'email')
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."suppress_notification_address"(text, text, text, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."suppress_notification_address"(text, text, text, text, text, jsonb)
+  to service_role;
+
+create or replace function "better_supabase"."unsuppress_notification_address" (
+  address text,
+  channel text default 'email'
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from "better_supabase"."notification_suppressions" s
   where s."channel" = coalesce(unsuppress_notification_address.channel, 'email')
@@ -1482,16 +1902,24 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."unsuppress_notification_address"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."unsuppress_notification_address"(text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."unsuppress_notification_address"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."unsuppress_notification_address"(text, text)
+  to service_role;
 
 -- The caller's suppressions, newest first; the service sees every row.
-create or replace function "better_supabase"."list_notification_suppressions"(max_items integer default 50)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_notification_suppressions" (
+  max_items integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'channel', s."channel",
     'address', s."address",
@@ -1507,20 +1935,34 @@ as $$
     limit least(greatest(coalesce(max_items, 50), 1), 200)
   ) s
 $$;
-revoke execute on function "better_supabase"."list_notification_suppressions"(integer) from public, anon;
-grant execute on function "better_supabase"."list_notification_suppressions"(integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_notification_suppressions"(integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_notification_suppressions"(integer)
+  to authenticated, service_role;
 
 -- Records what a provider reported about a sent message (a webhook): finds
 -- the delivery by the provider's message id, stores the event once per
 -- provider event id, moves provider_status forward, suppresses the
 -- recipient's address on a bounce or a complaint (unless suppress is
 -- false), and writes notification.<kind>. Null when no delivery matches.
-create or replace function "better_supabase"."record_delivery_event"(provider text, provider_message_id text, kind text, provider_event_id text default null, occurred_at timestamptz default null, detail jsonb default '{}', suppress boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_delivery_event" (
+  provider            text,
+  provider_message_id text,
+  kind                text,
+  provider_event_id   text        default null,
+  occurred_at         timestamptz default null,
+  detail              jsonb       default '{}',
+  suppress            boolean     default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_kind text := record_delivery_event.kind;
@@ -1607,19 +2049,32 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean)
+  to service_role;
 
 -- The deliveries of the notifications about one record, newest first, each
 -- with its provider events: for a record's "emails sent" panel. The service
 -- reads every tenant's; a member needs the send permission in tenant.
-create or replace function "better_supabase"."list_subject_deliveries"(subject_type text, subject_id text, tenant uuid default null, max_items integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_subject_deliveries" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid    default null,
+  max_items    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or (list_subject_deliveries.tenant is not null and coalesce(better_supabase.member_can(auth.uid(), list_subject_deliveries.tenant, 'notifications.send'), false))) then
     raise exception 'Not allowed to read this record''s deliveries' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
@@ -1644,17 +2099,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_subject_deliveries"(text, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_subject_deliveries"(text, text, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_subject_deliveries"(text, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subject_deliveries"(text, text, uuid, integer)
+  to authenticated, service_role;
 
 -- Deletes up to batch notifications past their retention, with their recipients
 -- and deliveries, and returns how many. Run it until it returns less than batch.
-create or replace function "better_supabase"."purge_notifications"(older_than interval default '90 days', batch integer default 10000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_notifications" (
+  older_than interval default '90 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare v_purged integer;
 begin
   delete from "better_supabase"."notification_events"
@@ -1670,17 +2134,21 @@ begin
   return v_purged;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_notifications"(interval, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_notifications"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_notifications"(interval, integer) to service_role;
 
 -- Tells the recipient's private topic that a notification arrived or changed.
 -- The payload carries ids only; the client reads the row through RLS.
 create or replace function "better_supabase"."broadcast_notification"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform realtime.send(
     jsonb_build_object('id', new."id", 'event_id', new."event_id", 'operation', lower(tg_op), 'tenant', new."tenant_id"),
@@ -1691,23 +2159,39 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."broadcast_notification"() from public, anon, authenticated;
-create trigger "bsb_notification_broadcast" after insert on "better_supabase"."notification_recipients"
-  for each row execute function "better_supabase"."broadcast_notification"();
-create trigger "bsb_notification_broadcast_update" after update of "read_at", "dismissed_at", "resolved_at" on "better_supabase"."notification_recipients"
-  for each row when (old."read_at" is distinct from new."read_at" or old."dismissed_at" is distinct from new."dismissed_at" or old."resolved_at" is distinct from new."resolved_at")
+
+revoke execute
+  on function "better_supabase"."broadcast_notification"()
+  from public, anon, authenticated;
+
+create trigger "bsb_notification_broadcast"
+  after insert on "better_supabase"."notification_recipients"
+  for each row
   execute function "better_supabase"."broadcast_notification"();
+
+create trigger "bsb_notification_broadcast_update"
+  after update of "read_at",
+    "dismissed_at", "resolved_at" on "better_supabase"."notification_recipients"
+  for each row
+  when
+    (old."read_at" is distinct from new."read_at" or old."dismissed_at" is distinct from
+    new."dismissed_at" or old."resolved_at" is distinct from new."resolved_at")
+  execute function "better_supabase"."broadcast_notification"();
+
 create policy bsb_notifications_receive on realtime.messages
-  for select to authenticated
-  using (realtime.messages.extension = 'broadcast' and (select realtime.topic()) ~ ('^' || 'notifications:' || (select auth.uid())::text || '$'));
+  for select
+  to authenticated
+  using
+    (realtime.messages.extension = 'broadcast' and (select realtime.topic()) ~ ('^' ||
+    'notifications:' || (select auth.uid())::text || '$'));
 
 -- on with cascade: deleting a subject row deletes its notifications rows.
 create or replace function "better_supabase"."notifications_subject_deleted_product"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product';
   v_id text := old."id"::text;
@@ -1723,17 +2207,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_product"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_product"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_product_cascade"
   after delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."notifications_subject_deleted_product"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_product"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_product_variant"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'product_variant';
   v_id text := old."id"::text;
@@ -1749,17 +2238,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_product_variant"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_product_variant"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_product_variant_cascade"
   after delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."notifications_subject_deleted_product_variant"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_product_variant"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_customer"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'customer';
   v_id text := old."id"::text;
@@ -1775,17 +2269,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_customer"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_customer"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_customer_cascade"
   after delete on "public"."customers"
-  for each row execute function "better_supabase"."notifications_subject_deleted_customer"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_customer"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_organization"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'organization';
   v_id text := old."id"::text;
@@ -1801,17 +2300,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_organization"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_organization"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_organization_cascade"
   after delete on "public"."organizations"
-  for each row execute function "better_supabase"."notifications_subject_deleted_organization"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_organization"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_change_request"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'change_request';
   v_id text := old."id"::text;
@@ -1827,17 +2331,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_change_request"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_change_request"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_change_request_cascade"
   after delete on "public"."change_requests"
-  for each row execute function "better_supabase"."notifications_subject_deleted_change_request"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_change_request"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_project"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'project';
   v_id text := old."id"::text;
@@ -1853,17 +2362,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_project"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_project"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_project_cascade"
   after delete on "public"."projects"
-  for each row execute function "better_supabase"."notifications_subject_deleted_project"();
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_project"();
 
 create or replace function "better_supabase"."notifications_subject_deleted_task"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'task';
   v_id text := old."id"::text;
@@ -1879,29 +2393,41 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."notifications_subject_deleted_task"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notifications_subject_deleted_task"()
+  from public, anon, authenticated;
+
 create trigger "bsb_notifications_task_cascade"
   after delete on "public"."tasks"
-  for each row execute function "better_supabase"."notifications_subject_deleted_task"();
-
+  for each row
+  execute function "better_supabase"."notifications_subject_deleted_task"();
 
 create or replace view "api"."notification_recipients" with (security_invoker = true) as
   select * from "better_supabase"."notification_recipients";
+
 revoke all on "api"."notification_recipients" from public, anon;
+
 grant select on "api"."notification_recipients" to authenticated;
+
 grant all on "api"."notification_recipients" to service_role;
 
 create or replace view "api"."notification_preferences" with (security_invoker = true) as
   select * from "better_supabase"."notification_preferences";
+
 revoke all on "api"."notification_preferences" from public, anon;
+
 grant select, insert, update, delete on "api"."notification_preferences" to authenticated;
+
 grant all on "api"."notification_preferences" to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
@@ -1910,27 +2436,45 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
       and r."user_id" = (select auth.uid())
   ))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_events"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_events"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_events"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients"
+  as restrictive
+  for update
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
@@ -1939,11 +2483,17 @@ create policy bsb_tenant_scope_update on "better_supabase"."notification_recipie
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
@@ -1952,18 +2502,30 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
       and r."user_id" = (select auth.uid())
   ))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
@@ -1973,68 +2535,109 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
       and r."user_id" = (select auth.uid())
   ))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
+    or
+      ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions"
+  as restrictive
+  for update
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
+    or
+      ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions"
+  as restrictive
+  for delete
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
+    or
+      ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences"
+  as restrictive
+  for update
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
+    or
+      ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('notifications.read')))))
   );
-create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences"
+  as restrictive
+  for delete
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
@@ -2042,302 +2645,605 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "notification_events_tenant_idx" on "better_supabase"."notification_events" ("tenant_id");
-create index "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("tenant_id");
-create index "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("tenant_id");
-create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
-create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
+create index "notification_events_tenant_idx"
+  on "better_supabase"."notification_events" ("tenant_id");
+
+create index "notification_recipients_tenant_idx"
+  on "better_supabase"."notification_recipients" ("tenant_id");
+
+create index "notification_deliveries_tenant_idx"
+  on "better_supabase"."notification_deliveries" ("tenant_id");
+
+create index "notification_delivery_events_tenant_idx"
+  on "better_supabase"."notification_delivery_events" ("tenant_id");
+
+create index "notification_preferences_tenant_idx"
+  on "better_supabase"."notification_preferences" ("tenant_id");
 
 -- blocks.notifications.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."snooze_notification"(id uuid, until timestamptz)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."snooze_notification"($1, $2) $$;
-revoke execute on function "api"."snooze_notification"(uuid, timestamptz) from public, anon;
-grant execute on function "api"."snooze_notification"(uuid, timestamptz) to authenticated, service_role;
+create or replace function "api"."snooze_notification" (
+  id    uuid,
+  until timestamptz
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."snooze_notification"($1, $2) $$;
 
-create or replace function "api"."notification_enabled"(member uuid, tenant uuid, type text, channel text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notification_enabled"($1, $2, $3, $4) $$;
-revoke execute on function "api"."notification_enabled"(uuid, uuid, text, text) from public, anon, authenticated;
+revoke execute on function "api"."snooze_notification"(uuid, timestamptz) from public, anon;
+
+grant execute
+  on function "api"."snooze_notification"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."notification_enabled" (
+  member  uuid,
+  tenant  uuid,
+  type    text,
+  channel text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notification_enabled"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."notification_enabled"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."notification_enabled"(uuid, uuid, text, text) to service_role;
 
-create or replace function "api"."send_notification"(notification jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_notification"($1) $$;
+create or replace function "api"."send_notification" (
+  notification jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_notification"($1) $$;
+
 revoke execute on function "api"."send_notification"(jsonb) from public, anon;
+
 grant execute on function "api"."send_notification"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."notify"(notification jsonb)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify"($1) $$;
+create or replace function "api"."notify" (
+  notification jsonb
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify"($1) $$;
+
 revoke execute on function "api"."notify"(jsonb) from public, anon;
+
 grant execute on function "api"."notify"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."send_notifications"(events jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_notifications"($1) $$;
+create or replace function "api"."send_notifications" (
+  events jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_notifications"($1) $$;
+
 revoke execute on function "api"."send_notifications"(jsonb) from public, anon;
+
 grant execute on function "api"."send_notifications"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_notifications"(tenant uuid default null, status text default 'all', types text[] default null, before timestamptz default null, max_items integer default 50, before_id uuid default null, subject_types text[] default null, search text default null, read boolean default null, resolved boolean default null, dismissed boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_notifications"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
-revoke execute on function "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
-grant execute on function "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
+create or replace function "api"."list_notifications" (
+  tenant        uuid        default null,
+  status        text        default 'all',
+  types         text[]      default null,
+  before        timestamptz default null,
+  max_items     integer     default 50,
+  before_id     uuid        default null,
+  subject_types text[]      default null,
+  search        text        default null,
+  read          boolean     default null,
+  resolved      boolean     default null,
+  dismissed     boolean     default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_notifications"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
 
-create or replace function "api"."notification_page"(tenant uuid default null, status text default 'all', types text[] default null, subject_types text[] default null, search text default null, max_items integer default 50, read boolean default null, resolved boolean default null, dismissed boolean default false, before timestamptz default null, before_id uuid default null, total_cap integer default 10000, exclude_types text[] default null, subject_ids text[] default null, any_of jsonb default null, order_by text default 'newest')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notification_page"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) $$;
-revoke execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute
+  on function
+    "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text,
+    boolean, boolean, boolean)
+  from public, anon;
 
-create or replace function "api"."notification_counts"(tenant uuid default null, actionable text[] default null, cap integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notification_counts"($1, $2, $3) $$;
+grant execute
+  on function
+    "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text,
+    boolean, boolean, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."notification_page" (
+  tenant        uuid        default null,
+  status        text        default 'all',
+  types         text[]      default null,
+  subject_types text[]      default null,
+  search        text        default null,
+  max_items     integer     default 50,
+  read          boolean     default null,
+  resolved      boolean     default null,
+  dismissed     boolean     default false,
+  before        timestamptz default null,
+  before_id     uuid        default null,
+  total_cap     integer     default 10000,
+  exclude_types text[]      default null,
+  subject_ids   text[]      default null,
+  any_of        jsonb       default null,
+  order_by      text        default 'newest'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notification_page"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) $$;
+
+revoke execute
+  on function
+    "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean,
+    timestamptz, uuid, integer, text[], text[], jsonb, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean,
+    timestamptz, uuid, integer, text[], text[], jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."notification_counts" (
+  tenant     uuid    default null,
+  actionable text[]  default null,
+  cap        integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notification_counts"($1, $2, $3) $$;
+
 revoke execute on function "api"."notification_counts"(uuid, text[], integer) from public, anon;
-grant execute on function "api"."notification_counts"(uuid, text[], integer) to authenticated, service_role;
 
-create or replace function "api"."mark_notifications_unread"(ids uuid[], tenant uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_notifications_unread"($1, $2) $$;
+grant execute
+  on function "api"."notification_counts"(uuid, text[], integer)
+  to authenticated, service_role;
+
+create or replace function "api"."mark_notifications_unread" (
+  ids    uuid[],
+  tenant uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_notifications_unread"($1, $2) $$;
+
 revoke execute on function "api"."mark_notifications_unread"(uuid[], uuid) from public, anon;
-grant execute on function "api"."mark_notifications_unread"(uuid[], uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_notifications_read"(ids uuid[] default null, tenant uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_notifications_read"($1, $2) $$;
+grant execute
+  on function "api"."mark_notifications_unread"(uuid[], uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."mark_notifications_read" (
+  ids    uuid[] default null,
+  tenant uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_notifications_read"($1, $2) $$;
+
 revoke execute on function "api"."mark_notifications_read"(uuid[], uuid) from public, anon;
-grant execute on function "api"."mark_notifications_read"(uuid[], uuid) to authenticated, service_role;
 
-create or replace function "api"."dismiss_notifications"(ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."dismiss_notifications"($1) $$;
+grant execute
+  on function "api"."mark_notifications_read"(uuid[], uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."dismiss_notifications" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."dismiss_notifications"($1) $$;
+
 revoke execute on function "api"."dismiss_notifications"(uuid[]) from public, anon;
+
 grant execute on function "api"."dismiss_notifications"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."get_notification"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_notification"($1) $$;
+create or replace function "api"."get_notification" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_notification"($1) $$;
+
 revoke execute on function "api"."get_notification"(uuid) from public, anon;
+
 grant execute on function "api"."get_notification"(uuid) to authenticated, service_role;
 
-create or replace function "api"."resolve_notifications"(type text, subject_type text, subject_id text, tenant uuid default null, resolution jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_notifications"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."resolve_notifications"(text, text, text, uuid, jsonb) from public, anon;
-grant execute on function "api"."resolve_notifications"(text, text, text, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."resolve_notifications" (
+  type         text,
+  subject_type text,
+  subject_id   text,
+  tenant       uuid  default null,
+  resolution   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_notifications"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."notification_actors"(ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notification_actors"($1) $$;
+revoke execute
+  on function "api"."resolve_notifications"(text, text, text, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."resolve_notifications"(text, text, text, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."notification_actors" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notification_actors"($1) $$;
+
 revoke execute on function "api"."notification_actors"(uuid[]) from public, anon;
+
 grant execute on function "api"."notification_actors"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."set_notification_subscription"(subject_type text, subject_id text, level text, tenant uuid default null, member uuid default null, if_absent boolean default false)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_notification_subscription"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) from public, anon;
-grant execute on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."set_notification_subscription" (
+  subject_type text,
+  subject_id   text,
+  level        text,
+  tenant       uuid    default null,
+  member       uuid    default null,
+  if_absent    boolean default false
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_notification_subscription"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_notification_preference"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
-grant execute on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
+revoke execute
+  on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean)
+  from public, anon;
 
-create or replace function "api"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_notification_subscriptions"($1, $2, $3) $$;
-revoke execute on function "api"."list_notification_subscriptions"(uuid, text, text) from public, anon;
-grant execute on function "api"."list_notification_subscriptions"(uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."list_notification_preferences"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_notification_preferences"($1) $$;
+create or replace function "api"."set_notification_preference" (
+  type    text,
+  channel text,
+  enabled boolean,
+  tenant  uuid    default null,
+  member  uuid    default null
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_notification_preference"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_notification_subscriptions" (
+  tenant       uuid default null,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_notification_subscriptions"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."list_notification_subscriptions"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_notification_subscriptions"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_notification_preferences" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_notification_preferences"($1) $$;
+
 revoke execute on function "api"."list_notification_preferences"(uuid) from public, anon;
+
 grant execute on function "api"."list_notification_preferences"(uuid) to authenticated, service_role;
 
-create or replace function "api"."claim_notification_deliveries"(channel text, max_items integer default 50, lease interval default '5 minutes', max_attempts integer default 5)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_notification_deliveries"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_notification_deliveries"(text, integer, interval, integer) from public, anon, authenticated;
-grant execute on function "api"."claim_notification_deliveries"(text, integer, interval, integer) to service_role;
+create or replace function "api"."claim_notification_deliveries" (
+  channel      text,
+  max_items    integer  default 50,
+  lease        interval default '5 minutes',
+  max_attempts integer  default 5
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_notification_deliveries"($1, $2, $3, $4) $$;
 
-create or replace function "api"."complete_notification_delivery"(delivery uuid, status text, provider text default null, provider_message_id text default null, error text default null, max_attempts integer default 5, template_key text default null)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_notification_delivery"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."complete_notification_delivery"(uuid, text, text, text, text, integer, text) from public, anon, authenticated;
-grant execute on function "api"."complete_notification_delivery"(uuid, text, text, text, text, integer, text) to service_role;
+revoke execute
+  on function "api"."claim_notification_deliveries"(text, integer, interval, integer)
+  from public, anon, authenticated;
 
-create or replace function "api"."notification_cadence"(member uuid, tenant uuid, type text, channel text)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notification_cadence"($1, $2, $3, $4) $$;
-revoke execute on function "api"."notification_cadence"(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute
+  on function "api"."claim_notification_deliveries"(text, integer, interval, integer)
+  to service_role;
+
+create or replace function "api"."complete_notification_delivery" (
+  delivery            uuid,
+  status              text,
+  provider            text    default null,
+  provider_message_id text    default null,
+  error               text    default null,
+  max_attempts        integer default 5,
+  template_key        text    default null
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_notification_delivery"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."complete_notification_delivery"(uuid, text, text, text, text, integer, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."complete_notification_delivery"(uuid, text, text, text, text, integer, text)
+  to service_role;
+
+create or replace function "api"."notification_cadence" (
+  member  uuid,
+  tenant  uuid,
+  type    text,
+  channel text
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notification_cadence"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."notification_cadence"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."notification_cadence"(uuid, uuid, text, text) to service_role;
 
-create or replace function "api"."set_notification_cadence"(type text, channel text, cadence text, tenant uuid default null)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_notification_cadence"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_notification_cadence"(text, text, text, uuid) from public, anon;
-grant execute on function "api"."set_notification_cadence"(text, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."set_notification_cadence" (
+  type    text,
+  channel text,
+  cadence text,
+  tenant  uuid default null
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_notification_cadence"($1, $2, $3, $4) $$;
 
-create or replace function "api"."run_notification_digests"(max_digests integer default 100)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_notification_digests"($1) $$;
-revoke execute on function "api"."run_notification_digests"(integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."set_notification_cadence"(text, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."set_notification_cadence"(text, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."run_notification_digests" (
+  max_digests integer default 100
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_notification_digests"($1) $$;
+
+revoke execute
+  on function "api"."run_notification_digests"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."run_notification_digests"(integer) to service_role;
 
-create or replace function "api"."claim_notification_digests"(max_items integer default 50, lease interval default '5 minutes', max_attempts integer default 5)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_notification_digests"($1, $2, $3) $$;
-revoke execute on function "api"."claim_notification_digests"(integer, interval, integer) from public, anon, authenticated;
-grant execute on function "api"."claim_notification_digests"(integer, interval, integer) to service_role;
+create or replace function "api"."claim_notification_digests" (
+  max_items    integer  default 50,
+  lease        interval default '5 minutes',
+  max_attempts integer  default 5
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_notification_digests"($1, $2, $3) $$;
 
-create or replace function "api"."complete_notification_digest"(digest uuid, status text, provider_message_id text default null, error text default null, max_attempts integer default 5)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_notification_digest"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."complete_notification_digest"(uuid, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "api"."complete_notification_digest"(uuid, text, text, text, integer) to service_role;
+revoke execute
+  on function "api"."claim_notification_digests"(integer, interval, integer)
+  from public, anon, authenticated;
 
-create or replace function "api"."suppress_notification_address"(address text, reason text, channel text default 'email', provider text default null, provider_event_id text default null, detail jsonb default '{}')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."suppress_notification_address"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."suppress_notification_address"(text, text, text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "api"."suppress_notification_address"(text, text, text, text, text, jsonb) to service_role;
+grant execute
+  on function "api"."claim_notification_digests"(integer, interval, integer)
+  to service_role;
 
-create or replace function "api"."unsuppress_notification_address"(address text, channel text default 'email')
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unsuppress_notification_address"($1, $2) $$;
-revoke execute on function "api"."unsuppress_notification_address"(text, text) from public, anon, authenticated;
+create or replace function "api"."complete_notification_digest" (
+  digest              uuid,
+  status              text,
+  provider_message_id text    default null,
+  error               text    default null,
+  max_attempts        integer default 5
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_notification_digest"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."complete_notification_digest"(uuid, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."complete_notification_digest"(uuid, text, text, text, integer)
+  to service_role;
+
+create or replace function "api"."suppress_notification_address" (
+  address           text,
+  reason            text,
+  channel           text  default 'email',
+  provider          text  default null,
+  provider_event_id text  default null,
+  detail            jsonb default '{}'
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."suppress_notification_address"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."suppress_notification_address"(text, text, text, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."suppress_notification_address"(text, text, text, text, text, jsonb)
+  to service_role;
+
+create or replace function "api"."unsuppress_notification_address" (
+  address text,
+  channel text default 'email'
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unsuppress_notification_address"($1, $2) $$;
+
+revoke execute
+  on function "api"."unsuppress_notification_address"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."unsuppress_notification_address"(text, text) to service_role;
 
-create or replace function "api"."list_notification_suppressions"(max_items integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_notification_suppressions"($1) $$;
+create or replace function "api"."list_notification_suppressions" (
+  max_items integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_notification_suppressions"($1) $$;
+
 revoke execute on function "api"."list_notification_suppressions"(integer) from public, anon;
-grant execute on function "api"."list_notification_suppressions"(integer) to authenticated, service_role;
 
-create or replace function "api"."record_delivery_event"(provider text, provider_message_id text, kind text, provider_event_id text default null, occurred_at timestamptz default null, detail jsonb default '{}', suppress boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_delivery_event"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean) from public, anon, authenticated;
-grant execute on function "api"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean) to service_role;
+grant execute
+  on function "api"."list_notification_suppressions"(integer)
+  to authenticated, service_role;
 
-create or replace function "api"."list_subject_deliveries"(subject_type text, subject_id text, tenant uuid default null, max_items integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subject_deliveries"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_subject_deliveries"(text, text, uuid, integer) from public, anon;
-grant execute on function "api"."list_subject_deliveries"(text, text, uuid, integer) to authenticated, service_role;
+create or replace function "api"."record_delivery_event" (
+  provider            text,
+  provider_message_id text,
+  kind                text,
+  provider_event_id   text        default null,
+  occurred_at         timestamptz default null,
+  detail              jsonb       default '{}',
+  suppress            boolean     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_delivery_event"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."purge_notifications"(older_than interval default '90 days', batch integer default 10000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_notifications"($1, $2) $$;
-revoke execute on function "api"."purge_notifications"(interval, integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_delivery_event"(text, text, text, text, timestamptz, jsonb, boolean)
+  to service_role;
+
+create or replace function "api"."list_subject_deliveries" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid    default null,
+  max_items    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subject_deliveries"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."list_subject_deliveries"(text, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_subject_deliveries"(text, text, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."purge_notifications" (
+  older_than interval default '90 days',
+  batch      integer  default 10000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_notifications"($1, $2) $$;
+
+revoke execute
+  on function "api"."purge_notifications"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_notifications"(interval, integer) to service_role;

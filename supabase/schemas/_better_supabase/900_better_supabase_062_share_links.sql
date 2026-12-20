@@ -1,75 +1,116 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:fa86bf72da56b96492ee8e5d596059b394e13c9584be841d2657f560204a2537
+-- @bsb-hash sha256:5331b2c413f3f42e779503ec948564fd3b0b919ec32c0e3abb56abd21c3d5fbb
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."share_links" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "token_hash" text not null unique,
-  "role" text not null default 'view',
-  "version" integer not null default 1,
-  "expires_at" timestamptz,
-  "revoked_at" timestamptz,
-  "max_uses" integer,
-  "created_by" uuid,
-  "leaf_id" text
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "token_hash"   text        not null unique,
+  "role"         text        not null default 'view',
+  "version"      integer     not null default 1,
+  "expires_at"   timestamptz,
+  "revoked_at"   timestamptz,
+  "max_uses"     integer,
+  "created_by"   uuid,
+  "leaf_id"      text
 );
-alter table "better_supabase"."share_links" add column "version_id" uuid;
-alter table "better_supabase"."share_links" add column "use_count" integer not null default 0;
-alter table "better_supabase"."share_links" add column "last_used_at" timestamptz;
-alter table "better_supabase"."share_links" add column "password_hash" text;
-alter table "better_supabase"."share_links" add column "download_allowed" boolean not null default true;
-alter table "better_supabase"."share_links" enable row level security;
+
+alter table "better_supabase"."share_links"
+  add column "version_id" uuid;
+
+alter table "better_supabase"."share_links"
+  add column "use_count" integer not null default 0;
+
+alter table "better_supabase"."share_links"
+  add column "last_used_at" timestamptz;
+
+alter table "better_supabase"."share_links"
+  add column "password_hash" text;
+
+alter table "better_supabase"."share_links"
+  add column "download_allowed" boolean not null default true;
+
+alter table "better_supabase"."share_links"
+  enable row level security;
+
 revoke all on "better_supabase"."share_links" from public, anon, authenticated;
+
 grant select on "better_supabase"."share_links" to authenticated;
+
 grant all on "better_supabase"."share_links" to service_role;
-create index "share_links_subject_idx" on "better_supabase"."share_links" ("tenant_id", "subject_type", "subject_id");
-create index "share_links_subject_lookup_idx" on "better_supabase"."share_links" ("subject_type", "subject_id");
+
+create index "share_links_subject_idx"
+  on "better_supabase"."share_links" ("tenant_id", "subject_type", "subject_id");
+
+create index "share_links_subject_lookup_idx"
+  on "better_supabase"."share_links" ("subject_type", "subject_id");
+
 create table "better_supabase"."subject_views" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "version" integer not null default 1,
-  "viewer_kind" text not null,
-  "viewer" text,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subject_type"    text        not null,
+  "subject_id"      text        not null,
+  "version"         integer     not null default 1,
+  "viewer_kind"     text        not null,
+  "viewer"          text,
   "first_viewed_at" timestamptz not null default now(),
-  "last_viewed_at" timestamptz not null default now(),
-  "view_count" integer not null default 1,
+  "last_viewed_at"  timestamptz not null default now(),
+  "view_count"      integer     not null default 1,
   unique ("tenant_id", "subject_type", "subject_id", "viewer_kind", "viewer")
 );
-alter table "better_supabase"."subject_views" enable row level security;
+
+alter table "better_supabase"."subject_views"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_views" from public, anon, authenticated;
+
 grant all on "better_supabase"."subject_views" to service_role;
 
 create table "better_supabase"."subject_user_state" (
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "user_id" uuid not null,
-  "starred_at" timestamptz,
+  "subject_type"   text        not null,
+  "subject_id"     text        not null,
+  "user_id"        uuid        not null,
+  "starred_at"     timestamptz,
   "last_opened_at" timestamptz,
   primary key ("subject_type", "subject_id", "user_id")
 );
-create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
-alter table "better_supabase"."subject_user_state" enable row level security;
+
+create index "subject_user_state_user_idx"
+  on "better_supabase"."subject_user_state" ("user_id", "subject_type");
+
+alter table "better_supabase"."subject_user_state"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
+
 grant all on "better_supabase"."subject_user_state" to service_role;
+
 -- fields: the extra columns (columns your schema files add) to set.
 
 -- password: at least 8 characters; resolve_share_link then needs it.
 -- download_allowed: false tells the block that serves the subject not to offer
 -- a download.
-create or replace function "better_supabase"."create_share_link"(tenant uuid, subject_type text, subject_id text, role text, version_id uuid default null, expires_at timestamptz default null, max_uses integer default null, password text default null, download_allowed boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_share_link" (
+  tenant           uuid,
+  subject_type     text,
+  subject_id       text,
+  role             text,
+  version_id       uuid        default null,
+  expires_at       timestamptz default null,
+  max_uses         integer     default null,
+  password         text        default null,
+  download_allowed boolean     default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_token text := encode(extensions.gen_random_bytes(24), 'hex');
   v_id uuid;
@@ -286,17 +327,29 @@ begin
   return jsonb_build_object('id', v_id, 'token', v_token);
 end;
 $$;
-revoke execute on function "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) from public, anon;
-grant execute on function "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text,
+    boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text,
+    boolean)
+  to authenticated, service_role;
 
 -- The link's creator, or a caller who may create links in its tenant, may
 -- revoke it. Anyone else gets SHARE_NOT_FOUND, so ids can't be probed.
-create or replace function "better_supabase"."revoke_share_link"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_share_link" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -327,7 +380,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_share_link"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_share_link"(uuid) to authenticated, service_role;
 
 -- Each resolve counts one use, so a link with max_uses stops resolving once
@@ -336,13 +391,16 @@ grant execute on function "better_supabase"."revoke_share_link"(uuid) to authent
 -- { "passwordRequired": true } until the call passes the password, and
 -- counts no use for it.
 
-create or replace function "better_supabase"."resolve_share_link"(token text, password text default null)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_share_link" (
+  token    text,
+  password text default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_link "better_supabase"."share_links"%rowtype;
   v_retry integer;
@@ -381,15 +439,27 @@ begin
   return jsonb_build_object('id', v_link."id", 'organizationId', v_link."tenant_id", 'subjectType', v_link."subject_type", 'subjectId', v_link."subject_id", 'role', v_link."role", 'versionId', v_link."version_id", 'expiresAt', v_link."expires_at", 'maxUses', v_link."max_uses", 'downloadAllowed', v_link."download_allowed", 'passwordRequired', v_link."password_hash" is not null);
 end;
 $$;
-revoke all on function "better_supabase"."resolve_share_link"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."resolve_share_link"(text, text) to anon, authenticated, service_role;
 
-create or replace function "better_supabase"."record_view"(tenant uuid, subject_type text, subject_id text, viewer_kind text, viewer text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke all
+  on function "better_supabase"."resolve_share_link"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."resolve_share_link"(text, text)
+  to anon, authenticated, service_role;
+
+create or replace function "better_supabase"."record_view" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  viewer_kind  text,
+  viewer       text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -406,16 +476,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."record_view"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_view"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_share_links"(subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."record_view"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_view"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_share_links" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   begin
   return (
   select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'role', l."role", 'expiresAt', l."expires_at", 'revokedAt', l."revoked_at", 'downloadAllowed', l."download_allowed", 'passwordRequired', l."password_hash" is not null)), '[]'::jsonb)
@@ -432,15 +511,23 @@ as $$
     ));
 end;
 $$;
-revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_share_links"(text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."set_user_state"(subject_type text, subject_id text, starred boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_share_links"(text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."set_user_state" (
+  subject_type text,
+  subject_id   text,
+  starred      boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -453,14 +540,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_user_state"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_user_state"(text, text, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_user_state"(text, text, boolean)
+  to authenticated, service_role;
 
 -- ai-chat sharing is this block. The old functions stay callable and write
 -- share_links instead of ai_chat_shares.
-create or replace function "better_supabase"."share_ai_chat"(chat uuid, leaf text default null)
-returns jsonb
-language plpgsql security definer set search_path = '' as $$
+create or replace function "better_supabase"."share_ai_chat" (
+  chat uuid,
+  leaf text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_owner uuid;
@@ -493,11 +590,21 @@ begin
   return jsonb_build_object('id', v_id, 'token', v_token, 'leaf_id', v_leaf);
 end;
 $$;
+
 revoke execute on function "better_supabase"."share_ai_chat"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."share_ai_chat"(uuid, text) to authenticated, service_role;
-create or replace function "better_supabase"."revoke_ai_chat_share"(id uuid)
-returns boolean
-language plpgsql security definer set search_path = '' as $$
+
+grant execute
+  on function "better_supabase"."share_ai_chat"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."revoke_ai_chat_share" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_chat text;
   v_tenant uuid;
@@ -522,18 +629,40 @@ begin
   return v_ok;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_ai_chat_share"(uuid) from public, anon;
-grant execute on function "better_supabase"."revoke_ai_chat_share"(uuid) to authenticated, service_role;
-create or replace function "better_supabase"."list_ai_chat_shares"(chat uuid)
-returns jsonb
-language sql stable security definer set search_path = '' as $$
+
+grant execute
+  on function "better_supabase"."revoke_ai_chat_share"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_ai_chat_shares" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."list_share_links"('ai-chat', list_ai_chat_shares.chat::text)
 $$;
+
 revoke execute on function "better_supabase"."list_ai_chat_shares"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_ai_chat_shares"(uuid) to authenticated, service_role;
-create or replace function "better_supabase"."get_shared_ai_chat"(token text)
-returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+
+grant execute
+  on function "better_supabase"."list_ai_chat_shares"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_shared_ai_chat" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_subject text;
   v_tenant text;
@@ -567,120 +696,210 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_shared_ai_chat"(text) from public;
-grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_shared_ai_chat"(text)
+  to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."share_links"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."share_links"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."share_links"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."share_links"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.share_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"share_link","event_prefix":"share_link"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.share_links deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"share_link","event_prefix":"share_link"}');
 
 -- blocks.share-links.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_share_link"(tenant uuid, subject_type text, subject_id text, role text, version_id uuid default null, expires_at timestamptz default null, max_uses integer default null, password text default null, download_allowed boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_share_link"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) from public, anon;
-grant execute on function "api"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) to authenticated, service_role;
+create or replace function "api"."create_share_link" (
+  tenant           uuid,
+  subject_type     text,
+  subject_id       text,
+  role             text,
+  version_id       uuid        default null,
+  expires_at       timestamptz default null,
+  max_uses         integer     default null,
+  password         text        default null,
+  download_allowed boolean     default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_share_link"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."revoke_share_link"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_share_link"($1) $$;
+revoke execute
+  on function
+    "api"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_share_link" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_share_link"($1) $$;
+
 revoke execute on function "api"."revoke_share_link"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_share_link"(uuid) to authenticated, service_role;
 
-create or replace function "api"."resolve_share_link"(token text, password text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_share_link"($1, $2) $$;
+create or replace function "api"."resolve_share_link" (
+  token    text,
+  password text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_share_link"($1, $2) $$;
+
 revoke execute on function "api"."resolve_share_link"(text, text) from public;
-grant execute on function "api"."resolve_share_link"(text, text) to anon, authenticated, service_role;
 
-create or replace function "api"."record_view"(tenant uuid, subject_type text, subject_id text, viewer_kind text, viewer text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_view"($1, $2, $3, $4, $5) $$;
+grant execute
+  on function "api"."resolve_share_link"(text, text)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."record_view" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  viewer_kind  text,
+  viewer       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_view"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."record_view"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."record_view"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_share_links"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_share_links"($1, $2) $$;
+grant execute
+  on function "api"."record_view"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_share_links" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_share_links"($1, $2) $$;
+
 revoke execute on function "api"."list_share_links"(text, text) from public, anon;
+
 grant execute on function "api"."list_share_links"(text, text) to authenticated, service_role;
 
-create or replace function "api"."set_user_state"(subject_type text, subject_id text, starred boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_user_state"($1, $2, $3) $$;
+create or replace function "api"."set_user_state" (
+  subject_type text,
+  subject_id   text,
+  starred      boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_user_state"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_user_state"(text, text, boolean) from public, anon;
+
 grant execute on function "api"."set_user_state"(text, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."share_ai_chat"(chat uuid, leaf text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."share_ai_chat"($1, $2) $$;
+create or replace function "api"."share_ai_chat" (
+  chat uuid,
+  leaf text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."share_ai_chat"($1, $2) $$;
+
 revoke execute on function "api"."share_ai_chat"(uuid, text) from public, anon;
+
 grant execute on function "api"."share_ai_chat"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."revoke_ai_chat_share"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_ai_chat_share"($1) $$;
+create or replace function "api"."revoke_ai_chat_share" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_ai_chat_share"($1) $$;
+
 revoke execute on function "api"."revoke_ai_chat_share"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_ai_chat_share"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_ai_chat_shares"(chat uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_ai_chat_shares"($1) $$;
+create or replace function "api"."list_ai_chat_shares" (
+  chat uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_ai_chat_shares"($1) $$;
+
 revoke execute on function "api"."list_ai_chat_shares"(uuid) from public, anon;
+
 grant execute on function "api"."list_ai_chat_shares"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_shared_ai_chat"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_shared_ai_chat"($1) $$;
+create or replace function "api"."get_shared_ai_chat" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_shared_ai_chat"($1) $$;
+
 revoke execute on function "api"."get_shared_ai_chat"(text) from public;
+
 grant execute on function "api"."get_shared_ai_chat"(text) to anon, authenticated, service_role;

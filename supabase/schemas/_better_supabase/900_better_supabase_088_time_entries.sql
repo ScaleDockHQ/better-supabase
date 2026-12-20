@@ -1,6 +1,6 @@
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:356f57af82a6564a04d70fe9f137f622e3c94c5086769f8c677f9e77f13d3840
+-- @bsb-hash sha256:827bc397ffe0831dadec32ca1de5c2acaf9aeaa1915ef131ff5b8c0d822198a4
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,24 +8,26 @@
 create extension if not exists btree_gist with schema extensions;
 
 create table "better_supabase"."time_entries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "subject_type" text,
-  "subject_id" text,
-  "started_at" timestamptz not null,
-  "ended_at" timestamptz,
-  "billable" boolean not null default false,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "user_id"       uuid        not null,
+  "subject_type"  text,
+  "subject_id"    text,
+  "started_at"    timestamptz not null,
+  "ended_at"      timestamptz,
+  "billable"      boolean     not null default false,
   -- Minor units of rate_currency per hour (ADR 0037).
   "rate" bigint constraint bsb_time_entries_rate_check check ("rate" is null or "rate" >= 0),
   "rate_currency" text,
-  "note" text constraint bsb_time_entries_note_check check ("note" is null or length("note") <= 2000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "note"          text        constraint bsb_time_entries_note_check
+    check ("note" is null or length("note") <= 2000),
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   -- Set while the entry is archived: it leaves totals, reports and the overlap check.
   "archived_at" timestamptz,
   -- What metrics sum: the length of a finished entry, null while it runs.
-  "seconds" bigint generated always as (extract(epoch from "ended_at" - "started_at")::bigint) stored,
+  "seconds" bigint generated always as (extract(epoch from "ended_at" - "started_at")::bigint)
+    stored,
   constraint bsb_time_entries_check check ("ended_at" is null or "ended_at" > "started_at"),
   constraint bsb_time_entries_check1 check (("subject_type" is null) = ("subject_id" is null)),
   -- A running entry reaches to infinity, so this also allows one running timer per user.
@@ -35,63 +37,108 @@ create table "better_supabase"."time_entries" (
     tstzrange("started_at", coalesce("ended_at", 'infinity'::timestamptz)) with &&
   ) where ("archived_at" is null)
 );
-alter table "better_supabase"."time_entries" add constraint bsb_time_entries_rate_currency_check
+
+alter table "better_supabase"."time_entries"
+  add constraint bsb_time_entries_rate_currency_check
   check ("rate_currency" is null or "rate_currency" ~ '^[A-Z]{3}$');
-alter table "better_supabase"."time_entries" add constraint bsb_time_entries_rate_needs_currency_check
+
+alter table "better_supabase"."time_entries"
+  add constraint bsb_time_entries_rate_needs_currency_check
   check ("rate" is null or "rate_currency" is not null);
-create unique index "time_entries_running_idx" on "better_supabase"."time_entries" ("tenant_id", "user_id") where "ended_at" is null;
-create index "time_entries_user_idx" on "better_supabase"."time_entries" ("tenant_id", "user_id", "started_at" desc);
-create index "time_entries_subject_idx" on "better_supabase"."time_entries" ("tenant_id", "subject_type", "subject_id") where "subject_type" is not null;
-alter table "better_supabase"."time_entries" enable row level security;
+
+create unique index "time_entries_running_idx"
+  on "better_supabase"."time_entries" ("tenant_id", "user_id")
+  where "ended_at" is null;
+
+create index "time_entries_user_idx"
+  on "better_supabase"."time_entries" ("tenant_id", "user_id", "started_at" desc);
+
+create index "time_entries_subject_idx"
+  on "better_supabase"."time_entries" ("tenant_id", "subject_type", "subject_id")
+  where "subject_type" is not null;
+
+alter table "better_supabase"."time_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."time_entries" from public, anon, authenticated;
+
 grant select on "better_supabase"."time_entries" to authenticated;
+
 grant all on "better_supabase"."time_entries" to service_role;
+
 create policy bsb_time_entries_read on "better_supabase"."time_entries"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('time_entries.read'))));
 
 create table "better_supabase"."timesheets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "week" date not null constraint bsb_timesheets_week_check check (extract(isodow from "week") = 1),
-  "approval_id" uuid references "better_supabase"."approval_requests" ("id") on delete set null,
-  "note" text constraint bsb_timesheets_note_check check ("note" is null or length("note") <= 2000),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "user_id"      uuid        not null,
+  "week"         date        not null constraint bsb_timesheets_week_check
+    check (extract(isodow from "week") = 1),
+  "approval_id"  uuid        references "better_supabase"."approval_requests" ("id") on delete
+    set null,
+  "note"         text        constraint bsb_timesheets_note_check
+    check ("note" is null or length("note") <= 2000),
   "submitted_at" timestamptz,
-  "approved_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "approved_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
   unique ("tenant_id", "user_id", "week")
 );
-create index "timesheets_approval_idx" on "better_supabase"."timesheets" ("approval_id") where "approval_id" is not null;
-create index "timesheets_week_idx" on "better_supabase"."timesheets" ("tenant_id", "week" desc, "id" desc);
-alter table "better_supabase"."timesheets" enable row level security;
+
+create index "timesheets_approval_idx" on "better_supabase"."timesheets" ("approval_id")
+  where "approval_id" is not null;
+
+create index "timesheets_week_idx"
+  on "better_supabase"."timesheets" ("tenant_id", "week" desc, "id" desc);
+
+alter table "better_supabase"."timesheets"
+  enable row level security;
+
 revoke all on "better_supabase"."timesheets" from public, anon, authenticated;
+
 grant select on "better_supabase"."timesheets" to authenticated;
+
 grant all on "better_supabase"."timesheets" to service_role;
+
 create policy bsb_timesheets_read on "better_supabase"."timesheets"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('time_entries.read'))));
 
 -- The Monday of the week an instant falls in, in options.timeZone.
-create or replace function "better_supabase"."time_week"(at timestamptz)
-returns date
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."time_week" (
+  at timestamptz
+)
+  returns date
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select (date_trunc('week', time_week.at at time zone 'UTC'))::date;
 $$;
+
 revoke execute on function "better_supabase"."time_week"(timestamptz) from public, anon;
+
 grant execute on function "better_supabase"."time_week"(timestamptz) to authenticated, service_role;
 
 -- A week is locked while its timesheet waits for approval and once it is approved.
-create or replace function "better_supabase"."time_week_locked"(tenant uuid, user_id uuid, at timestamptz)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."time_week_locked" (
+  tenant  uuid,
+  user_id uuid,
+  at      timestamptz
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."timesheets" s
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
@@ -100,17 +147,24 @@ as $$
       and (s."approved_at" is not null or x."status" = 'pending')
   );
 $$;
-revoke execute on function "better_supabase"."time_week_locked"(uuid, uuid, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."time_week_locked"(uuid, uuid, timestamptz)
+  from public, anon, authenticated;
 
 -- Whether the week an instant falls in has an approved timesheet. Payroll runs
 -- read only the entries of approved weeks.
-create or replace function "better_supabase"."time_week_approved"(tenant uuid, user_id uuid, at timestamptz)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."time_week_approved" (
+  tenant  uuid,
+  user_id uuid,
+  at      timestamptz
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."timesheets" s
     where s."tenant_id" = time_week_approved.tenant and s."user_id" = time_week_approved.user_id
@@ -118,14 +172,17 @@ as $$
       and s."approved_at" is not null
   );
 $$;
-revoke execute on function "better_supabase"."time_week_approved"(uuid, uuid, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."time_week_approved"(uuid, uuid, timestamptz)
+  from public, anon, authenticated;
 
 create or replace function "better_supabase"."time_entry_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   -- Only a change to logged time (options.lockedColumns) touches the week.
   if tg_op = 'UPDATE' and (new."started_at", new."ended_at", new."subject_type", new."subject_id", new."user_id", new."rate", new."rate_currency", new."archived_at") is not distinct from (old."started_at", old."ended_at", old."subject_type", old."subject_id", old."user_id", old."rate", old."rate_currency", old."archived_at") then
@@ -143,20 +200,31 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."time_entry_guard"() from public, anon, authenticated;
+
 create trigger bsb_time_entry_guard
   before insert or update or delete on "better_supabase"."time_entries"
-  for each row execute function "better_supabase"."time_entry_guard"();
+  for each row
+  execute function "better_supabase"."time_entry_guard"();
 
 -- Starts a timer for the caller, stopping the one that runs. fields: the
 -- extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."start_timer"(tenant uuid, subject_type text default null, subject_id text default null, billable boolean default false, rate bigint default null, rate_currency text default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_timer" (
+  tenant        uuid,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  billable      boolean default false,
+  rate          bigint  default null,
+  rate_currency text    default null,
+  note          text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -304,14 +372,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
-revoke execute on function "better_supabase"."start_timer"(uuid, text, text, boolean, bigint, text, text) from public, anon;
-grant execute on function "better_supabase"."start_timer"(uuid, text, text, boolean, bigint, text, text) to authenticated, service_role;
-create or replace function "better_supabase"."stop_timer"(tenant uuid, entry uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."start_timer"(uuid, text, text, boolean, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."start_timer"(uuid, text, text, boolean, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."stop_timer" (
+  tenant uuid,
+  entry  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -348,47 +426,68 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."stop_timer"(uuid, uuid) from public, anon;
+
 grant execute on function "better_supabase"."stop_timer"(uuid, uuid) to authenticated, service_role;
 
 -- The caller's running timer, or null.
-create or replace function "better_supabase"."running_timer"(tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."running_timer" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
   where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
     and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
+
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
 
 -- Every timer the caller has running, newest first.
-create or replace function "better_supabase"."running_timers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."running_timers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
   where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
     and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
+
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
 
 -- Records finished time. Logging for another member needs the manage permission.
 
-create or replace function "better_supabase"."log_time"(tenant uuid, started_at timestamptz, ended_at timestamptz, subject_type text default null, subject_id text default null, billable boolean default false, rate bigint default null, rate_currency text default null, note text default null, user_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."log_time" (
+  tenant        uuid,
+  started_at    timestamptz,
+  ended_at      timestamptz,
+  subject_type  text        default null,
+  subject_id    text        default null,
+  billable      boolean     default false,
+  rate          bigint      default null,
+  rate_currency text        default null,
+  note          text        default null,
+  user_id       uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -542,18 +641,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
-revoke execute on function "better_supabase"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text,
+    text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text,
+    text, uuid)
+  to authenticated, service_role;
 
 -- Changes the keys in patch: startedAt, endedAt, subjectType and subjectId
 -- together, billable, rate and rateCurrency together (minor units per
 -- hour as text), note and fields (the extra columns).
-create or replace function "better_supabase"."update_time_entry"(entry_id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_time_entry" (
+  entry_id uuid,
+  patch    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_entries"%rowtype;
@@ -726,17 +838,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_time_entry"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_time_entry"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."update_time_entry"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_time_entry"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a finished entry: it leaves totals, reports, invoices and payroll. A locked week, a running timer and an invoiced entry refuse it.
-create or replace function "better_supabase"."archive_time_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."time_entries"%rowtype;
@@ -769,16 +886,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_time_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_time_entry"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_time_entry"(uuid)
+  to authenticated, service_role;
 
 -- Brings an archived entry back. A locked week and an overlapping entry refuse it.
-create or replace function "better_supabase"."restore_time_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."time_entries"%rowtype;
@@ -816,18 +939,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_time_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_time_entry"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_time_entry"(uuid)
+  to authenticated, service_role;
 
 -- Removes an entry for good. Needs permissions.purge, which falls back to the
 -- entry's owner (with track) and manage. A locked week and an invoiced entry
 -- refuse it.
-create or replace function "better_supabase"."purge_time_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."time_entries"%rowtype;
@@ -850,20 +979,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_time_entry"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_time_entry"(uuid) to authenticated, service_role;
 
 -- A member's entries (the caller's by default), or every member's on a
 -- record with everyone. Other members' entries need the read permission.
 
 -- archived: false hides archived entries, true lists only them.
-create or replace function "better_supabase"."list_time_entries"(tenant uuid, user_id uuid default null, starts timestamptz default null, ends timestamptz default null, subject_type text default null, subject_id text default null, everyone boolean default false, page_size integer default 200, archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_time_entries" (
+  tenant       uuid,
+  user_id      uuid        default null,
+  starts       timestamptz default null,
+  ends         timestamptz default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  everyone     boolean     default false,
+  page_size    integer     default 200,
+  archived     boolean     default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := coalesce(list_time_entries.user_id, auth.uid());
   v_rows jsonb;
@@ -887,8 +1028,18 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean,
+    integer, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean,
+    integer, boolean)
+  to authenticated, service_role;
 
 -- A member's entries (the caller's by default) as a keyset page, newest first
 -- (ADR 1077). filters is { subjectType, subjectId, billable (each a value or a
@@ -896,13 +1047,16 @@ grant execute on function "better_supabase"."list_time_entries"(uuid, uuid, time
 -- members), archived (true lists only archived entries), search (note), sort
 -- (startedAt, endedAt, seconds, createdAt), direction, facet, count, limit,
 -- after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_time_entries"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_time_entries" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_time_entries.filters, '{}'::jsonb);
@@ -1262,17 +1416,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_time_entries"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_time_entries"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_time_entries"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One entry the caller may read, or null.
-create or replace function "better_supabase"."get_time_entry"(entry_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."time_entries"%rowtype;
 begin
@@ -1289,19 +1449,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'seconds', case when v_row."ended_at" is null then null else extract(epoch from v_row."ended_at" - v_row."started_at")::bigint end, 'billable', v_row."billable", 'rate', v_row."rate"::text, 'rateCurrency', v_row."rate_currency", 'note', v_row."note", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'archivedAt', v_row."archived_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_time_entry"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_time_entry"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_time_entry"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_time_entry"(uuid) to authenticated, service_role;
 
 -- One member's week: the timesheet (status open when there is none yet),
 -- the entries that start in it and their totals.
-create or replace function "better_supabase"."get_timesheet"(tenant uuid, week date, user_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_timesheet" (
+  tenant  uuid,
+  week    date,
+  user_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := coalesce(get_timesheet.user_id, auth.uid());
   v_week date := date_trunc('week', get_timesheet.week)::date;
@@ -1347,16 +1512,24 @@ begin
   return v_json || jsonb_build_object('entries', v_entries, 'totals', v_totals);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_timesheet"(uuid, date, uuid) from public, anon;
-grant execute on function "better_supabase"."get_timesheet"(uuid, date, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_timesheet"(uuid, date, uuid)
+  to authenticated, service_role;
 
 -- Sends the caller's week for approval. The week locks until a rejection.
-create or replace function "better_supabase"."submit_timesheet"(tenant uuid, week date, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_timesheet" (
+  tenant uuid,
+  week   date,
+  note   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -1444,18 +1617,24 @@ begin
   return jsonb_build_object('id', v_sheet."id", 'organizationId', v_sheet."tenant_id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'status', case when v_sheet."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" = 'rejected' then 'rejected' else 'open' end, 'approvalId', v_sheet."approval_id", 'note', v_sheet."note", 'submittedAt', v_sheet."submitted_at", 'approvedAt', v_sheet."approved_at", 'createdAt', v_sheet."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."submit_timesheet"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."submit_timesheet"(uuid, date, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."submit_timesheet"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Locks the week once the approval is final. Approvals calls it; it isn't
 -- granted to anyone.
 
-create or replace function "better_supabase"."approve_timesheet"(timesheet_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_timesheet" (
+  timesheet_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_sheet "better_supabase"."timesheets"%rowtype;
 begin
@@ -1476,15 +1655,20 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."approve_timesheet"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approve_timesheet"(uuid)
+  from public, anon, authenticated;
 
 -- Unlocks an approved week so its entries can change and it can be sent again.
-create or replace function "better_supabase"."reopen_timesheet"(timesheet_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reopen_timesheet" (
+  timesheet_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -1521,18 +1705,22 @@ begin
   return jsonb_build_object('id', v_sheet."id", 'organizationId', v_sheet."tenant_id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'status', case when v_sheet."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" = 'rejected' then 'rejected' else 'open' end, 'approvalId', v_sheet."approval_id", 'note', v_sheet."note", 'submittedAt', v_sheet."submitted_at", 'approvedAt', v_sheet."approved_at", 'createdAt', v_sheet."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."reopen_timesheet"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."reopen_timesheet"(uuid) to authenticated, service_role;
 
 -- Takes back a submitted week before it is decided: the owner or a member with
 -- the manage permission, or a caller options.decider accepts. Its pending
 -- approval request is cancelled.
-create or replace function "better_supabase"."withdraw_timesheet"(timesheet_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."withdraw_timesheet" (
+  timesheet_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_sheet "better_supabase"."timesheets"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -1572,19 +1760,30 @@ begin
   return jsonb_build_object('id', v_sheet."id", 'organizationId', v_sheet."tenant_id", 'userId', v_sheet."user_id", 'week', v_sheet."week", 'status', case when v_sheet."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" = 'rejected' then 'rejected' else 'open' end, 'approvalId', v_sheet."approval_id", 'note', v_sheet."note", 'submittedAt', v_sheet."submitted_at", 'approvedAt', v_sheet."approved_at", 'createdAt', v_sheet."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."withdraw_timesheet"(uuid) from public, anon;
-grant execute on function "better_supabase"."withdraw_timesheet"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."withdraw_timesheet"(uuid)
+  to authenticated, service_role;
 
 -- Newest week first: the caller's timesheets, or everyone's with the read permission.
 -- before and before_id (the last timesheet's week and id) page back.
 
-create or replace function "better_supabase"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_timesheets" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  page_size integer default 50,
+  before    date    default null,
+  before_id uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_reader boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_timesheets.tenant, 'time_entries.read'), false);
   v_rows jsonb;
@@ -1610,223 +1809,402 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid) from public, anon;
-grant execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."time_entries" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."time_entries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('time_entries.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."time_entries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."time_entries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."time_entries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."time_entries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."time_entries" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."timesheets" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('time_entries.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."timesheets" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."timesheets" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."time_entries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."time_entries"
+create policy bsb_tenant_scope_select on "better_supabase"."timesheets"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('time_entries.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."timesheets"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."timesheets"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."timesheets"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."time_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_entry","event_prefix":"time_entry","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.timesheets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timesheet","event_prefix":"timesheet"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.time_entries deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_entry","event_prefix":"time_entry","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.timesheets deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timesheet","event_prefix":"timesheet"}');
 
 -- blocks.time-entries.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."time_week"(at timestamptz)
-returns date
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."time_week"($1) $$;
+create or replace function "api"."time_week" (
+  at timestamptz
+)
+  returns date
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."time_week"($1) $$;
+
 revoke execute on function "api"."time_week"(timestamptz) from public, anon;
+
 grant execute on function "api"."time_week"(timestamptz) to authenticated, service_role;
 
-create or replace function "api"."start_timer"(tenant uuid, subject_type text default null, subject_id text default null, billable boolean default false, rate bigint default null, rate_currency text default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_timer"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."start_timer"(uuid, text, text, boolean, bigint, text, text) from public, anon;
-grant execute on function "api"."start_timer"(uuid, text, text, boolean, bigint, text, text) to authenticated, service_role;
+create or replace function "api"."start_timer" (
+  tenant        uuid,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  billable      boolean default false,
+  rate          bigint  default null,
+  rate_currency text    default null,
+  note          text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_timer"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."stop_timer"(tenant uuid, entry uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."stop_timer"($1, $2) $$;
+revoke execute
+  on function "api"."start_timer"(uuid, text, text, boolean, bigint, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."start_timer"(uuid, text, text, boolean, bigint, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."stop_timer" (
+  tenant uuid,
+  entry  uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."stop_timer"($1, $2) $$;
+
 revoke execute on function "api"."stop_timer"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."stop_timer"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."running_timer"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."running_timer"($1) $$;
+create or replace function "api"."running_timer" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."running_timer"($1) $$;
+
 revoke execute on function "api"."running_timer"(uuid) from public, anon;
+
 grant execute on function "api"."running_timer"(uuid) to authenticated, service_role;
 
-create or replace function "api"."running_timers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."running_timers"($1) $$;
+create or replace function "api"."running_timers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."running_timers"($1) $$;
+
 revoke execute on function "api"."running_timers"(uuid) from public, anon;
+
 grant execute on function "api"."running_timers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."log_time"(tenant uuid, started_at timestamptz, ended_at timestamptz, subject_type text default null, subject_id text default null, billable boolean default false, rate bigint default null, rate_currency text default null, note text default null, user_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."log_time"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid) from public, anon;
-grant execute on function "api"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."log_time" (
+  tenant        uuid,
+  started_at    timestamptz,
+  ended_at      timestamptz,
+  subject_type  text        default null,
+  subject_id    text        default null,
+  billable      boolean     default false,
+  rate          bigint      default null,
+  rate_currency text        default null,
+  note          text        default null,
+  user_id       uuid        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."log_time"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."update_time_entry"(entry_id uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_time_entry"($1, $2) $$;
+revoke execute
+  on function
+    "api"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."log_time"(uuid, timestamptz, timestamptz, text, text, boolean, bigint, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."update_time_entry" (
+  entry_id uuid,
+  patch    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_time_entry"($1, $2) $$;
+
 revoke execute on function "api"."update_time_entry"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_time_entry"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_time_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_time_entry"($1) $$;
+create or replace function "api"."archive_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_time_entry"($1) $$;
+
 revoke execute on function "api"."archive_time_entry"(uuid) from public, anon;
+
 grant execute on function "api"."archive_time_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_time_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_time_entry"($1) $$;
+create or replace function "api"."restore_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_time_entry"($1) $$;
+
 revoke execute on function "api"."restore_time_entry"(uuid) from public, anon;
+
 grant execute on function "api"."restore_time_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_time_entry"(entry_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_time_entry"($1) $$;
+create or replace function "api"."purge_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_time_entry"($1) $$;
+
 revoke execute on function "api"."purge_time_entry"(uuid) from public, anon;
+
 grant execute on function "api"."purge_time_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_time_entries"(tenant uuid, user_id uuid default null, starts timestamptz default null, ends timestamptz default null, subject_type text default null, subject_id text default null, everyone boolean default false, page_size integer default 200, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_time_entries"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer, boolean) from public, anon;
-grant execute on function "api"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer, boolean) to authenticated, service_role;
+create or replace function "api"."list_time_entries" (
+  tenant       uuid,
+  user_id      uuid        default null,
+  starts       timestamptz default null,
+  ends         timestamptz default null,
+  subject_type text        default null,
+  subject_id   text        default null,
+  everyone     boolean     default false,
+  page_size    integer     default 200,
+  archived     boolean     default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_time_entries"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."page_time_entries"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_time_entries"($1, $2) $$;
+revoke execute
+  on function
+    "api"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer,
+    boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."list_time_entries"(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer,
+    boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_time_entries" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_time_entries"($1, $2) $$;
+
 revoke execute on function "api"."page_time_entries"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_time_entries"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_time_entry"(entry_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_time_entry"($1) $$;
+create or replace function "api"."get_time_entry" (
+  entry_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_time_entry"($1) $$;
+
 revoke execute on function "api"."get_time_entry"(uuid) from public, anon;
+
 grant execute on function "api"."get_time_entry"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_timesheet"(tenant uuid, week date, user_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_timesheet"($1, $2, $3) $$;
+create or replace function "api"."get_timesheet" (
+  tenant  uuid,
+  week    date,
+  user_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_timesheet"($1, $2, $3) $$;
+
 revoke execute on function "api"."get_timesheet"(uuid, date, uuid) from public, anon;
+
 grant execute on function "api"."get_timesheet"(uuid, date, uuid) to authenticated, service_role;
 
-create or replace function "api"."submit_timesheet"(tenant uuid, week date, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_timesheet"($1, $2, $3) $$;
+create or replace function "api"."submit_timesheet" (
+  tenant uuid,
+  week   date,
+  note   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_timesheet"($1, $2, $3) $$;
+
 revoke execute on function "api"."submit_timesheet"(uuid, date, text) from public, anon;
+
 grant execute on function "api"."submit_timesheet"(uuid, date, text) to authenticated, service_role;
 
-create or replace function "api"."reopen_timesheet"(timesheet_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reopen_timesheet"($1) $$;
+create or replace function "api"."reopen_timesheet" (
+  timesheet_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reopen_timesheet"($1) $$;
+
 revoke execute on function "api"."reopen_timesheet"(uuid) from public, anon;
+
 grant execute on function "api"."reopen_timesheet"(uuid) to authenticated, service_role;
 
-create or replace function "api"."withdraw_timesheet"(timesheet_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."withdraw_timesheet"($1) $$;
+create or replace function "api"."withdraw_timesheet" (
+  timesheet_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."withdraw_timesheet"($1) $$;
+
 revoke execute on function "api"."withdraw_timesheet"(uuid) from public, anon;
+
 grant execute on function "api"."withdraw_timesheet"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_timesheets"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid) from public, anon;
-grant execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid) to authenticated, service_role;
+create or replace function "api"."list_timesheets" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  page_size integer default 50,
+  before    date    default null,
+  before_id uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_timesheets"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid)
+  to authenticated, service_role;

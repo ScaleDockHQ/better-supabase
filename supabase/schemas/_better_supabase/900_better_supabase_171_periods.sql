@@ -1,6 +1,6 @@
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:91aeb8f99c854fa07a8f88c944f140f1a407577af753822eb4e47fe4ba010ec7
+-- @bsb-hash sha256:954e398d94f0ded3cb09333b9a93e384236a5d775222511e86f530cfa97ba2da
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,35 +10,51 @@
 -- each kind's blockers first and runs its on-close step in the same transaction.
 -- Kinds installed now: leave_year, fiscal_period, commission_period.
 create table "better_supabase"."periods" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_periods_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "starts_on" date not null,
-  "ends_on" date not null,
-  "status" text not null default 'open' constraint bsb_periods_status_check check ("status" in ('open', 'closing', 'locked', 'closed')),
-  "closed_at" timestamptz,
-  "closed_by" uuid,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "kind"       text        not null constraint bsb_periods_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "starts_on"  date        not null,
+  "ends_on"    date        not null,
+  "status"     text        not null default 'open' constraint bsb_periods_status_check
+    check ("status" in ('open', 'closing', 'locked', 'closed')),
+  "closed_at"  timestamptz,
+  "closed_by"  uuid,
   "created_at" timestamptz not null default now(),
   constraint bsb_periods_check check ("ends_on" >= "starts_on"),
   unique ("tenant_id", "kind", "starts_on")
 );
-create index "periods_range_idx" on "better_supabase"."periods" ("tenant_id", "kind", "starts_on", "ends_on");
-alter table "better_supabase"."periods" enable row level security;
+
+create index "periods_range_idx"
+  on "better_supabase"."periods" ("tenant_id", "kind", "starts_on", "ends_on");
+
+alter table "better_supabase"."periods"
+  enable row level security;
+
 revoke all on "better_supabase"."periods" from public, anon, authenticated;
+
 grant select on "better_supabase"."periods" to authenticated;
+
 grant all on "better_supabase"."periods" to service_role;
+
 create policy bsb_periods_read on "better_supabase"."periods"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('periods.read'))));
 
 -- Creates a period of a kind. The range may not overlap another period of the
 -- same kind in the organization. Needs periods.write.
-create or replace function "better_supabase"."create_period"(tenant uuid, kind text, starts_on date, ends_on date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_period" (
+  tenant    uuid,
+  kind      text,
+  starts_on date,
+  ends_on   date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -77,18 +93,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_period"(uuid, text, date, date) from public, anon;
-grant execute on function "better_supabase"."create_period"(uuid, text, date, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_period"(uuid, text, date, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_period"(uuid, text, date, date)
+  to authenticated, service_role;
 
 -- The period of a kind that holds a date, or null. A kind a block gave a
 -- cadence (leave_year: year, commission_period: month) gets its calendar period created the first time
 -- a date in it is asked for. Needs periods.read.
-create or replace function "better_supabase"."period_for"(tenant uuid, kind text, on_date date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."period_for" (
+  tenant  uuid,
+  kind    text,
+  on_date date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -127,20 +153,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."period_for"(uuid, text, date) from public, anon;
-grant execute on function "better_supabase"."period_for"(uuid, text, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."period_for"(uuid, text, date)
+  to authenticated, service_role;
 
 -- Whether writes dated on_date may still land in the kind's period: true when
 -- there is no period or it is open. A period in closing also accepts the
 -- writes of a caller with periods.post_closing and of the service role. Blocks
 -- call it before they write.
-create or replace function "better_supabase"."period_is_open"(tenant uuid, kind text, on_date date)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."period_is_open" (
+  tenant  uuid,
+  kind    text,
+  on_date date
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select not exists (
     select 1 from "better_supabase"."periods" x
     where x."tenant_id" = period_is_open.tenant and x."kind" = period_is_open.kind
@@ -149,18 +183,24 @@ as $$
       and not (x."status" = 'closing' and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (period_is_open.tenant is not null and coalesce(better_supabase.can('tenant', period_is_open.tenant, 'periods.post_closing'), false))))
   )
 $$;
+
 revoke execute on function "better_supabase"."period_is_open"(uuid, text, date) from public, anon;
-grant execute on function "better_supabase"."period_is_open"(uuid, text, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."period_is_open"(uuid, text, date)
+  to authenticated, service_role;
 
 -- What keeps a period from closing, from every block that contributes its
 -- kind. An empty array means it can close. Needs periods.read.
-create or replace function "better_supabase"."period_close_blockers"(period_id uuid)
-returns text[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."period_close_blockers" (
+  period_id uuid
+)
+  returns text[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -179,18 +219,24 @@ begin
   return v_blockers;
 end;
 $$;
+
 revoke execute on function "better_supabase"."period_close_blockers"(uuid) from public, anon;
-grant execute on function "better_supabase"."period_close_blockers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."period_close_blockers"(uuid)
+  to authenticated, service_role;
 
 -- Moves an open period to closing: normal writes stop, and only holders of
 -- periods.post_closing can still post into it until it is locked or closed.
 -- A period that is not open is returned unchanged. Needs periods.manage.
-create or replace function "better_supabase"."start_period_closing"(period_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_period_closing" (
+  period_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -223,19 +269,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_period_closing"(uuid) from public, anon;
-grant execute on function "better_supabase"."start_period_closing"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."start_period_closing"(uuid)
+  to authenticated, service_role;
 
 -- Moves every open period of the organization that ended before as_of (today
 -- by default) to closing and returns the periods it moved. Run it from a
 -- schedule to close a month to normal users when it ends; running it again
 -- moves nothing. A kind can be given to limit it. Needs periods.manage.
-create or replace function "better_supabase"."start_ended_periods_closing"(tenant uuid, as_of date default null, kind text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_ended_periods_closing" (
+  tenant uuid,
+  as_of  date default null,
+  kind   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -274,17 +328,25 @@ begin
   return v_moved;
 end;
 $$;
-revoke execute on function "better_supabase"."start_ended_periods_closing"(uuid, date, text) from public, anon;
-grant execute on function "better_supabase"."start_ended_periods_closing"(uuid, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."start_ended_periods_closing"(uuid, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."start_ended_periods_closing"(uuid, date, text)
+  to authenticated, service_role;
 
 -- Stops writes into an open or closing period without closing it, holders of
 -- periods.post_closing included. Needs periods.manage.
-create or replace function "better_supabase"."lock_period"(period_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lock_period" (
+  period_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -317,19 +379,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."lock_period"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."lock_period"(uuid) to authenticated, service_role;
 
 -- Closes a period. It fails with PERIOD_CLOSE_BLOCKED while any contributing
 -- block names a blocker; otherwise it runs each block's on-close step and marks
 -- the period closed in one transaction. Closing a closed period returns it
 -- unchanged. Needs periods.manage.
-create or replace function "better_supabase"."close_period"(period_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_period" (
+  period_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -377,17 +443,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_period"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."close_period"(uuid) to authenticated, service_role;
 
 -- Reopens a locked or closed period. The on-close steps of the blocks are not
 -- undone. Needs periods.manage.
-create or replace function "better_supabase"."reopen_period"(period_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reopen_period" (
+  period_id uuid,
+  reason    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."periods";
@@ -421,19 +492,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."reopen_period"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."reopen_period"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reopen_period"(uuid, text)
+  to authenticated, service_role;
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
 -- after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_periods" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
@@ -631,125 +709,203 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_periods"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_periods"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_periods"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."periods" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."periods"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('periods.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."periods" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."periods"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."periods" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."periods"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."periods"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.periods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"period","event_prefix":"period"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.periods deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"period","event_prefix":"period"}');
 
 -- blocks.periods.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_period"(tenant uuid, kind text, starts_on date, ends_on date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_period"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_period"(uuid, text, date, date) from public, anon;
-grant execute on function "api"."create_period"(uuid, text, date, date) to authenticated, service_role;
+create or replace function "api"."create_period" (
+  tenant    uuid,
+  kind      text,
+  starts_on date,
+  ends_on   date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_period"($1, $2, $3, $4) $$;
 
-create or replace function "api"."period_for"(tenant uuid, kind text, on_date date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."period_for"($1, $2, $3) $$;
+revoke execute on function "api"."create_period"(uuid, text, date, date) from public, anon;
+
+grant execute
+  on function "api"."create_period"(uuid, text, date, date)
+  to authenticated, service_role;
+
+create or replace function "api"."period_for" (
+  tenant  uuid,
+  kind    text,
+  on_date date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."period_for"($1, $2, $3) $$;
+
 revoke execute on function "api"."period_for"(uuid, text, date) from public, anon;
+
 grant execute on function "api"."period_for"(uuid, text, date) to authenticated, service_role;
 
-create or replace function "api"."period_is_open"(tenant uuid, kind text, on_date date)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."period_is_open"($1, $2, $3) $$;
+create or replace function "api"."period_is_open" (
+  tenant  uuid,
+  kind    text,
+  on_date date
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."period_is_open"($1, $2, $3) $$;
+
 revoke execute on function "api"."period_is_open"(uuid, text, date) from public, anon;
+
 grant execute on function "api"."period_is_open"(uuid, text, date) to authenticated, service_role;
 
-create or replace function "api"."period_close_blockers"(period_id uuid)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."period_close_blockers"($1) $$;
+create or replace function "api"."period_close_blockers" (
+  period_id uuid
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."period_close_blockers"($1) $$;
+
 revoke execute on function "api"."period_close_blockers"(uuid) from public, anon;
+
 grant execute on function "api"."period_close_blockers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."start_period_closing"(period_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_period_closing"($1) $$;
+create or replace function "api"."start_period_closing" (
+  period_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_period_closing"($1) $$;
+
 revoke execute on function "api"."start_period_closing"(uuid) from public, anon;
+
 grant execute on function "api"."start_period_closing"(uuid) to authenticated, service_role;
 
-create or replace function "api"."start_ended_periods_closing"(tenant uuid, as_of date default null, kind text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_ended_periods_closing"($1, $2, $3) $$;
-revoke execute on function "api"."start_ended_periods_closing"(uuid, date, text) from public, anon;
-grant execute on function "api"."start_ended_periods_closing"(uuid, date, text) to authenticated, service_role;
+create or replace function "api"."start_ended_periods_closing" (
+  tenant uuid,
+  as_of  date default null,
+  kind   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_ended_periods_closing"($1, $2, $3) $$;
 
-create or replace function "api"."lock_period"(period_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."lock_period"($1) $$;
+revoke execute on function "api"."start_ended_periods_closing"(uuid, date, text) from public, anon;
+
+grant execute
+  on function "api"."start_ended_periods_closing"(uuid, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."lock_period" (
+  period_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."lock_period"($1) $$;
+
 revoke execute on function "api"."lock_period"(uuid) from public, anon;
+
 grant execute on function "api"."lock_period"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_period"(period_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_period"($1) $$;
+create or replace function "api"."close_period" (
+  period_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_period"($1) $$;
+
 revoke execute on function "api"."close_period"(uuid) from public, anon;
+
 grant execute on function "api"."close_period"(uuid) to authenticated, service_role;
 
-create or replace function "api"."reopen_period"(period_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reopen_period"($1, $2) $$;
+create or replace function "api"."reopen_period" (
+  period_id uuid,
+  reason    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reopen_period"($1, $2) $$;
+
 revoke execute on function "api"."reopen_period"(uuid, text) from public, anon;
+
 grant execute on function "api"."reopen_period"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_periods"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_periods"($1, $2) $$;
+create or replace function "api"."list_periods" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_periods"($1, $2) $$;
+
 revoke execute on function "api"."list_periods"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_periods"(uuid, jsonb) to authenticated, service_role;

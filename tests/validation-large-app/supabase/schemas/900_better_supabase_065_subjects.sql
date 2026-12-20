@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:971fa19042a219540f837448cc761476c115c62685ad8a2431575a58ffa6bfd9
+-- @bsb-hash sha256:36b1979344146e2aa33759a0cb10086023737c8651ef21c0f0d2813d94b3671f
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,41 +8,59 @@
 -- Record teams (subjects.<type>.team, ADR 0134): the users and teams on one
 -- record, each with a role and the days the membership counts.
 create table "better_supabase"."subject_members" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "team_id" uuid references "large_app"."teams" ("id") on delete cascade,
-  "role" text not null default 'member',
-  "starts_on" date,
-  "ends_on" date,
-  "ends_at" timestamptz,
-  "emergency" boolean not null default false,
-  "reason" text,
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "user_id"      uuid        references auth.users (id) on delete cascade,
+  "team_id"      uuid        references "large_app"."teams" ("id") on delete cascade,
+  "role"         text        not null default 'member',
+  "starts_on"    date,
+  "ends_on"      date,
+  "ends_at"      timestamptz,
+  "emergency"    boolean     not null default false,
+  "reason"       text,
+  "created_by"   uuid        default auth.uid(),
+  "created_at"   timestamptz not null default now(),
   constraint bsb_subject_members_one_member check (("user_id" is null) <> ("team_id" is null)),
-  constraint bsb_subject_members_dates check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on")
+  constraint bsb_subject_members_dates
+    check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on")
 );
-create unique index subject_members_user_key on "better_supabase"."subject_members" ("subject_type", "subject_id", "user_id", "role") where "user_id" is not null;
-create unique index subject_members_team_key on "better_supabase"."subject_members" ("subject_type", "subject_id", "team_id", "role") where "team_id" is not null;
-create index subject_members_user_idx on "better_supabase"."subject_members" ("user_id", "tenant_id");
+
+create unique index subject_members_user_key
+  on "better_supabase"."subject_members" ("subject_type", "subject_id", "user_id", "role")
+  where "user_id" is not null;
+
+create unique index subject_members_team_key
+  on "better_supabase"."subject_members" ("subject_type", "subject_id", "team_id", "role")
+  where "team_id" is not null;
+
+create index subject_members_user_idx
+  on "better_supabase"."subject_members" ("user_id", "tenant_id");
+
 create index subject_members_team_idx on "better_supabase"."subject_members" ("team_id");
-alter table "better_supabase"."subject_members" enable row level security;
+
+alter table "better_supabase"."subject_members"
+  enable row level security;
+
 revoke all on "better_supabase"."subject_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."subject_members" to authenticated;
+
 grant all on "better_supabase"."subject_members" to service_role;
 
 -- Whether the caller is on the record's team today, directly or through a
 -- team. Reads past the table's policies; it answers for the caller only.
-create or replace function "better_supabase"."is_subject_member"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_subject_member" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null then
     return false;
@@ -58,19 +76,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."is_subject_member"(text, text) from public, anon;
-grant execute on function "better_supabase"."is_subject_member"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."is_subject_member"(text, text)
+  to authenticated, service_role;
 
 -- Whether the caller is on the record's team today in one of roles, for a
 -- read rule that only some roles pass. The caller only, like
 -- is_subject_member.
-create or replace function "better_supabase"."has_subject_role"(subject_type text, subject_id text, roles text[])
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."has_subject_role" (
+  subject_type text,
+  subject_id   text,
+  roles        text[]
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null or coalesce(cardinality(has_subject_role.roles), 0) = 0 then
     return false;
@@ -87,29 +113,40 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."has_subject_role"(text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."has_subject_role"(text, text, text[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."has_subject_role"(text, text, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."has_subject_role"(text, text, text[])
+  to authenticated, service_role;
 
 -- The app's subject registry (config.recordTypes, ADR 0020). Each function runs
 -- as the caller, so the subject table's own policies decide what is visible.
 create or replace function "better_supabase"."subject_types"()
-returns text[]
-language sql
-immutable
-set search_path = ''
-as $$
+  returns text[]
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select '{message,conversation,file_node,task,project,customer}'::text[]
 $$;
+
 revoke execute on function "better_supabase"."subject_types"() from public, anon;
+
 grant execute on function "better_supabase"."subject_types"() to authenticated, service_role;
 
-create or replace function "better_supabase"."subject_title"(subject_type text, subject_id text)
-returns text
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_title" (
+  subject_type text,
+  subject_id   text
+)
+  returns text
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   case subject_title.subject_type
     when 'message' then
@@ -122,16 +159,23 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."subject_title"(text, text) from public, anon;
-grant execute on function "better_supabase"."subject_title"(text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."subject_url"(subject_type text, subject_id text)
-returns text
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."subject_title"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."subject_title"(text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."subject_url" (
+  subject_type text,
+  subject_id   text
+)
+  returns text
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   case subject_url.subject_type
     when '' then null;
@@ -141,19 +185,23 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_url"(text, text) from public, anon;
+
 grant execute on function "better_supabase"."subject_url"(text, text) to authenticated, service_role;
 
 -- Titles and paths for many subjects in one call: refs is a JSON array of
 -- { "type", "id" }, the result one of { type, id, title, url }. A row the
 -- caller can't see, an unknown type or a soft-deleted row returns nothing.
-create or replace function "better_supabase"."subject_titles"(refs jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_titles" (
+  refs jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   found jsonb := '[]'::jsonb;
 begin
@@ -208,21 +256,27 @@ exception
       using errcode = '22023', hint = 'SUBJECT_ID_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_titles"(jsonb) from public, anon;
+
 grant execute on function "better_supabase"."subject_titles"(jsonb) to authenticated, service_role;
 
 -- True when the caller can see the subject row and, for an action with a
 -- key in config.recordTypes.<type>.permissions, holds that key in the
 -- subject's tenant (or on the record, through the subject's scope), and the
 -- action's check function, when it names one, returns true for the row.
-create or replace function "better_supabase"."can_subject"(subject_type text, subject_id text, action text)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."can_subject" (
+  subject_type text,
+  subject_id   text,
+  action       text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case can_subject.subject_type
     when 'message' then
@@ -282,20 +336,28 @@ begin
   return false;
 end;
 $$;
+
 revoke execute on function "better_supabase"."can_subject"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."can_subject"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."can_subject"(text, text, text)
+  to authenticated, service_role;
 
 -- can_subject for many ids of one type: the ids of subject_ids the caller can
 -- see and act on, from one read of the type's table. A list reads it once
 -- instead of calling can_subject per row.
-create or replace function "better_supabase"."can_subjects"(subject_type text, subject_ids text[], action text)
-returns setof text
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."can_subjects" (
+  subject_type text,
+  subject_ids  text[],
+  action       text
+)
+  returns setof text
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case can_subjects.subject_type
     when 'message' then
@@ -348,20 +410,29 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."can_subjects"(text, text[], text) from public, anon;
-grant execute on function "better_supabase"."can_subjects"(text, text[], text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."can_subjects"(text, text[], text)
+  to authenticated, service_role;
 
 -- A record page's header and tab badges in one call: the subject's title and
 -- path, how many rows each named section has and whether any is newer than
 -- seen_at. Runs as the caller, so each count is what the caller can read;
 -- null when the caller can't read the subject. An unknown section is left out.
-create or replace function "better_supabase"."record_summary"(subject_type text, subject_id text, sections text[], seen_at timestamptz default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_summary" (
+  subject_type text,
+  subject_id   text,
+  sections     text[],
+  seen_at      timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_counts jsonb := '{}'::jsonb;
   v_unread jsonb := '{}'::jsonb;
@@ -414,25 +485,31 @@ begin
     'unread', v_unread);
 end;
 $$;
-revoke execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) from public, anon;
-grant execute on function "better_supabase"."record_summary"(text, text, text[], timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_summary"(text, text, text[], timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_summary"(text, text, text[], timestamptz)
+  to authenticated, service_role;
 
 -- Combined record overview: state and actions, keyset-paged timeline, linked
 -- documents, binding counts and hidden fields in one call as the caller.
-create or replace function "better_supabase"."record_overview"(
+create or replace function "better_supabase"."record_overview" (
   subject_type text,
-  subject_id text,
-  sections text[] default null,
-  before timestamptz default null,
-  before_id text default null,
-  max_rows integer default 50
+  subject_id   text,
+  sections     text[]      default null,
+  before       timestamptz default null,
+  before_id    text        default null,
+  max_rows     integer     default 50
 )
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_summary jsonb;
   v_state jsonb := null;
@@ -474,21 +551,32 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) from public, anon;
-grant execute on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_overview"(text, text, text[], timestamptz, text, integer)
+  to authenticated, service_role;
 
 -- can_subject for another user, for server code that decides who receives
 -- an event. It reads the row past its policies and asks can_user for the
 -- action's key in config.recordTypes.<type>.permissions, so an action without
 -- a key is false and a share-link grant never counts. A provider that
 -- can't answer for others (no idsWithFor) gives false.
-create or replace function "better_supabase"."can_subject_for"(member uuid, subject_type text, subject_id text, action text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."can_subject_for" (
+  member       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   case can_subject_for.subject_type
     when 'message' then
@@ -551,27 +639,45 @@ exception
     return false;
 end;
 $$;
-revoke execute on function "better_supabase"."can_subject_for"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."can_subject_for"(uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."can_subject_for"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."can_subject_for"(uuid, text, text, text)
+  to service_role;
 
 -- A caller reads their own record team rows, those of their teams, every row
 -- of a tenant where they hold subjects.manage, and the team of a record they
 -- can read.
 create policy bsb_subject_members_read on "better_supabase"."subject_members"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or ("team_id" is not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid()))))
+  for select
+  to authenticated
+  using ("user_id" = (select auth.uid()) or ("team_id" is
+    not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid()))))
     or "tenant_id" = any(array(select better_supabase.tenant_ids_with('people.manage')))
-    or ("tenant_id" = any(array(select better_supabase.member_organization_ids())) and coalesce("better_supabase"."can_subject"("subject_type", "subject_id", 'read'), false)));
+    or
+      ("tenant_id" = any(array(select better_supabase.member_organization_ids())) and
+      coalesce("better_supabase"."can_subject"("subject_type", "subject_id", 'read'), false)));
 
 -- Puts a user or a team on a record's team, or reopens their membership in
 -- that role with the new dates. Needs subjects.manage in the record's tenant,
 -- or can_subject(..., 'manage') on a type that declares a manage action.
-create or replace function "better_supabase"."create_subject_member"(subject_type text, subject_id text, user_id uuid default null, team_id uuid default null, role text default 'member', starts_on date default null, ends_on date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_subject_member" (
+  subject_type text,
+  subject_id   text,
+  user_id      uuid default null,
+  team_id      uuid default null,
+  role         text default 'member',
+  starts_on    date default null,
+  ends_on      date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -658,17 +764,26 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_subject_member"(text, text, uuid, uuid, text, date, date) from public, anon;
-grant execute on function "better_supabase"."create_subject_member"(text, text, uuid, uuid, text, date, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_subject_member"(text, text, uuid, uuid, text, date, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_subject_member"(text, text, uuid, uuid, text, date, date)
+  to authenticated, service_role;
 
 -- Ends a membership: it counts through ends_on (today by default), so access
 -- stops the next day. The same callers as create_subject_member.
-create or replace function "better_supabase"."end_subject_member"(member_id uuid, ends_on date default current_date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."end_subject_member" (
+  member_id uuid,
+  ends_on   date default current_date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_members";
 begin
@@ -714,18 +829,25 @@ begin
       'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."end_subject_member"(uuid, date) from public, anon;
-grant execute on function "better_supabase"."end_subject_member"(uuid, date) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."end_subject_member"(uuid, date)
+  to authenticated, service_role;
 
 -- The record's team, current and past, for a caller who can read the record
 -- (the table's policy decides). Leads first, then by when they joined.
-create or replace function "better_supabase"."list_subject_members"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_subject_members" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', m."id", 'organizationId', m."tenant_id",
       'subjectType', m."subject_type", 'subjectId', m."subject_id",
@@ -741,19 +863,28 @@ as $$
   where m."subject_type" = list_subject_members.subject_type
     and m."subject_id" = list_subject_members.subject_id;
 $$;
+
 revoke execute on function "better_supabase"."list_subject_members"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_subject_members"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_subject_members"(text, text)
+  to authenticated, service_role;
 
 -- The records whose team the caller is on today in tenant, by type and id,
 -- with their roles, a page at a time: cursor is the last item's
 -- "<type>:<id>", and nextCursor is null on the last page.
-create or replace function "better_supabase"."my_subjects"(tenant uuid, subject_type text default null, page_size integer default 100, cursor text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."my_subjects" (
+  tenant       uuid,
+  subject_type text    default null,
+  page_size    integer default 100,
+  cursor       text    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
   v_size integer := least(greatest(coalesce(my_subjects.page_size, 100), 1), 200);
@@ -799,18 +930,27 @@ begin
       else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."my_subjects"(uuid, text, integer, text) from public, anon;
-grant execute on function "better_supabase"."my_subjects"(uuid, text, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."my_subjects"(uuid, text, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."my_subjects"(uuid, text, integer, text)
+  to authenticated, service_role;
 
 -- The tenant of a record whose type has a team; null for another type or a
 -- missing row.
-create or replace function "better_supabase"."record_team_tenant"(subject_type text, subject_id text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_team_tenant" (
+  subject_type text,
+  subject_id   text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -825,16 +965,22 @@ exception
     return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_team_tenant"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_team_tenant"(text, text)
+  from public, anon, authenticated;
 
 -- The users who lead a record's team today, directly or through a team.
-create or replace function "better_supabase"."record_team_leads"(subject_type text, subject_id text)
-returns uuid[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_team_leads" (
+  subject_type text,
+  subject_id   text
+)
+  returns uuid[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(array_agg(distinct l.id), '{}'::uuid[])
   from (
     select m."user_id" as id from "better_supabase"."subject_members" m
@@ -854,17 +1000,27 @@ as $$
         and (m."ends_at" is null or m."ends_at" > now())
   ) l;
 $$;
-revoke execute on function "better_supabase"."record_team_leads"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_team_leads"(text, text)
+  from public, anon, authenticated;
 
 -- Puts a user on a record's team until ends_at, for an approved request or an
 -- emergency. A membership that already counts without an end is left alone,
 -- and the result is null, so ending the request never closes it.
-create or replace function "better_supabase"."grant_subject_member"(subject_type text, subject_id text, user_id uuid, ends_at timestamptz, emergency boolean, reason text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_subject_member" (
+  subject_type text,
+  subject_id   text,
+  user_id      uuid,
+  ends_at      timestamptz,
+  emergency    boolean,
+  reason       text
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := "better_supabase"."record_team_tenant"(grant_subject_member.subject_type, grant_subject_member.subject_id);
@@ -901,15 +1057,20 @@ begin
   return v_row."id";
 end;
 $$;
-revoke execute on function "better_supabase"."grant_subject_member"(text, text, uuid, timestamptz, boolean, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."grant_subject_member"(text, text, uuid, timestamptz, boolean, text)
+  from public, anon, authenticated;
 
 -- Ends a granted membership now, when its request ends early.
-create or replace function "better_supabase"."close_subject_member"(member_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_subject_member" (
+  member_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."subject_members";
 begin
@@ -930,17 +1091,27 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."close_subject_member"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."close_subject_member"(uuid)
+  from public, anon, authenticated;
 
 -- The caller's own reminders sent in the last week, for my_work. Reminders
 -- have no read policy, so this reads them past it, keeping only the caller's.
-create or replace function "better_supabase"."my_reminders_due"(tenant uuid default null)
-returns table (reminder uuid, subject_type text, subject_id text, at timestamptz)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."my_reminders_due" (
+  tenant uuid default null
+)
+  RETURNS TABLE (
+    reminder     uuid,
+    subject_type text,
+    subject_id   text,
+    at           timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select r."id", r."subject_type"::text,
     r."subject_id"::text, max(d."occurrence_at")
   from "large_app"."reminders" r
@@ -950,18 +1121,23 @@ as $$
     and d."sent_at" > now() - interval '7 days'
   group by 1, 2, 3
 $$;
+
 revoke execute on function "better_supabase"."my_reminders_due"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."my_reminders_due"(uuid) to authenticated, service_role;
 
 -- What waits on the caller across the installed blocks, newest first. Runs as
 -- the caller, so each row is one they can read.
-create or replace function "better_supabase"."my_work"(tenant uuid default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."my_work" (
+  tenant    uuid    default null,
+  page_size integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
 begin
@@ -998,18 +1174,22 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."my_work"(uuid, integer) from public, anon;
+
 grant execute on function "better_supabase"."my_work"(uuid, integer) to authenticated, service_role;
 
 -- Whether the caller may join presence topic `topic`
 -- (presence:<type>:<id>): they can read that subject.
-create or replace function "better_supabase"."subject_presence_allowed"(topic text)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_presence_allowed" (
+  topic text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_parts text[] := regexp_match(subject_presence_allowed.topic, '^presence:([a-z][a-z0-9_-]{0,62}):([^:]{1,200})$');
 begin
@@ -1022,41 +1202,61 @@ exception
     return false;
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_presence_allowed"(text) from public, anon;
-grant execute on function "better_supabase"."subject_presence_allowed"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subject_presence_allowed"(text)
+  to authenticated, service_role;
 
 create policy bsb_subject_presence_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'presence'
         and (select realtime.topic()) like 'presence:' || '%'
         and "better_supabase"."subject_presence_allowed"((select realtime.topic())));
+
 create policy bsb_subject_presence_send on realtime.messages
-  for insert to authenticated
+  for insert
+  to authenticated
   with check ((realtime.messages.extension = 'presence'
         and (select realtime.topic()) like 'presence:' || '%'
-        and "better_supabase"."subject_presence_allowed"((select realtime.topic()))) and (select large_app.authz_actor_may_write()));
+        and "better_supabase"."subject_presence_allowed"((select realtime.topic()))) and
+          (select large_app.authz_actor_may_write()));
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."subject_members" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."subject_members"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
-    or (("team_id" is not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid())))))
+    or (("team_id" is
+      not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid())))))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('people.manage'))))
     or ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."subject_members" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."subject_members"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."subject_members" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."subject_members"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."subject_members"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys

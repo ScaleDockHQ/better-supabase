@@ -1,38 +1,46 @@
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:9d9b09693fdf5849e619ab0f4baa771be85acaace6c376e9fbefe2ed2eb0f906
+-- @bsb-hash sha256:03897c6e83f26ed4a7dfa0a37aa7ee52185375c4041fefaa934ef0b947753064
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."metric_points" (
-  "tenant_id" uuid not null,
-  "metric" text not null,
-  "grain" text not null constraint bsb_metric_points_grain_check check ("grain" in ('hour', 'day', 'week', 'month')),
+  "tenant_id"         uuid        not null,
+  "metric"            text        not null,
+  "grain"             text        not null constraint bsb_metric_points_grain_check
+    check ("grain" in ('hour', 'day', 'week', 'month')),
   "bucket_started_at" timestamptz not null,
-  "dims" jsonb not null default '{}'::jsonb,
-  "value" numeric not null,
-  "count" bigint not null,
-  "updated_at" timestamptz not null default now(),
+  "dims"              jsonb       not null default '{}'::jsonb,
+  "value"             numeric     not null,
+  "count"             bigint      not null,
+  "updated_at"        timestamptz not null default now(),
   primary key ("tenant_id", "metric", "grain", "bucket_started_at", "dims")
 );
-alter table "better_supabase"."metric_points" enable row level security;
+
+alter table "better_supabase"."metric_points"
+  enable row level security;
+
 revoke all on "better_supabase"."metric_points" from public, anon, authenticated;
+
 grant all on "better_supabase"."metric_points" to service_role;
-create index metric_points_rollup_idx on "better_supabase"."metric_points" ("metric", "grain", "bucket_started_at");
+
+create index metric_points_rollup_idx
+  on "better_supabase"."metric_points" ("metric", "grain", "bucket_started_at");
 
 -- Re-aggregates [since, until) of one metric or all of them, for every tenant
 -- or one. Internal: metrics_rollup and metrics_backfill call it.
-create or replace function "better_supabase"."metrics_rollup_range"(
+create or replace function "better_supabase"."metrics_rollup_range" (
   p_metric text,
-  p_since timestamptz,
-  p_until timestamptz,
-  p_tenant uuid default null
-) returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  p_since  timestamptz,
+  p_until  timestamptz,
+  p_tenant uuid        default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_since timestamptz := p_since;
   v_until timestamptz := p_until;
@@ -48,24 +56,31 @@ begin
   return v_total;
 end;
 $$;
-revoke execute on function "better_supabase"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid)
+  to service_role;
 
 -- Rolls up a metric's history before `before` (default: its oldest stored
 -- bucket, or now when it has none) back to its oldest row, in chunks of
 -- 30 days, at most max_chunks (default 24) per metric. Returns
 -- { rows, complete, metrics: [{ metric, rows, chunks, complete, before }] };
 -- call it again with a metric's before until it is complete.
-create or replace function "better_supabase"."metrics_backfill"(
-  p_metric text default null,
-  p_tenant uuid default null,
-  p_before timestamptz default null,
-  p_max_chunks integer default null
-) returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."metrics_backfill" (
+  p_metric     text        default null,
+  p_tenant     uuid        default null,
+  p_before     timestamptz default null,
+  p_max_chunks integer     default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_max integer := coalesce(p_max_chunks, 24);
   v_end timestamptz;
@@ -89,22 +104,29 @@ begin
   return jsonb_build_object('rows', v_total, 'complete', v_complete, 'metrics', v_metrics);
 end;
 $$;
-revoke execute on function "better_supabase"."metrics_backfill"(text, uuid, timestamptz, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."metrics_backfill"(text, uuid, timestamptz, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."metrics_backfill"(text, uuid, timestamptz, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."metrics_backfill"(text, uuid, timestamptz, integer)
+  to service_role;
 
 -- Re-aggregates the window [since, until), default the last 3 days, so
 -- rows that arrive late or change land in their buckets. Run it from cron or
 -- a job; metricsSink runs it for the window of each event. Without since, a
 -- metric that has no points yet is backfilled first (metrics_backfill).
-create or replace function "better_supabase"."metrics_rollup"(
-  p_metric text default null,
-  p_since timestamptz default null,
-  p_until timestamptz default null
-) returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."metrics_rollup" (
+  p_metric text        default null,
+  p_since  timestamptz default null,
+  p_until  timestamptz default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_since timestamptz := coalesce(p_since, now() - interval '3 days');
   v_until timestamptz := coalesce(p_until, now());
@@ -120,20 +142,27 @@ begin
   return v_total + "better_supabase"."metrics_rollup_range"(p_metric, v_since, v_until, null);
 end;
 $$;
-revoke execute on function "better_supabase"."metrics_rollup"(text, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."metrics_rollup"(text, timestamptz, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."metrics_rollup"(text, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."metrics_rollup"(text, timestamptz, timestamptz)
+  to service_role;
 
 -- Whether a metric's history is rolled up in a tenant, for empty states:
 -- { metric, rolledUp, oldestRow, oldestPoint, newestPoint, pending }.
-create or replace function "better_supabase"."metric_status"(
+create or replace function "better_supabase"."metric_status" (
   p_metric text,
   p_tenant uuid
-) returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row timestamptz;
   v_point timestamptz;
@@ -164,26 +193,31 @@ begin
   end case;
 end;
 $$;
+
 revoke execute on function "better_supabase"."metric_status"(text, uuid) from public, anon;
-grant execute on function "better_supabase"."metric_status"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."metric_status"(text, uuid)
+  to authenticated, service_role;
 
 -- One bucket per grain from [from, until), as { bucket, value, count } and
 -- { groups } with group_by. Reads metric_points at a stored grain that
 -- divides the requested one, otherwise the table.
-create or replace function "better_supabase"."metric_series"(
-  p_metric text,
-  p_tenant uuid,
-  p_from timestamptz,
-  p_until timestamptz,
-  p_grain text default 'day',
-  p_dims jsonb default '{}'::jsonb,
-  p_group_by text default null
-) returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."metric_series" (
+  p_metric   text,
+  p_tenant   uuid,
+  p_from     timestamptz,
+  p_until    timestamptz,
+  p_grain    text        default 'day',
+  p_dims     jsonb       default '{}'::jsonb,
+  p_group_by text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_source text;
   v_start timestamptz;
@@ -258,23 +292,32 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text)
+  to authenticated, service_role;
 
 -- The total over [from, until), as { value, count }, from the finest stored
 -- grain (whole buckets) or the table.
-create or replace function "better_supabase"."metric_value"(
+create or replace function "better_supabase"."metric_value" (
   p_metric text,
   p_tenant uuid,
-  p_from timestamptz,
-  p_until timestamptz,
-  p_dims jsonb default '{}'::jsonb
-) returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  p_from   timestamptz,
+  p_until  timestamptz,
+  p_dims   jsonb       default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_source text;
 begin
@@ -314,90 +357,161 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb) from public, anon;
-grant execute on function "better_supabase"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb)
+  to authenticated, service_role;
 
 -- The declared metrics, for pickers and chart labels.
 create or replace function "better_supabase"."metric_definitions"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$ select '[{"key":"customers","label":"Customers","unit":null,"measure":"count","dimensions":["status"],"grains":[],"tz":"UTC"}]'::jsonb $$;
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select '[{"key":"customers","label":"Customers","unit":null,"measure":"count","dimensions":["status"],"grains":[],"tz":"UTC"}]'::jsonb $$;
+
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
+
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."metric_points"
+create trigger bsb_updated_at
+  before update on "better_supabase"."metric_points"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.metrics.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."metrics_rollup_range"(p_metric text, p_since timestamptz, p_until timestamptz, p_tenant uuid default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metrics_rollup_range"($1, $2, $3, $4) $$;
-revoke execute on function "api"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid) from public, anon, authenticated;
-grant execute on function "api"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid) to service_role;
+create or replace function "api"."metrics_rollup_range" (
+  p_metric text,
+  p_since  timestamptz,
+  p_until  timestamptz,
+  p_tenant uuid        default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metrics_rollup_range"($1, $2, $3, $4) $$;
 
-create or replace function "api"."metrics_backfill"(p_metric text default null, p_tenant uuid default null, p_before timestamptz default null, p_max_chunks integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metrics_backfill"($1, $2, $3, $4) $$;
-revoke execute on function "api"."metrics_backfill"(text, uuid, timestamptz, integer) from public, anon, authenticated;
+revoke execute
+  on function "api"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."metrics_rollup_range"(text, timestamptz, timestamptz, uuid)
+  to service_role;
+
+create or replace function "api"."metrics_backfill" (
+  p_metric     text        default null,
+  p_tenant     uuid        default null,
+  p_before     timestamptz default null,
+  p_max_chunks integer     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metrics_backfill"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."metrics_backfill"(text, uuid, timestamptz, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."metrics_backfill"(text, uuid, timestamptz, integer) to service_role;
 
-create or replace function "api"."metrics_rollup"(p_metric text default null, p_since timestamptz default null, p_until timestamptz default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metrics_rollup"($1, $2, $3) $$;
-revoke execute on function "api"."metrics_rollup"(text, timestamptz, timestamptz) from public, anon, authenticated;
+create or replace function "api"."metrics_rollup" (
+  p_metric text        default null,
+  p_since  timestamptz default null,
+  p_until  timestamptz default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metrics_rollup"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."metrics_rollup"(text, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."metrics_rollup"(text, timestamptz, timestamptz) to service_role;
 
-create or replace function "api"."metric_status"(p_metric text, p_tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metric_status"($1, $2) $$;
+create or replace function "api"."metric_status" (
+  p_metric text,
+  p_tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metric_status"($1, $2) $$;
+
 revoke execute on function "api"."metric_status"(text, uuid) from public, anon;
+
 grant execute on function "api"."metric_status"(text, uuid) to authenticated, service_role;
 
-create or replace function "api"."metric_series"(p_metric text, p_tenant uuid, p_from timestamptz, p_until timestamptz, p_grain text default 'day', p_dims jsonb default '{}'::jsonb, p_group_by text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metric_series"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text) from public, anon;
-grant execute on function "api"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text) to authenticated, service_role;
+create or replace function "api"."metric_series" (
+  p_metric   text,
+  p_tenant   uuid,
+  p_from     timestamptz,
+  p_until    timestamptz,
+  p_grain    text        default 'day',
+  p_dims     jsonb       default '{}'::jsonb,
+  p_group_by text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metric_series"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."metric_value"(p_metric text, p_tenant uuid, p_from timestamptz, p_until timestamptz, p_dims jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metric_value"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb) from public, anon;
-grant execute on function "api"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb) to authenticated, service_role;
+revoke execute
+  on function "api"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."metric_series"(text, uuid, timestamptz, timestamptz, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."metric_value" (
+  p_metric text,
+  p_tenant uuid,
+  p_from   timestamptz,
+  p_until  timestamptz,
+  p_dims   jsonb       default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metric_value"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."metric_value"(text, uuid, timestamptz, timestamptz, jsonb)
+  to authenticated, service_role;
 
 create or replace function "api"."metric_definitions"()
-returns jsonb
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."metric_definitions"() $$;
+  returns jsonb
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."metric_definitions"() $$;
+
 revoke execute on function "api"."metric_definitions"() from public, anon;
+
 grant execute on function "api"."metric_definitions"() to authenticated, service_role;

@@ -7,12 +7,14 @@ import type { BlockSqlLayout } from "../../sql/index.ts";
 import type { AnyCommand } from "../core/command.ts";
 import type { PlanFlags, PlannedFile } from "../core/files.ts";
 import type { CommandResult } from "../core/io.ts";
+import type { ManifestEntry } from "../gen/manifest.ts";
 import type {
   PowerSyncChild,
   PowerSyncInstance,
   PowerSyncSubject,
 } from "../powersync/streams.ts";
 import type { Now } from "../sql/migrations.ts";
+import type { StagedTaskOutcome } from "./gen-stage.ts";
 
 import {
   blockReadRoles,
@@ -20,8 +22,9 @@ import {
   tableTagComments,
 } from "../../sql/index.ts";
 import { defineCliCommand } from "../core/command.ts";
-import { applyPlan, PLAN_ARGS, planResult } from "../core/files.ts";
+import { PLAN_ARGS, planResult } from "../core/files.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { contentHash, manifestPath } from "../gen/manifest.ts";
 import { projectionsOf } from "../powersync/projection.ts";
 import {
   isPowerSyncBlock,
@@ -39,7 +42,9 @@ import {
 import { hasMigrationSuffix, migrationFile } from "../sql/migration-names.ts";
 import { layoutFor } from "../sql/providers.ts";
 import { renderBlocksCached } from "../sql/render-cache.ts";
+import { plain } from "../style.ts";
 import { subjectFromTag } from "../subject-tag.ts";
+import { commitStagedTasks } from "./gen-stage.ts";
 
 const ARGS = {
   instance: {
@@ -260,14 +265,14 @@ function subjectsOf(
 }
 
 /**
- * Writes `sync-streams.yaml` and `schema.ts` for the synced block instances,
- * and a migration that adds their tables to the `powersync` publication.
+ * Stages `sync-streams.yaml`, `schema.ts`, publication declaration and
+ * publication migration so `gen` can publish them atomically with other tasks.
  */
-export async function runPowerSync(
+export async function stagePowerSync(
   config: ResolvedConfig,
   args: PowerSyncFlags,
   now: Now = () => new Date(),
-): Promise<CommandResult> {
+): Promise<StagedTaskOutcome> {
   const settings = config.gen.powersync;
 
   const keys =
@@ -282,17 +287,23 @@ export async function runPowerSync(
 
   if (keys.length === 0 && packs.length === 0) {
     return {
-      code: 1,
-      errorCode: "config_invalid",
-      error:
-        "Name the block instances to sync: set gen.powersync.instances or gen.powersync.packs, or pass --instance notifications.",
+      kind: "done",
+      result: {
+        code: 1,
+        errorCode: "config_invalid",
+        error:
+          "Name the block instances to sync: set gen.powersync.instances or gen.powersync.packs, or pass --instance notifications.",
+      },
     };
   }
 
   const instances = instancesOf(config, keys);
 
   if (typeof instances === "string") {
-    return { code: 1, errorCode: "config_invalid", error: instances };
+    return {
+      kind: "done",
+      result: { code: 1, errorCode: "config_invalid", error: instances },
+    };
   }
 
   const mapped = Object.keys(config.instances).map(
@@ -358,14 +369,17 @@ export async function runPowerSync(
     });
   } catch (cause) {
     return {
-      code: 1,
-      errorCode: "config_invalid",
-      error: cause instanceof Error ? cause.message : String(cause),
+      kind: "done",
+      result: {
+        code: 1,
+        errorCode: "config_invalid",
+        error: cause instanceof Error ? cause.message : String(cause),
+      },
     };
   }
 
   const out = resolve(config.root, args.out ?? settings?.out ?? "powersync");
-  const migration = await publicationMigration(config, output.published, now);
+  let migration = await publicationMigration(config, output.published, now);
 
   const schemasDir = resolve(config.root, await schemasDirOf(config));
 
@@ -379,31 +393,102 @@ export async function runPowerSync(
             contents: publicationDeclaration(output.published),
             policy: "generated",
             note: "declares the powersync publication",
+            owner: "powersync",
           },
         ]
       : [];
 
-  const plan = {
-    root: config.root,
-    regenerate: REGENERATE,
-    files: [
-      ...declaration,
-      { path: join(out, "sync-streams.yaml"), contents: output.streams },
-      { path: join(out, "schema.ts"), contents: output.schema },
-      ...(migration === undefined ? [] : [migration]),
-    ],
-  };
-
-  const applied = await applyPlan(plan, args);
-
-  return planResult(plan, applied, {
-    data: {
-      instances: keys,
-      tables: output.tables,
-      children: output.children,
-      packs: output.packs,
+  const nonMigrationFiles: PlannedFile[] = [
+    ...declaration,
+    {
+      path: join(out, "sync-streams.yaml"),
+      contents: output.streams,
+      owner: "powersync",
     },
-  });
+    {
+      path: join(out, "schema.ts"),
+      contents: output.schema,
+      owner: "powersync",
+    },
+  ];
+
+  const allFiles = (): PlannedFile[] => [
+    ...nonMigrationFiles,
+    ...(migration === undefined ? [] : [{ ...migration, owner: "powersync" }]),
+  ];
+
+  const manifestEntries: ManifestEntry[] = nonMigrationFiles.map((file) => ({
+    path: manifestPath(config.root, file.path),
+    hash: contentHash(file.contents),
+    task: "powersync",
+  }));
+
+  const staged = new Map<string, string>(
+    nonMigrationFiles.map((file) => [
+      resolve(config.root, file.path),
+      file.contents,
+    ]),
+  );
+
+  const plan = { root: config.root, regenerate: REGENERATE, files: allFiles() };
+
+  return {
+    kind: "plan",
+    plan: {
+      task: "powersync",
+      allowedRoots: [config.root],
+      files: allFiles(),
+      manifestEntries,
+      staged,
+      ...(migration === undefined
+        ? {}
+        : {
+            replanMigrations: async (): Promise<readonly PlannedFile[]> => {
+              migration = await publicationMigration(
+                config,
+                output.published,
+                now,
+              );
+
+              return allFiles();
+            },
+          }),
+      finalize: (applied) =>
+        planResult(plan, applied, {
+          data: {
+            instances: keys,
+            tables: output.tables,
+            children: output.children,
+            packs: output.packs,
+          },
+        }),
+    },
+  };
+}
+
+/**
+ * Writes `sync-streams.yaml` and `schema.ts` for the synced block instances,
+ * and a migration that adds their tables to the `powersync` publication.
+ */
+export async function runPowerSync(
+  config: ResolvedConfig,
+  args: PowerSyncFlags,
+  now: Now = () => new Date(),
+): Promise<CommandResult> {
+  const outcome = await stagePowerSync(config, args, now);
+
+  if (outcome.kind === "done") {
+    return outcome.result;
+  }
+
+  const [committed] = await commitStagedTasks(
+    config,
+    [outcome.plan],
+    args,
+    plain,
+  );
+
+  return committed!.result;
 }
 
 export const powersyncStreamsCommand: AnyCommand = defineCliCommand({

@@ -1,6 +1,6 @@
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:8ae720d0f908994622aad093ae870884ecaf26471e1c604ffe49f2213dabe42e
+-- @bsb-hash sha256:b6f77ef667dd096355b43181c1af15e5cf557082530d09a0624cb72f420b5ccc
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,75 +10,125 @@
 -- record whose phone matches, with recording kept only as the number's mode and
 -- the caller's consent allow.
 create table "better_supabase"."phone_numbers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "e164" text not null constraint bsb_phone_numbers_e164_check check ("e164" ~ '^\+[1-9][0-9]{6,14}$'),
-  "label" text constraint bsb_phone_numbers_label_check check (length("label") <= 200),
-  "provider" text not null constraint bsb_phone_numbers_provider_check check (length("provider") >= 1 and length("provider") <= 100),
-  "provider_ref" text constraint bsb_phone_numbers_provider_ref_check check (length("provider_ref") <= 200),
-  "forward_to" text constraint bsb_phone_numbers_forward_to_check check ("forward_to" ~ '^\+[1-9][0-9]{6,14}$'),
-  "recording_mode" text not null default 'off' constraint bsb_phone_numbers_recording_mode_check check ("recording_mode" in ('off', 'consent', 'always')),
-  "status" text not null default 'active' constraint bsb_phone_numbers_status_check check ("status" in ('active', 'disabled')),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "e164"           text        not null constraint bsb_phone_numbers_e164_check
+    check ("e164" ~ '^\+[1-9][0-9]{6,14}$'),
+  "label"          text        constraint bsb_phone_numbers_label_check
+    check (length("label") <= 200),
+  "provider"       text        not null constraint bsb_phone_numbers_provider_check
+    check (length("provider") >= 1 and length("provider") <= 100),
+  "provider_ref"   text        constraint bsb_phone_numbers_provider_ref_check
+    check (length("provider_ref") <= 200),
+  "forward_to"     text        constraint bsb_phone_numbers_forward_to_check
+    check ("forward_to" ~ '^\+[1-9][0-9]{6,14}$'),
+  "recording_mode" text        not null default 'off'
+    constraint bsb_phone_numbers_recording_mode_check
+    check ("recording_mode" in ('off', 'consent', 'always')),
+  "status"         text        not null default 'active' constraint bsb_phone_numbers_status_check
+    check ("status" in ('active', 'disabled')),
+  "created_at"     timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("e164")
 );
+
 create index phone_numbers_tenant_idx on "better_supabase"."phone_numbers" ("tenant_id", "id");
-alter table "better_supabase"."phone_numbers" enable row level security;
+
+alter table "better_supabase"."phone_numbers"
+  enable row level security;
+
 revoke all on "better_supabase"."phone_numbers" from public, anon, authenticated;
+
 grant select on "better_supabase"."phone_numbers" to authenticated;
+
 grant all on "better_supabase"."phone_numbers" to service_role;
+
 create table "better_supabase"."calls" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "direction" text not null constraint bsb_calls_direction_check check ("direction" in ('in', 'out')),
-  "status" text not null default 'ringing' constraint bsb_calls_status_check check ("status" in ('ringing', 'in_progress', 'completed', 'missed', 'busy', 'failed', 'voicemail', 'cancelled')),
-  "from_number" text not null constraint bsb_calls_from_number_check check (length("from_number") >= 1 and length("from_number") <= 40),
-  "to_number" text not null constraint bsb_calls_to_number_check check (length("to_number") >= 1 and length("to_number") <= 40),
-  "number_id" uuid references "better_supabase"."phone_numbers" ("id") on delete set null,
-  "subject_type" text constraint bsb_calls_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "started_at" timestamptz not null default now(),
-  "answered_at" timestamptz,
-  "ended_at" timestamptz,
-  "duration_seconds" integer constraint bsb_calls_duration_seconds_check check ("duration_seconds" >= 0),
-  "recording_path" text constraint bsb_calls_recording_path_check check ("recording_path" !~* '^[a-z][a-z0-9+.-]*://'),
-  "recording_consent" boolean not null default false,
-  "transcript" text constraint bsb_calls_transcript_check check (length("transcript") <= 200000),
-  "summary" text constraint bsb_calls_summary_check check (length("summary") <= 10000),
-  "provider" text not null constraint bsb_calls_provider_check check (length("provider") >= 1 and length("provider") <= 100),
-  "provider_call_id" text not null constraint bsb_calls_provider_call_id_check check (length("provider_call_id") >= 1 and length("provider_call_id") <= 200),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "direction"         text        not null constraint bsb_calls_direction_check
+    check ("direction" in ('in', 'out')),
+  "status"            text        not null default 'ringing' constraint bsb_calls_status_check
+    check
+    ("status" in ('ringing', 'in_progress', 'completed', 'missed', 'busy', 'failed', 'voicemail',
+    'cancelled')),
+  "from_number"       text        not null constraint bsb_calls_from_number_check
+    check (length("from_number") >= 1 and length("from_number") <= 40),
+  "to_number"         text        not null constraint bsb_calls_to_number_check
+    check (length("to_number") >= 1 and length("to_number") <= 40),
+  "number_id"         uuid        references "better_supabase"."phone_numbers" ("id") on delete
+    set null,
+  "subject_type"      text        constraint bsb_calls_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"        text,
+  "user_id"           uuid        references auth.users (id) on delete set null,
+  "started_at"        timestamptz not null default now(),
+  "answered_at"       timestamptz,
+  "ended_at"          timestamptz,
+  "duration_seconds"  integer     constraint bsb_calls_duration_seconds_check
+    check ("duration_seconds" >= 0),
+  "recording_path"    text        constraint bsb_calls_recording_path_check
+    check ("recording_path" !~* '^[a-z][a-z0-9+.-]*://'),
+  "recording_consent" boolean     not null default false,
+  "transcript"        text        constraint bsb_calls_transcript_check
+    check (length("transcript") <= 200000),
+  "summary"           text        constraint bsb_calls_summary_check
+    check (length("summary") <= 10000),
+  "provider"          text        not null constraint bsb_calls_provider_check
+    check (length("provider") >= 1 and length("provider") <= 100),
+  "provider_call_id"  text        not null constraint bsb_calls_provider_call_id_check
+    check (length("provider_call_id") >= 1 and length("provider_call_id") <= 200),
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   constraint bsb_calls_check check (("subject_type" is null) = ("subject_id" is null)),
   unique ("tenant_id", "provider", "provider_call_id")
 );
-create index calls_started_idx on "better_supabase"."calls" ("tenant_id", "started_at" desc, "id" desc);
-create index calls_subject_idx on "better_supabase"."calls" ("tenant_id", "subject_type", "subject_id", "started_at" desc) where "subject_id" is not null;
-create index calls_number_idx on "better_supabase"."calls" ("number_id") where "number_id" is not null;
-create index calls_user_idx on "better_supabase"."calls" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."calls" enable row level security;
+
+create index calls_started_idx
+  on "better_supabase"."calls" ("tenant_id", "started_at" desc, "id" desc);
+
+create index calls_subject_idx
+  on "better_supabase"."calls" ("tenant_id", "subject_type", "subject_id", "started_at" desc)
+  where "subject_id" is not null;
+
+create index calls_number_idx on "better_supabase"."calls" ("number_id")
+  where "number_id" is not null;
+
+create index calls_user_idx on "better_supabase"."calls" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."calls"
+  enable row level security;
+
 revoke all on "better_supabase"."calls" from public, anon, authenticated;
+
 grant select on "better_supabase"."calls" to authenticated;
+
 grant all on "better_supabase"."calls" to service_role;
+
 create policy bsb_phone_numbers_read on "better_supabase"."phone_numbers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
+
 create policy bsb_calls_read on "better_supabase"."calls"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))));
 
 -- Creates or changes a phone number: number is { id?, e164, label?, provider,
 -- providerRef?, forwardTo?, recordingMode? (off, consent, always), status?,
 -- expectedVersion? (the updatedAt read; a changed number is STALE_WRITE) }.
 -- Needs telephony.manage. A number belongs to one organization.
-create or replace function "better_supabase"."upsert_phone_number"(tenant uuid, number jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_phone_number" (
+  tenant uuid,
+  number jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."phone_numbers";
   v_row "better_supabase"."phone_numbers";
@@ -151,16 +201,22 @@ exception
     raise exception 'A phone number needs an E.164 number, a provider and a valid recording mode' using errcode = '22023', hint = 'CALL_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_phone_number"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_phone_number"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_phone_number"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Removes a phone number. Its calls stay, without the number. Needs telephony.manage.
-create or replace function "better_supabase"."delete_phone_number"(number uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_phone_number" (
+  number uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."phone_numbers";
 begin
@@ -191,16 +247,22 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_phone_number"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_phone_number"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_phone_numbers"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."delete_phone_number"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_phone_number"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_phone_numbers" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', list_phone_numbers.tenant, 'telephony.read'), false) then
     raise exception 'You need telephony.read to list phone numbers' using errcode = '42501', hint = 'CALL_FORBIDDEN';
@@ -211,8 +273,12 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_phone_numbers"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_phone_numbers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_phone_numbers"(uuid)
+  to authenticated, service_role;
 
 -- The one way a call is written, for a provider's webhook (record_call) and
 -- for a call logged by hand (log_call). call is { provider?, providerCallId?,
@@ -224,12 +290,16 @@ grant execute on function "better_supabase"."list_phone_numbers"(uuid) to authen
 -- matched to a record through options.parties unless the call names one. A
 -- recording path is kept only when the number's recording mode and the call's
 -- consent allow it.
-create or replace function "better_supabase"."call_upsert"(tenant uuid, call jsonb, user_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."call_upsert" (
+  tenant  uuid,
+  call    jsonb,
+  user_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := call_upsert.tenant;
   v_old "better_supabase"."calls";
@@ -330,30 +400,43 @@ exception when check_violation then
   raise exception 'The call has a value the call log refuses, such as a recording URL instead of a storage path' using errcode = '22023', hint = 'CALL_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."call_upsert"(uuid, jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."call_upsert"(uuid, jsonb, uuid)
+  from public, anon, authenticated;
 
 -- Service role: writes a call from a provider's webhook, idempotent on
 -- provider and providerCallId. tenant may be null: the organization that owns
 -- the call's own number is used.
-create or replace function "better_supabase"."record_call"(tenant uuid, call jsonb)
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_call" (
+  tenant uuid,
+  call   jsonb
+)
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."call_upsert"(record_call.tenant, record_call.call, nullif(record_call.call ->> 'userId', '')::uuid)
 $$;
-revoke execute on function "better_supabase"."record_call"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_call"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_call"(uuid, jsonb) to service_role;
 
 -- Logs a call by hand, or one the app placed through the provider: the caller
 -- is the user. Needs telephony.write.
-create or replace function "better_supabase"."log_call"(tenant uuid, call jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."log_call" (
+  tenant uuid,
+  call   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', log_call.tenant, 'telephony.write'), false) then
     raise exception 'You need telephony.write to log a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
@@ -364,18 +447,23 @@ begin
   return "better_supabase"."call_upsert"(log_call.tenant, log_call.call, auth.uid());
 end;
 $$;
+
 revoke execute on function "better_supabase"."log_call"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."log_call"(uuid, jsonb) to authenticated, service_role;
 
 -- Changes what a person adds to a call: patch is { summary?, transcript?,
 -- subjectType?, subjectId?, expectedVersion? }; both subject keys null unlink
 -- it. Needs telephony.write.
-create or replace function "better_supabase"."update_call"(call uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_call" (
+  call  uuid,
+  patch jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."calls";
   v_row "better_supabase"."calls";
@@ -413,20 +501,28 @@ exception when check_violation then
   raise exception 'subjectType and subjectId go together' using errcode = '22023', hint = 'CALL_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."update_call"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_call"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_call"(call uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."update_call"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."update_call"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_call" (
+  call uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'direction', x."direction", 'status', x."status", 'fromNumber', x."from_number", 'toNumber', x."to_number", 'numberId', x."number_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'userId', x."user_id", 'startedAt', x."started_at", 'answeredAt', x."answered_at", 'endedAt', x."ended_at", 'durationSeconds', x."duration_seconds", 'recordingPath', x."recording_path", 'recordingConsent', x."recording_consent", 'transcript', x."transcript", 'summary', x."summary", 'provider', x."provider", 'providerCallId', x."provider_call_id", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."calls" x
   where x."id" = get_call.call and coalesce(better_supabase.can('tenant', x."tenant_id", 'telephony.read'), false)
 $$;
+
 revoke execute on function "better_supabase"."get_call"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_call"(uuid) to authenticated, service_role;
 
 -- The organization's calls as a keyset page, newest first. filters is {
@@ -434,13 +530,16 @@ grant execute on function "better_supabase"."get_call"(uuid) to authenticated, s
 -- list), search (a number or the summary), sort (startedAt, durationSeconds),
 -- direction, facet, count, limit, after, paged, total, totalCap }. Needs
 -- telephony.read.
-create or replace function "better_supabase"."page_calls"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_calls" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_calls.filters, '{}'::jsonb);
@@ -667,17 +766,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_calls"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_calls"(uuid, jsonb) to authenticated, service_role;
 
 -- The calls linked to a record, newest first, among those the caller can read.
-create or replace function "better_supabase"."calls_of"(subject_type text, subject_id text, max_count integer default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."calls_of" (
+  subject_type text,
+  subject_id   text,
+  max_count    integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'direction', y."direction", 'status', y."status", 'fromNumber', y."from_number", 'toNumber', y."to_number", 'numberId', y."number_id", 'subjectType', y."subject_type", 'subjectId', y."subject_id", 'userId', y."user_id", 'startedAt', y."started_at", 'answeredAt', y."answered_at", 'endedAt', y."ended_at", 'durationSeconds', y."duration_seconds", 'recordingPath', y."recording_path", 'recordingConsent', y."recording_consent", 'transcript', y."transcript", 'summary', y."summary", 'provider', y."provider", 'providerCallId', y."provider_call_id", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."started_at" desc, y."id" desc), '[]'::jsonb)
   from (
     select x.* from "better_supabase"."calls" x
@@ -687,141 +792,230 @@ as $$
     limit least(greatest(coalesce(calls_of.max_count, 50), 1), 200)
   ) y
 $$;
+
 revoke execute on function "better_supabase"."calls_of"(text, text, integer) from public, anon;
-grant execute on function "better_supabase"."calls_of"(text, text, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."calls_of"(text, text, integer)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."calls" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."calls"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."calls" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."calls"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."calls" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."calls"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."calls" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."phone_numbers" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."phone_numbers" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."phone_numbers" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."phone_numbers" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."calls"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."calls"
+create policy bsb_tenant_scope_select on "better_supabase"."phone_numbers"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('telephony.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."phone_numbers"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."phone_numbers"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."phone_numbers"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."calls"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."phone_numbers"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."phone_numbers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.calls deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"call","event_prefix":"call"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.phone_numbers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"phone_number","event_prefix":"phone_number"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.calls deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"call","event_prefix":"call"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.phone_numbers deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"phone_number","event_prefix":"phone_number"}');
 
 -- blocks.telephony.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_phone_number"(tenant uuid, number jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_phone_number"($1, $2) $$;
+create or replace function "api"."upsert_phone_number" (
+  tenant uuid,
+  number jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_phone_number"($1, $2) $$;
+
 revoke execute on function "api"."upsert_phone_number"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_phone_number"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_phone_number"(number uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_phone_number"($1) $$;
+create or replace function "api"."delete_phone_number" (
+  number uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_phone_number"($1) $$;
+
 revoke execute on function "api"."delete_phone_number"(uuid) from public, anon;
+
 grant execute on function "api"."delete_phone_number"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_phone_numbers"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_phone_numbers"($1) $$;
+create or replace function "api"."list_phone_numbers" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_phone_numbers"($1) $$;
+
 revoke execute on function "api"."list_phone_numbers"(uuid) from public, anon;
+
 grant execute on function "api"."list_phone_numbers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_call"(tenant uuid, call jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_call"($1, $2) $$;
+create or replace function "api"."record_call" (
+  tenant uuid,
+  call   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_call"($1, $2) $$;
+
 revoke execute on function "api"."record_call"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."record_call"(uuid, jsonb) to service_role;
 
-create or replace function "api"."log_call"(tenant uuid, call jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."log_call"($1, $2) $$;
+create or replace function "api"."log_call" (
+  tenant uuid,
+  call   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."log_call"($1, $2) $$;
+
 revoke execute on function "api"."log_call"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."log_call"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_call"(call uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_call"($1, $2) $$;
+create or replace function "api"."update_call" (
+  call  uuid,
+  patch jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_call"($1, $2) $$;
+
 revoke execute on function "api"."update_call"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_call"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_call"(call uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_call"($1) $$;
+create or replace function "api"."get_call" (
+  call uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_call"($1) $$;
+
 revoke execute on function "api"."get_call"(uuid) from public, anon;
+
 grant execute on function "api"."get_call"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_calls"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_calls"($1, $2) $$;
+create or replace function "api"."page_calls" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_calls"($1, $2) $$;
+
 revoke execute on function "api"."page_calls"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_calls"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."calls_of"(subject_type text, subject_id text, max_count integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."calls_of"($1, $2, $3) $$;
+create or replace function "api"."calls_of" (
+  subject_type text,
+  subject_id   text,
+  max_count    integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."calls_of"($1, $2, $3) $$;
+
 revoke execute on function "api"."calls_of"(text, text, integer) from public, anon;
+
 grant execute on function "api"."calls_of"(text, text, integer) to authenticated, service_role;

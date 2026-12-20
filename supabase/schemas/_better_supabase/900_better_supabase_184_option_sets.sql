@@ -1,6 +1,6 @@
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:8bfb161b6163e6ee0e6051773e9b09974ea8a380aee48bcf7f2e57e3ac427060
+-- @bsb-hash sha256:dd81ba7c2428794be9e7b26f2bef491bae7e67773891c865a7c2660e739b6e88
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,68 +10,108 @@
 -- items per brand.
 
 create table "better_supabase"."option_sets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "field" text not null constraint bsb_option_sets_field_check check ("field" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "scope_id" text,
-  "key" text not null constraint bsb_option_sets_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_option_sets_name_check check (length("name") >= 1 and length("name") <= 200),
-  "is_default" boolean not null default false,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "field"        text        not null constraint bsb_option_sets_field_check
+    check ("field" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "scope_id"     text,
+  "key"          text        not null constraint bsb_option_sets_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"         text        not null constraint bsb_option_sets_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "is_default"   boolean     not null default false,
+  "archived_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique nulls not distinct ("tenant_id", "subject_type", "field", "scope_id", "key")
 );
-create unique index option_sets_default_idx on "better_supabase"."option_sets" ("tenant_id", "subject_type", "field", coalesce("scope_id", ''))
+
+create unique index option_sets_default_idx
+  on "better_supabase"."option_sets"
+  ("tenant_id", "subject_type", "field", coalesce("scope_id", ''))
   where "is_default" and "archived_at" is null;
-alter table "better_supabase"."option_sets" enable row level security;
+
+alter table "better_supabase"."option_sets"
+  enable row level security;
+
 revoke all on "better_supabase"."option_sets" from public, anon, authenticated;
+
 grant select on "better_supabase"."option_sets" to authenticated;
+
 grant all on "better_supabase"."option_sets" to service_role;
+
 create policy bsb_option_sets_read on "better_supabase"."option_sets"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "better_supabase"."option_set_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "option_set_id" uuid not null references "better_supabase"."option_sets" ("id") on delete cascade,
-  "key" text not null constraint bsb_option_set_items_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "system_key" text,
-  "label" text not null constraint bsb_option_set_items_label_check check (length("label") >= 1 and length("label") <= 200),
-  "color" text constraint bsb_option_set_items_color_check check ("color" is null or length("color") <= 50),
-  "icon" text constraint bsb_option_set_items_icon_check check ("icon" is null or length("icon") <= 100),
-  "rank" text collate "C" not null default 'V',
-  "level" integer not null,
-  "description" text constraint bsb_option_set_items_description_check check ("description" is null or length("description") <= 1000),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "option_set_id" uuid        not null references "better_supabase"."option_sets" ("id")
+    on delete cascade,
+  "key"           text        not null constraint bsb_option_set_items_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "system_key"    text,
+  "label"         text        not null constraint bsb_option_set_items_label_check
+    check (length("label") >= 1 and length("label") <= 200),
+  "color"         text        constraint bsb_option_set_items_color_check
+    check ("color" is null or length("color") <= 50),
+  "icon"          text        constraint bsb_option_set_items_icon_check
+    check ("icon" is null or length("icon") <= 100),
+  "rank"          text        collate "C" not null default 'V',
+  "level"         integer     not null,
+  "description"   text        constraint bsb_option_set_items_description_check
+    check ("description" is null or length("description") <= 1000),
+  "archived_at"   timestamptz,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("option_set_id", "key")
 );
-create unique index option_set_items_system_key_idx on "better_supabase"."option_set_items" ("option_set_id", "system_key") where "system_key" is not null;
-create index option_set_items_set_idx on "better_supabase"."option_set_items" ("option_set_id", "rank");
-alter table "better_supabase"."option_set_items" enable row level security;
+
+create unique index option_set_items_system_key_idx
+  on "better_supabase"."option_set_items" ("option_set_id", "system_key")
+  where "system_key" is not null;
+
+create index option_set_items_set_idx
+  on "better_supabase"."option_set_items" ("option_set_id", "rank");
+
+alter table "better_supabase"."option_set_items"
+  enable row level security;
+
 revoke all on "better_supabase"."option_set_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."option_set_items" to authenticated;
+
 grant all on "better_supabase"."option_set_items" to service_role;
+
 create policy bsb_option_set_items_read on "better_supabase"."option_set_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
-alter table "better_supabase"."work_items" add column "priority_option_id" uuid references "better_supabase"."option_set_items" ("id") on delete set null;
-create index "bsb_work_item_priority_option_id_idx" on "better_supabase"."work_items" ("priority_option_id");
+alter table "better_supabase"."work_items"
+  add column "priority_option_id" uuid references "better_supabase"."option_set_items" ("id")
+    on delete set null;
+
+create index "bsb_work_item_priority_option_id_idx"
+  on "better_supabase"."work_items" ("priority_option_id");
 
 -- The default option set of a field in a tenant and scope. The first call
 -- creates it from the field's item template in on.
-create or replace function "better_supabase"."default_option_set"(tenant uuid, subject_type text, field text, scope_id text)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."default_option_set" (
+  tenant       uuid,
+  subject_type text,
+  field        text,
+  scope_id     text
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_brand text;
@@ -129,15 +169,21 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."default_option_set"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."default_option_set"(uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."default_option_set"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."default_option_set"(uuid, text, text, text)
+  to service_role;
 
 create or replace function better_supabase.bsb_option_work_item_priority()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_level integer;
 begin
@@ -163,18 +209,24 @@ begin
   return new;
 end;
 $$;
-create trigger bsb_option_work_item_priority before insert or update of "priority", "priority_option_id" on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_option_work_item_priority();
+
+create trigger bsb_option_work_item_priority
+  before insert or update of "priority", "priority_option_id" on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_option_work_item_priority();
 
 -- The option sets of a tenant with their active items, ordered by rank.
 -- filters is { subjectType, field, scopeId, includeArchived }.
-create or replace function "better_supabase"."list_option_sets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_option_sets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_filters jsonb := coalesce(list_option_sets.filters, '{}'::jsonb);
   v_archived boolean := coalesce((v_filters ->> 'includeArchived')::boolean, false);
@@ -197,20 +249,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_option_sets"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_option_sets"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_option_sets"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The option sets of a tenant as a keyset page, the default set first (ADR
 -- 1077). filters is { subjectType, field, scopeId (each a value or a list),
 -- archived, search (name, key and field), sort (createdAt, name), direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_option_sets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_option_sets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_option_sets.filters, '{}'::jsonb);
@@ -461,17 +520,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_option_sets"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_option_sets"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_option_sets"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One option set with its active items, or a not-found error.
-create or replace function "better_supabase"."get_option_set"(option_set_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_option_set" (
+  option_set_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."option_sets"%rowtype;
 begin
@@ -489,18 +554,25 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_option_set"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_option_set"(uuid) to authenticated, service_role;
 
 -- The default option set of a field, created from its template on first use.
 -- Returns it with its items. A scope_id needs a field bound with a scope
 -- column. A read-only session reads an existing set but can't create one.
-create or replace function "better_supabase"."ensure_option_set"(tenant uuid, subject_type text, field text, scope_id text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ensure_option_set" (
+  tenant       uuid,
+  subject_type text,
+  field        text,
+  scope_id     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_set uuid;
 begin
@@ -527,17 +599,32 @@ begin
     ), '[]'::jsonb)) from "better_supabase"."option_sets" y where y."id" = v_set);
 end;
 $$;
-revoke execute on function "better_supabase"."ensure_option_set"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."ensure_option_set"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ensure_option_set"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ensure_option_set"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Creates an option set (option_set null) or renames one. Returns it with its
 -- items. A set made the default replaces the field's previous default.
-create or replace function "better_supabase"."upsert_option_set"(tenant uuid, option_set uuid, subject_type text, field text, key text, name text, scope_id text default null, is_default boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_option_set" (
+  tenant       uuid,
+  option_set   uuid,
+  subject_type text,
+  field        text,
+  key          text,
+  name         text,
+  scope_id     text    default null,
+  is_default   boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_set uuid := upsert_option_set.option_set;
   v_tenant uuid := upsert_option_set.tenant;
@@ -612,18 +699,35 @@ begin
     ), '[]'::jsonb)) from "better_supabase"."option_sets" y where y."id" = v_set);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean)
+  to authenticated, service_role;
 
 -- Creates an item at the end of a set (item null) or changes one. The level
 -- must lie within the bounds of the field's binding; records on the item take
 -- the new level.
-create or replace function "better_supabase"."upsert_option_set_item"(option_set uuid, item uuid, key text, label text, level integer, color text default null, icon text default null, description text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_option_set_item" (
+  option_set  uuid,
+  item        uuid,
+  key         text,
+  label       text,
+  level       integer,
+  color       text    default null,
+  icon        text    default null,
+  description text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -711,16 +815,27 @@ begin
   return (select to_jsonb(x) from "better_supabase"."option_set_items" x where x."id" = v_item);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text)
+  to authenticated, service_role;
 
 -- Moves an item to a rank key the client computed with rankBetween.
-create or replace function "better_supabase"."rank_option_set_item"(item uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_option_set_item" (
+  item uuid,
+  rank text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -745,18 +860,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_option_set_item"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."rank_option_set_item"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_option_set_item"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives an item. Records on it must move first: pass replacement, an active
 -- item of the same set, to move them in the same call. A set keeps at least
 -- one active item.
-create or replace function "better_supabase"."archive_option_set_item"(item uuid, replacement uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_option_set_item" (
+  item        uuid,
+  replacement uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_set uuid;
@@ -824,16 +946,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_option_set_item"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."archive_option_set_item"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_option_set_item"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Restores an archived item. Records that moved to a replacement stay there.
-create or replace function "better_supabase"."restore_option_set_item"(item uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_option_set_item" (
+  item uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_set uuid;
@@ -868,152 +996,266 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_option_set_item"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_option_set_item"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_option_set_item"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."option_sets"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."option_sets"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."option_sets"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."option_sets"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."option_set_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."option_set_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."option_sets"
+create trigger bsb_updated_at
+  before update on "better_supabase"."option_sets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."option_set_items"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."option_set_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.option_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"option_set","event_prefix":"option_set","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.option_sets deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"option_set","event_prefix":"option_set","archive_column":"archived_at"}');
 
 -- blocks.option-sets.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."default_option_set"(tenant uuid, subject_type text, field text, scope_id text)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."default_option_set"($1, $2, $3, $4) $$;
-revoke execute on function "api"."default_option_set"(uuid, text, text, text) from public, anon, authenticated;
+create or replace function "api"."default_option_set" (
+  tenant       uuid,
+  subject_type text,
+  field        text,
+  scope_id     text
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."default_option_set"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."default_option_set"(uuid, text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."default_option_set"(uuid, text, text, text) to service_role;
 
-create or replace function "api"."list_option_sets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_option_sets"($1, $2) $$;
+create or replace function "api"."list_option_sets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_option_sets"($1, $2) $$;
+
 revoke execute on function "api"."list_option_sets"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_option_sets"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_option_sets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_option_sets"($1, $2) $$;
+create or replace function "api"."page_option_sets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_option_sets"($1, $2) $$;
+
 revoke execute on function "api"."page_option_sets"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_option_sets"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_option_set"(option_set_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_option_set"($1) $$;
+create or replace function "api"."get_option_set" (
+  option_set_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_option_set"($1) $$;
+
 revoke execute on function "api"."get_option_set"(uuid) from public, anon;
+
 grant execute on function "api"."get_option_set"(uuid) to authenticated, service_role;
 
-create or replace function "api"."ensure_option_set"(tenant uuid, subject_type text, field text, scope_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ensure_option_set"($1, $2, $3, $4) $$;
+create or replace function "api"."ensure_option_set" (
+  tenant       uuid,
+  subject_type text,
+  field        text,
+  scope_id     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ensure_option_set"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."ensure_option_set"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."ensure_option_set"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."upsert_option_set"(tenant uuid, option_set uuid, subject_type text, field text, key text, name text, scope_id text default null, is_default boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_option_set"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean) from public, anon;
-grant execute on function "api"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."ensure_option_set"(uuid, text, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."upsert_option_set_item"(option_set uuid, item uuid, key text, label text, level integer, color text default null, icon text default null, description text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_option_set_item"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text) from public, anon;
-grant execute on function "api"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_option_set" (
+  tenant       uuid,
+  option_set   uuid,
+  subject_type text,
+  field        text,
+  key          text,
+  name         text,
+  scope_id     text    default null,
+  is_default   boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_option_set"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."rank_option_set_item"(item uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_option_set_item"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_option_set"(uuid, uuid, text, text, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_option_set_item" (
+  option_set  uuid,
+  item        uuid,
+  key         text,
+  label       text,
+  level       integer,
+  color       text    default null,
+  icon        text    default null,
+  description text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_option_set_item"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_option_set_item"(uuid, uuid, text, text, integer, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."rank_option_set_item" (
+  item uuid,
+  rank text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_option_set_item"($1, $2) $$;
+
 revoke execute on function "api"."rank_option_set_item"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_option_set_item"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_option_set_item"(item uuid, replacement uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_option_set_item"($1, $2) $$;
+create or replace function "api"."archive_option_set_item" (
+  item        uuid,
+  replacement uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_option_set_item"($1, $2) $$;
+
 revoke execute on function "api"."archive_option_set_item"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."archive_option_set_item"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_option_set_item"(item uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_option_set_item"($1) $$;
+create or replace function "api"."restore_option_set_item" (
+  item uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_option_set_item"($1) $$;
+
 revoke execute on function "api"."restore_option_set_item"(uuid) from public, anon;
+
 grant execute on function "api"."restore_option_set_item"(uuid) to authenticated, service_role;

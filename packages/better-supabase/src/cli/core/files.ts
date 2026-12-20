@@ -120,6 +120,12 @@ export interface PlannedFile {
   readonly exclusive?: boolean;
   /** Which task or generator owns this file, for preflight conflict checks. */
   readonly owner?: string;
+  /**
+   * Internal bookkeeping file (such as the ownership manifest) committed inside
+   * the same atomic batch without appearing in user-facing changes, diffs or
+   * `--check` drift.
+   */
+  readonly internal?: boolean;
 }
 
 /** A file marked `exclusive` was created by someone else first. */
@@ -166,6 +172,7 @@ export type Removal =
   | {
       readonly path: string;
       readonly keep?: (current: string) => string | undefined;
+      readonly owner?: string;
     };
 
 export type FileOutcome = "create" | "update" | "unchanged" | "skip" | "remove";
@@ -177,6 +184,8 @@ export interface FileChange {
   readonly note?: string;
   /** Why a file was skipped. */
   readonly reason?: string;
+  /** Producing task or owner when set on the planned entry. */
+  readonly owner?: string;
 }
 
 /** The flags every writing command takes. */
@@ -212,6 +221,8 @@ export interface AppliedPlan {
    * as written by hand.
    */
   readonly diffs: readonly string[];
+  /** Per-owner diffs recorded alongside `diffs` for multi-task plans. */
+  readonly diffsByOwner?: ReadonlyMap<string, readonly string[]>;
   /** Whether a file would be created, updated or removed. */
   readonly drift: boolean;
   /**
@@ -581,14 +592,28 @@ export async function applyPlan(
 
   const changes: FileChange[] = [];
   const diffs: string[] = [];
+  const diffsByOwner = new Map<string, string[]>();
   const stagedWrites: Staged[] = [];
   const backups: Staged[] = [];
   const modes: ModeChange[] = [];
   const stagedView = new Map<string, string>(plan.staged);
+  let visibleWrites = 0;
+
+  const pushDiff = (owner: string | undefined, text: string): void => {
+    diffs.push(text);
+
+    if (owner !== undefined) {
+      const bucket = diffsByOwner.get(owner) ?? [];
+      bucket.push(text);
+      diffsByOwner.set(owner, bucket);
+    }
+  };
 
   for (const file of plan.files) {
     const path = insideRoot(plan.root, file.path, "path");
     const shown = display(base, path);
+    const owner = file.owner ?? plan.owner;
+    const internal = file.internal === true;
     const current = await getIfExists(path);
 
     if (mode === "write" && file.exclusive === true && current !== undefined) {
@@ -602,7 +627,10 @@ export async function applyPlan(
     if (reason === HAND_EDITED && preserve.has(path)) {
       outcome = "skip";
       reason = "left in place; the new render is beside it as .new";
-      diffs.push(fileDiff(`${shown}.new`, undefined, file.contents, paint));
+      pushDiff(
+        owner,
+        fileDiff(`${shown}.new`, undefined, file.contents, paint),
+      );
       const newPath = `${path}.new`;
       const previousNew = await getIfExists(newPath);
       stagedWrites.push({
@@ -613,15 +641,19 @@ export async function applyPlan(
         previousMode:
           previousNew === undefined ? undefined : await fileModeOf(newPath),
       });
+      visibleWrites += 1;
       stagedView.set(newPath, file.contents);
     }
 
-    changes.push({
-      file: shown,
-      outcome,
-      ...(file.note ? { note: file.note } : {}),
-      ...(reason ? { reason } : {}),
-    });
+    if (!internal) {
+      changes.push({
+        file: shown,
+        outcome,
+        ...(file.note ? { note: file.note } : {}),
+        ...(reason ? { reason } : {}),
+        ...(owner === undefined ? {} : { owner }),
+      });
+    }
 
     if (reason === "left in place; the new render is beside it as .new") {
       if (current !== undefined) {
@@ -633,8 +665,12 @@ export async function applyPlan(
 
     const conflict = reason !== undefined && KEPT.has(reason);
 
-    if (outcome === "create" || outcome === "update" || conflict) {
-      diffs.push(
+    if (
+      !internal &&
+      (outcome === "create" || outcome === "update" || conflict)
+    ) {
+      pushDiff(
+        owner,
         file.secret === true
           ? `${shown} would change (the diff is hidden: the file holds secrets).`
           : fileDiff(shown, current, file.contents, paint),
@@ -646,6 +682,7 @@ export async function applyPlan(
         current === undefined ? undefined : await fileModeOf(path);
 
       if (
+        !internal &&
         force &&
         current !== undefined &&
         blockFileState(current) === "edited"
@@ -660,7 +697,10 @@ export async function applyPlan(
           previousMode:
             previousBak === undefined ? undefined : await fileModeOf(bakPath),
         });
-        diffs.push(`Backed up ${shown} to ${shown}.bak before overwriting.`);
+        pushDiff(
+          owner,
+          `Backed up ${shown} to ${shown}.bak before overwriting.`,
+        );
       }
 
       stagedWrites.push({
@@ -671,9 +711,15 @@ export async function applyPlan(
         previousContents: current,
         previousMode,
       });
-      stagedView.set(path, file.contents);
+
+      if (!internal) {
+        visibleWrites += 1;
+        stagedView.set(path, file.contents);
+      }
     } else if (outcome === "unchanged") {
-      stagedView.set(path, current ?? file.contents);
+      if (!internal) {
+        stagedView.set(path, current ?? file.contents);
+      }
 
       if (file.mode !== undefined) {
         modes.push({
@@ -682,7 +728,7 @@ export async function applyPlan(
           previousMode: await fileModeOf(path),
         });
       }
-    } else if (current !== undefined) {
+    } else if (!internal && current !== undefined) {
       stagedView.set(path, current);
     }
   }
@@ -693,6 +739,7 @@ export async function applyPlan(
   for (const entry of plan.remove ?? []) {
     const item = typeof entry === "string" ? { path: entry } : entry;
     const path = insideRoot(plan.root, item.path, "path");
+    const owner = item.owner ?? plan.owner;
 
     if (seenRemovals.has(path)) {
       continue;
@@ -711,13 +758,22 @@ export async function applyPlan(
       force || item.keep === undefined ? undefined : item.keep(current);
 
     if (reason !== undefined) {
-      changes.push({ file: shown, outcome: "skip", reason });
-      diffs.push(fileDiff(shown, current, "", paint));
+      changes.push({
+        file: shown,
+        outcome: "skip",
+        reason,
+        ...(owner === undefined ? {} : { owner }),
+      });
+      pushDiff(owner, fileDiff(shown, current, "", paint));
       continue;
     }
 
-    changes.push({ file: shown, outcome: "remove" });
-    diffs.push(fileDiff(shown, current, "", paint));
+    changes.push({
+      file: shown,
+      outcome: "remove",
+      ...(owner === undefined ? {} : { owner }),
+    });
+    pushDiff(owner, fileDiff(shown, current, "", paint));
     removed.push({
       path,
       previousContents: current,
@@ -752,8 +808,31 @@ export async function applyPlan(
     mode,
     changes,
     diffs,
-    drift: stagedWrites.length > 0 || removed.length > 0,
+    ...(diffsByOwner.size === 0 ? {} : { diffsByOwner }),
+    drift: visibleWrites > 0 || removed.length > 0,
     staged: stagedView,
+  };
+}
+
+/**
+ * Slices a combined `AppliedPlan` down to the changes and diffs owned by
+ * `owner`.
+ */
+export function sliceApplied(applied: AppliedPlan, owner: string): AppliedPlan {
+  const changes = applied.changes.filter((change) => change.owner === owner);
+  const diffs = applied.diffsByOwner?.get(owner) ?? [];
+
+  return {
+    mode: applied.mode,
+    changes,
+    diffs,
+    drift: changes.some(
+      (change) =>
+        change.outcome === "create" ||
+        change.outcome === "update" ||
+        change.outcome === "remove",
+    ),
+    staged: applied.staged,
   };
 }
 

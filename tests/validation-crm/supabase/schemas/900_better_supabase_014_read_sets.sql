@@ -1,6 +1,6 @@
 -- better-supabase module: read-sets
 -- @bsb-block read-sets@1 managed
--- @bsb-hash sha256:b8e032928c130d81f671cf90105033261889a81b2a51f5de80b41d5737111c89
+-- @bsb-hash sha256:e8430bc48812d67c036825ef0a4932c7d4b56f5918953b02e9e4da33f85ad80f
 -- One `stable` function per `defineReadSet` in `readSets`, so `db.$many(readSet, params)` is a single GET, and `read_batch`, which runs several stable reads in one call.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,13 +13,15 @@
 -- order. It calls only a stable, non-set function returning jsonb in the schema the
 -- Data API reaches, with named arguments it declares, as the caller; anything else
 -- is skipped, so the client calls it on its own.
-create or replace function "better_supabase"."read_batch"(calls jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."read_batch" (
+  calls jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_target constant text := 'better_supabase';
   v_call jsonb;
@@ -108,29 +110,43 @@ begin
   return v_out;
 end;
 $$;
+
 revoke execute on function "better_supabase"."read_batch"(jsonb) from public, anon;
+
 grant execute on function "better_supabase"."read_batch"(jsonb) to authenticated, service_role;
 
 -- config.readSets
 -- app_chrome
-create or replace function public.rs_app_chrome(p jsonb)
+create or replace function public.rs_app_chrome (
+  p jsonb
+)
   returns jsonb
-  language sql stable security invoker set search_path = ''
-as $rs$
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $rs$
   select jsonb_build_object(
     'unread', jsonb_build_object('rows', '[]'::jsonb, 'count', (select count(*)::bigint as count from (select 1 from "public"."notification_recipients" as t0 where (t0."recipient_user_id" = ((p->>'userId')::uuid) and t0."read_at" is null and t0."dismissed_at" is null) limit 1001) as c)),
     'openTasks', jsonb_build_object('rows', '[]'::jsonb, 'count', (select count(*)::bigint as count from (select 1 from "public"."tasks" as t0 where (t0."status" = any('{"todo","in_progress"}') and exists (select 1 from "public"."task_assignees" as t1 where t1."task_id" = t0."id" and t1."user_id" = ((p->>'userId')::uuid))) limit 1001) as c)),
     'approvals', jsonb_build_object('rows', '[]'::jsonb, 'count', (select count(*)::bigint as count from (select 1 from "public"."approval_requests" as t0 where (t0."status" = 'requested' and t0."approver_user_id" = ((p->>'userId')::uuid)) limit 1001) as c))
   )
 $rs$;
+
 revoke execute on function public.rs_app_chrome(jsonb) from public, anon, authenticated;
+
 grant execute on function public.rs_app_chrome(jsonb) to authenticated;
 
 -- customer_detail
-create or replace function public.rs_customer_detail(p jsonb)
+create or replace function public.rs_customer_detail (
+  p jsonb
+)
   returns jsonb
-  language sql stable security invoker set search_path = ''
-as $rs$
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $rs$
   select jsonb_build_object(
     'customer', jsonb_build_object('rows', (select coalesce(jsonb_agg(s.row), '[]'::jsonb) from (select json_build_object('id', t0."id"::text, 'companyName', t0."company_name", 'isBusiness', t0."is_business", 'status', t0."status", 'billingEmail', t0."billing_email", 'website', t0."website") as row from "public"."customers" as t0 where (t0."id" = ((p->>'customerId')::int8) and t0."organization_id" = ((p->>'organizationId')::uuid)) limit 2) s), 'count', null),
     'contacts', jsonb_build_object('rows', (select coalesce(jsonb_agg(s.row), '[]'::jsonb) from (select json_build_object('id', t0."id", 'jobTitle', t0."job_title", 'isPrimary', t0."is_primary", 'contactProfile', (select json_build_object('id', t1."id", 'firstName', t1."first_name", 'lastName', t1."last_name", 'displayName', t1."display_name", 'contactMethods', (select coalesce(json_agg(s.r order by s.o), '[]'::json) from (select json_build_object('id', t2."id", 'type', t2."type", 'value', t2."value", 'isPrimary', t2."is_primary") as r, row_number() over () as o from "public"."contact_methods" as t2 where t2."contact_profile_id" = t1."id") as s)) from "public"."contact_profiles" as t1 where t1."id" = t0."contact_profile_id" limit 1)) as row from "public"."customer_contacts" as t0 where (t0."customer_id" = ((p->>'customerId')::int8) and t0."organization_id" = ((p->>'organizationId')::uuid)) order by t0."is_primary" desc, t0."created_at" asc) s), 'count', null),
@@ -139,5 +155,7 @@ as $rs$
     'invoices', jsonb_build_object('rows', '[]'::jsonb, 'count', (select count(*)::bigint as count from (select 1 from "public"."invoices" as t0 where (t0."customer_id" = ((p->>'customerId')::int8) and t0."organization_id" = ((p->>'organizationId')::uuid)) limit 1001) as c))
   )
 $rs$;
+
 revoke execute on function public.rs_customer_detail(jsonb) from public, anon, authenticated;
+
 grant execute on function public.rs_customer_detail(jsonb) to authenticated;

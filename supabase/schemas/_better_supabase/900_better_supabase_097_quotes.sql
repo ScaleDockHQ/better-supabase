@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:27546b60bdd6e1a5bb4cf5dd3bb936a58272c2211908d79b6a4146443cd474d8
+-- @bsb-hash sha256:111edb33e010167c986f36a7cf9a3e142043a34ee9c8af17fcce7f99b9993c30
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,126 +10,178 @@
 -- the customer accepts, rejects or asks changes through, and expiry.
 
 create table "better_supabase"."quotes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" bigint not null,
-  "identifier" text not null,
-  "revision" integer not null default 1,
-  "title" text not null constraint bsb_quotes_title_check check (length("title") >= 1 and length("title") <= 300),
-  "company_type" text,
-  "company_id" text,
-  "contact_type" text,
-  "contact_id" text,
-  "owner_id" uuid,
-  "currency" char(3) not null constraint bsb_quotes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'draft' constraint bsb_quotes_status_check check ("status" in ('draft', 'sent', 'viewed', 'accepted', 'rejected', 'changes_requested', 'expired', 'withdrawn')),
-  "valid_until" date,
-  "terms" text,
-  "note" text,
-  "origin_type" text,
-  "origin_id" text,
-  "token_hash" text unique,
-  "sent_at" timestamptz,
-  "viewed_at" timestamptz,
-  "decided_at" timestamptz,
-  "decided_by" text,
-  "decision_note" text,
-  "decider_id" uuid,
-  "decided_ip" text,
-  "decided_user_agent" text,
-  "prices_include_tax" boolean not null default false,
-  "discount_bps" integer not null default 0 constraint bsb_quotes_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "discount_amount" bigint not null default 0 constraint bsb_quotes_discount_amount_check check ("discount_amount" >= 0),
-  "deposit_bps" integer constraint bsb_quotes_deposit_bps_check check ("deposit_bps" > 0 and "deposit_bps" < 10000),
-  "deposit_amount" bigint constraint bsb_quotes_deposit_amount_check check ("deposit_amount" > 0),
-  "deposit_required" boolean not null default false,
-  "deposit_due" bigint not null default 0,
-  "unpublished_changes" boolean not null default false,
-  "buyer" jsonb,
-  "variant_of" uuid,
-  "variant_label" text constraint bsb_quotes_variant_label_check check (length("variant_label") >= 1 and length("variant_label") <= 100),
-  "is_selected" boolean not null default false,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "list_total" bigint not null default 0,
-  "discount_total" bigint not null default 0,
-  "subtotal" bigint not null default 0,
-  "tax_total" bigint not null default 0,
-  "total" bigint not null default 0,
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "number"              bigint      not null,
+  "identifier"          text        not null,
+  "revision"            integer     not null default 1,
+  "title"               text        not null constraint bsb_quotes_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "company_type"        text,
+  "company_id"          text,
+  "contact_type"        text,
+  "contact_id"          text,
+  "owner_id"            uuid,
+  "currency"            char(3)     not null constraint bsb_quotes_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"              text        not null default 'draft' constraint bsb_quotes_status_check
+    check
+    ("status" in ('draft', 'sent', 'viewed', 'accepted', 'rejected', 'changes_requested', 'expired',
+    'withdrawn')),
+  "valid_until"         date,
+  "terms"               text,
+  "note"                text,
+  "origin_type"         text,
+  "origin_id"           text,
+  "token_hash"          text        unique,
+  "sent_at"             timestamptz,
+  "viewed_at"           timestamptz,
+  "decided_at"          timestamptz,
+  "decided_by"          text,
+  "decision_note"       text,
+  "decider_id"          uuid,
+  "decided_ip"          text,
+  "decided_user_agent"  text,
+  "prices_include_tax"  boolean     not null default false,
+  "discount_bps"        integer     not null default 0 constraint bsb_quotes_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "discount_amount"     bigint      not null default 0 constraint bsb_quotes_discount_amount_check
+    check ("discount_amount" >= 0),
+  "deposit_bps"         integer     constraint bsb_quotes_deposit_bps_check
+    check ("deposit_bps" > 0 and "deposit_bps" < 10000),
+  "deposit_amount"      bigint      constraint bsb_quotes_deposit_amount_check
+    check ("deposit_amount" > 0),
+  "deposit_required"    boolean     not null default false,
+  "deposit_due"         bigint      not null default 0,
+  "unpublished_changes" boolean     not null default false,
+  "buyer"               jsonb,
+  "variant_of"          uuid,
+  "variant_label"       text        constraint bsb_quotes_variant_label_check
+    check (length("variant_label") >= 1 and length("variant_label") <= 100),
+  "is_selected"         boolean     not null default false,
+  "created_by"          uuid,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
+  "list_total"          bigint      not null default 0,
+  "discount_total"      bigint      not null default 0,
+  "subtotal"            bigint      not null default 0,
+  "tax_total"           bigint      not null default 0,
+  "total"               bigint      not null default 0,
   constraint bsb_quotes_check check (("company_type" is null) = ("company_id" is null)),
   constraint bsb_quotes_check1 check (("origin_type" is null) = ("origin_id" is null))
 );
-create index quotes_tenant_status_idx on "better_supabase"."quotes" ("tenant_id", "status", "created_at" desc);
-create index quotes_variant_idx on "better_supabase"."quotes" ("variant_of") where "variant_of" is not null;
+
+create index quotes_tenant_status_idx
+  on "better_supabase"."quotes" ("tenant_id", "status", "created_at" desc);
+
+create index quotes_variant_idx on "better_supabase"."quotes" ("variant_of")
+  where "variant_of" is not null;
+
 create index quotes_origin_idx on "better_supabase"."quotes" ("origin_type", "origin_id");
 
-alter table "better_supabase"."quotes" enable row level security;
+alter table "better_supabase"."quotes"
+  enable row level security;
+
 revoke all on "better_supabase"."quotes" from public, anon, authenticated;
+
 grant select on "better_supabase"."quotes" to authenticated;
+
 grant all on "better_supabase"."quotes" to service_role;
+
 create policy bsb_quotes_read on "better_supabase"."quotes"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read')))) or ("status" <> 'draft' and ((("tenant_id")::text, ('quote')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) or (("tenant_id")::text, ("company_type")::text, ("company_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or (("tenant_id")::text, ("contact_type")::text, ("contact_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read')))) or ("status"
+    <> 'draft' and
+    ((("tenant_id")::text, ('quote')::text, ("id"::text)::text) in (select g.tenant, g.subject_type,
+    g.subject_id from better_supabase.portal_subjects('read') g) or
+    (("tenant_id")::text, ("company_type")::text, ("company_id")::text) in
+    (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or
+    (("tenant_id")::text, ("contact_type")::text, ("contact_id")::text) in
+    (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))));
 
 create table "better_supabase"."quote_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
-  "revision" integer not null,
-  "snapshot" jsonb not null,
-  "total" bigint not null,
-  "currency" char(3) not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "quote_id"     uuid        not null references "better_supabase"."quotes" ("id")
+    on delete cascade,
+  "revision"     integer     not null,
+  "snapshot"     jsonb       not null,
+  "total"        bigint      not null,
+  "currency"     char(3)     not null,
   "published_by" uuid,
   "published_at" timestamptz not null default now(),
   unique ("quote_id", "revision")
 );
-alter table "better_supabase"."quote_versions" enable row level security;
+
+alter table "better_supabase"."quote_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_versions" to authenticated;
+
 grant all on "better_supabase"."quote_versions" to service_role;
+
 create policy bsb_quote_versions_read on "better_supabase"."quote_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
+
 create or replace function better_supabase.bsb_quote_versions_frozen()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   raise exception 'a published quote version never changes' using errcode = '55000', hint = 'QUOTE_VERSION_FROZEN';
 end;
 $$;
-revoke execute on function better_supabase.bsb_quote_versions_frozen() from public, anon, authenticated;
-create trigger "bsb_quote_versions_frozen" before update on "better_supabase"."quote_versions"
-for each row execute function better_supabase.bsb_quote_versions_frozen();
+
+revoke execute
+  on function better_supabase.bsb_quote_versions_frozen()
+  from public, anon, authenticated;
+
+create trigger "bsb_quote_versions_frozen"
+  before update on "better_supabase"."quote_versions"
+  for each row
+  execute function better_supabase.bsb_quote_versions_frozen();
 
 create table "better_supabase"."quote_tax_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "id"           uuid    primary key default gen_random_uuid(),
+  "tenant_id"    uuid    not null,
+  "parent_id"    uuid    not null references "better_supabase"."quotes" ("id") on delete cascade,
   "tax_rate_bps" integer not null,
-  "tax_code" text,
-  "net" bigint not null,
-  "tax" bigint not null,
-  "gross" bigint not null,
-  "discount" bigint not null default 0
+  "tax_code"     text,
+  "net"          bigint  not null,
+  "tax"          bigint  not null,
+  "gross"        bigint  not null,
+  "discount"     bigint  not null default 0
 );
+
 create index quote_tax_lines_parent_idx on "better_supabase"."quote_tax_lines" ("parent_id");
-alter table "better_supabase"."quote_tax_lines" enable row level security;
+
+alter table "better_supabase"."quote_tax_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_tax_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_tax_lines" to authenticated;
+
 grant all on "better_supabase"."quote_tax_lines" to service_role;
+
 create policy bsb_quote_tax_lines_read on "better_supabase"."quote_tax_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "parent_id"));
 
 create or replace function "better_supabase"."quote_client_guard"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'INSERT' and not (better_supabase.import_run() is not null) and not (auth.role() = 'service_role') then
       new."token_hash" := null;
@@ -147,9 +199,13 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_client_guard"() from public, anon, authenticated;
-create trigger "bsb_quote_client_guard" before insert or update of "variant_of" on "better_supabase"."quotes"
-for each row execute function "better_supabase"."quote_client_guard"();
+
+create trigger "bsb_quote_client_guard"
+  before insert or update of "variant_of" on "better_supabase"."quotes"
+  for each row
+  execute function "better_supabase"."quote_client_guard"();
 
 -- Creates a draft quote. attrs: title (required), currency, company and
 -- contact ({ type, id }), ownerId, validUntil, terms, note, origin ({ type,
@@ -157,12 +213,16 @@ for each row execute function "better_supabase"."quote_client_guard"();
 -- discountAmount (minor units as text), depositBps, or depositAmount (minor
 -- units as text) for a fixed deposit, and depositRequired, which makes the
 -- customer pay it before they accept. lines: see set_quote_lines.
-create or replace function "better_supabase"."create_quote"(tenant uuid, attrs jsonb, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_quote" (
+  tenant uuid,
+  attrs  jsonb,
+  lines  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_seq bigint;
   v_identifier text;
@@ -383,19 +443,26 @@ begin
   return (select (to_jsonb(x) - 'token_hash') || jsonb_build_object('number', x."number"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount', x."discount_amount"::text, 'deposit_due', x."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = x."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = x."id"), '[]'::jsonb)) from "better_supabase"."quotes" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_quote"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_quote"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_quote"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Changes a draft quote, or one the customer asked changes on: title,
 -- company, contact, currency, ownerId, validUntil, terms, note,
 -- pricesIncludeTax, discountBps, discountAmount, depositBps, depositAmount
 -- and depositRequired. The totals follow the new pricing.
-create or replace function "better_supabase"."update_quote"(quote uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_quote" (
+  quote uuid,
+  attrs jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -590,57 +657,94 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_quote"(uuid, jsonb)
+  to authenticated, service_role;
+
 create table "better_supabase"."quote_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
-  "product_type" text,
-  "product_id" text,
-  "description" text not null constraint bsb_quote_lines_description_check check (length("description") >= 1 and length("description") <= 2000),
-  "quantity" numeric(18, 4) not null constraint bsb_quote_lines_quantity_check check ("quantity" > 0),
-  "unit_amount" bigint not null,
-  "discount_bps" integer not null default 0 constraint bsb_quote_lines_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "tax_rate_bps" integer not null default 0 constraint bsb_quote_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
-  "tax_code" text,
-  "tax_code_id" uuid,
-  "unit_cost" bigint,
-  "discount_amount" bigint not null default 0 constraint bsb_quote_lines_discount_amount_check check ("discount_amount" >= 0),
-  "cost_source" text constraint bsb_quote_lines_cost_source_check check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
-  "location_id" uuid,
-  "bin_id" uuid,
-  "billing_party" text not null default 'customer' constraint bsb_quote_lines_billing_party_check check ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty', 'cost_account')),
-  "billing_party_id" text,
+  "id"                 uuid           primary key default gen_random_uuid(),
+  "tenant_id"          uuid           not null,
+  "parent_id"          uuid           not null references "better_supabase"."quotes" ("id")
+    on delete cascade,
+  "product_type"       text,
+  "product_id"         text,
+  "description"        text           not null constraint bsb_quote_lines_description_check
+    check (length("description") >= 1 and length("description") <= 2000),
+  "quantity"           numeric(18, 4) not null constraint bsb_quote_lines_quantity_check
+    check ("quantity" > 0),
+  "unit_amount"        bigint         not null,
+  "discount_bps"       integer        not null default 0
+    constraint bsb_quote_lines_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "tax_rate_bps"       integer        not null default 0
+    constraint bsb_quote_lines_tax_rate_bps_check
+    check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
+  "tax_code"           text,
+  "tax_code_id"        uuid,
+  "unit_cost"          bigint,
+  "discount_amount"    bigint         not null default 0
+    constraint bsb_quote_lines_discount_amount_check check ("discount_amount" >= 0),
+  "cost_source"        text           constraint bsb_quote_lines_cost_source_check
+    check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
+  "location_id"        uuid,
+  "bin_id"             uuid,
+  "billing_party"      text           not null default 'customer'
+    constraint bsb_quote_lines_billing_party_check
+    check
+    ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty',
+    'cost_account')),
+  "billing_party_id"   text,
   "billing_account_id" uuid,
-  "section" text constraint bsb_quote_lines_section_check check (length("section") >= 1 and length("section") <= 300),
-  "optional" boolean not null default false,
-  "selected" boolean not null default true,
-  "periods" integer default 1 constraint bsb_quote_lines_periods_check check ("periods" > 0),
-  "position" integer not null,
-  "created_at" timestamptz not null default now(),
+  "section"            text           constraint bsb_quote_lines_section_check
+    check (length("section") >= 1 and length("section") <= 300),
+  "optional"           boolean        not null default false,
+  "selected"           boolean        not null default true,
+  "periods"            integer        default 1 constraint bsb_quote_lines_periods_check
+    check ("periods" > 0),
+  "position"           integer        not null,
+  "created_at"         timestamptz    not null default now(),
   constraint bsb_quote_lines_check check (("product_type" is null) = ("product_id" is null))
 );
-alter table "better_supabase"."quote_lines" add column "unit" text constraint "bsb_quote_lines_unit" check (length("unit") >= 1 and length("unit") <= 40);
-alter table "better_supabase"."quote_lines" add column "discount_kind" text constraint "bsb_quote_lines_discount_kind" check ("discount_kind" in ('percentage', 'fixed'));
+
+alter table "better_supabase"."quote_lines"
+  add column "unit" text constraint "bsb_quote_lines_unit"
+    check (length("unit") >= 1 and length("unit") <= 40);
+
+alter table "better_supabase"."quote_lines"
+  add column "discount_kind" text constraint "bsb_quote_lines_discount_kind"
+    check ("discount_kind" in ('percentage', 'fixed'));
+
 create index "quote_lines_parent_idx" on "better_supabase"."quote_lines" ("parent_id", "position");
-alter table "better_supabase"."quote_lines" enable row level security;
+
+alter table "better_supabase"."quote_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_lines" to authenticated;
+
 grant all on "better_supabase"."quote_lines" to service_role;
-create policy bsb_quote_lines_read on "better_supabase"."quote_lines" for select to authenticated
-using (exists (select 1 from "better_supabase"."quotes" x where x."id" = "parent_id"));
+
+create policy bsb_quote_lines_read on "better_supabase"."quote_lines"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."quotes" x where x."id" = "parent_id"));
 
 -- Writes a record's totals from its counted lines: an optional line counts
 -- only when the customer took it. The record discount is spread over the tax
 -- rates in proportion to their amounts, and tax is counted once per rate, so
 -- the totals and the tax per rate always add up.
-create or replace function "better_supabase"."set_quote_lines_recount"(parent uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_quote_lines_recount" (
+  parent uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_inclusive boolean;
@@ -725,7 +829,10 @@ begin
   where x."id" = set_quote_lines_recount.parent;
 end;
 $$;
-revoke execute on function "better_supabase"."set_quote_lines_recount"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_quote_lines_recount"(uuid)
+  from public, anon, authenticated;
 
 -- Recounts each record a statement touched once, in id order so concurrent
 -- statements lock the records in the same order. A transition table needs a
@@ -733,11 +840,11 @@ revoke execute on function "better_supabase"."set_quote_lines_recount"(uuid) fro
 -- transition tables are read through execute because plpgsql_check (db lint)
 -- doesn't know them.
 create or replace function better_supabase.bsb_quote_lines_totals()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid;
 begin
@@ -764,28 +871,41 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_quote_lines_totals() from public, anon, authenticated;
-create trigger bsb_quote_lines_totals_insert after insert on "better_supabase"."quote_lines"
+
+create trigger bsb_quote_lines_totals_insert
+  after insert on "better_supabase"."quote_lines"
 referencing new table as new_rows
-for each statement execute function better_supabase.bsb_quote_lines_totals();
-create trigger bsb_quote_lines_totals_update after update on "better_supabase"."quote_lines"
+  for each statement
+  execute function better_supabase.bsb_quote_lines_totals();
+
+create trigger bsb_quote_lines_totals_update
+  after update on "better_supabase"."quote_lines"
 referencing old table as old_rows new table as new_rows
-for each statement execute function better_supabase.bsb_quote_lines_totals();
-create trigger bsb_quote_lines_totals_delete after delete on "better_supabase"."quote_lines"
+  for each statement
+  execute function better_supabase.bsb_quote_lines_totals();
+
+create trigger bsb_quote_lines_totals_delete
+  after delete on "better_supabase"."quote_lines"
 referencing old table as old_rows
-for each statement execute function better_supabase.bsb_quote_lines_totals();
+  for each statement
+  execute function better_supabase.bsb_quote_lines_totals();
 
 -- Replaces a record's lines with lines: a list of { description, quantity,
 -- unitAmount (minor units as text), currency, discountBps, taxRateBps,
 -- taxCode, product: { type, id } }. A line's currency must be the record's.
 -- Returns the record's totals as text, with its currency.
 -- A line without unitAmount or description takes them from its product.
-create or replace function "better_supabase"."set_quote_lines"(parent uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_quote_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid := set_quote_lines.parent;
   v_tenant uuid;
@@ -855,8 +975,12 @@ begin
     from "better_supabase"."quotes" x where x."id" = v_parent);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_quote_lines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_quote_lines"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_quote_lines"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Sends a quote: it gets a public link the customer opens and a published
 -- version, a snapshot that never changes. The quote can't change until it is
@@ -865,12 +989,15 @@ grant execute on function "better_supabase"."set_quote_lines"(uuid, jsonb) to au
 -- only as a hash and returned this once.
 -- actor: who sent it, for the state machine's history.
 
-create or replace function "better_supabase"."send_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_token text := encode(extensions.gen_random_bytes(24), 'hex');
@@ -929,7 +1056,9 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb)) || jsonb_build_object('token', v_token);
 end;
 $$;
+
 revoke execute on function "better_supabase"."send_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."send_quote"(uuid, jsonb) to authenticated, service_role;
 
 -- Opens a sent or declined quote again as a draft of its next revision: the
@@ -937,12 +1066,15 @@ grant execute on function "better_supabase"."send_quote"(uuid, jsonb) to authent
 -- The versions already published stay as they were. An accepted quote is
 -- kept as the customer accepted it; start a new quote instead.
 
-create or replace function "better_supabase"."revise_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revise_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -979,19 +1111,27 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."revise_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."revise_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revise_quote"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes back a sent or expired quote the customer hasn't accepted: it can't
 -- be answered any more until it is revised and sent again. The actor and
 -- reason go to the state machine's history.
 
-create or replace function "better_supabase"."withdraw_quote"(quote uuid, actor jsonb default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."withdraw_quote" (
+  quote  uuid,
+  actor  jsonb default null,
+  reason text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -1025,8 +1165,12 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."withdraw_quote"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."withdraw_quote"(uuid, jsonb, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."withdraw_quote"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Records the customer's answer taken another way (by phone, by email):
 -- decision is accepted, rejected or changes_requested; by is their name,
@@ -1038,20 +1182,20 @@ grant execute on function "better_supabase"."withdraw_quote"(uuid, jsonb, text) 
 -- history; a quote past its valid date then expires instead, and the expired
 -- quote is returned.
 
-create or replace function "better_supabase"."decide_quote"(
-  quote uuid,
+create or replace function "better_supabase"."decide_quote" (
+  quote    uuid,
   decision text,
-  note text,
-  by text,
+  note     text,
+  by       text,
   selected jsonb default null,
-  actor jsonb default null,
-  fields jsonb default null
+  actor    jsonb default null,
+  fields   jsonb default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_claims text;
@@ -1165,17 +1309,25 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- What the customer sees through the link: the quote without internal
 -- notes. Opening a sent quote marks it viewed. Callable without signing in.
-create or replace function "better_supabase"."public_quote"(token text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."public_quote" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
@@ -1212,8 +1364,12 @@ begin
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke all on function "better_supabase"."public_quote"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_quote"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."public_quote"(text)
+  to anon, authenticated, service_role;
 
 -- The customer's answer through the link: accepted, rejected or
 -- changes_requested, with their name, a note and the optional lines they
@@ -1221,12 +1377,18 @@ grant execute on function "better_supabase"."public_quote"(text) to anon, authen
 -- valid date expires instead.
 
 -- @bsb-human-only
-create or replace function "better_supabase"."respond_to_quote"(token text, decision text, name text, note text, selected jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."respond_to_quote" (
+  token    text,
+  decision text,
+  name     text,
+  note     text,
+  selected jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
@@ -1334,8 +1496,14 @@ begin
   return jsonb_build_object('status', v_row."status", 'identifier', v_row."identifier", 'revision', v_row."revision");
 end;
 $$;
-revoke all on function "better_supabase"."respond_to_quote"(text, text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."respond_to_quote"(text, text, text, text, jsonb) to anon, authenticated, service_role;
+
+revoke all
+  on function "better_supabase"."respond_to_quote"(text, text, text, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."respond_to_quote"(text, text, text, text, jsonb)
+  to anon, authenticated, service_role;
 
 -- A quote shared with the signed-in guest, as the customer sees it: through
 -- a grant on the quote or as a guest of its company or contact. Opening a
@@ -1343,12 +1511,15 @@ grant execute on function "better_supabase"."respond_to_quote"(text, text, text,
 -- reads it too, for an app's own portal; actor is then the customer who
 -- opened it, for the state machine's history.
 
-create or replace function "better_supabase"."portal_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."portal_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
@@ -1401,19 +1572,29 @@ begin
     'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."portal_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."portal_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."portal_quote"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The signed-in guest's answer to a quote shared with them, like
 -- respond_to_quote without a token. name defaults to their email; the
 -- answer keeps who they are, their address and their browser.
 -- @bsb-human-only
-create or replace function "better_supabase"."respond_to_portal_quote"(quote uuid, decision text, name text, note text, selected jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."respond_to_portal_quote" (
+  quote    uuid,
+  decision text,
+  name     text,
+  note     text,
+  selected jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
@@ -1521,17 +1702,25 @@ begin
   return jsonb_build_object('status', v_row."status", 'identifier', v_row."identifier", 'revision', v_row."revision");
 end;
 $$;
-revoke execute on function "better_supabase"."respond_to_portal_quote"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."respond_to_portal_quote"(uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."respond_to_portal_quote"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."respond_to_portal_quote"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- The versions of a quote that were sent, oldest first, without their
 -- snapshots.
-create or replace function "better_supabase"."quote_versions"(quote uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_versions" (
+  quote uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -1544,16 +1733,21 @@ begin
     from "better_supabase"."quote_versions" x where x."quote_id" = v_row."id"), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_versions"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."quote_versions"(uuid) to authenticated, service_role;
 
 -- The quote as it was sent at revision: the snapshot published then.
-create or replace function "better_supabase"."quote_version"(quote uuid, revision integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_version" (
+  quote    uuid,
+  revision integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_version "better_supabase"."quote_versions";
@@ -1569,16 +1763,20 @@ begin
   return v_version."snapshot" || jsonb_build_object('revision', v_version."revision", 'publishedAt', v_version."published_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_version"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."quote_version"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."quote_version"(uuid, integer)
+  to authenticated, service_role;
 
 -- Expires sent quotes past their valid date. Run it daily from a job.
 create or replace function "better_supabase"."expire_quotes"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_count integer := 0;
@@ -1595,17 +1793,24 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."expire_quotes"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_quotes"() to service_role;
 
 -- The quotes that name a record as their company or contact, newest first.
-create or replace function "better_supabase"."list_quotes_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_quotes_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', list_quotes_for_subject.tenant, 'quotes.read'), false)) then
     raise exception 'not allowed to read this organization''s quotes' using errcode = '42501', hint = 'QUOTE_FORBIDDEN';
@@ -1623,21 +1828,30 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_quotes_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_quotes_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_quotes_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_quotes_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- The organization's quotes as a keyset page, newest first (ADR 1077). Needs
 -- quotes.read. filters is { status, ownerId, currency, companyId, contactId
 -- (each a value or a list), search (title, identifier), sort (createdAt,
 -- validUntil, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }.
-create or replace function "better_supabase"."page_quotes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_quotes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_quotes.filters, '{}'::jsonb);
@@ -1921,17 +2135,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_quotes"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_quotes"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_quotes"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One quote by id, or a not-found error. Needs quotes.read.
-create or replace function "better_supabase"."get_quote"(quote uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_quote" (
+  quote uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -1942,18 +2162,22 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_quote"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_quote"(uuid) to authenticated, service_role;
 
 -- A draft quote from a deal: its name, company, primary contact, currency,
 -- owner and lines (or one line for its amount). Converting a deal again
 -- returns the quote it already made.
-create or replace function "better_supabase"."quote_from_deal"(deal uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_from_deal" (
+  deal uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_deal "better_supabase"."deals";
   v_row "better_supabase"."quotes";
@@ -1987,14 +2211,20 @@ begin
     'origin', jsonb_build_object('type', 'deal', 'id', v_deal."id"::text)), v_lines);
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_from_deal"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."quote_from_deal"(uuid) to authenticated, service_role;
-create or replace function "better_supabase"."clone_quote"(source uuid, overrides jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."clone_quote" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."quotes";
   v_created jsonb;
@@ -2048,59 +2278,91 @@ begin
   return v_created;
 end;
 $$;
+
 revoke execute on function "better_supabase"."clone_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."clone_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."clone_quote"(uuid, jsonb)
+  to authenticated, service_role;
+
 -- Groups of quote lines. A group with hide_detail shows the customer one line
 -- with the group's total and none of the lines in it.
 create table "better_supabase"."quote_line_groups" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "quote_id" uuid not null references "better_supabase"."quotes" ("id") on delete cascade,
-  "key" text not null constraint bsb_quote_line_groups_key_check check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
-  "title" text not null constraint bsb_quote_line_groups_title_check check (length("title") >= 1 and length("title") <= 200),
+  "id"          uuid    primary key default gen_random_uuid(),
+  "tenant_id"   uuid    not null,
+  "quote_id"    uuid    not null references "better_supabase"."quotes" ("id") on delete cascade,
+  "key"         text    not null constraint bsb_quote_line_groups_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  "title"       text    not null constraint bsb_quote_line_groups_title_check
+    check (length("title") >= 1 and length("title") <= 200),
   "hide_detail" boolean not null default false,
-  "position" integer not null default 0,
+  "position"    integer not null default 0,
   unique ("quote_id", "key")
 );
-create index "quote_line_groups_tenant_idx" on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
-alter table "better_supabase"."quote_line_groups" enable row level security;
+
+create index "quote_line_groups_tenant_idx"
+  on "better_supabase"."quote_line_groups" ("tenant_id", "quote_id");
+
+alter table "better_supabase"."quote_line_groups"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_line_groups" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_line_groups" to authenticated;
+
 grant all on "better_supabase"."quote_line_groups" to service_role;
+
 create policy bsb_quote_line_groups_read on "better_supabase"."quote_line_groups"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"));
 
 -- What a quote line adds: its group, how it is billed once the quote
 -- continues, a tiered or cost-plus price that set its unit amount, and
 -- whether it continues to the order or invoice.
 create table "better_supabase"."quote_line_terms" (
-  "line_id" uuid primary key references "better_supabase"."quote_lines" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "group_key" text,
-  "billing_method" text not null default 'fixed' constraint bsb_quote_line_terms_billing_method_check check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
-  "pricing" jsonb constraint bsb_quote_line_terms_pricing_check check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
-  "continues" boolean not null default true
+  "line_id"        uuid    primary key references "better_supabase"."quote_lines" ("id")
+    on delete cascade,
+  "tenant_id"      uuid    not null,
+  "group_key"      text,
+  "billing_method" text    not null default 'fixed'
+    constraint bsb_quote_line_terms_billing_method_check
+    check ("billing_method" in ('fixed', 'time_and_materials', 'subscription')),
+  "pricing"        jsonb   constraint bsb_quote_line_terms_pricing_check
+    check ("pricing" is null or jsonb_typeof("pricing") = 'object'),
+  "continues"      boolean not null default true
 );
+
 create index "quote_line_terms_tenant_idx" on "better_supabase"."quote_line_terms" ("tenant_id");
-alter table "better_supabase"."quote_line_terms" enable row level security;
+
+alter table "better_supabase"."quote_line_terms"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_line_terms" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_line_terms" to authenticated;
+
 grant all on "better_supabase"."quote_line_terms" to service_role;
+
 create policy bsb_quote_line_terms_read on "better_supabase"."quote_line_terms"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q
+    on q."id" = ql."parent_id" where ql."id" = "line_id"));
 
 -- A tiered or cost-plus price as the unit amount of quantity units, in minor
 -- units. volume: the unit amount of the tier the quantity falls in.
 -- graduated: each tier prices its own slice and the unit amount is the
 -- average, rounded. cost_plus: cost plus markupBps (100 is 1%), rounded.
-create or replace function "better_supabase"."quote_line_price"(pricing jsonb, quantity numeric)
-returns bigint
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_line_price" (
+  pricing  jsonb,
+  quantity numeric
+)
+  returns bigint
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_tier jsonb;
   v_lower numeric := 0;
@@ -2152,17 +2414,24 @@ begin
   raise exception 'the last tier has no upTo' using errcode = '22023', hint = 'QUOTE_LINE_TERMS_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_line_price"(jsonb, numeric) from public, anon;
-grant execute on function "better_supabase"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."quote_line_price"(jsonb, numeric)
+  to authenticated, service_role;
 
 -- Sets the groups of a quote: a list of { key, title, hideDetail }. A group
 -- missing from the list is deleted and its lines lose the group.
-create or replace function "better_supabase"."set_quote_line_groups"(quote uuid, groups jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_quote_line_groups" (
+  quote  uuid,
+  groups jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_item jsonb;
@@ -2199,20 +2468,27 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('key', gr."key", 'title', gr."title", 'hideDetail', gr."hide_detail") order by gr."position") from "better_supabase"."quote_line_groups" gr where gr."quote_id" = v_row."id"), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_quote_line_groups"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Sets the terms of quote lines, a list of { position, group, billingMethod,
 -- pricing, continue }; a key left out keeps its value. A pricing object
 -- (tiered or cost_plus, see quote_line_price) sets the line's unit amount from
 -- its quantity, so the totals follow; pricing null clears the description and
 -- keeps the amount. Set the terms after set_quote_lines, which replaces lines.
-create or replace function "better_supabase"."set_quote_line_terms"(quote uuid, terms jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_quote_line_terms" (
+  quote uuid,
+  terms jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_term jsonb;
@@ -2265,20 +2541,27 @@ begin
   return jsonb_build_object('updated', v_count);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_quote_line_terms"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The lines a customer sees: lines of a group with hide_detail collapse into
 -- one line named after the group, quantity 1, with the group's net total.
 -- lines is a quote's line list (as the quote reads return it), matched to the
 -- terms by position. Without hidden groups the list is returned as it is.
-create or replace function "better_supabase"."quote_hide_group_detail"(quote uuid, lines jsonb)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_hide_group_detail" (
+  quote uuid,
+  lines jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with src as (
     select e.value, e.ordinality, gr."key" as group_key, gr."title" as title, gr."position" as group_position
     from jsonb_array_elements(quote_hide_group_detail.lines) with ordinality e
@@ -2296,16 +2579,21 @@ as $$
   )
   select coalesce(jsonb_agg(x.value order by x.ordinality), '[]'::jsonb) from shown x;
 $$;
-revoke execute on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."quote_hide_group_detail"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- The terms of a quote's lines and its groups, for staff who can read it.
-create or replace function "better_supabase"."get_quote_line_terms"(quote uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_quote_line_terms" (
+  quote uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -2319,18 +2607,25 @@ begin
       from "better_supabase"."quote_lines" ql left join "better_supabase"."quote_line_terms" tt on tt."line_id" = ql."id" where ql."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_quote_line_terms"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_quote_line_terms"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_quote_line_terms"(uuid)
+  to authenticated, service_role;
 
 -- After acceptance, the staff member picks which lines continue to an order
 -- or an invoice: positions lists them, every other line stops. The quote must
 -- be accepted. The lines still open to a choice are those quote_continuing_lines returns.
-create or replace function "better_supabase"."choose_quote_continuation"(quote uuid, positions jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."choose_quote_continuation" (
+  quote     uuid,
+  positions jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -2359,19 +2654,27 @@ begin
   return "better_supabase"."quote_continuing_lines"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."choose_quote_continuation"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."choose_quote_continuation"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The lines that continue to an order or an invoice: those not stopped by
 -- choose_quote_continuation (all of them before a choice), with their billing
 -- method, in position order.
-create or replace function "better_supabase"."quote_continuing_lines"(quote uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_continuing_lines" (
+  quote uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
 begin
@@ -2384,54 +2687,82 @@ begin
     where ql."parent_id" = v_row."id" and coalesce(tt."continues", true)), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_continuing_lines"(uuid) from public, anon;
-grant execute on function "better_supabase"."quote_continuing_lines"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."quote_continuing_lines"(uuid)
+  to authenticated, service_role;
 
 -- Alternative quotes for one deal: the customer takes one, and accepting it
 -- closes the others and wins the deal.
 create table "better_supabase"."quote_alternative_sets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "deal_id" uuid not null,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "deal_id"           uuid        not null,
   "accepted_quote_id" uuid,
-  "created_at" timestamptz not null default now(),
+  "created_at"        timestamptz not null default now(),
   unique ("tenant_id", "deal_id")
 );
-create index "quote_alternative_sets_deal_idx" on "better_supabase"."quote_alternative_sets" ("deal_id");
-alter table "better_supabase"."quote_alternative_sets" enable row level security;
+
+create index "quote_alternative_sets_deal_idx"
+  on "better_supabase"."quote_alternative_sets" ("deal_id");
+
+alter table "better_supabase"."quote_alternative_sets"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_alternative_sets" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_alternative_sets" to authenticated;
+
 grant all on "better_supabase"."quote_alternative_sets" to service_role;
+
 create policy bsb_quote_alternative_sets_read on "better_supabase"."quote_alternative_sets"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
 
 create table "better_supabase"."quote_alternatives" (
-  "quote_id" uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
+  "quote_id"  uuid primary key references "better_supabase"."quotes" ("id") on delete cascade,
   "tenant_id" uuid not null,
-  "set_id" uuid not null references "better_supabase"."quote_alternative_sets" ("id") on delete cascade,
-  "label" text constraint bsb_quote_alternatives_label_check check ("label" is null or length("label") >= 1 and length("label") <= 120)
+  "set_id"    uuid not null references "better_supabase"."quote_alternative_sets" ("id")
+    on delete cascade,
+  "label"     text constraint bsb_quote_alternatives_label_check
+    check ("label" is null or length("label") >= 1 and length("label") <= 120)
 );
+
 create index "quote_alternatives_set_idx" on "better_supabase"."quote_alternatives" ("set_id");
+
 create index "quote_alternatives_tenant_idx" on "better_supabase"."quote_alternatives" ("tenant_id");
-alter table "better_supabase"."quote_alternatives" enable row level security;
+
+alter table "better_supabase"."quote_alternatives"
+  enable row level security;
+
 revoke all on "better_supabase"."quote_alternatives" from public, anon, authenticated;
+
 grant select on "better_supabase"."quote_alternatives" to authenticated;
+
 grant all on "better_supabase"."quote_alternatives" to service_role;
+
 create policy bsb_quote_alternatives_read on "better_supabase"."quote_alternatives"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))));
 
 -- Offers several quotes for one deal as alternatives: quotes is a list of
 -- { quote, label } of at least two quotes in the organization that you can
 -- edit and that are in no set. One set per deal. Accepting one of them
 -- withdraws the others and wins the deal.
-create or replace function "better_supabase"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_quote_alternatives" (
+  tenant uuid,
+  deal   uuid,
+  quotes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_set "better_supabase"."quote_alternative_sets";
   v_item jsonb;
@@ -2476,17 +2807,26 @@ begin
     from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_quote_alternatives"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The set of alternative quotes of a deal, or null.
-create or replace function "better_supabase"."get_quote_alternatives"(tenant uuid, deal uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_quote_alternatives" (
+  tenant uuid,
+  deal   uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_set "better_supabase"."quote_alternative_sets";
 begin
@@ -2501,19 +2841,25 @@ begin
     from "better_supabase"."quote_alternatives" al join "better_supabase"."quotes" x on x."id" = al."quote_id" where al."set_id" = v_set."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_quote_alternatives"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Called when a quote is accepted: if it is one of a set of alternatives, the
 -- set takes it as the accepted quote, every other open quote of the set is
 -- withdrawn (recording quote.withdrawn) and the deal is won. Only functions of
 -- this schema call it.
-create or replace function "better_supabase"."close_quote_alternatives"(quote uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_quote_alternatives" (
+  quote uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_set "better_supabase"."quote_alternative_sets";
   v_row "better_supabase"."quotes";
@@ -2544,19 +2890,26 @@ begin
   perform "better_supabase"."mark_deal_won"(v_set."deal_id", 'Quote accepted: ' || v_row."identifier");
 end;
 $$;
-revoke execute on function "better_supabase"."close_quote_alternatives"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."close_quote_alternatives"(uuid)
+  from public, anon, authenticated;
 
 -- Makes another variant of a quote: a new draft quote with the same pricing,
 -- party and lines, grouped under the same root. label names it (A, B, Basic,
 -- Premium) and is unique within the group; attrs change the new quote like
 -- create_quote's. The first variant gives the quote it came from the label
 -- Original when it has none.
-create or replace function "better_supabase"."create_quote_variant"(quote uuid, label text, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_quote_variant" (
+  quote uuid,
+  label text,
+  attrs jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."quotes";
   v_root uuid;
@@ -2591,18 +2944,26 @@ begin
   return (select (to_jsonb(x) - 'token_hash') || jsonb_build_object('number', x."number"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text, 'discount_amount', x."discount_amount"::text, 'deposit_due', x."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = x."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = x."id"), '[]'::jsonb)) from "better_supabase"."quotes" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_quote_variant"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_quote_variant"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_quote_variant"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_quote_variant"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The quotes of one group of variants, the root first. isSelected tells which
 -- one the customer chose.
-create or replace function "better_supabase"."list_quote_variants"(quote uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_quote_variants" (
+  quote uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."quotes";
 begin
@@ -2618,8 +2979,12 @@ begin
     from "better_supabase"."quotes" x where (x."id" = coalesce(v_src."variant_of", v_src."id") or x."variant_of" = coalesce(v_src."variant_of", v_src."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_quote_variants"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_quote_variants"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_quote_variants"(uuid)
+  to authenticated, service_role;
 
 -- Selects one variant of a quote and marks the others of its group not
 -- selected; only the selected variant becomes an order or an invoice. A
@@ -2628,12 +2993,15 @@ grant execute on function "better_supabase"."list_quote_variants"(uuid) to authe
 -- (the quote must be accepted, as for order_from_quote and invoice_from_quote);
 -- options.attrs go to order_from_quote and options.depositBps to
 -- invoice_from_quote.
-create or replace function "better_supabase"."select_quote_variant"(quote uuid, options jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."select_quote_variant" (
+  quote   uuid,
+  options jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."quotes";
   v_root uuid;
@@ -2676,8 +3044,12 @@ begin
     from "better_supabase"."quotes" x where (x."id" = v_root or x."variant_of" = v_root)), 'order', v_order, 'invoice', v_invoice);
 end;
 $$;
+
 revoke execute on function "better_supabase"."select_quote_variant"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."select_quote_variant"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."select_quote_variant"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The import target of the quote entity (ADR 0141): item.data is { number,
 -- status?, title?, currency, validUntil?, createdAt?, sentAt?, viewedAt?,
@@ -2686,12 +3058,16 @@ grant execute on function "better_supabase"."select_quote_variant"(uuid, jsonb) 
 -- totals? }. A quote that is already imported is kept as it is, unless
 -- item.data.update is 'apply': then its fields, lines, stored tax and totals
 -- are replaced, whatever status the quote is in.
-create or replace function "better_supabase"."import_quote"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_quote" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_quote.item ->> 'tenant')::uuid;
   v_data jsonb := import_quote.item -> 'data';
@@ -2871,31 +3247,43 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_row."updated_at", 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_quote"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_quote"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_quote"(uuid, jsonb, text) to service_role;
 
 -- When a quote last changed, for the conflict check of imports.
-create or replace function "better_supabase"."quote_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select y."updated_at" from "better_supabase"."quotes" y where y."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."quote_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."quote_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."quote_updated_at"(text) to service_role;
 
 -- Totals and cost of one record's lines per billing party (ADR 0141). It runs
 -- as the caller, so only lines the caller can read count.
-create or replace function "better_supabase"."quote_totals_by_billing_party"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_totals_by_billing_party" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(g.row order by g.party, g.party_id, g.account_id), '[]'::jsonb)
   from (
     select l."billing_party" as party, l."billing_party_id" as party_id, l."billing_account_id"::text as account_id,
@@ -2908,17 +3296,21 @@ as $$
     group by 1, 2, 3
   ) g
 $$;
+
 revoke execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) from public, anon;
-grant execute on function "better_supabase"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."quote_totals_by_billing_party"(uuid)
+  to authenticated, service_role;
 
 -- The quote status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_quote_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -2952,20 +3344,28 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_quote_status"() from public, anon, authenticated;
-create trigger "bsb_quote_status_guard" after update on "better_supabase"."quotes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_quote_status"();
-create trigger "bsb_quote_status_insert_guard" after insert on "better_supabase"."quotes"
-for each row when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
-execute function "better_supabase"."guard_quote_status"();
+
+create trigger "bsb_quote_status_guard"
+  after update on "better_supabase"."quotes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_quote_status"();
+
+create trigger "bsb_quote_status_insert_guard"
+  after insert on "better_supabase"."quotes"
+  for each row
+  when (new."status"::text in ('accepted', 'rejected', 'changes_requested'))
+  execute function "better_supabase"."guard_quote_status"();
+
 -- Records each quote status change. An import records none.
 create or replace function "better_supabase"."record_quote_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -2979,470 +3379,787 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_quote_status"() from public, anon, authenticated;
-create trigger "bsb_quote_status_record" after update on "better_supabase"."quotes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_quote_status"();
+
+revoke execute
+  on function "better_supabase"."record_quote_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_quote_status_record"
+  after update on "better_supabase"."quotes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_quote_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternative_sets"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternative_sets"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternative_sets"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternative_sets"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_alternatives"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_alternatives"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_alternatives"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_alternatives"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_groups"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_groups"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_groups"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_groups"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_line_terms"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q on q."id" = ql."parent_id" where ql."id" = "line_id"))
+    or (exists (select 1 from "better_supabase"."quote_lines" ql join "better_supabase"."quotes" q
+      on q."id" = ql."parent_id" where ql."id" = "line_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_line_terms"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_line_terms"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_line_terms"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quotes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quotes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read')))) or ("status" <> 'draft' and ((("tenant_id")::text, ('quote')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g) or (("tenant_id")::text, ("company_type")::text, ("company_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or (("tenant_id")::text, ("contact_type")::text, ("contact_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('quotes.read')))) or
+      ("status" <> 'draft' and ((("tenant_id")::text, ('quote')::text, ("id"::text)::text) in
+      (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)
+      or (("tenant_id")::text, ("company_type")::text, ("company_id")::text) in
+      (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g) or
+      (("tenant_id")::text, ("contact_type")::text, ("contact_id")::text) in
+      (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quotes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quotes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quotes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quotes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quotes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quotes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."quotes" x where x."id" = "parent_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_versions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_versions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "quote_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_versions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_versions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_versions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_versions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_versions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_versions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."quote_tax_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."quote_tax_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."quotes" q where q."id" = "parent_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."quote_tax_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."quote_tax_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."quote_tax_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."quote_tax_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."quote_tax_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."quote_tax_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "quote_lines_tenant_idx" on "better_supabase"."quote_lines" ("tenant_id");
+
 create index "quote_versions_tenant_idx" on "better_supabase"."quote_versions" ("tenant_id");
+
 create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."quotes"
+create trigger bsb_updated_at
+  before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_quote_index"
   after insert or delete on "better_supabase"."quotes"
-  for each row execute function "better_supabase"."search_index_row"('quote', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('quote', 'id');
+
 create trigger "bsb_search_quote_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."quotes"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('quote', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"quote","event_prefix":"quote"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.quotes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"quote","event_prefix":"quote"}');
 
 -- blocks.quotes.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_quote"(tenant uuid, attrs jsonb, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_quote"($1, $2, $3) $$;
+create or replace function "api"."create_quote" (
+  tenant uuid,
+  attrs  jsonb,
+  lines  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_quote"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_quote"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."create_quote"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_quote"(quote uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_quote"($1, $2) $$;
+create or replace function "api"."update_quote" (
+  quote uuid,
+  attrs jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_quote"($1, $2) $$;
+
 revoke execute on function "api"."update_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_quote_lines"(parent uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_quote_lines"($1, $2) $$;
+create or replace function "api"."set_quote_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_quote_lines"($1, $2) $$;
+
 revoke execute on function "api"."set_quote_lines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_quote_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."send_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_quote"($1, $2) $$;
+create or replace function "api"."send_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_quote"($1, $2) $$;
+
 revoke execute on function "api"."send_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."send_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."revise_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revise_quote"($1, $2) $$;
+create or replace function "api"."revise_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revise_quote"($1, $2) $$;
+
 revoke execute on function "api"."revise_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."revise_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."withdraw_quote"(quote uuid, actor jsonb default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."withdraw_quote"($1, $2, $3) $$;
+create or replace function "api"."withdraw_quote" (
+  quote  uuid,
+  actor  jsonb default null,
+  reason text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."withdraw_quote"($1, $2, $3) $$;
+
 revoke execute on function "api"."withdraw_quote"(uuid, jsonb, text) from public, anon;
+
 grant execute on function "api"."withdraw_quote"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."decide_quote"(quote uuid, decision text, note text, by text, selected jsonb default null, actor jsonb default null, fields jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_quote"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."decide_quote" (
+  quote    uuid,
+  decision text,
+  note     text,
+  by       text,
+  selected jsonb default null,
+  actor    jsonb default null,
+  fields   jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_quote"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."public_quote"(token text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."public_quote"($1) $$;
+revoke execute
+  on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."public_quote" (
+  token text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."public_quote"($1) $$;
+
 revoke execute on function "api"."public_quote"(text) from public;
+
 grant execute on function "api"."public_quote"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."respond_to_quote"(token text, decision text, name text, note text, selected jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."respond_to_quote"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."respond_to_quote"(text, text, text, text, jsonb) from public;
-grant execute on function "api"."respond_to_quote"(text, text, text, text, jsonb) to anon, authenticated, service_role;
+create or replace function "api"."respond_to_quote" (
+  token    text,
+  decision text,
+  name     text,
+  note     text,
+  selected jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."respond_to_quote"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."portal_quote"(quote uuid, actor jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."portal_quote"($1, $2) $$;
+revoke execute on function "api"."respond_to_quote"(text, text, text, text, jsonb) from public;
+
+grant execute
+  on function "api"."respond_to_quote"(text, text, text, text, jsonb)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."portal_quote" (
+  quote uuid,
+  actor jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."portal_quote"($1, $2) $$;
+
 revoke execute on function "api"."portal_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."portal_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."respond_to_portal_quote"(quote uuid, decision text, name text, note text, selected jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."respond_to_portal_quote"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."respond_to_portal_quote"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."respond_to_portal_quote"(uuid, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."respond_to_portal_quote" (
+  quote    uuid,
+  decision text,
+  name     text,
+  note     text,
+  selected jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."respond_to_portal_quote"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."quote_versions"(quote uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_versions"($1) $$;
+revoke execute
+  on function "api"."respond_to_portal_quote"(uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."respond_to_portal_quote"(uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."quote_versions" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_versions"($1) $$;
+
 revoke execute on function "api"."quote_versions"(uuid) from public, anon;
+
 grant execute on function "api"."quote_versions"(uuid) to authenticated, service_role;
 
-create or replace function "api"."quote_version"(quote uuid, revision integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_version"($1, $2) $$;
+create or replace function "api"."quote_version" (
+  quote    uuid,
+  revision integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_version"($1, $2) $$;
+
 revoke execute on function "api"."quote_version"(uuid, integer) from public, anon;
+
 grant execute on function "api"."quote_version"(uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."expire_quotes"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_quotes"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_quotes"() $$;
+
 revoke execute on function "api"."expire_quotes"() from public, anon, authenticated;
+
 grant execute on function "api"."expire_quotes"() to service_role;
 
-create or replace function "api"."list_quotes_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_quotes_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_quotes_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_quotes_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_quotes_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_quotes_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."page_quotes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_quotes"($1, $2) $$;
+revoke execute
+  on function "api"."list_quotes_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_quotes_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_quotes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_quotes"($1, $2) $$;
+
 revoke execute on function "api"."page_quotes"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_quotes"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_quote"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_quote"($1) $$;
+create or replace function "api"."get_quote" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_quote"($1) $$;
+
 revoke execute on function "api"."get_quote"(uuid) from public, anon;
+
 grant execute on function "api"."get_quote"(uuid) to authenticated, service_role;
 
-create or replace function "api"."quote_from_deal"(deal uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_from_deal"($1) $$;
+create or replace function "api"."quote_from_deal" (
+  deal uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_from_deal"($1) $$;
+
 revoke execute on function "api"."quote_from_deal"(uuid) from public, anon;
+
 grant execute on function "api"."quote_from_deal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."clone_quote"(source uuid, overrides jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_quote"($1, $2) $$;
+create or replace function "api"."clone_quote" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_quote"($1, $2) $$;
+
 revoke execute on function "api"."clone_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."clone_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."quote_line_price"(pricing jsonb, quantity numeric)
-returns bigint
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_line_price"($1, $2) $$;
+create or replace function "api"."quote_line_price" (
+  pricing  jsonb,
+  quantity numeric
+)
+  returns bigint
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_line_price"($1, $2) $$;
+
 revoke execute on function "api"."quote_line_price"(jsonb, numeric) from public, anon;
+
 grant execute on function "api"."quote_line_price"(jsonb, numeric) to authenticated, service_role;
 
-create or replace function "api"."set_quote_line_groups"(quote uuid, groups jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_quote_line_groups"($1, $2) $$;
+create or replace function "api"."set_quote_line_groups" (
+  quote  uuid,
+  groups jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_quote_line_groups"($1, $2) $$;
+
 revoke execute on function "api"."set_quote_line_groups"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_quote_line_groups"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_quote_line_terms"(quote uuid, terms jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_quote_line_terms"($1, $2) $$;
+create or replace function "api"."set_quote_line_terms" (
+  quote uuid,
+  terms jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_quote_line_terms"($1, $2) $$;
+
 revoke execute on function "api"."set_quote_line_terms"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_quote_line_terms"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_quote_line_terms"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_quote_line_terms"($1) $$;
+create or replace function "api"."get_quote_line_terms" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_quote_line_terms"($1) $$;
+
 revoke execute on function "api"."get_quote_line_terms"(uuid) from public, anon;
+
 grant execute on function "api"."get_quote_line_terms"(uuid) to authenticated, service_role;
 
-create or replace function "api"."choose_quote_continuation"(quote uuid, positions jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."choose_quote_continuation"($1, $2) $$;
-revoke execute on function "api"."choose_quote_continuation"(uuid, jsonb) from public, anon;
-grant execute on function "api"."choose_quote_continuation"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."choose_quote_continuation" (
+  quote     uuid,
+  positions jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."choose_quote_continuation"($1, $2) $$;
 
-create or replace function "api"."quote_continuing_lines"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_continuing_lines"($1) $$;
+revoke execute on function "api"."choose_quote_continuation"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."choose_quote_continuation"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."quote_continuing_lines" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_continuing_lines"($1) $$;
+
 revoke execute on function "api"."quote_continuing_lines"(uuid) from public, anon;
+
 grant execute on function "api"."quote_continuing_lines"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_quote_alternatives"(tenant uuid, deal uuid, quotes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_quote_alternatives"($1, $2, $3) $$;
-revoke execute on function "api"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."create_quote_alternatives"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."create_quote_alternatives" (
+  tenant uuid,
+  deal   uuid,
+  quotes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_quote_alternatives"($1, $2, $3) $$;
 
-create or replace function "api"."get_quote_alternatives"(tenant uuid, deal uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_quote_alternatives"($1, $2) $$;
+revoke execute on function "api"."create_quote_alternatives"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."create_quote_alternatives"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_quote_alternatives" (
+  tenant uuid,
+  deal   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_quote_alternatives"($1, $2) $$;
+
 revoke execute on function "api"."get_quote_alternatives"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."get_quote_alternatives"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."create_quote_variant"(quote uuid, label text, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_quote_variant"($1, $2, $3) $$;
-revoke execute on function "api"."create_quote_variant"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."create_quote_variant"(uuid, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_quote_variant" (
+  quote uuid,
+  label text,
+  attrs jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_quote_variant"($1, $2, $3) $$;
 
-create or replace function "api"."list_quote_variants"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_quote_variants"($1) $$;
+revoke execute on function "api"."create_quote_variant"(uuid, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."create_quote_variant"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_quote_variants" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_quote_variants"($1) $$;
+
 revoke execute on function "api"."list_quote_variants"(uuid) from public, anon;
+
 grant execute on function "api"."list_quote_variants"(uuid) to authenticated, service_role;
 
-create or replace function "api"."select_quote_variant"(quote uuid, options jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."select_quote_variant"($1, $2) $$;
+create or replace function "api"."select_quote_variant" (
+  quote   uuid,
+  options jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."select_quote_variant"($1, $2) $$;
+
 revoke execute on function "api"."select_quote_variant"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."select_quote_variant"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."import_quote"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_quote"($1, $2, $3) $$;
+create or replace function "api"."import_quote" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_quote"($1, $2, $3) $$;
+
 revoke execute on function "api"."import_quote"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."import_quote"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."quote_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_updated_at"($1) $$;
+create or replace function "api"."quote_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_updated_at"($1) $$;
+
 revoke execute on function "api"."quote_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."quote_updated_at"(text) to service_role;
 
-create or replace function "api"."quote_totals_by_billing_party"(quote uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_totals_by_billing_party"($1) $$;
+create or replace function "api"."quote_totals_by_billing_party" (
+  quote uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_totals_by_billing_party"($1) $$;
+
 revoke execute on function "api"."quote_totals_by_billing_party"(uuid) from public, anon;
+
 grant execute on function "api"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;

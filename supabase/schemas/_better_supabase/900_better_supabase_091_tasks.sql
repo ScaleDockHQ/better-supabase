@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:1f9d715c90bd36e2136cdfa4d31d3bb1370f605780510b50a86263f3928c8a14
+-- @bsb-hash sha256:f964530ff4dd191853e264431f30db7bf00e11070e27ce0c0df6c8dd26976c5d
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -10,206 +10,342 @@
 -- assignees, a priority, dates, projects and iterations.
 
 create table "better_supabase"."work_projects" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_work_projects_key_check check ("key" ~ '^[A-Z][A-Z0-9]{0,9}$'),
-  "name" text not null constraint bsb_work_projects_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_work_projects_description_check check ("description" is null or length("description") >= 1 and length("description") <= 10000),
-  "owner_id" uuid,
-  "team_id" uuid,
-  "status" text not null default 'planned' constraint bsb_work_projects_status_check check ("status" in ('planned', 'active', 'paused', 'completed', 'canceled')),
-  "priority" smallint not null default 0 constraint bsb_work_projects_priority_check check ("priority" >= 0 and "priority" <= 4),
-  "icon" text constraint bsb_work_projects_icon_check check ("icon" is null or length("icon") >= 1 and length("icon") <= 50),
-  "color" text constraint bsb_work_projects_color_check check ("color" is null or length("color") >= 1 and length("color") <= 50),
-  "rank" text collate "C" not null default 'V',
-  "health" text constraint bsb_work_projects_health_check check ("health" is null or "health" in ('on_track', 'at_risk', 'off_track')),
-  "health_at" timestamptz,
-  "start_on" date,
-  "target_on" date,
-  "start_resolution" text constraint bsb_work_projects_start_resolution_check check ("start_resolution" is null or "start_resolution" in ('day', 'month', 'quarter', 'half', 'year')),
-  "target_resolution" text constraint bsb_work_projects_target_resolution_check check ("target_resolution" is null or "target_resolution" in ('day', 'month', 'quarter', 'half', 'year')),
-  "completed_at" timestamptz,
-  "canceled_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "key"               text        not null constraint bsb_work_projects_key_check
+    check ("key" ~ '^[A-Z][A-Z0-9]{0,9}$'),
+  "name"              text        not null constraint bsb_work_projects_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"       text        constraint bsb_work_projects_description_check
+    check ("description" is null or length("description") >= 1 and length("description") <= 10000),
+  "owner_id"          uuid,
+  "team_id"           uuid,
+  "status"            text        not null default 'planned'
+    constraint bsb_work_projects_status_check
+    check ("status" in ('planned', 'active', 'paused', 'completed', 'canceled')),
+  "priority"          smallint    not null default 0 constraint bsb_work_projects_priority_check
+    check ("priority" >= 0 and "priority" <= 4),
+  "icon"              text        constraint bsb_work_projects_icon_check
+    check ("icon" is null or length("icon") >= 1 and length("icon") <= 50),
+  "color"             text        constraint bsb_work_projects_color_check
+    check ("color" is null or length("color") >= 1 and length("color") <= 50),
+  "rank"              text        collate "C" not null default 'V',
+  "health"            text        constraint bsb_work_projects_health_check
+    check ("health" is null or "health" in ('on_track', 'at_risk', 'off_track')),
+  "health_at"         timestamptz,
+  "start_on"          date,
+  "target_on"         date,
+  "start_resolution"  text        constraint bsb_work_projects_start_resolution_check
+    check
+    ("start_resolution" is null or "start_resolution" in ('day', 'month', 'quarter', 'half',
+    'year')),
+  "target_resolution" text        constraint bsb_work_projects_target_resolution_check
+    check
+    ("target_resolution" is null or "target_resolution" in ('day', 'month', 'quarter', 'half',
+    'year')),
+  "completed_at"      timestamptz,
+  "canceled_at"       timestamptz,
+  "archived_at"       timestamptz,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   unique ("tenant_id", "key"),
-  constraint bsb_work_projects_check check ("target_on" is null or "start_on" is null or "target_on" >= "start_on")
+  constraint bsb_work_projects_check
+    check ("target_on" is null or "start_on" is null or "target_on" >= "start_on")
 );
-alter table "better_supabase"."work_projects" add column "budget_amount" bigint constraint bsb_work_projects_budget_amount_check check ("budget_amount" >= 0);
-alter table "better_supabase"."work_projects" add column "budget_currency" text constraint bsb_work_projects_budget_currency_check check ("budget_currency" ~ '^[A-Z]{3}$');
-alter table "better_supabase"."work_projects" add column "budget_hours" numeric(12, 2) constraint bsb_work_projects_budget_hours_check check ("budget_hours" >= 0);
-alter table "better_supabase"."work_projects" enable row level security;
+
+alter table "better_supabase"."work_projects"
+  add column "budget_amount" bigint constraint bsb_work_projects_budget_amount_check
+    check ("budget_amount" >= 0);
+
+alter table "better_supabase"."work_projects"
+  add column "budget_currency" text constraint bsb_work_projects_budget_currency_check
+    check ("budget_currency" ~ '^[A-Z]{3}$');
+
+alter table "better_supabase"."work_projects"
+  add column "budget_hours" numeric(12, 2) constraint bsb_work_projects_budget_hours_check
+    check ("budget_hours" >= 0);
+
+alter table "better_supabase"."work_projects"
+  enable row level security;
+
 revoke all on "better_supabase"."work_projects" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_projects" to authenticated;
+
 grant all on "better_supabase"."work_projects" to service_role;
+
 create policy bsb_work_projects_read on "better_supabase"."work_projects"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iterations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "team_id" uuid,
-  "name" text not null constraint bsb_iterations_name_check check (length("name") >= 1 and length("name") <= 200),
-  "starts_on" date not null,
-  "ends_on" date not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "team_id"    uuid,
+  "name"       text        not null constraint bsb_iterations_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "starts_on"  date        not null,
+  "ends_on"    date        not null,
   "created_at" timestamptz not null default now(),
   constraint bsb_iterations_check check ("ends_on" >= "starts_on")
 );
-create index iterations_tenant_idx on "better_supabase"."iterations" ("tenant_id", "team_id", "starts_on");
-alter table "better_supabase"."iterations" enable row level security;
+
+create index iterations_tenant_idx
+  on "better_supabase"."iterations" ("tenant_id", "team_id", "starts_on");
+
+alter table "better_supabase"."iterations"
+  enable row level security;
+
 revoke all on "better_supabase"."iterations" from public, anon, authenticated;
+
 grant select on "better_supabase"."iterations" to authenticated;
+
 grant all on "better_supabase"."iterations" to service_role;
+
 create policy bsb_iterations_read on "better_supabase"."iterations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."work_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" bigint not null,
-  "identifier" text not null,
-  "title" text not null constraint bsb_work_items_title_check check (length("title") >= 1 and length("title") <= 500),
-  "body" text,
-  "parent_id" uuid references "better_supabase"."work_items" ("id") on delete cascade,
-  "team_id" uuid,
-  "work_project_id" uuid references "better_supabase"."work_projects" ("id") on delete set null,
-  "iteration_id" uuid references "better_supabase"."iterations" ("id") on delete set null,
-  "priority" smallint not null default 0 constraint bsb_work_items_priority_check check ("priority" >= 0 and "priority" <= 4),
-  "estimate" numeric(10, 2) constraint bsb_work_items_estimate_check check ("estimate" >= 0),
-  "estimated_minutes" integer constraint bsb_work_items_estimated_minutes_check check ("estimated_minutes" >= 0),
-  "progress" smallint constraint bsb_work_items_progress_check check ("progress" >= 0 and "progress" <= 100),
-  "start_at" timestamptz,
-  "end_at" timestamptz,
-  "due_at" timestamptz,
-  "due_on" date,
-  "pipeline_id" uuid,
-  "stage_id" uuid,
-  "stage_entered_at" timestamptz,
-  "state" text not null default 'backlog' constraint bsb_work_items_state_check check ("state" in ('triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled')),
-  "close_reason" text constraint bsb_work_items_close_reason_check check ("close_reason" in ('completed', 'not_planned', 'duplicate', 'failed')),
-  "closed_at" timestamptz,
-  "locked" boolean not null default false,
-  "rank" text collate "C" not null default 'V',
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"                uuid           primary key default gen_random_uuid(),
+  "tenant_id"         uuid           not null,
+  "number"            bigint         not null,
+  "identifier"        text           not null,
+  "title"             text           not null constraint bsb_work_items_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "body"              text,
+  "parent_id"         uuid           references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "team_id"           uuid,
+  "work_project_id"   uuid           references "better_supabase"."work_projects" ("id") on delete
+    set null,
+  "iteration_id"      uuid           references "better_supabase"."iterations" ("id") on delete
+    set null,
+  "priority"          smallint       not null default 0 constraint bsb_work_items_priority_check
+    check ("priority" >= 0 and "priority" <= 4),
+  "estimate"          numeric(10, 2) constraint bsb_work_items_estimate_check
+    check ("estimate" >= 0),
+  "estimated_minutes" integer        constraint bsb_work_items_estimated_minutes_check
+    check ("estimated_minutes" >= 0),
+  "progress"          smallint       constraint bsb_work_items_progress_check
+    check ("progress" >= 0 and "progress" <= 100),
+  "start_at"          timestamptz,
+  "end_at"            timestamptz,
+  "due_at"            timestamptz,
+  "due_on"            date,
+  "pipeline_id"       uuid,
+  "stage_id"          uuid,
+  "stage_entered_at"  timestamptz,
+  "state"             text           not null default 'backlog'
+    constraint bsb_work_items_state_check
+    check ("state" in ('triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled')),
+  "close_reason"      text           constraint bsb_work_items_close_reason_check
+    check ("close_reason" in ('completed', 'not_planned', 'duplicate', 'failed')),
+  "closed_at"         timestamptz,
+  "locked"            boolean        not null default false,
+  "rank"              text           collate "C" not null default 'V',
+  "archived_at"       timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz    not null default now(),
+  "updated_at"        timestamptz    not null default now(),
   unique ("tenant_id", "number"),
-  constraint bsb_work_items_check check ("end_at" is null or "start_at" is null or "end_at" >= "start_at")
+  constraint bsb_work_items_check
+    check ("end_at" is null or "start_at" is null or "end_at" >= "start_at")
 );
-create index "work_items_board_idx" on "better_supabase"."work_items" ("pipeline_id", "stage_id", "rank");
+
+create index "work_items_board_idx"
+  on "better_supabase"."work_items" ("pipeline_id", "stage_id", "rank");
+
 create index "work_items_parent_idx" on "better_supabase"."work_items" ("parent_id");
+
 create index "work_items_work_project_idx" on "better_supabase"."work_items" ("work_project_id");
+
 create index "work_items_iteration_idx" on "better_supabase"."work_items" ("iteration_id");
-create index "work_items_due_idx" on "better_supabase"."work_items" ("tenant_id", "due_at") where "closed_at" is null;
-alter table "better_supabase"."work_items" enable row level security;
+
+create index "work_items_due_idx" on "better_supabase"."work_items" ("tenant_id", "due_at")
+  where "closed_at" is null;
+
+alter table "better_supabase"."work_items"
+  enable row level security;
+
 revoke all on "better_supabase"."work_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_items" to authenticated;
+
 grant all on "better_supabase"."work_items" to service_role;
+
 create policy bsb_work_items_read on "better_supabase"."work_items"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" =
+    any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)));
 
 create table "better_supabase"."work_item_assignees" (
-  "tenant_id" uuid not null,
-  "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "user_id" uuid not null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"    uuid        not null,
+  "work_item_id" uuid        not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "user_id"      uuid        not null,
+  "created_at"   timestamptz not null default now(),
   primary key ("work_item_id", "user_id")
 );
+
 create index "work_item_assignees_user_idx" on "better_supabase"."work_item_assignees" ("user_id");
-alter table "better_supabase"."work_item_assignees" enable row level security;
+
+alter table "better_supabase"."work_item_assignees"
+  enable row level security;
+
 revoke all on "better_supabase"."work_item_assignees" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_item_assignees" to authenticated;
+
 grant all on "better_supabase"."work_item_assignees" to service_role;
+
 create policy bsb_work_item_assignees_read on "better_supabase"."work_item_assignees"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
-alter table "better_supabase"."work_items" add column "recurs_from" uuid references "better_supabase"."work_items" ("id") on delete set null;
+alter table "better_supabase"."work_items"
+  add column "recurs_from" uuid references "better_supabase"."work_items" ("id") on delete set null;
+
 create unique index "work_items_recurs_from_idx" on "better_supabase"."work_items" ("recurs_from");
 
 create table "better_supabase"."work_item_checklist_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "title" text not null constraint bsb_work_item_checklist_items_title_check check (length("title") >= 1 and length("title") <= 500),
-  "done" boolean not null default false,
-  "done_at" timestamptz,
-  "done_by" uuid,
-  "rank" text collate "C" not null constraint bsb_work_item_checklist_items_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "work_item_id" uuid        not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "title"        text        not null constraint bsb_work_item_checklist_items_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "done"         boolean     not null default false,
+  "done_at"      timestamptz,
+  "done_by"      uuid,
+  "rank"         text        collate "C" not null
+    constraint bsb_work_item_checklist_items_rank_check
+    check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now()
 );
-create index "work_item_checklist_item_idx" on "better_supabase"."work_item_checklist_items" ("work_item_id", "rank");
-alter table "better_supabase"."work_item_checklist_items" enable row level security;
+
+create index "work_item_checklist_item_idx"
+  on "better_supabase"."work_item_checklist_items" ("work_item_id", "rank");
+
+alter table "better_supabase"."work_item_checklist_items"
+  enable row level security;
+
 revoke all on "better_supabase"."work_item_checklist_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_item_checklist_items" to authenticated;
+
 grant all on "better_supabase"."work_item_checklist_items" to service_role;
+
 create policy bsb_work_item_checklist_items_read on "better_supabase"."work_item_checklist_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
-
 create table "better_supabase"."work_item_specification_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "description" text not null constraint bsb_work_item_specification_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
-  "quantity" numeric(12, 3) constraint bsb_work_item_specification_lines_quantity_check check ("quantity" >= 0),
-  "unit" text constraint bsb_work_item_specification_lines_unit_check check (char_length("unit") >= 1 and char_length("unit") <= 30),
-  "estimate" numeric(10, 2) constraint bsb_work_item_specification_lines_estimate_check check ("estimate" >= 0),
-  "rank" text collate "C" not null constraint bsb_work_item_specification_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now()
+  "id"           uuid           primary key default gen_random_uuid(),
+  "tenant_id"    uuid           not null,
+  "work_item_id" uuid           not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "description"  text           not null
+    constraint bsb_work_item_specification_lines_description_check
+    check (char_length("description") >= 1 and char_length("description") <= 500),
+  "quantity"     numeric(12, 3) constraint bsb_work_item_specification_lines_quantity_check
+    check ("quantity" >= 0),
+  "unit"         text           constraint bsb_work_item_specification_lines_unit_check
+    check (char_length("unit") >= 1 and char_length("unit") <= 30),
+  "estimate"     numeric(10, 2) constraint bsb_work_item_specification_lines_estimate_check
+    check ("estimate" >= 0),
+  "rank"         text           collate "C" not null
+    constraint bsb_work_item_specification_lines_rank_check
+    check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"   timestamptz    not null default now()
 );
-create index "bsb_work_item_specification_lines_item_idx" on "better_supabase"."work_item_specification_lines" ("work_item_id", "rank");
-alter table "better_supabase"."work_item_specification_lines" enable row level security;
+
+create index "bsb_work_item_specification_lines_item_idx"
+  on "better_supabase"."work_item_specification_lines" ("work_item_id", "rank");
+
+alter table "better_supabase"."work_item_specification_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."work_item_specification_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."work_item_specification_lines" to authenticated;
+
 grant all on "better_supabase"."work_item_specification_lines" to service_role;
-create policy bsb_work_item_specification_lines_read on "better_supabase"."work_item_specification_lines"
-  for select to authenticated
+
+create policy bsb_work_item_specification_lines_read
+  on "better_supabase"."work_item_specification_lines"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."work_item_material_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "description" text constraint bsb_work_item_material_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
-  "quantity" numeric(12, 3) not null constraint bsb_work_item_material_lines_quantity_check check ("quantity" >= 0),
-  "unit" text constraint bsb_work_item_material_lines_unit_check check (char_length("unit") >= 1 and char_length("unit") <= 30),
-  "unit_amount" bigint constraint bsb_work_item_material_lines_unit_amount_check check ("unit_amount" >= 0),
-  "unit_cost" bigint constraint bsb_work_item_material_lines_unit_cost_check check ("unit_cost" >= 0),
-  "tax_rate_bps" integer constraint bsb_work_item_material_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 10000),
-  "billable" boolean not null default true,
-  "invoiced_at" timestamptz,
-  "invoice_ref" text constraint bsb_work_item_material_lines_invoice_ref_check check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200),
-  "rank" text collate "C" not null constraint bsb_work_item_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now()
+  "id"           uuid           primary key default gen_random_uuid(),
+  "tenant_id"    uuid           not null,
+  "work_item_id" uuid           not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "variant_id"   uuid           references "better_supabase"."product_variants" ("id") on delete
+    set null,
+  "description"  text           constraint bsb_work_item_material_lines_description_check
+    check (char_length("description") >= 1 and char_length("description") <= 500),
+  "quantity"     numeric(12, 3) not null constraint bsb_work_item_material_lines_quantity_check
+    check ("quantity" >= 0),
+  "unit"         text           constraint bsb_work_item_material_lines_unit_check
+    check (char_length("unit") >= 1 and char_length("unit") <= 30),
+  "unit_amount"  bigint         constraint bsb_work_item_material_lines_unit_amount_check
+    check ("unit_amount" >= 0),
+  "unit_cost"    bigint         constraint bsb_work_item_material_lines_unit_cost_check
+    check ("unit_cost" >= 0),
+  "tax_rate_bps" integer        constraint bsb_work_item_material_lines_tax_rate_bps_check
+    check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 10000),
+  "billable"     boolean        not null default true,
+  "invoiced_at"  timestamptz,
+  "invoice_ref"  text           constraint bsb_work_item_material_lines_invoice_ref_check
+    check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200),
+  "rank"         text           collate "C" not null
+    constraint bsb_work_item_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"   timestamptz    not null default now()
 );
-create index "bsb_work_item_material_lines_item_idx" on "better_supabase"."work_item_material_lines" ("work_item_id", "rank");
-create index "bsb_work_item_material_lines_variant_idx" on "better_supabase"."work_item_material_lines" ("variant_id") where "variant_id" is not null;
-alter table "better_supabase"."work_item_material_lines" enable row level security;
-revoke all on "better_supabase"."work_item_material_lines" from public, anon, authenticated;
-grant select on "better_supabase"."work_item_material_lines" to authenticated;
-grant all on "better_supabase"."work_item_material_lines" to service_role;
-create policy bsb_work_item_material_lines_read on "better_supabase"."work_item_material_lines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
+create index "bsb_work_item_material_lines_item_idx"
+  on "better_supabase"."work_item_material_lines" ("work_item_id", "rank");
+
+create index "bsb_work_item_material_lines_variant_idx"
+  on "better_supabase"."work_item_material_lines" ("variant_id")
+  where "variant_id" is not null;
+
+alter table "better_supabase"."work_item_material_lines"
+  enable row level security;
+
+revoke all on "better_supabase"."work_item_material_lines" from public, anon, authenticated;
+
+grant select on "better_supabase"."work_item_material_lines" to authenticated;
+
+grant all on "better_supabase"."work_item_material_lines" to service_role;
+
+create policy bsb_work_item_material_lines_read on "better_supabase"."work_item_material_lines"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 -- Adds a specification line (the line id null) or changes one. A new line
 -- without a rank goes after the last one. Needs tasks.write.
-create or replace function "better_supabase"."upsert_work_item_specification_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_work_item_specification_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."work_items";
@@ -248,35 +384,49 @@ begin
   return jsonb_build_object('id', v_line."id", 'taskId', v_line."work_item_id", 'rank', v_line."rank");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_work_item_specification_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_work_item_specification_line"(uuid, uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."upsert_work_item_specification_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_work_item_specification_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The specification lines of one work item, in rank order. Needs tasks.read.
-create or replace function "better_supabase"."list_work_item_specification"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_item_specification" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'estimate', y."estimate", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_specification_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_specification.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
 $$;
-revoke execute on function "better_supabase"."list_work_item_specification"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_work_item_specification"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_work_item_specification"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_work_item_specification"(uuid)
+  to authenticated, service_role;
 
 -- Adds a materials line (the line id null) or changes one. A new line
 -- without a rank goes after the last one. Needs tasks.write.
-create or replace function "better_supabase"."upsert_work_item_material_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_work_item_material_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."work_items";
@@ -318,35 +468,50 @@ begin
   return jsonb_build_object('id', v_line."id", 'taskId', v_line."work_item_id", 'rank', v_line."rank");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_work_item_material_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_work_item_material_line"(uuid, uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."upsert_work_item_material_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_work_item_material_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- The materials lines of one work item, in rank order. Needs tasks.read.
-create or replace function "better_supabase"."list_work_item_materials"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_item_materials" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_material_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."list_work_item_materials"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_work_item_materials"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_work_item_materials"(uuid)
+  to authenticated, service_role;
 
 -- Marks billable, uninvoiced material lines of a work item as invoiced, with
 -- an optional reference such as the invoice line id. Every line must qualify,
 -- or none is marked. Needs tasks.write.
-create or replace function "better_supabase"."mark_work_item_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_work_item_materials_invoiced" (
+  task        uuid,
+  line_ids    uuid[],
+  invoice_ref text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_ids uuid[];
@@ -377,20 +542,28 @@ begin
   return to_jsonb(v_ids);
 end;
 $$;
-revoke execute on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text) from public, anon;
-grant execute on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text)
+  to authenticated, service_role;
 
 -- The priced material lines of one work item, in cents: amount (quantity times
 -- unit amount), tax, cost and the billable amount not yet invoiced. Lines
 -- without a unit amount count only in lines. Needs tasks.read. It runs as the
 -- caller, so the tables' read policies apply as well.
-create or replace function "better_supabase"."work_item_material_totals"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."work_item_material_totals" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'lines', count(y."id"),
     'amount', coalesce(sum(round(y."quantity" * y."unit_amount")), 0)::bigint,
@@ -403,139 +576,227 @@ as $$
   where x."id" = work_item_material_totals.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
   having count(x."id") > 0
 $$;
-revoke execute on function "better_supabase"."work_item_material_totals"(uuid) from public, anon;
-grant execute on function "better_supabase"."work_item_material_totals"(uuid) to authenticated, service_role;
 
-alter table "better_supabase"."work_items" add column "milestone_id" uuid;
-alter table "better_supabase"."work_items" add column "duplicate_of" uuid;
-alter table "better_supabase"."work_items" add column "snoozed_until" timestamptz;
-alter table "better_supabase"."work_projects" add column "template" boolean not null default false;
-alter table "better_supabase"."iterations" add column "number" integer;
-alter table "better_supabase"."iterations" add column "description" text;
+revoke execute on function "better_supabase"."work_item_material_totals"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."work_item_material_totals"(uuid)
+  to authenticated, service_role;
+
+alter table "better_supabase"."work_items"
+  add column "milestone_id" uuid;
+
+alter table "better_supabase"."work_items"
+  add column "duplicate_of" uuid;
+
+alter table "better_supabase"."work_items"
+  add column "snoozed_until" timestamptz;
+
+alter table "better_supabase"."work_projects"
+  add column "template" boolean not null default false;
+
+alter table "better_supabase"."iterations"
+  add column "number" integer;
+
+alter table "better_supabase"."iterations"
+  add column "description" text;
 
 create table "better_supabase"."milestones" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "work_project_id" uuid not null references "better_supabase"."work_projects" ("id") on delete cascade,
-  "name" text not null constraint bsb_milestones_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text,
-  "target_on" date,
-  "rank" text collate "C" not null default 'V',
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "work_project_id" uuid        not null references "better_supabase"."work_projects" ("id")
+    on delete cascade,
+  "name"            text        not null constraint bsb_milestones_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"     text,
+  "target_on"       date,
+  "rank"            text        collate "C" not null default 'V',
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now()
 );
-create index milestones_work_project_idx on "better_supabase"."milestones" ("work_project_id", "rank");
-create index milestones_tenant_idx on "better_supabase"."milestones" ("tenant_id", "work_project_id", "rank");
-alter table "better_supabase"."milestones" enable row level security;
+
+create index milestones_work_project_idx
+  on "better_supabase"."milestones" ("work_project_id", "rank");
+
+create index milestones_tenant_idx
+  on "better_supabase"."milestones" ("tenant_id", "work_project_id", "rank");
+
+alter table "better_supabase"."milestones"
+  enable row level security;
+
 revoke all on "better_supabase"."milestones" from public, anon, authenticated;
+
 grant select on "better_supabase"."milestones" to authenticated;
+
 grant all on "better_supabase"."milestones" to service_role;
+
 create policy bsb_milestones_read on "better_supabase"."milestones"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
 
 create table "better_supabase"."iteration_cadences" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "team_id" uuid not null,
-  "weeks" smallint not null constraint bsb_iteration_cadences_weeks_check check ("weeks" >= 1 and "weeks" <= 8),
-  "cooldown_days" smallint not null default 0 constraint bsb_iteration_cadences_cooldown_days_check check ("cooldown_days" >= 0 and "cooldown_days" <= 28),
-  "start_weekday" smallint not null default 1 constraint bsb_iteration_cadences_start_weekday_check check ("start_weekday" >= 1 and "start_weekday" <= 7),
-  "upcoming" smallint not null default 2 constraint bsb_iteration_cadences_upcoming_check check ("upcoming" >= 0 and "upcoming" <= 12),
-  "rollover" boolean not null default true,
-  "created_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "team_id"       uuid        not null,
+  "weeks"         smallint    not null constraint bsb_iteration_cadences_weeks_check
+    check ("weeks" >= 1 and "weeks" <= 8),
+  "cooldown_days" smallint    not null default 0
+    constraint bsb_iteration_cadences_cooldown_days_check
+    check ("cooldown_days" >= 0 and "cooldown_days" <= 28),
+  "start_weekday" smallint    not null default 1
+    constraint bsb_iteration_cadences_start_weekday_check
+    check ("start_weekday" >= 1 and "start_weekday" <= 7),
+  "upcoming"      smallint    not null default 2 constraint bsb_iteration_cadences_upcoming_check
+    check ("upcoming" >= 0 and "upcoming" <= 12),
+  "rollover"      boolean     not null default true,
+  "created_at"    timestamptz not null default now()
 );
-create unique index iteration_cadences_team_idx on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
-alter table "better_supabase"."iteration_cadences" enable row level security;
+
+create unique index iteration_cadences_team_idx
+  on "better_supabase"."iteration_cadences" ("tenant_id", "team_id");
+
+alter table "better_supabase"."iteration_cadences"
+  enable row level security;
+
 revoke all on "better_supabase"."iteration_cadences" from public, anon, authenticated;
+
 grant all on "better_supabase"."iteration_cadences" to service_role;
 
 create table "better_supabase"."iteration_snapshots" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "iteration_id" uuid not null references "better_supabase"."iterations" ("id") on delete cascade,
-  "day" date not null,
-  "scope" integer not null,
-  "started" integer not null,
-  "completed" integer not null
+  "id"           uuid    primary key default gen_random_uuid(),
+  "tenant_id"    uuid    not null,
+  "iteration_id" uuid    not null references "better_supabase"."iterations" ("id")
+    on delete cascade,
+  "day"          date    not null,
+  "scope"        integer not null,
+  "started"      integer not null,
+  "completed"    integer not null
 );
-create unique index iteration_snapshots_day_idx on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
-create index iteration_snapshots_tenant_idx on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
-alter table "better_supabase"."iteration_snapshots" enable row level security;
+
+create unique index iteration_snapshots_day_idx
+  on "better_supabase"."iteration_snapshots" ("iteration_id", "day");
+
+create index iteration_snapshots_tenant_idx
+  on "better_supabase"."iteration_snapshots" ("tenant_id", "iteration_id", "day");
+
+alter table "better_supabase"."iteration_snapshots"
+  enable row level security;
+
 revoke all on "better_supabase"."iteration_snapshots" from public, anon, authenticated;
+
 grant select on "better_supabase"."iteration_snapshots" to authenticated;
+
 grant all on "better_supabase"."iteration_snapshots" to service_role;
+
 create policy bsb_iteration_snapshots_read on "better_supabase"."iteration_snapshots"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))));
-alter table "better_supabase"."work_items" add column "waiting_on" integer not null default 0 constraint bsb_work_items_waiting_on_check check ("waiting_on" >= 0);
-alter table "better_supabase"."work_items" add column "held_at" timestamptz;
-alter table "better_supabase"."work_items" add column "hold_kind" text;
-alter table "better_supabase"."work_items" add column "hold_return_stage_id" uuid;
-alter table "better_supabase"."work_items" add column "delegate_profile" jsonb;
-alter table "better_supabase"."work_items" add column "close_note" text;
-create index work_items_ready_idx on "better_supabase"."work_items" ("tenant_id", "number") where "waiting_on" = 0 and "closed_at" is null;
+
+alter table "better_supabase"."work_items"
+  add column "waiting_on" integer not null default 0 constraint bsb_work_items_waiting_on_check
+    check ("waiting_on" >= 0);
+
+alter table "better_supabase"."work_items"
+  add column "held_at" timestamptz;
+
+alter table "better_supabase"."work_items"
+  add column "hold_kind" text;
+
+alter table "better_supabase"."work_items"
+  add column "hold_return_stage_id" uuid;
+
+alter table "better_supabase"."work_items"
+  add column "delegate_profile" jsonb;
+
+alter table "better_supabase"."work_items"
+  add column "close_note" text;
+
+create index work_items_ready_idx on "better_supabase"."work_items" ("tenant_id", "number")
+  where "waiting_on" = 0 and "closed_at" is null;
+
 create table "better_supabase"."work_item_claims" (
-  "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "token" uuid not null default gen_random_uuid(),
-  "epoch" bigint not null default 1,
-  "holder_id" uuid,
-  "profile" jsonb,
-  "claimed_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null,
-  "expired_at" timestamptz
+  "work_item_id" uuid        not null references "better_supabase"."work_items" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "token"        uuid        not null default gen_random_uuid(),
+  "epoch"        bigint      not null default 1,
+  "holder_id"    uuid,
+  "profile"      jsonb,
+  "claimed_at"   timestamptz not null default now(),
+  "expires_at"   timestamptz not null,
+  "expired_at"   timestamptz
 );
-create unique index work_item_claims_unique_idx on "better_supabase"."work_item_claims" ("work_item_id");
+
+create unique index work_item_claims_unique_idx
+  on "better_supabase"."work_item_claims" ("work_item_id");
+
 create index work_item_claims_expires_idx on "better_supabase"."work_item_claims" ("expires_at");
-create index work_item_claims_tenant_idx on "better_supabase"."work_item_claims" ("tenant_id", "holder_id");
+
+create index work_item_claims_tenant_idx
+  on "better_supabase"."work_item_claims" ("tenant_id", "holder_id");
+
 -- The token is a secret, so the table has no read policy: the functions read it.
-alter table "better_supabase"."work_item_claims" enable row level security;
+alter table "better_supabase"."work_item_claims"
+  enable row level security;
+
 revoke all on "better_supabase"."work_item_claims" from public, anon, authenticated;
+
 grant all on "better_supabase"."work_item_claims" to service_role;
+
 create table "better_supabase"."work_item_blockers" (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  "work_item_id" uuid not null,
-  kind text not null,
-  subject_type text not null,
-  subject_id text not null,
-  note text,
-  created_at timestamptz not null default now(),
-  released_at timestamptz
+  id             uuid        primary key default gen_random_uuid(),
+  tenant_id      uuid        not null,
+  "work_item_id" uuid        not null,
+  kind           text        not null,
+  subject_type   text        not null,
+  subject_id     text        not null,
+  note           text,
+  created_at     timestamptz not null default now(),
+  released_at    timestamptz
 );
-alter table "better_supabase"."work_item_blockers" enable row level security;
+
+alter table "better_supabase"."work_item_blockers"
+  enable row level security;
+
 create index bsb_work_item_blockers_tenant_idx on "better_supabase"."work_item_blockers" (tenant_id);
+
 create unique index bsb_work_item_blockers_one_open_idx
   on "better_supabase"."work_item_blockers" ("work_item_id", kind, subject_type, subject_id)
   where released_at is null;
+
 create index bsb_work_item_blockers_subject_idx
   on "better_supabase"."work_item_blockers" (subject_type, subject_id)
   where released_at is null;
 
 create table "better_supabase"."work_item_holds" (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  "work_item_id" uuid not null,
-  kind text not null,
-  reason text,
-  held_by uuid,
-  held_at timestamptz not null default now(),
-  released_at timestamptz,
-  created_at timestamptz not null default now()
+  id             uuid        primary key default gen_random_uuid(),
+  tenant_id      uuid        not null,
+  "work_item_id" uuid        not null,
+  kind           text        not null,
+  reason         text,
+  held_by        uuid,
+  held_at        timestamptz not null default now(),
+  released_at    timestamptz,
+  created_at     timestamptz not null default now()
 );
-alter table "better_supabase"."work_item_holds" enable row level security;
+
+alter table "better_supabase"."work_item_holds"
+  enable row level security;
+
 create index bsb_work_item_holds_tenant_idx on "better_supabase"."work_item_holds" (tenant_id);
+
 create unique index bsb_work_item_holds_one_open_per_kind_idx
   on "better_supabase"."work_item_holds" ("work_item_id", kind)
   where released_at is null;
 
 create or replace function better_supabase.bsb_work_item_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."parent_id" is not null and (tg_op = 'INSERT' or new."parent_id" is distinct from old."parent_id") then
     if exists (
@@ -600,16 +861,20 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_work_item_guard() from public, anon, authenticated;
-create trigger bsb_work_item_guard before insert or update on "better_supabase"."work_items"
-for each row execute function better_supabase.bsb_work_item_guard();
+
+create trigger bsb_work_item_guard
+  before insert or update on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.bsb_work_item_guard();
 
 create or replace function better_supabase.bsb_work_item_close_hook()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   declare
     v_hook regprocedure := to_regprocedure('"public"."before_work_item_close"(uuid, text, text)');
@@ -622,16 +887,22 @@ begin
   return null;
 end;
 $$;
-revoke execute on function better_supabase.bsb_work_item_close_hook() from public, anon, authenticated;
-create trigger bsb_work_item_close_hook after update on "better_supabase"."work_items"
-for each row when (old."closed_at" is null and new."closed_at" is not null)
-execute function better_supabase.bsb_work_item_close_hook();
+
+revoke execute
+  on function better_supabase.bsb_work_item_close_hook()
+  from public, anon, authenticated;
+
+create trigger bsb_work_item_close_hook
+  after update on "better_supabase"."work_items"
+  for each row
+  when (old."closed_at" is null and new."closed_at" is not null)
+  execute function better_supabase.bsb_work_item_close_hook();
 
 create or replace function better_supabase.bsb_work_item_archive_guard()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
     and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then
@@ -640,38 +911,52 @@ begin
   return new;
 end;
 $$;
-revoke execute on function better_supabase.bsb_work_item_archive_guard() from public, anon, authenticated;
-create trigger bsb_work_item_archive_guard before update on "better_supabase"."work_items"
-for each row when (old."archived_at" is distinct from new."archived_at")
-execute function better_supabase.bsb_work_item_archive_guard();
+
+revoke execute
+  on function better_supabase.bsb_work_item_archive_guard()
+  from public, anon, authenticated;
+
+create trigger bsb_work_item_archive_guard
+  before update on "better_supabase"."work_items"
+  for each row
+  when (old."archived_at" is distinct from new."archived_at")
+  execute function better_supabase.bsb_work_item_archive_guard();
 
 -- The public part of a task's live claim: who holds it and until when. The
 -- token stays out.
-create or replace function "better_supabase"."work_item_claim"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."work_item_claim" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('epoch', c."epoch", 'holderId', c."holder_id", 'profile', c."profile", 'claimedAt', c."claimed_at", 'expiresAt', c."expires_at")
   from "better_supabase"."work_item_claims" c
   where c."work_item_id" = work_item_claim.task and c."expires_at" > now()
     and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', c."tenant_id", 'tasks.read'), false))
 $$;
+
 revoke execute on function "better_supabase"."work_item_claim"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."work_item_claim"(uuid) to authenticated, service_role;
 
 -- Creates a work item. attrs: title (required), body, parentId, teamId,
 -- projectId, iterationId, priority (0 none, 1 low, 2 medium, 3 high, 4 urgent), estimate,
 -- progress, startAt, endAt, dueAt, dueOn, pipelineId, stageId, and fields (the
 -- extra columns, by name). assignees: user ids.
-create or replace function "better_supabase"."create_work_item"(tenant uuid, attrs jsonb, assignees uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_work_item" (
+  tenant    uuid,
+  attrs     jsonb,
+  assignees uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_seq bigint;
   v_identifier text;
@@ -797,8 +1082,14 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."create_work_item"(uuid, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."create_work_item"(uuid, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_work_item"(uuid, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_work_item"(uuid, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- Applies a batch of { taskId, field, value } changes, each on its
 -- own. Returns { accepted: [{ taskId, field }], rejected: [{ taskId,
@@ -806,12 +1097,15 @@ grant execute on function "better_supabase"."create_work_item"(uuid, jsonb, uuid
 -- its error and no change is kept. The window field ({ startAt, endAt })
 -- writes both ends in one update, so the end-after-start check sees both.
 
-create or replace function "better_supabase"."update_work_items"(changes jsonb, atomic boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_work_items" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_change jsonb;
   v_item uuid;
@@ -949,18 +1243,25 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_work_items"(jsonb, boolean) from public, anon;
-grant execute on function "better_supabase"."update_work_items"(jsonb, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_work_items"(jsonb, boolean)
+  to authenticated, service_role;
 
 -- Replaces an item's assignees. Each one watches the item, and those who
 -- weren't assigned before are notified. task.assigned is recorded only
 -- when the call adds someone, with addedIds.
-create or replace function "better_supabase"."set_work_item_assignees"(task uuid, users uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_item_assignees" (
+  task  uuid,
+  users uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_users uuid[] := array(select distinct x from unnest(coalesce(set_work_item_assignees.users, '{}')) x where x is not null);
@@ -1016,15 +1317,24 @@ begin
   return cardinality(v_users);
 end;
 $$;
-revoke execute on function "better_supabase"."set_work_item_assignees"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_work_item_assignees"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_work_item"(task uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_work_item_assignees"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_work_item_assignees"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_work_item" (
+  task     uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_was timestamptz;
@@ -1047,18 +1357,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_work_item"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_work_item"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_work_item"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The set form of archive_task: one update for every id, so the access check
 -- runs once per statement. Returns { ids, skipped }: skipped lists the ids
 -- that don't exist or that you can't edit.
-create or replace function "better_supabase"."archive_work_items"(ids uuid[], archived boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_work_items" (
+  ids      uuid[],
+  archived boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_ids uuid[] := '{}';
@@ -1089,18 +1406,24 @@ begin
     'skipped', to_jsonb(array(select distinct i from unnest(coalesce(archive_work_items.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_work_items"(uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."archive_work_items"(uuid[], boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_work_items"(uuid[], boolean)
+  to authenticated, service_role;
 
 -- Purges an item and its children: the hard delete of a record that has an
 -- archive. Needs tasks.purge (tasks.manage unless the app names a purge key),
 -- or its author. Records task.purged.
-create or replace function "better_supabase"."purge_work_item"(task uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_work_item" (
+  task uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -1118,17 +1441,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_work_item"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_work_item"(uuid) to authenticated, service_role;
 
 -- The set form of purge_task: one delete, one access check per statement.
 -- Returns { ids, skipped } like archive_tasks.
-create or replace function "better_supabase"."purge_work_items"(ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_work_items" (
+  ids uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_ids uuid[] := '{}';
@@ -1153,19 +1480,25 @@ begin
     'skipped', to_jsonb(array(select distinct i from unnest(coalesce(purge_work_items.ids, '{}')) i where i is not null and not (i = any (v_ids)))));
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_work_items"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."purge_work_items"(uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_work_items"(uuid[])
+  to authenticated, service_role;
 
 -- An item and everything under it with its depth. An item without its own
 -- progress takes the share of its open and completed children that are
 -- completed, so a Gantt group shows a rollup.
-create or replace function "better_supabase"."work_item_tree"(root uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."work_item_tree" (
+  root uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with recursive tree as (
     select x.*, 0 as depth from "better_supabase"."work_items" x where x."id" = work_item_tree.root
     union all
@@ -1184,20 +1517,28 @@ as $$
   ) order by tree.depth, tree."rank" collate "C", tree."id"), '[]'::jsonb)
   from tree
 $$;
+
 revoke execute on function "better_supabase"."work_item_tree"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."work_item_tree"(uuid) to authenticated, service_role;
 
 -- A page of a tenant's active items, newest first. filter keys: teamId,
 -- projectId, iterationId, parentId, assigneeId, states (a list), open
 -- (only unclosed). search matches the title and identifier. after continues
 -- after that item.
-create or replace function "better_supabase"."list_work_items"(tenant uuid, filter jsonb, search text, after uuid, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_items" (
+  tenant    uuid,
+  filter    jsonb,
+  search    text,
+  after     uuid,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.number desc), '[]'::jsonb)
   from (
     select to_jsonb(x)
@@ -1239,9 +1580,14 @@ as $$
     limit least(greatest(coalesce(list_work_items.page_size, 50), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_work_items"(uuid, jsonb, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_items"(uuid, jsonb, text, uuid, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_work_items"(uuid, jsonb, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_work_items"(uuid, jsonb, text, uuid, integer)
+  to authenticated, service_role;
 
 -- A tenant's active items as a keyset page, newest number first (ADR 1077). It
 -- runs as invoker, so the read policy decides which items are visible. filters
@@ -1251,13 +1597,16 @@ grant execute on function "better_supabase"."list_work_items"(uuid, jsonb, text,
 -- (include, only), search (title, identifier), sort (number, title, dueAt,
 -- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
-create or replace function "better_supabase"."page_work_items"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_work_items" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_work_items.filters, '{}'::jsonb);
@@ -1949,17 +2298,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_work_items"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_work_items"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_work_items"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Copies source into a new task. overrides replaces the fields the caller
 -- edited. A template becomes a live task unless overrides.templateId is set.
-create or replace function "better_supabase"."clone_work_item"(source uuid, overrides jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."clone_work_item" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."work_items"%rowtype;
   v_id uuid;
@@ -2063,15 +2419,23 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."clone_work_item"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."clone_work_item"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."save_milestone"(tenant uuid, id uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."clone_work_item"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."clone_work_item"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."save_milestone" (
+  tenant uuid,
+  id     uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."milestones";
   v_project "better_supabase"."work_projects";
@@ -2129,28 +2493,38 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."save_milestone"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_milestone"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."page_milestones"(project uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."save_milestone"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."save_milestone"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."page_milestones" (
+  project uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x."rank", x."id"), '[]'::jsonb)
   from "better_supabase"."milestones" x where x."work_project_id" = page_milestones.project
 $$;
+
 revoke execute on function "better_supabase"."page_milestones"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."page_milestones"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."remove_milestone"(milestone uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_milestone" (
+  milestone uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."milestones";
   v_project "better_supabase"."work_projects";
@@ -2178,15 +2552,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."remove_milestone"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."remove_milestone"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."set_work_project_health"(project uuid, health text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_project_health" (
+  project uuid,
+  health  text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_projects";
 begin
@@ -2205,15 +2584,21 @@ begin
   return v_row."id" is not null;
 end;
 $$;
-revoke execute on function "better_supabase"."set_work_project_health"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_work_project_health"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."accept_work_item"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."set_work_project_health"(uuid, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_work_project_health"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."accept_work_item" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2229,15 +2614,19 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."accept_work_item"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."accept_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."decline_work_item"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decline_work_item" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2253,15 +2642,20 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
+
 revoke execute on function "better_supabase"."decline_work_item"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."decline_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."snooze_work_item"(task uuid, until timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."snooze_work_item" (
+  task  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2277,15 +2671,22 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."snooze_work_item"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."snooze_work_item"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."mark_duplicate"(task uuid, original uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."snooze_work_item"(uuid, timestamptz) from public, anon;
+
+grant execute
+  on function "better_supabase"."snooze_work_item"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."mark_duplicate" (
+  task     uuid,
+  original uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_original "better_supabase"."work_items";
@@ -2321,15 +2722,22 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."mark_duplicate"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."mark_duplicate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."clone_work_project"(source uuid, shift_days integer default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."mark_duplicate"(uuid, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."mark_duplicate"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."clone_work_project" (
+  source     uuid,
+  shift_days integer default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."work_projects";
   v_row "better_supabase"."work_projects";
@@ -2363,15 +2771,23 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."clone_work_project"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."clone_work_project"(uuid, integer) to authenticated, service_role;
 
-create or replace function "better_supabase"."save_iteration_cadence"(tenant uuid, team uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."clone_work_project"(uuid, integer) from public, anon;
+
+grant execute
+  on function "better_supabase"."clone_work_project"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."save_iteration_cadence" (
+  tenant uuid,
+  team   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."iteration_cadences";
 begin
@@ -2398,16 +2814,24 @@ begin
   return to_jsonb(v_row);
 end;
 $$;
-revoke execute on function "better_supabase"."save_iteration_cadence"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_iteration_cadence"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."iteration_burnup"(iteration uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."save_iteration_cadence"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."save_iteration_cadence"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."iteration_burnup" (
+  iteration uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'day', s."day",
     'scope', s."scope",
@@ -2416,15 +2840,17 @@ as $$
   ) order by s."day"), '[]'::jsonb)
   from "better_supabase"."iteration_snapshots" s where s."iteration_id" = iteration_burnup.iteration
 $$;
+
 revoke execute on function "better_supabase"."iteration_burnup"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."iteration_burnup"(uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."roll_iterations"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer := 0;
   v_iteration "better_supabase"."iterations";
@@ -2500,17 +2926,23 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."roll_iterations"() from public, anon;
+
 grant execute on function "better_supabase"."roll_iterations"() to authenticated, service_role;
 
 -- Adds a checklist item (checklist_item null) or changes one: title, done,
 -- rank. A new item without a rank goes last.
-create or replace function "better_supabase"."upsert_work_item_checklist_item"(task uuid, checklist_item uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_work_item_checklist_item" (
+  task           uuid,
+  checklist_item uuid,
+  attrs          jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_id uuid := upsert_work_item_checklist_item.checklist_item;
@@ -2555,15 +2987,23 @@ begin
   return (select jsonb_build_object('id', y."id", 'workItemId', y."work_item_id", 'title', y."title", 'done', y."done", 'doneAt', y."done_at", 'doneBy', y."done_by", 'rank', y."rank", 'createdAt', y."created_at") from "better_supabase"."work_item_checklist_items" y where y."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_work_item_checklist_item"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_work_item_checklist_item"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_work_item_checklist_item"(checklist_item uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_work_item_checklist_item"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_work_item_checklist_item"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_work_item_checklist_item" (
+  checklist_item uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2580,31 +3020,45 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_work_item_checklist_item"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_work_item_checklist_item"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_work_item_checklist_item"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_work_item_checklist_item"(uuid)
+  to authenticated, service_role;
 
 -- An item's checklist, in rank order.
-create or replace function "better_supabase"."list_work_item_checklist"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_item_checklist" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'workItemId', y."work_item_id", 'title', y."title", 'done', y."done", 'doneAt', y."done_at", 'doneBy', y."done_by", 'rank', y."rank", 'createdAt', y."created_at") order by y."rank" collate "C", y."id"), '[]'::jsonb)
   from "better_supabase"."work_item_checklist_items" y where y."work_item_id" = list_work_item_checklist.task
 $$;
+
 revoke execute on function "better_supabase"."list_work_item_checklist"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_work_item_checklist"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_work_item_checklist"(uuid)
+  to authenticated, service_role;
 
 -- One item the caller can read, or null.
-create or replace function "better_supabase"."get_work_item"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_item" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -2629,18 +3083,24 @@ as $$
     || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = get_work_item.task
 $$;
+
 revoke execute on function "better_supabase"."get_work_item"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_work_item"(uuid) to authenticated, service_role;
 
 -- Makes an item repeat: rrule is an RFC 5545 RRULE starting at the item's
 -- due date (now without one) in tzid. A null rrule stops it. Completing the
 -- item then creates the next one through repeat_task.
-create or replace function "better_supabase"."set_work_item_recurrence"(task uuid, rrule text, tzid text default 'UTC')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_item_recurrence" (
+  task  uuid,
+  rrule text,
+  tzid  text default 'UTC'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2694,18 +3154,27 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) -> 'recurrence' from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."set_work_item_recurrence"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_work_item_recurrence"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_work_item_recurrence"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_work_item_recurrence"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Creates the next item of a repeating item, due at due_at: a copy with its
 -- dates shifted, its assignees and an unchecked checklist. The rule moves to
 -- the copy. Runs once per item; a second call returns the same copy.
-create or replace function "better_supabase"."repeat_work_item"(task uuid, due_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."repeat_work_item" (
+  task   uuid,
+  due_at timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_src "better_supabase"."work_items";
   v_next jsonb;
@@ -2780,17 +3249,24 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."repeat_work_item"(uuid, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."repeat_work_item"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."repeat_work_item"(uuid, timestamptz) to service_role;
 
 -- Watches (all), follows (participating) or ignores an item the caller can
 -- read; a null level removes the choice.
-create or replace function "better_supabase"."watch_work_item"(task uuid, level text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."watch_work_item" (
+  task  uuid,
+  level text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
 begin
@@ -2802,36 +3278,50 @@ begin
   return watch_work_item.level is not null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."watch_work_item"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."watch_work_item"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."watch_work_item"(uuid, text)
+  to authenticated, service_role;
 
 -- Who watches (all) or follows (participating) an item: [{ userId, level }].
-create or replace function "better_supabase"."list_work_item_watchers"(task uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_work_item_watchers" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('userId', s."user_id", 'level', s."level") order by s."level", s."user_id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."notification_subscriptions" s on s."subject_type" = 'work_item' and s."subject_id" = x."id"::text
     and s."tenant_id" = x."tenant_id"
   where x."id" = list_work_item_watchers.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false)) and s."level" in ('all', 'participating')
 $$;
+
 revoke execute on function "better_supabase"."list_work_item_watchers"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_work_item_watchers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_work_item_watchers"(uuid)
+  to authenticated, service_role;
 
 -- Creates a project (project null) or changes the keys attrs names: key,
 -- name, ownerId, status, startOn, targetOn, archived, and the budget:
 -- budgetAmount (minor units as text) with budgetCurrency, and budgetHours.
 -- With accounting, the project is a value of the project dimension.
-create or replace function "better_supabase"."upsert_work_project"(tenant uuid, project uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_work_project" (
+  tenant  uuid,
+  project uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_work_project.project;
   v_created boolean := v_id is null;
@@ -2916,16 +3406,25 @@ begin
     )) from "better_supabase"."work_projects" x where x."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_work_project"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_work_project"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_work_project"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_work_project"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a project, or brings it back when archived is false.
-create or replace function "better_supabase"."archive_work_project"(project uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_work_project" (
+  project  uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_project "better_supabase"."work_projects";
   v_was timestamptz;
@@ -2951,16 +3450,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_work_project"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_work_project"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_work_project"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Deletes a project that is already archived and unlinks its tasks.
-create or replace function "better_supabase"."remove_work_project"(project uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_work_project" (
+  project uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_project "better_supabase"."work_projects";
 begin
@@ -2979,21 +3484,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."remove_work_project"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_work_project"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."remove_work_project"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."remove_work_project"(uuid)
+  to authenticated, service_role;
 
 -- A tenant's projects as a keyset page, by name (ADR 1077). It runs as
 -- invoker. filters is { status, ownerId (each a value or a list), archived
 -- (true adds archived ones), search (name, key), sort (name, key, createdAt),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_work_projects"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_work_projects" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_work_projects.filters, '{}'::jsonb);
@@ -3276,34 +3787,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_work_projects"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_work_projects"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_work_projects"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One project the caller can read, or null.
-create or replace function "better_supabase"."get_work_project"(project uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_work_project" (
+  project uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object('budget_amount', x."budget_amount"::text) || jsonb_build_object('progress', (
       select case when count(*) = 0 then null else round(100.0 * count(*) filter (where y."state" = 'completed') / nullif(count(*) filter (where y."state" <> 'canceled'), 0)) end
       from "better_supabase"."work_items" y where y."work_project_id" = x."id" and y."archived_at" is null
     )) from "better_supabase"."work_projects" x where x."id" = get_work_project.project
 $$;
-revoke execute on function "better_supabase"."get_work_project"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_work_project"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_work_project"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_work_project"(uuid) to authenticated, service_role;
 
 -- Creates an iteration (a cycle or a sprint) or changes it: name, teamId,
 -- startsOn, endsOn.
-create or replace function "better_supabase"."upsert_iteration"(tenant uuid, iteration uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_iteration" (
+  tenant    uuid,
+  iteration uuid,
+  attrs     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_iteration.iteration;
   v_created boolean := v_id is null;
@@ -3344,17 +3866,24 @@ begin
   return (select to_jsonb(x) from "better_supabase"."iterations" x where x."id" = v_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_iteration"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_iteration"(uuid, uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_iteration"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Iterations of a tenant, soonest first. filters: teamId, limit.
-create or replace function "better_supabase"."page_iterations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_iterations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(p.value order by p.starts_on, p.id), '[]'::jsonb)
   from (
     select to_jsonb(x) as value, x."starts_on" as starts_on, x."id" as id
@@ -3365,16 +3894,22 @@ as $$
     limit least(greatest(coalesce((page_iterations.filters ->> 'limit')::integer, 50), 1), 200)
   ) p
 $$;
-revoke execute on function "better_supabase"."page_iterations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_iterations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_iteration"(iteration uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."page_iterations"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."page_iterations"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_iteration" (
+  iteration uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object(
     'status', case
       when x."ends_on" < current_date then 'completed'
@@ -3394,15 +3929,19 @@ as $$
     )
   ) from "better_supabase"."iterations" x where x."id" = get_iteration.iteration
 $$;
+
 revoke execute on function "better_supabase"."get_iteration"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_iteration"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."remove_iteration"(iteration uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_iteration" (
+  iteration uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_iteration "better_supabase"."iterations";
 begin
@@ -3420,20 +3959,23 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."remove_iteration"(uuid) from public, anon;
-grant execute on function "better_supabase"."remove_iteration"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."remove_iteration"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."remove_iteration"(uuid) to authenticated, service_role;
 
 -- Who is acting, as { kind, name } for events and timelines. kind is the
 -- profile's own (a short lowercase word), agent when the token's act claim says
 -- so, service, system without a user, or user. It labels; no check reads it.
-create or replace function "better_supabase"."work_item_actor"(profile jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."work_item_actor" (
+  profile jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'kind', case
       when work_item_actor.profile ->> 'kind' ~ '^[a-z][a-z_-]{0,31}$' then work_item_actor.profile ->> 'kind'
@@ -3443,19 +3985,22 @@ as $$
       else 'user' end,
     'name', left(coalesce(nullif(work_item_actor.profile ->> 'name', ''), auth.jwt() -> 'act' ->> 'name'), 120))
 $$;
-revoke execute on function "better_supabase"."work_item_actor"(jsonb) from public, anon;
-grant execute on function "better_supabase"."work_item_actor"(jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."work_item_actor"(jsonb) from public, anon;
+
+grant execute on function "better_supabase"."work_item_actor"(jsonb) to authenticated, service_role;
 
 -- Recounts the open prerequisites and open external blockers of the tasks in
 -- ids and records task.unblocked for each open task whose count reaches zero.
 -- Cancelled and failed prerequisites no longer count.
-create or replace function "better_supabase"."recount_work_item_needs"(ids uuid[])
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."recount_work_item_needs" (
+  ids uuid[]
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_next integer;
@@ -3480,14 +4025,17 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."recount_work_item_needs"(uuid[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."recount_work_item_needs"(uuid[])
+  from public, anon, authenticated;
 
 create or replace function "better_supabase"."work_item_needs_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'DELETE' and tg_table_name = 'work_items' then
     perform "better_supabase"."recount_work_item_needs"(array(
@@ -3509,23 +4057,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."work_item_needs_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."work_item_needs_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_work_item_needs_state"
   after update of "state" or delete on "better_supabase"."work_items"
-  for each row execute function "better_supabase"."work_item_needs_changed"();
+  for each row
+  execute function "better_supabase"."work_item_needs_changed"();
+
 create trigger "bsb_work_item_needs_relation"
   after insert or delete on "better_supabase"."relations"
-  for each row execute function "better_supabase"."work_item_needs_changed"();
+  for each row
+  execute function "better_supabase"."work_item_needs_changed"();
 
 -- Recounts the tasks whose external blockers a statement added, released or
 -- removed, so a blocker written straight to the table counts too. No role is
 -- granted the table, so only the owner and the block's functions write it, and
 -- the trigger runs as invoker.
 create or replace function "better_supabase"."work_item_blockers_changed"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' then
     perform "better_supabase"."recount_work_item_needs"(array(select c."work_item_id" from changed c union select p."work_item_id" from previous p));
@@ -3535,30 +4090,42 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."work_item_blockers_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."work_item_blockers_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_work_item_blockers_insert"
   after insert on "better_supabase"."work_item_blockers"
   referencing new table as changed
-  for each statement execute function "better_supabase"."work_item_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."work_item_blockers_changed"();
+
 create trigger "bsb_work_item_blockers_update"
   after update on "better_supabase"."work_item_blockers"
   referencing old table as previous new table as changed
-  for each statement execute function "better_supabase"."work_item_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."work_item_blockers_changed"();
+
 create trigger "bsb_work_item_blockers_delete"
   after delete on "better_supabase"."work_item_blockers"
   referencing old table as changed
-  for each statement execute function "better_supabase"."work_item_blockers_changed"();
+  for each statement
+  execute function "better_supabase"."work_item_blockers_changed"();
 
 -- Replaces the prerequisites of a task: ids is a list of task ids. Each one is
 -- a "blocks" relation from the prerequisite to this task, so the relations
 -- block's permission and cycle checks apply. A prerequisite in another
 -- organization is refused.
-create or replace function "better_supabase"."set_work_item_needs"(task uuid, ids uuid[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_work_item_needs" (
+  task uuid,
+  ids  uuid[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_ids uuid[] := array(select distinct x from unnest(coalesce(set_work_item_needs.ids, '{}')) x where x is not null);
@@ -3616,19 +4183,26 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_work_item_needs"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_work_item_needs"(uuid, uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_work_item_needs"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Creates a plan of tasks in one transaction. items is a list of attrs for
 -- create_task, each with an optional key, assignees and needs. parentId and
 -- each needs entry are a task id or { "key": ... } naming another item of the
 -- plan. At most 100 items. Returns { tasks, keys }.
-create or replace function "better_supabase"."create_work_items"(tenant uuid, items jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_work_items" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item jsonb;
   v_pos integer := 0;
@@ -3722,22 +4296,28 @@ begin
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_work_items"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_work_items"(uuid, jsonb) to authenticated, service_role;
 
-
+grant execute
+  on function "better_supabase"."create_work_items"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes the lease on a task. Returns { task, claim } with the claim's token,
 -- which renew and release need. A live claim of someone else raises
 -- TASK_CLAIMED; the same holder claiming again keeps the token. A task that
 -- waits on prerequisites raises TASK_NOT_READY (with the needs option), a held
 -- one TASK_HELD, a closed one TASK_CLOSED.
-create or replace function "better_supabase"."claim_work_item"(task uuid, lease integer default null, profile jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_work_item" (
+  task    uuid,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_claim "better_supabase"."work_item_claims";
@@ -3813,20 +4393,31 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
-revoke execute on function "better_supabase"."claim_work_item"(uuid, integer, jsonb) from public, anon;
-grant execute on function "better_supabase"."claim_work_item"(uuid, integer, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."claim_work_item"(uuid, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."claim_work_item"(uuid, integer, jsonb)
+  to authenticated, service_role;
 
 -- Claims the next ready task of a tenant: assigned to you first, then the
 -- lowest number. With claims.next "assigned" (the default) and for an agent
 -- session, only tasks assigned to you qualify. filter narrows the pick: teamId, workProjectId, parentId, stageId,
 -- assigneeId. Concurrent callers skip each other's rows. Raises
 -- TASK_NOTHING_READY when no task qualifies.
-create or replace function "better_supabase"."claim_next_work_item"(tenant uuid, filter jsonb default null, lease integer default null, profile jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_next_work_item" (
+  tenant  uuid,
+  filter  jsonb   default null,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_lost uuid[] := '{}';
@@ -3872,17 +4463,27 @@ begin
   return "better_supabase"."claim_work_item"(v_id, claim_next_work_item.lease, claim_next_work_item.profile);
 end;
 $$;
-revoke execute on function "better_supabase"."claim_next_work_item"(uuid, jsonb, integer, jsonb) from public, anon;
-grant execute on function "better_supabase"."claim_next_work_item"(uuid, jsonb, integer, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."claim_next_work_item"(uuid, jsonb, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."claim_next_work_item"(uuid, jsonb, integer, jsonb)
+  to authenticated, service_role;
 
 -- Extends a live claim to now plus the lease. Raises TASK_CLAIM_LOST when the
 -- token isn't the live claim's, because the lease ran out or someone took over.
-create or replace function "better_supabase"."renew_work_item_claim"(task uuid, token uuid, lease integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."renew_work_item_claim" (
+  task  uuid,
+  token uuid,
+  lease integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."work_item_claims";
 begin
@@ -3899,17 +4500,27 @@ begin
   return jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at");
 end;
 $$;
-revoke execute on function "better_supabase"."renew_work_item_claim"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."renew_work_item_claim"(uuid, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."renew_work_item_claim"(uuid, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."renew_work_item_claim"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Gives a claim up. Raises TASK_CLAIM_NOT_HELD when nobody holds the task and
 -- TASK_CLAIM_LOST when the token isn't the live claim's.
-create or replace function "better_supabase"."release_work_item_claim"(task uuid, token uuid, note text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_work_item_claim" (
+  task  uuid,
+  token uuid,
+  note  text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."work_item_claims";
   v_row "better_supabase"."work_items";
@@ -3930,8 +4541,14 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."release_work_item_claim"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."release_work_item_claim"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_work_item_claim"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_work_item_claim"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Hands a task to a user: assigns them, notes who delegated, and drops a claim
 -- held by someone else. The user needs tasks.read in the organization. With
@@ -3940,12 +4557,17 @@ grant execute on function "better_supabase"."release_work_item_claim"(uuid, uuid
 -- (TASK_RESERVED otherwise). Delegating again, unassigning the user and closing
 -- the task clear the reservation.
 
-create or replace function "better_supabase"."delegate_work_item"(task uuid, to_user uuid, profile jsonb default null, to_profile text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delegate_work_item" (
+  task       uuid,
+  to_user    uuid,
+  profile    jsonb default null,
+  to_profile text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_actor jsonb := "better_supabase"."work_item_actor"(delegate_work_item.profile);
@@ -4005,34 +4627,46 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."delegate_work_item"(uuid, uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."delegate_work_item"(uuid, uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delegate_work_item"(uuid, uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delegate_work_item"(uuid, uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Unassigning the user a task is reserved for ends the reservation.
 create or replace function better_supabase.bsb_work_item_reservation()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."work_items" x set "delegate_profile" = null
     where x."id" = old."work_item_id" and x."delegate_profile" ->> 'userId' = old."user_id"::text;
   return old;
 end;
 $$;
-revoke execute on function better_supabase.bsb_work_item_reservation() from public, anon, authenticated;
-create trigger bsb_work_item_reservation after delete on "better_supabase"."work_item_assignees"
-for each row execute function better_supabase.bsb_work_item_reservation();
+
+revoke execute
+  on function better_supabase.bsb_work_item_reservation()
+  from public, anon, authenticated;
+
+create trigger bsb_work_item_reservation
+  after delete on "better_supabase"."work_item_assignees"
+  for each row
+  execute function better_supabase.bsb_work_item_reservation();
 
 -- Deletes the claims whose lease ran out, moves each task to the expired stage
 -- (the claims.expiredStage option) and records task.claim_expired.
 create or replace function "better_supabase"."expire_work_item_claims"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claim "better_supabase"."work_item_claims";
   v_row "better_supabase"."work_items";
@@ -4048,19 +4682,27 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_work_item_claims"() from public, anon, authenticated;
-grant execute on function "better_supabase"."expire_work_item_claims"() to service_role;
 
+revoke execute
+  on function "better_supabase"."expire_work_item_claims"()
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."expire_work_item_claims"() to service_role;
 
 -- Puts a task on hold: kind says what it waits for (a short lowercase word),
 -- note reaches ask_user_ids through the task's conversation with mentions.
 -- A live claim is dropped. Each asked user needs tasks.read.
-create or replace function "better_supabase"."hold_work_item"(task uuid, kind text, note text default null, ask_user_ids uuid[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hold_work_item" (
+  task         uuid,
+  kind         text,
+  note         text   default null,
+  ask_user_ids uuid[] default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_stage uuid;
@@ -4128,18 +4770,26 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."hold_work_item"(uuid, text, text, uuid[]) from public, anon;
-grant execute on function "better_supabase"."hold_work_item"(uuid, text, text, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."hold_work_item"(uuid, text, text, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."hold_work_item"(uuid, text, text, uuid[])
+  to authenticated, service_role;
 
 -- Ends a hold. With the hold stage option the task returns to the stage it
 -- left. A pending approval request of the hold is cancelled, and
 -- task.hold_released says so with approvalCancelled.
-create or replace function "better_supabase"."release_work_item_hold"(task uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_work_item_hold" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_kind text;
@@ -4188,9 +4838,12 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."release_work_item_hold"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_work_item_hold"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."release_work_item_hold"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."release_work_item_hold"(uuid)
+  to authenticated, service_role;
 
 -- Closes or reopens a task with a note. outcome is completed, canceled, failed
 -- or open. stage defaults to the first stage of the matching category in the
@@ -4198,12 +4851,17 @@ grant execute on function "better_supabase"."release_work_item_hold"(uuid) to au
 -- failed (not_planned where the column can't hold it). The note rides on
 -- task.closed, and failed also records task.failed. The before_task_close hook
 -- runs from the close trigger on the task, so every way of closing reaches it.
-create or replace function "better_supabase"."close_work_item"(task uuid, outcome text, note text default null, stage uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_work_item" (
+  task    uuid,
+  outcome text,
+  note    text default null,
+  stage   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_stage uuid;
@@ -4310,20 +4968,30 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."close_work_item"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."close_work_item"(uuid, text, text, uuid) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."close_work_item"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."close_work_item"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Puts a task at a place in a lane (a stage's column): after afterId, before
 -- beforeId, or at the end. Moving to another stage with stageId changes its
 -- stage. When the neighbours share a rank key the lane is rebalanced and the
 -- move retried once.
-create or replace function "better_supabase"."move_work_item"(task uuid, stage uuid default null, before uuid default null, after uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_work_item" (
+  task   uuid,
+  stage  uuid default null,
+  before uuid default null,
+  after  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."work_items";
   v_stage uuid;
@@ -4411,17 +5079,25 @@ begin
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."move_work_item"(uuid, uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."move_work_item"(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."move_work_item"(uuid, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."move_work_item"(uuid, uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- Applies a list of { workItemId, stageId, beforeId, afterId } moves, each on
 -- its own. Returns { accepted, rejected } like update_tasks.
-create or replace function "better_supabase"."move_work_items"(moves jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_work_items" (
+  moves jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_move jsonb;
   v_accepted jsonb := '[]';
@@ -4447,19 +5123,22 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
-revoke execute on function "better_supabase"."move_work_items"(jsonb) from public, anon;
-grant execute on function "better_supabase"."move_work_items"(jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."move_work_items"(jsonb) from public, anon;
+
+grant execute on function "better_supabase"."move_work_items"(jsonb) to authenticated, service_role;
 
 -- The stages a task has been in, oldest first, with the seconds spent in each.
 -- The current stage is open: exitedAt is null and seconds run to now.
-create or replace function "better_supabase"."work_item_stage_times"(task uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."work_item_stage_times" (
+  task uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object(
     'stageId', h."to_stage_id", 'stageName', h."stage_name", 'category', h."category"::text,
@@ -4472,17 +5151,21 @@ begin
     and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."work_item_stage_times"(uuid) from public, anon;
-grant execute on function "better_supabase"."work_item_stage_times"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."work_item_stage_times"(uuid)
+  to authenticated, service_role;
 
 -- Tells tasks:<tenant> that a task or its claim changed. The payload carries
 -- ids only; readers fetch the rows through the API.
 create or replace function "better_supabase"."work_items_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text;
   v_task uuid;
@@ -4500,16 +5183,20 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."work_items_changed"() from public, anon, authenticated;
+
 create trigger "bsb_work_items_changed"
   after insert or update or delete on "better_supabase"."work_items"
-  for each row execute function "better_supabase"."work_items_changed"();
+  for each row
+  execute function "better_supabase"."work_items_changed"();
+
 create or replace function "better_supabase"."work_item_claims_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant text;
   v_task uuid;
@@ -4527,27 +5214,40 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."work_item_claims_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."work_item_claims_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_work_item_claims_changed"
   after insert or update or delete on "better_supabase"."work_item_claims"
-  for each row execute function "better_supabase"."work_item_claims_changed"();
+  for each row
+  execute function "better_supabase"."work_item_claims_changed"();
 
 -- Members join tasks:{tenant}.
 create policy bsb_work_items_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'tasks:%'
-        and substr((select realtime.topic()), 7) in (select x::text from better_supabase.tenant_ids_with('tasks.read') x));
+        and substr((select realtime.topic()), 7) in
+          (select x::text from better_supabase.tenant_ids_with('tasks.read') x));
 
 -- Creates a work item (attrs and assignees as create_task) and starts its SLA
 -- clocks on subject_type, at priority, in one transaction. Returns { task,
 -- clocks }.
-create or replace function "better_supabase"."create_work_item_with_sla"(tenant uuid, attrs jsonb, assignees uuid[], subject_type text, priority text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_work_item_with_sla" (
+  tenant       uuid,
+  attrs        jsonb,
+  assignees    uuid[],
+  subject_type text,
+  priority     text   default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_task jsonb;
   v_clocks jsonb;
@@ -4557,23 +5257,29 @@ begin
   return jsonb_build_object('task', v_task, 'clocks', v_clocks);
 end;
 $$;
-revoke execute on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
-grant execute on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text)
+  to authenticated, service_role;
 
 -- Adds an external blocker on a task; one open row per (task, kind, subject),
 -- so a repeat returns the same blocker id (B6).
-create or replace function "better_supabase"."add_work_item_blocker"(
-  task uuid,
-  kind text,
+create or replace function "better_supabase"."add_work_item_blocker" (
+  task         uuid,
+  kind         text,
   subject_type text,
-  subject_id text,
-  note text default null
+  subject_id   text,
+  note         text default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -4611,16 +5317,24 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."add_work_item_blocker"(uuid, text, text, text, text)
+  to authenticated, service_role;
 
 -- Releases one external blocker and emits task.unblocked when the last clears (B6).
-create or replace function "better_supabase"."release_work_item_blocker"(blocker uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_work_item_blocker" (
+  blocker uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row record;
@@ -4651,16 +5365,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."release_work_item_blocker"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_work_item_blocker"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."release_work_item_blocker"(uuid)
+  to authenticated, service_role;
 
 -- Releases every open external blocker referencing a subject (B6).
-create or replace function "better_supabase"."release_work_item_blockers"(subject_type text, subject_id text)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_work_item_blockers" (
+  subject_type text,
+  subject_id   text
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -4679,815 +5400,1429 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."release_work_item_blockers"(text, text) from public, anon;
-grant execute on function "better_supabase"."release_work_item_blockers"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."release_work_item_blockers"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."release_work_item_blockers"(text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."work_items" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."work_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" = any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))) or "id" =
+      any(array(select r::uuid from better_supabase.shared_record_ids('work_item', 'read') r)))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_item_specification_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_item_specification_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_item_specification_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_item_specification_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_item_specification_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_item_specification_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_item_specification_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_item_specification_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_item_material_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_item_material_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_item_material_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_item_material_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_item_material_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_item_material_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_item_material_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_item_material_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_item_checklist_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_item_checklist_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_item_checklist_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_item_checklist_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_item_checklist_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_item_checklist_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_item_checklist_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_item_checklist_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_item_assignees" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_item_assignees"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_item_assignees" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_item_assignees"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_item_assignees" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_item_assignees"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_item_assignees" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_item_assignees"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."work_projects" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."work_projects"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."work_projects" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."work_projects"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."work_projects" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."work_projects"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."work_projects" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."work_projects"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."iterations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."iterations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."iterations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."iterations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."iterations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."iterations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."milestones" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."milestones"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."milestones" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."milestones"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."milestones" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."milestones"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."milestones" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."milestones"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."iteration_snapshots"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tasks.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."iteration_snapshots"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."iteration_snapshots"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."iteration_snapshots"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "work_item_specification_lines_tenant_idx" on "better_supabase"."work_item_specification_lines" ("tenant_id");
-create index "work_item_material_lines_tenant_idx" on "better_supabase"."work_item_material_lines" ("tenant_id");
-create index "work_item_checklist_items_tenant_idx" on "better_supabase"."work_item_checklist_items" ("tenant_id");
-create index "work_item_assignees_tenant_idx" on "better_supabase"."work_item_assignees" ("tenant_id");
+create index "work_item_specification_lines_tenant_idx"
+  on "better_supabase"."work_item_specification_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."work_items"
+create index "work_item_material_lines_tenant_idx"
+  on "better_supabase"."work_item_material_lines" ("tenant_id");
+
+create index "work_item_checklist_items_tenant_idx"
+  on "better_supabase"."work_item_checklist_items" ("tenant_id");
+
+create index "work_item_assignees_tenant_idx"
+  on "better_supabase"."work_item_assignees" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."work_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."work_projects"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."work_projects"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."milestones"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_work_item_index"
   after insert or delete on "better_supabase"."work_items"
-  for each row execute function "better_supabase"."search_index_row"('work_item', 'id');
-create trigger "bsb_search_work_item_index_u"
-  after update of "id", "tenant_id", "title", "identifier", "body", "archived_at" on "better_supabase"."work_items"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."identifier" is distinct from new."identifier" or old."body" is distinct from new."body" or old."archived_at" is distinct from new."archived_at")
+  for each row
   execute function "better_supabase"."search_index_row"('work_item', 'id');
+
+create trigger "bsb_search_work_item_index_u"
+  after update of "id",
+    "tenant_id", "title", "identifier", "body", "archived_at" on "better_supabase"."work_items"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."identifier" is distinct from new."identifier"
+    or old."body" is distinct from new."body" or old."archived_at" is distinct from
+    new."archived_at")
+  execute function "better_supabase"."search_index_row"('work_item', 'id');
+
 create trigger "bsb_search_work_project_index"
   after insert or delete on "better_supabase"."work_projects"
-  for each row execute function "better_supabase"."search_index_row"('work_project', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('work_project', 'id');
+
 create trigger "bsb_search_work_project_index_u"
-  after update of "id", "tenant_id", "name", "key", "description", "archived_at" on "better_supabase"."work_projects"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."key" is distinct from new."key" or old."description" is distinct from new."description" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id", "name", "key", "description", "archived_at" on "better_supabase"."work_projects"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."key" is distinct from new."key" or
+    old."description" is distinct from new."description" or old."archived_at" is distinct from
+    new."archived_at")
   execute function "better_supabase"."search_index_row"('work_project', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_item","event_prefix":"work_item","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_project","event_prefix":"work_project","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.iterations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"iteration","event_prefix":"iteration"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.milestones deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_project_milestone","event_prefix":"work_project_milestone"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_item_checklist_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checklist_item","event_prefix":"checklist_item"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_items deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_item","event_prefix":"work_item","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_projects deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_project","event_prefix":"work_project","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.iterations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"iteration","event_prefix":"iteration"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.milestones deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_project_milestone","event_prefix":"work_project_milestone"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.work_item_checklist_items deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checklist_item","event_prefix":"checklist_item"}');
 
 -- Realtime for the module's entities (subject.realtime)
-create trigger bsb_realtime_insert after insert on "better_supabase"."work_items" referencing new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_update after update on "better_supabase"."work_items" referencing old table as old_rows new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_delete after delete on "better_supabase"."work_items" referencing old table as old_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_insert after insert on "better_supabase"."work_projects" referencing new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_update after update on "better_supabase"."work_projects" referencing old table as old_rows new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
-create trigger bsb_realtime_delete after delete on "better_supabase"."work_projects" referencing old table as old_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
+create trigger bsb_realtime_insert after insert on "better_supabase"."work_items"
+  referencing new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_update after update on "better_supabase"."work_items"
+  referencing old table as old_rows new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_delete after delete on "better_supabase"."work_items"
+  referencing old table as old_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_insert after insert on "better_supabase"."work_projects"
+  referencing new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_update after update on "better_supabase"."work_projects"
+  referencing old table as old_rows new table as new_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
+
+create trigger bsb_realtime_delete after delete on "better_supabase"."work_projects"
+  referencing old table as old_rows for each statement execute function
+  better_supabase.broadcast_changes (
+  'tenant_id',
+  'tenant'
+);
 
 -- blocks.tasks.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_work_item_specification_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_work_item_specification_line"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_work_item_specification_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_work_item_specification_line"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_work_item_specification_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_work_item_specification_line"($1, $2, $3) $$;
 
-create or replace function "api"."list_work_item_specification"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_item_specification"($1) $$;
+revoke execute
+  on function "api"."upsert_work_item_specification_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_work_item_specification_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_work_item_specification" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_item_specification"($1) $$;
+
 revoke execute on function "api"."list_work_item_specification"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_item_specification"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_work_item_material_line"(task uuid, line_id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_work_item_material_line"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_work_item_material_line"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_work_item_material_line"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_work_item_material_line" (
+  task    uuid,
+  line_id uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_work_item_material_line"($1, $2, $3) $$;
 
-create or replace function "api"."list_work_item_materials"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_item_materials"($1) $$;
+revoke execute
+  on function "api"."upsert_work_item_material_line"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_work_item_material_line"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_work_item_materials" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_item_materials"($1) $$;
+
 revoke execute on function "api"."list_work_item_materials"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_item_materials"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_work_item_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_work_item_materials_invoiced"($1, $2, $3) $$;
-revoke execute on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text) from public, anon;
-grant execute on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+create or replace function "api"."mark_work_item_materials_invoiced" (
+  task        uuid,
+  line_ids    uuid[],
+  invoice_ref text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_work_item_materials_invoiced"($1, $2, $3) $$;
 
-create or replace function "api"."work_item_material_totals"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."work_item_material_totals"($1) $$;
+revoke execute
+  on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."work_item_material_totals" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."work_item_material_totals"($1) $$;
+
 revoke execute on function "api"."work_item_material_totals"(uuid) from public, anon;
+
 grant execute on function "api"."work_item_material_totals"(uuid) to authenticated, service_role;
 
-create or replace function "api"."work_item_claim"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."work_item_claim"($1) $$;
+create or replace function "api"."work_item_claim" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."work_item_claim"($1) $$;
+
 revoke execute on function "api"."work_item_claim"(uuid) from public, anon;
+
 grant execute on function "api"."work_item_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_work_item"(tenant uuid, attrs jsonb, assignees uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_work_item"($1, $2, $3) $$;
-revoke execute on function "api"."create_work_item"(uuid, jsonb, uuid[]) from public, anon;
-grant execute on function "api"."create_work_item"(uuid, jsonb, uuid[]) to authenticated, service_role;
+create or replace function "api"."create_work_item" (
+  tenant    uuid,
+  attrs     jsonb,
+  assignees uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_work_item"($1, $2, $3) $$;
 
-create or replace function "api"."update_work_items"(changes jsonb, atomic boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_work_items"($1, $2) $$;
+revoke execute on function "api"."create_work_item"(uuid, jsonb, uuid[]) from public, anon;
+
+grant execute
+  on function "api"."create_work_item"(uuid, jsonb, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."update_work_items" (
+  changes jsonb,
+  atomic  boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_work_items"($1, $2) $$;
+
 revoke execute on function "api"."update_work_items"(jsonb, boolean) from public, anon;
+
 grant execute on function "api"."update_work_items"(jsonb, boolean) to authenticated, service_role;
 
-create or replace function "api"."set_work_item_assignees"(task uuid, users uuid[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_item_assignees"($1, $2) $$;
-revoke execute on function "api"."set_work_item_assignees"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."set_work_item_assignees"(uuid, uuid[]) to authenticated, service_role;
+create or replace function "api"."set_work_item_assignees" (
+  task  uuid,
+  users uuid[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_item_assignees"($1, $2) $$;
 
-create or replace function "api"."archive_work_item"(task uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_work_item"($1, $2) $$;
+revoke execute on function "api"."set_work_item_assignees"(uuid, uuid[]) from public, anon;
+
+grant execute
+  on function "api"."set_work_item_assignees"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."archive_work_item" (
+  task     uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_work_item"($1, $2) $$;
+
 revoke execute on function "api"."archive_work_item"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_work_item"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."archive_work_items"(ids uuid[], archived boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_work_items"($1, $2) $$;
+create or replace function "api"."archive_work_items" (
+  ids      uuid[],
+  archived boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_work_items"($1, $2) $$;
+
 revoke execute on function "api"."archive_work_items"(uuid[], boolean) from public, anon;
+
 grant execute on function "api"."archive_work_items"(uuid[], boolean) to authenticated, service_role;
 
-create or replace function "api"."purge_work_item"(task uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_work_item"($1) $$;
+create or replace function "api"."purge_work_item" (
+  task uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_work_item"($1) $$;
+
 revoke execute on function "api"."purge_work_item"(uuid) from public, anon;
+
 grant execute on function "api"."purge_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_work_items"(ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_work_items"($1) $$;
+create or replace function "api"."purge_work_items" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_work_items"($1) $$;
+
 revoke execute on function "api"."purge_work_items"(uuid[]) from public, anon;
+
 grant execute on function "api"."purge_work_items"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."work_item_tree"(root uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."work_item_tree"($1) $$;
+create or replace function "api"."work_item_tree" (
+  root uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."work_item_tree"($1) $$;
+
 revoke execute on function "api"."work_item_tree"(uuid) from public, anon;
+
 grant execute on function "api"."work_item_tree"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_work_items"(tenant uuid, filter jsonb, search text, after uuid, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_items"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_work_items"(uuid, jsonb, text, uuid, integer) from public, anon;
-grant execute on function "api"."list_work_items"(uuid, jsonb, text, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_work_items" (
+  tenant    uuid,
+  filter    jsonb,
+  search    text,
+  after     uuid,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_items"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."page_work_items"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_work_items"($1, $2) $$;
+revoke execute
+  on function "api"."list_work_items"(uuid, jsonb, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_work_items"(uuid, jsonb, text, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_work_items" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_work_items"($1, $2) $$;
+
 revoke execute on function "api"."page_work_items"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_work_items"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."clone_work_item"(source uuid, overrides jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_work_item"($1, $2) $$;
+create or replace function "api"."clone_work_item" (
+  source    uuid,
+  overrides jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_work_item"($1, $2) $$;
+
 revoke execute on function "api"."clone_work_item"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."clone_work_item"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."save_milestone"(tenant uuid, id uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_milestone"($1, $2, $3) $$;
+create or replace function "api"."save_milestone" (
+  tenant uuid,
+  id     uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_milestone"($1, $2, $3) $$;
+
 revoke execute on function "api"."save_milestone"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."save_milestone"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_milestones"(project uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_milestones"($1) $$;
+create or replace function "api"."page_milestones" (
+  project uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_milestones"($1) $$;
+
 revoke execute on function "api"."page_milestones"(uuid) from public, anon;
+
 grant execute on function "api"."page_milestones"(uuid) to authenticated, service_role;
 
-create or replace function "api"."remove_milestone"(milestone uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_milestone"($1) $$;
+create or replace function "api"."remove_milestone" (
+  milestone uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_milestone"($1) $$;
+
 revoke execute on function "api"."remove_milestone"(uuid) from public, anon;
+
 grant execute on function "api"."remove_milestone"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_work_project_health"(project uuid, health text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_project_health"($1, $2) $$;
+create or replace function "api"."set_work_project_health" (
+  project uuid,
+  health  text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_project_health"($1, $2) $$;
+
 revoke execute on function "api"."set_work_project_health"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_work_project_health"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."accept_work_item"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."accept_work_item"($1) $$;
+create or replace function "api"."accept_work_item" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."accept_work_item"($1) $$;
+
 revoke execute on function "api"."accept_work_item"(uuid) from public, anon;
+
 grant execute on function "api"."accept_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."decline_work_item"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decline_work_item"($1) $$;
+create or replace function "api"."decline_work_item" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decline_work_item"($1) $$;
+
 revoke execute on function "api"."decline_work_item"(uuid) from public, anon;
+
 grant execute on function "api"."decline_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."snooze_work_item"(task uuid, until timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."snooze_work_item"($1, $2) $$;
+create or replace function "api"."snooze_work_item" (
+  task  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."snooze_work_item"($1, $2) $$;
+
 revoke execute on function "api"."snooze_work_item"(uuid, timestamptz) from public, anon;
+
 grant execute on function "api"."snooze_work_item"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."mark_duplicate"(task uuid, original uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_duplicate"($1, $2) $$;
+create or replace function "api"."mark_duplicate" (
+  task     uuid,
+  original uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_duplicate"($1, $2) $$;
+
 revoke execute on function "api"."mark_duplicate"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."mark_duplicate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."clone_work_project"(source uuid, shift_days integer default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."clone_work_project"($1, $2) $$;
+create or replace function "api"."clone_work_project" (
+  source     uuid,
+  shift_days integer default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."clone_work_project"($1, $2) $$;
+
 revoke execute on function "api"."clone_work_project"(uuid, integer) from public, anon;
+
 grant execute on function "api"."clone_work_project"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."save_iteration_cadence"(tenant uuid, team uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_iteration_cadence"($1, $2, $3) $$;
-revoke execute on function "api"."save_iteration_cadence"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."save_iteration_cadence"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."save_iteration_cadence" (
+  tenant uuid,
+  team   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_iteration_cadence"($1, $2, $3) $$;
 
-create or replace function "api"."iteration_burnup"(iteration uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."iteration_burnup"($1) $$;
+revoke execute on function "api"."save_iteration_cadence"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."save_iteration_cadence"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."iteration_burnup" (
+  iteration uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."iteration_burnup"($1) $$;
+
 revoke execute on function "api"."iteration_burnup"(uuid) from public, anon;
+
 grant execute on function "api"."iteration_burnup"(uuid) to authenticated, service_role;
 
 create or replace function "api"."roll_iterations"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."roll_iterations"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."roll_iterations"() $$;
+
 revoke execute on function "api"."roll_iterations"() from public, anon;
+
 grant execute on function "api"."roll_iterations"() to authenticated, service_role;
 
-create or replace function "api"."upsert_work_item_checklist_item"(task uuid, checklist_item uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_work_item_checklist_item"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_work_item_checklist_item"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_work_item_checklist_item"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_work_item_checklist_item" (
+  task           uuid,
+  checklist_item uuid,
+  attrs          jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_work_item_checklist_item"($1, $2, $3) $$;
 
-create or replace function "api"."delete_work_item_checklist_item"(checklist_item uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_work_item_checklist_item"($1) $$;
+revoke execute
+  on function "api"."upsert_work_item_checklist_item"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_work_item_checklist_item"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_work_item_checklist_item" (
+  checklist_item uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_work_item_checklist_item"($1) $$;
+
 revoke execute on function "api"."delete_work_item_checklist_item"(uuid) from public, anon;
-grant execute on function "api"."delete_work_item_checklist_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_work_item_checklist"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_item_checklist"($1) $$;
+grant execute
+  on function "api"."delete_work_item_checklist_item"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_work_item_checklist" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_item_checklist"($1) $$;
+
 revoke execute on function "api"."list_work_item_checklist"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_item_checklist"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_work_item"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_item"($1) $$;
+create or replace function "api"."get_work_item" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_item"($1) $$;
+
 revoke execute on function "api"."get_work_item"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_work_item_recurrence"(task uuid, rrule text, tzid text default 'UTC')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_item_recurrence"($1, $2, $3) $$;
-revoke execute on function "api"."set_work_item_recurrence"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_work_item_recurrence"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_work_item_recurrence" (
+  task  uuid,
+  rrule text,
+  tzid  text default 'UTC'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_item_recurrence"($1, $2, $3) $$;
 
-create or replace function "api"."repeat_work_item"(task uuid, due_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."repeat_work_item"($1, $2) $$;
-revoke execute on function "api"."repeat_work_item"(uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function "api"."set_work_item_recurrence"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."set_work_item_recurrence"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."repeat_work_item" (
+  task   uuid,
+  due_at timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."repeat_work_item"($1, $2) $$;
+
+revoke execute
+  on function "api"."repeat_work_item"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."repeat_work_item"(uuid, timestamptz) to service_role;
 
-create or replace function "api"."watch_work_item"(task uuid, level text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."watch_work_item"($1, $2) $$;
+create or replace function "api"."watch_work_item" (
+  task  uuid,
+  level text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."watch_work_item"($1, $2) $$;
+
 revoke execute on function "api"."watch_work_item"(uuid, text) from public, anon;
+
 grant execute on function "api"."watch_work_item"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_work_item_watchers"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_work_item_watchers"($1) $$;
+create or replace function "api"."list_work_item_watchers" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_work_item_watchers"($1) $$;
+
 revoke execute on function "api"."list_work_item_watchers"(uuid) from public, anon;
+
 grant execute on function "api"."list_work_item_watchers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_work_project"(tenant uuid, project uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_work_project"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_work_project"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_work_project"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_work_project" (
+  tenant  uuid,
+  project uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_work_project"($1, $2, $3) $$;
 
-create or replace function "api"."archive_work_project"(project uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_work_project"($1, $2) $$;
+revoke execute on function "api"."upsert_work_project"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_work_project"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_work_project" (
+  project  uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_work_project"($1, $2) $$;
+
 revoke execute on function "api"."archive_work_project"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_work_project"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."remove_work_project"(project uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_work_project"($1) $$;
+create or replace function "api"."remove_work_project" (
+  project uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_work_project"($1) $$;
+
 revoke execute on function "api"."remove_work_project"(uuid) from public, anon;
+
 grant execute on function "api"."remove_work_project"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_work_projects"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_work_projects"($1, $2) $$;
+create or replace function "api"."page_work_projects" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_work_projects"($1, $2) $$;
+
 revoke execute on function "api"."page_work_projects"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_work_projects"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_work_project"(project uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_work_project"($1) $$;
+create or replace function "api"."get_work_project" (
+  project uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_work_project"($1) $$;
+
 revoke execute on function "api"."get_work_project"(uuid) from public, anon;
+
 grant execute on function "api"."get_work_project"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_iteration"(tenant uuid, iteration uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_iteration"($1, $2, $3) $$;
+create or replace function "api"."upsert_iteration" (
+  tenant    uuid,
+  iteration uuid,
+  attrs     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_iteration"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_iteration"(uuid, uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_iteration"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_iterations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_iterations"($1, $2) $$;
+create or replace function "api"."page_iterations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_iterations"($1, $2) $$;
+
 revoke execute on function "api"."page_iterations"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_iterations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_iteration"(iteration uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_iteration"($1) $$;
+create or replace function "api"."get_iteration" (
+  iteration uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_iteration"($1) $$;
+
 revoke execute on function "api"."get_iteration"(uuid) from public, anon;
+
 grant execute on function "api"."get_iteration"(uuid) to authenticated, service_role;
 
-create or replace function "api"."remove_iteration"(iteration uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_iteration"($1) $$;
+create or replace function "api"."remove_iteration" (
+  iteration uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_iteration"($1) $$;
+
 revoke execute on function "api"."remove_iteration"(uuid) from public, anon;
+
 grant execute on function "api"."remove_iteration"(uuid) to authenticated, service_role;
 
-create or replace function "api"."work_item_actor"(profile jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."work_item_actor"($1) $$;
+create or replace function "api"."work_item_actor" (
+  profile jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."work_item_actor"($1) $$;
+
 revoke execute on function "api"."work_item_actor"(jsonb) from public, anon;
+
 grant execute on function "api"."work_item_actor"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_work_item_needs"(task uuid, ids uuid[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_work_item_needs"($1, $2) $$;
+create or replace function "api"."set_work_item_needs" (
+  task uuid,
+  ids  uuid[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_work_item_needs"($1, $2) $$;
+
 revoke execute on function "api"."set_work_item_needs"(uuid, uuid[]) from public, anon;
+
 grant execute on function "api"."set_work_item_needs"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."create_work_items"(tenant uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_work_items"($1, $2) $$;
+create or replace function "api"."create_work_items" (
+  tenant uuid,
+  items  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_work_items"($1, $2) $$;
+
 revoke execute on function "api"."create_work_items"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_work_items"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."claim_work_item"(task uuid, lease integer default null, profile jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_work_item"($1, $2, $3) $$;
+create or replace function "api"."claim_work_item" (
+  task    uuid,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_work_item"($1, $2, $3) $$;
+
 revoke execute on function "api"."claim_work_item"(uuid, integer, jsonb) from public, anon;
-grant execute on function "api"."claim_work_item"(uuid, integer, jsonb) to authenticated, service_role;
 
-create or replace function "api"."claim_next_work_item"(tenant uuid, filter jsonb default null, lease integer default null, profile jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."claim_next_work_item"($1, $2, $3, $4) $$;
-revoke execute on function "api"."claim_next_work_item"(uuid, jsonb, integer, jsonb) from public, anon;
-grant execute on function "api"."claim_next_work_item"(uuid, jsonb, integer, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."claim_work_item"(uuid, integer, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."renew_work_item_claim"(task uuid, token uuid, lease integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."renew_work_item_claim"($1, $2, $3) $$;
+create or replace function "api"."claim_next_work_item" (
+  tenant  uuid,
+  filter  jsonb   default null,
+  lease   integer default null,
+  profile jsonb   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."claim_next_work_item"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."claim_next_work_item"(uuid, jsonb, integer, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."claim_next_work_item"(uuid, jsonb, integer, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."renew_work_item_claim" (
+  task  uuid,
+  token uuid,
+  lease integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."renew_work_item_claim"($1, $2, $3) $$;
+
 revoke execute on function "api"."renew_work_item_claim"(uuid, uuid, integer) from public, anon;
-grant execute on function "api"."renew_work_item_claim"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."release_work_item_claim"(task uuid, token uuid, note text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_work_item_claim"($1, $2, $3) $$;
+grant execute
+  on function "api"."renew_work_item_claim"(uuid, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."release_work_item_claim" (
+  task  uuid,
+  token uuid,
+  note  text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_work_item_claim"($1, $2, $3) $$;
+
 revoke execute on function "api"."release_work_item_claim"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."release_work_item_claim"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delegate_work_item"(task uuid, to_user uuid, profile jsonb default null, to_profile text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delegate_work_item"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."release_work_item_claim"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delegate_work_item" (
+  task       uuid,
+  to_user    uuid,
+  profile    jsonb default null,
+  to_profile text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delegate_work_item"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."delegate_work_item"(uuid, uuid, jsonb, text) from public, anon;
-grant execute on function "api"."delegate_work_item"(uuid, uuid, jsonb, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."delegate_work_item"(uuid, uuid, jsonb, text)
+  to authenticated, service_role;
 
 create or replace function "api"."expire_work_item_claims"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_work_item_claims"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_work_item_claims"() $$;
+
 revoke execute on function "api"."expire_work_item_claims"() from public, anon, authenticated;
+
 grant execute on function "api"."expire_work_item_claims"() to service_role;
 
-create or replace function "api"."hold_work_item"(task uuid, kind text, note text default null, ask_user_ids uuid[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hold_work_item"($1, $2, $3, $4) $$;
-revoke execute on function "api"."hold_work_item"(uuid, text, text, uuid[]) from public, anon;
-grant execute on function "api"."hold_work_item"(uuid, text, text, uuid[]) to authenticated, service_role;
+create or replace function "api"."hold_work_item" (
+  task         uuid,
+  kind         text,
+  note         text   default null,
+  ask_user_ids uuid[] default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hold_work_item"($1, $2, $3, $4) $$;
 
-create or replace function "api"."release_work_item_hold"(task uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_work_item_hold"($1) $$;
+revoke execute on function "api"."hold_work_item"(uuid, text, text, uuid[]) from public, anon;
+
+grant execute
+  on function "api"."hold_work_item"(uuid, text, text, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."release_work_item_hold" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_work_item_hold"($1) $$;
+
 revoke execute on function "api"."release_work_item_hold"(uuid) from public, anon;
+
 grant execute on function "api"."release_work_item_hold"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_work_item"(task uuid, outcome text, note text default null, stage uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_work_item"($1, $2, $3, $4) $$;
+create or replace function "api"."close_work_item" (
+  task    uuid,
+  outcome text,
+  note    text default null,
+  stage   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_work_item"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."close_work_item"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."close_work_item"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."move_work_item"(task uuid, stage uuid default null, before uuid default null, after uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_work_item"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."close_work_item"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."move_work_item" (
+  task   uuid,
+  stage  uuid default null,
+  before uuid default null,
+  after  uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_work_item"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."move_work_item"(uuid, uuid, uuid, uuid) from public, anon;
-grant execute on function "api"."move_work_item"(uuid, uuid, uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."move_work_items"(moves jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_work_items"($1) $$;
+grant execute
+  on function "api"."move_work_item"(uuid, uuid, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."move_work_items" (
+  moves jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_work_items"($1) $$;
+
 revoke execute on function "api"."move_work_items"(jsonb) from public, anon;
+
 grant execute on function "api"."move_work_items"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."work_item_stage_times"(task uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."work_item_stage_times"($1) $$;
+create or replace function "api"."work_item_stage_times" (
+  task uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."work_item_stage_times"($1) $$;
+
 revoke execute on function "api"."work_item_stage_times"(uuid) from public, anon;
+
 grant execute on function "api"."work_item_stage_times"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_work_item_with_sla"(tenant uuid, attrs jsonb, assignees uuid[], subject_type text, priority text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_work_item_with_sla"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) from public, anon;
-grant execute on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text) to authenticated, service_role;
+create or replace function "api"."create_work_item_with_sla" (
+  tenant       uuid,
+  attrs        jsonb,
+  assignees    uuid[],
+  subject_type text,
+  priority     text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_work_item_with_sla"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."add_work_item_blocker"(task uuid, kind text, subject_type text, subject_id text, note text default null)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_work_item_blocker"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."add_work_item_blocker"(uuid, text, text, text, text) from public, anon;
-grant execute on function "api"."add_work_item_blocker"(uuid, text, text, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text)
+  from public, anon;
 
-create or replace function "api"."release_work_item_blocker"(blocker uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_work_item_blocker"($1) $$;
+grant execute
+  on function "api"."create_work_item_with_sla"(uuid, jsonb, uuid[], text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."add_work_item_blocker" (
+  task         uuid,
+  kind         text,
+  subject_type text,
+  subject_id   text,
+  note         text default null
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_work_item_blocker"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."add_work_item_blocker"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."add_work_item_blocker"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."release_work_item_blocker" (
+  blocker uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_work_item_blocker"($1) $$;
+
 revoke execute on function "api"."release_work_item_blocker"(uuid) from public, anon;
+
 grant execute on function "api"."release_work_item_blocker"(uuid) to authenticated, service_role;
 
-create or replace function "api"."release_work_item_blockers"(subject_type text, subject_id text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_work_item_blockers"($1, $2) $$;
+create or replace function "api"."release_work_item_blockers" (
+  subject_type text,
+  subject_id   text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_work_item_blockers"($1, $2) $$;
+
 revoke execute on function "api"."release_work_item_blockers"(text, text) from public, anon;
-grant execute on function "api"."release_work_item_blockers"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."release_work_item_blockers"(text, text)
+  to authenticated, service_role;

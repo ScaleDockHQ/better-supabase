@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:b550aea610f1cdc8ab2c8f833aa4df0dac0fd6b841308c201c91bb6f3c6de497
+-- @bsb-hash sha256:75d6fbe8f3b13b11c45279aef3db63d50b320bebc9a9f16fb08ed725e69de4d8
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,185 +14,281 @@
 -- A price for renting one asset, or any asset of a kind, per unit of time.
 -- quote_rental picks the cheapest rate that covers the period.
 create table "better_supabase"."rental_rates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid references "better_supabase"."assets" ("id") on delete cascade,
-  "asset_kind" text constraint bsb_rental_rates_asset_kind_check check ("asset_kind" is null or length("asset_kind") >= 1 and length("asset_kind") <= 100),
-  "name" text not null constraint bsb_rental_rates_name_check check (length("name") >= 1 and length("name") <= 200),
-  "unit" text not null constraint bsb_rental_rates_unit_check check ("unit" in ('hour', 'day', 'night', 'week', 'month')),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "asset_id"      uuid        references "better_supabase"."assets" ("id") on delete cascade,
+  "asset_kind"    text        constraint bsb_rental_rates_asset_kind_check
+    check ("asset_kind" is null or length("asset_kind") >= 1 and length("asset_kind") <= 100),
+  "name"          text        not null constraint bsb_rental_rates_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "unit"          text        not null constraint bsb_rental_rates_unit_check
+    check ("unit" in ('hour', 'day', 'night', 'week', 'month')),
   -- Minor units of currency per unit (ADR 0037).
   "price" bigint not null constraint bsb_rental_rates_price_check check ("price" >= 0),
-  "currency" char(3) not null constraint bsb_rental_rates_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "currency"      char(3)     not null constraint bsb_rental_rates_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
   -- The fewest units a rental at this rate pays for: a minimum stay.
-  "min_units" integer not null default 1 constraint bsb_rental_rates_min_units_check check ("min_units" >= 1),
+  "min_units" integer not null default 1 constraint bsb_rental_rates_min_units_check
+    check ("min_units" >= 1),
   -- A season: the rate applies to rentals that start in it.
   "season_from" date,
-  "season_to" date,
+  "season_to"     date,
   -- Usage included per unit, such as 200 km a day or 8 engine hours a day.
-  "included_usage" numeric constraint bsb_rental_rates_included_usage_check check ("included_usage" is null or "included_usage" >= 0),
-  "usage_unit" text constraint bsb_rental_rates_usage_unit_check check ("usage_unit" is null or "usage_unit" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "included_usage" numeric constraint bsb_rental_rates_included_usage_check
+    check ("included_usage" is null or "included_usage" >= 0),
+  "usage_unit"    text        constraint bsb_rental_rates_usage_unit_check
+    check ("usage_unit" is null or "usage_unit" ~ '^[a-z][a-z0-9_]{0,40}$'),
   -- Per usage unit past the included usage.
-  "overage_price" bigint not null default 0 constraint bsb_rental_rates_overage_price_check check ("overage_price" >= 0),
+  "overage_price" bigint not null default 0 constraint bsb_rental_rates_overage_price_check
+    check ("overage_price" >= 0),
   -- Per started hour returned late, after grace_minutes.
-  "late_price" bigint not null default 0 constraint bsb_rental_rates_late_price_check check ("late_price" >= 0),
-  "grace_minutes" integer not null default 0 constraint bsb_rental_rates_grace_minutes_check check ("grace_minutes" >= 0),
+  "late_price" bigint not null default 0 constraint bsb_rental_rates_late_price_check
+    check ("late_price" >= 0),
+  "grace_minutes" integer     not null default 0 constraint bsb_rental_rates_grace_minutes_check
+    check ("grace_minutes" >= 0),
   -- Per percentage point of fuel or charge missing on return.
-  "fuel_price" bigint not null default 0 constraint bsb_rental_rates_fuel_price_check check ("fuel_price" >= 0),
-  "deposit" bigint not null default 0 constraint bsb_rental_rates_deposit_check check ("deposit" >= 0),
+  "fuel_price" bigint not null default 0 constraint bsb_rental_rates_fuel_price_check
+    check ("fuel_price" >= 0),
+  "deposit"       bigint      not null default 0 constraint bsb_rental_rates_deposit_check
+    check ("deposit" >= 0),
   -- Time the asset stays unavailable after a rental, for cleaning or transport.
-  "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check check ("turnover_minutes" >= 0),
+  "turnover_minutes" integer not null default 0 constraint bsb_rental_rates_turnover_minutes_check
+    check ("turnover_minutes" >= 0),
   -- How a rental at this rate bills: once when it closes, or every day, week
   -- or month through the invoices block.
-  "billing_interval" text not null default 'on_close' constraint bsb_rental_rates_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_rental_rates_check check ("season_to" is null or "season_from" is null or "season_to" >= "season_from")
+  "billing_interval" text not null default 'on_close'
+    constraint bsb_rental_rates_billing_interval_check
+    check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  "active"        boolean     not null default true,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
+  constraint bsb_rental_rates_check
+    check ("season_to" is null or "season_from" is null or "season_to" >= "season_from")
 );
-create index "rental_rates_tenant_idx" on "better_supabase"."rental_rates" ("tenant_id", "asset_kind");
-create index "rental_rates_asset_idx" on "better_supabase"."rental_rates" ("asset_id") where "asset_id" is not null;
-alter table "better_supabase"."rental_rates" enable row level security;
+
+create index "rental_rates_tenant_idx"
+  on "better_supabase"."rental_rates" ("tenant_id", "asset_kind");
+
+create index "rental_rates_asset_idx" on "better_supabase"."rental_rates" ("asset_id")
+  where "asset_id" is not null;
+
+alter table "better_supabase"."rental_rates"
+  enable row level security;
+
 revoke all on "better_supabase"."rental_rates" from public, anon, authenticated;
+
 grant select on "better_supabase"."rental_rates" to authenticated;
+
 grant all on "better_supabase"."rental_rates" to service_role;
+
 create policy bsb_rental_rates_read on "better_supabase"."rental_rates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
 -- A rental of an asset to a party for a period, or a block that keeps the
 -- asset off rent (maintenance, an owner's stay). Prices are copied from the
 -- rate when the rental is made, so a later rate change leaves it alone.
 create table "better_supabase"."rentals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete restrict,
-  "kind" text not null default 'rental' constraint bsb_rentals_kind_check check ("kind" in ('rental', 'block')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "asset_id"         uuid        not null references "better_supabase"."assets" ("id")
+    on delete restrict,
+  "kind"             text        not null default 'rental' constraint bsb_rentals_kind_check
+    check ("kind" in ('rental', 'block')),
   -- The renter: a registered subject such as a contact. Null on a block.
   "party_type" text,
-  "party_id" text,
-  "title" text not null constraint bsb_rentals_title_check check (length("title") >= 1 and length("title") <= 200),
-  "status" text not null default 'reserved' constraint bsb_rentals_status_check check ("status" in ('quote', 'reserved', 'checked_out', 'returned', 'closed', 'cancelled')),
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
-  "turnover_minutes" integer not null default 0 constraint bsb_rentals_turnover_minutes_check check ("turnover_minutes" >= 0),
+  "party_id"         text,
+  "title"            text        not null constraint bsb_rentals_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "status"           text        not null default 'reserved' constraint bsb_rentals_status_check
+    check ("status" in ('quote', 'reserved', 'checked_out', 'returned', 'closed', 'cancelled')),
+  "starts_at"        timestamptz not null,
+  "ends_at"          timestamptz not null,
+  "turnover_minutes" integer     not null default 0 constraint bsb_rentals_turnover_minutes_check
+    check ("turnover_minutes" >= 0),
   -- ends_at plus the turnover: the asset is held until then.
   "blocked_until" timestamptz not null,
-  "rate_id" uuid references "better_supabase"."rental_rates" ("id") on delete set null,
-  "unit" text constraint bsb_rentals_unit_check check ("unit" is null or "unit" in ('hour', 'day', 'night', 'week', 'month')),
-  "units" integer constraint bsb_rentals_units_check check ("units" is null or "units" >= 1),
-  "unit_price" bigint constraint bsb_rentals_unit_price_check check ("unit_price" is null or "unit_price" >= 0),
-  "currency" char(3) constraint bsb_rentals_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "rate_id"          uuid        references "better_supabase"."rental_rates" ("id") on delete
+    set null,
+  "unit"             text        constraint bsb_rentals_unit_check
+    check ("unit" is null or "unit" in ('hour', 'day', 'night', 'week', 'month')),
+  "units"            integer     constraint bsb_rentals_units_check
+    check ("units" is null or "units" >= 1),
+  "unit_price"       bigint      constraint bsb_rentals_unit_price_check
+    check ("unit_price" is null or "unit_price" >= 0),
+  "currency"         char(3)     constraint bsb_rentals_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
   -- The usage included over the whole rental.
   "included_usage" numeric,
-  "usage_unit" text,
-  "overage_price" bigint not null default 0 constraint bsb_rentals_overage_price_check check ("overage_price" >= 0),
-  "late_price" bigint not null default 0 constraint bsb_rentals_late_price_check check ("late_price" >= 0),
-  "grace_minutes" integer not null default 0 constraint bsb_rentals_grace_minutes_check check ("grace_minutes" >= 0),
-  "fuel_price" bigint not null default 0 constraint bsb_rentals_fuel_price_check check ("fuel_price" >= 0),
-  "deposit" bigint not null default 0 constraint bsb_rentals_deposit_check check ("deposit" >= 0),
-  "billing_interval" text not null default 'on_close' constraint bsb_rentals_billing_interval_check check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
+  "usage_unit"       text,
+  "overage_price"    bigint      not null default 0 constraint bsb_rentals_overage_price_check
+    check ("overage_price" >= 0),
+  "late_price"       bigint      not null default 0 constraint bsb_rentals_late_price_check
+    check ("late_price" >= 0),
+  "grace_minutes"    integer     not null default 0 constraint bsb_rentals_grace_minutes_check
+    check ("grace_minutes" >= 0),
+  "fuel_price"       bigint      not null default 0 constraint bsb_rentals_fuel_price_check
+    check ("fuel_price" >= 0),
+  "deposit"          bigint      not null default 0 constraint bsb_rentals_deposit_check
+    check ("deposit" >= 0),
+  "billing_interval" text        not null default 'on_close'
+    constraint bsb_rentals_billing_interval_check
+    check ("billing_interval" in ('on_close', 'day', 'week', 'month')),
   -- The day billing periods count from, such as the 1st of the month; null
   -- counts from the start day.
   "billing_anchor" date,
   -- The end of the last period billed: the next run starts there.
   "billed_until" timestamptz,
-  "checked_out_at" timestamptz,
+  "checked_out_at"   timestamptz,
   -- The meter (odometer, hour meter) and fuel or charge level, 0 to 100.
   "out_meter" numeric,
-  "out_fuel" smallint constraint bsb_rentals_out_fuel_check check ("out_fuel" is null or "out_fuel" >= 0 and "out_fuel" <= 100),
-  "out_notes" text constraint bsb_rentals_out_notes_check check ("out_notes" is null or length("out_notes") <= 4000),
-  "returned_at" timestamptz,
-  "in_meter" numeric,
-  "in_fuel" smallint constraint bsb_rentals_in_fuel_check check ("in_fuel" is null or "in_fuel" >= 0 and "in_fuel" <= 100),
-  "in_notes" text constraint bsb_rentals_in_notes_check check ("in_notes" is null or length("in_notes") <= 4000),
-  "closed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "cancel_reason" text constraint bsb_rentals_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 2000),
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "out_fuel"         smallint    constraint bsb_rentals_out_fuel_check
+    check ("out_fuel" is null or "out_fuel" >= 0 and "out_fuel" <= 100),
+  "out_notes"        text        constraint bsb_rentals_out_notes_check
+    check ("out_notes" is null or length("out_notes") <= 4000),
+  "returned_at"      timestamptz,
+  "in_meter"         numeric,
+  "in_fuel"          smallint    constraint bsb_rentals_in_fuel_check
+    check ("in_fuel" is null or "in_fuel" >= 0 and "in_fuel" <= 100),
+  "in_notes"         text        constraint bsb_rentals_in_notes_check
+    check ("in_notes" is null or length("in_notes") <= 4000),
+  "closed_at"        timestamptz,
+  "cancelled_at"     timestamptz,
+  "cancel_reason"    text        constraint bsb_rentals_cancel_reason_check
+    check ("cancel_reason" is null or length("cancel_reason") <= 2000),
+  "metadata"         jsonb       not null default '{}'::jsonb,
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   constraint bsb_rentals_check check ("ends_at" > "starts_at"),
   constraint bsb_rentals_check1 check ("kind" = 'rental' or "billing_interval" = 'on_close'),
   constraint bsb_rentals_check2 check ("blocked_until" >= "ends_at"),
-  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is not null and "party_id" is not null
-    and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is not null))
+  constraint bsb_rentals_check3 check ("kind" = 'block' or ("party_type" is
+    not null and "party_id" is not null
+    and "unit" is not null and "units" is not null and "unit_price" is not null and "currency" is
+      not null))
 );
-create index "rentals_tenant_idx" on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
+
+create index "rentals_tenant_idx"
+  on "better_supabase"."rentals" ("tenant_id", "status", "starts_at" desc);
+
 create index "rentals_asset_idx" on "better_supabase"."rentals" ("asset_id", "starts_at");
-create index "rentals_party_idx" on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
-create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id") where "rate_id" is not null;
+
+create index "rentals_party_idx"
+  on "better_supabase"."rentals" ("tenant_id", "party_type", "party_id");
+
+create index "rentals_rate_idx" on "better_supabase"."rentals" ("rate_id")
+  where "rate_id" is not null;
+
 create index "rentals_billing_idx" on "better_supabase"."rentals" ("tenant_id", "billed_until")
   where "billing_interval" <> 'on_close' and "status" in ('checked_out', 'returned');
-alter table "better_supabase"."rentals" enable row level security;
+
+alter table "better_supabase"."rentals"
+  enable row level security;
+
 revoke all on "better_supabase"."rentals" from public, anon, authenticated;
+
 grant select on "better_supabase"."rentals" to authenticated;
+
 grant all on "better_supabase"."rentals" to service_role;
+
 create policy bsb_rentals_read on "better_supabase"."rentals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
 -- What a rental charges: the base rent, extras, and the late, usage, fuel and
 -- damage charges of the return. Lines post on the ledger when it closes.
 create table "better_supabase"."rental_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
-  "kind" text not null constraint bsb_rental_lines_kind_check check ("kind" in ('base', 'extra', 'late', 'usage', 'fuel', 'damage', 'cleaning', 'fee', 'discount')),
-  "description" text not null constraint bsb_rental_lines_description_check check (length("description") >= 1 and length("description") <= 500),
-  "quantity" numeric not null default 1 constraint bsb_rental_lines_quantity_check check ("quantity" > 0),
-  "unit_price" bigint not null,
-  "amount" bigint not null,
-  "currency" char(3) not null,
+  "id"          uuid    primary key default gen_random_uuid(),
+  "tenant_id"   uuid    not null,
+  "rental_id"   uuid    not null references "better_supabase"."rentals" ("id") on delete cascade,
+  "kind"        text    not null constraint bsb_rental_lines_kind_check
+    check
+    ("kind" in ('base', 'extra', 'late', 'usage', 'fuel', 'damage', 'cleaning', 'fee', 'discount')),
+  "description" text    not null constraint bsb_rental_lines_description_check
+    check (length("description") >= 1 and length("description") <= 500),
+  "quantity"    numeric not null default 1 constraint bsb_rental_lines_quantity_check
+    check ("quantity" > 0),
+  "unit_price"  bigint  not null,
+  "amount"      bigint  not null,
+  "currency"    char(3) not null,
   -- The ledger transaction the line posted in; null until the rental closes.
   "transaction_id" uuid,
   -- The invoice the line went on, for a rental billed every period.
   "invoice_id" uuid,
-  "created_by" uuid,
+  "created_by"  uuid,
   -- clock_timestamp, so the lines of one transaction keep their order.
   "created_at" timestamptz not null default clock_timestamp(),
   constraint bsb_rental_lines_check check (("kind" = 'discount') = ("amount" < 0) or "amount" = 0)
 );
-create index "rental_lines_created_idx" on "better_supabase"."rental_lines" ("rental_id", "created_at");
+
+create index "rental_lines_created_idx"
+  on "better_supabase"."rental_lines" ("rental_id", "created_at");
+
 create index "rental_lines_tenant_idx" on "better_supabase"."rental_lines" ("tenant_id", "kind");
-create index "rental_lines_transaction_idx" on "better_supabase"."rental_lines" ("transaction_id") where "transaction_id" is not null;
-alter table "better_supabase"."rental_lines" enable row level security;
+
+create index "rental_lines_transaction_idx" on "better_supabase"."rental_lines" ("transaction_id")
+  where "transaction_id" is not null;
+
+alter table "better_supabase"."rental_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."rental_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."rental_lines" to authenticated;
+
 grant all on "better_supabase"."rental_lines" to service_role;
+
 create policy bsb_rental_lines_read on "better_supabase"."rental_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
 -- The periods a rental billed every day, week or month has invoiced, one row
 -- each: a period bills once, and the rental's billed_until is the end of the
 -- last one.
 create table "better_supabase"."rental_periods" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "rental_id" uuid not null references "better_supabase"."rentals" ("id") on delete cascade,
-  "starts_at" timestamptz not null,
-  "ends_at" timestamptz not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "rental_id"    uuid        not null references "better_supabase"."rentals" ("id")
+    on delete cascade,
+  "starts_at"    timestamptz not null,
+  "ends_at"      timestamptz not null,
   -- The days the rental held the asset in the period, and the period's days.
   "days" integer not null constraint bsb_rental_periods_days_check check ("days" >= 0),
-  "nominal_days" integer not null constraint bsb_rental_periods_nominal_days_check check ("nominal_days" >= 1),
-  "amount" bigint not null constraint bsb_rental_periods_amount_check check ("amount" >= 0),
-  "currency" char(3) not null,
+  "nominal_days" integer     not null constraint bsb_rental_periods_nominal_days_check
+    check ("nominal_days" >= 1),
+  "amount"       bigint      not null constraint bsb_rental_periods_amount_check
+    check ("amount" >= 0),
+  "currency"     char(3)     not null,
   -- The draft invoice the period went on; null when it charged nothing.
   "invoice_id" uuid,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
   constraint bsb_rental_periods_check check ("ends_at" > "starts_at"),
   unique ("rental_id", "starts_at")
 );
-create index "rental_periods_tenant_idx" on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
-create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id") where "invoice_id" is not null;
-alter table "better_supabase"."rental_periods" enable row level security;
+
+create index "rental_periods_tenant_idx"
+  on "better_supabase"."rental_periods" ("tenant_id", "starts_at" desc);
+
+create index "rental_periods_invoice_idx" on "better_supabase"."rental_periods" ("invoice_id")
+  where "invoice_id" is not null;
+
+alter table "better_supabase"."rental_periods"
+  enable row level security;
+
 revoke all on "better_supabase"."rental_periods" from public, anon, authenticated;
+
 grant select on "better_supabase"."rental_periods" to authenticated;
+
 grant all on "better_supabase"."rental_periods" to service_role;
+
 create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))));
 
 -- Creates or updates a rate. item: { id (to update), assetId or assetKind
@@ -200,12 +296,15 @@ create policy bsb_rental_periods_read on "better_supabase"."rental_periods"
 -- day, night, week, month), price, currency, minUnits, seasonFrom, seasonTo,
 -- includedUsage, usageUnit, overagePrice, latePrice, graceMinutes, fuelPrice,
 -- deposit, turnoverMinutes, active }. Money is minor units.
-create or replace function "better_supabase"."save_rental_rate"(tenant uuid, item jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_rental_rate" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_item jsonb := coalesce(save_rental_rate.item, '{}'::jsonb);
@@ -306,18 +405,26 @@ exception
     raise exception 'a rate needs a unit of hour, day, night, week or month, a price of zero or more, a currency code and valid dates and amounts' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
 end;
 $$;
+
 revoke execute on function "better_supabase"."save_rental_rate"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_rental_rate"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."save_rental_rate"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's rates: those of one asset and of its kind when asset_id
 -- is given, active ones only unless include_inactive.
-create or replace function "better_supabase"."list_rental_rates"(tenant uuid, asset_id uuid default null, include_inactive boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_rental_rates" (
+  tenant           uuid,
+  asset_id         uuid    default null,
+  include_inactive boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
 begin
@@ -343,21 +450,33 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_rental_rates"(uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_rental_rates"(uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_rental_rates"(uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
 -- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
-create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rental_price" (
+  tenant    uuid,
+  asset_id  uuid,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  rate_id   uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
   v_rate "better_supabase"."rental_rates"%rowtype;
@@ -399,17 +518,26 @@ begin
     'billingInterval', v_rate."billing_interval");
 end;
 $$;
-revoke execute on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rental_price"(uuid, uuid, timestamptz, timestamptz, uuid)
+  from public, anon, authenticated;
 
 -- The price of renting an asset for a period, as rental_price picks it, and
 -- whether the asset is free then.
-create or replace function "better_supabase"."quote_rental"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_rental" (
+  tenant    uuid,
+  asset_id  uuid,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  rate_id   uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quote jsonb;
 begin
@@ -431,18 +559,30 @@ begin
           && tstzrange(quote_rental.starts_at, quote_rental.ends_at + make_interval(mins => (v_quote ->> 'turnoverMinutes')::integer), '[)')));
 end;
 $$;
-revoke execute on function "better_supabase"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid)
+  to authenticated, service_role;
 
 -- The assets (of one kind, or any) that are not retired and that no rental
 -- or block holds from starts_at to ends_at, by name.
-create or replace function "better_supabase"."list_available_rental_assets"(tenant uuid, kind text, starts_at timestamptz, ends_at timestamptz, page_size integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_available_rental_assets" (
+  tenant    uuid,
+  kind      text,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  page_size integer     default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_available_rental_assets.tenant, 'rentals.read'), false)) then
     raise exception 'not allowed to read rentals' using errcode = '42501', hint = 'RENTALS_FORBIDDEN';
@@ -470,8 +610,16 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer)
+  to authenticated, service_role;
 
 -- Rents an asset to a party (a registered subject) from starts_at to ends_at.
 -- options: { rateId, unitPrice (overrides the rate's price), deposit,
@@ -479,12 +627,20 @@ grant execute on function "better_supabase"."list_available_rental_assets"(uuid,
 -- until confirm_rental) }. A reservation fails with RENTAL_OVERLAP while
 -- another rental or block holds the asset. fields: the extra columns to set.
 
-create or replace function "better_supabase"."create_rental"(tenant uuid, asset_id uuid, party_type text, party_id text, starts_at timestamptz, ends_at timestamptz, options jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_rental" (
+  tenant     uuid,
+  asset_id   uuid,
+  party_type text,
+  party_id   text,
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  options    jsonb       default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_options jsonb := coalesce(create_rental.options, '{}'::jsonb);
@@ -663,17 +819,31 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb)
+  to authenticated, service_role;
 
 -- Keeps an asset off rent from starts_at to ends_at, for maintenance, a
 -- repair or an owner's stay. Fails with RENTAL_OVERLAP while a rental holds it.
-create or replace function "better_supabase"."block_rental_asset"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."block_rental_asset" (
+  tenant    uuid,
+  asset_id  uuid,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  reason    text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -731,17 +901,25 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text)
+  to authenticated, service_role;
 
 -- Turns a quote into a reservation that holds the asset.
 -- @bsb-human-only
-create or replace function "better_supabase"."confirm_rental"(rental_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."confirm_rental" (
+  rental_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
@@ -798,19 +976,24 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."confirm_rental"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."confirm_rental"(uuid) to authenticated, service_role;
 
 -- Moves the end of a quote, reservation, rental on the road or block. The
 -- base charge is priced again at the rental's unit and price, and the usage
 -- allowance grows with it. Fails with RENTAL_OVERLAP when the new period
 -- runs into another rental or block.
-create or replace function "better_supabase"."extend_rental"(rental_id uuid, ends_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."extend_rental" (
+  rental_id uuid,
+  ends_at   timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -889,19 +1072,26 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."extend_rental"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."extend_rental"(uuid, timestamptz) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."extend_rental"(uuid, timestamptz)
+  to authenticated, service_role;
 
 -- Hands a reserved asset to the renter. handover: { at (default now), meter,
 -- fuel (0 to 100), notes }. A meter reading in the rate's usage unit is also
 -- stored on the asset. The deposit is received on the rental's deposit
 -- account and stays there until the rental closes.
-create or replace function "better_supabase"."check_out_rental"(rental_id uuid, handover jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_out_rental" (
+  rental_id uuid,
+  handover  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -992,20 +1182,27 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_out_rental"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."check_out_rental"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_out_rental"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Takes the asset back. handover: { at (default now), meter, fuel, notes,
 -- damages: [{ description, amount }] }. It adds a late charge per started
 -- hour past ends_at and the grace minutes, a usage charge past the included
 -- usage, a fuel charge per point below the level it left with, and a line
 -- per damage. The rental then waits for close_rental.
-create or replace function "better_supabase"."check_in_rental"(rental_id uuid, handover jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_in_rental" (
+  rental_id uuid,
+  handover  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -1123,18 +1320,28 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_in_rental"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."check_in_rental"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_in_rental"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Adds a charge to an open rental: kind is extra (a child seat, a trailer,
 -- linen), cleaning, damage, fee or discount. unit_price is minor units; a
 -- discount takes a positive price and subtracts it.
-create or replace function "better_supabase"."add_rental_line"(rental_id uuid, kind text, description text, quantity numeric default 1, unit_price bigint default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."add_rental_line" (
+  rental_id   uuid,
+  kind        text,
+  description text,
+  quantity    numeric default 1,
+  unit_price  bigint  default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -1174,20 +1381,29 @@ begin
       'createdBy', v_line."created_by", 'createdAt', v_line."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."add_rental_line"(uuid, text, text, numeric, bigint) from public, anon;
-grant execute on function "better_supabase"."add_rental_line"(uuid, text, text, numeric, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."add_rental_line"(uuid, text, text, numeric, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."add_rental_line"(uuid, text, text, numeric, bigint)
+  to authenticated, service_role;
 
 -- Closes a returned rental: the charges not yet posted move to the renter's
 -- receivable against rental income in one transaction, the deposit pays what
 -- it can of the balance when apply_deposit, and the rest of the deposit goes
 -- back to the renter.
 -- @bsb-human-only
-create or replace function "better_supabase"."close_rental"(rental_id uuid, apply_deposit boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_rental" (
+  rental_id     uuid,
+  apply_deposit boolean default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
   v_total bigint;
@@ -1298,17 +1514,25 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_rental"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."close_rental"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_rental"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Cancels a quote, reservation or block, which frees the asset. A fee (minor
 -- units) is charged to the renter's receivable at once.
-create or replace function "better_supabase"."cancel_rental"(rental_id uuid, reason text default null, fee bigint default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_rental" (
+  rental_id uuid,
+  reason    text   default null,
+  fee       bigint default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -1378,17 +1602,26 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_rental"(uuid, text, bigint) from public, anon;
-grant execute on function "better_supabase"."cancel_rental"(uuid, text, bigint) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_rental"(uuid, text, bigint)
+  to authenticated, service_role;
 
 -- Records a payment from the renter against the rental's receivable. With a
 -- reference a second call returns the first payment.
-create or replace function "better_supabase"."record_rental_payment"(rental_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_rental_payment" (
+  rental_id uuid,
+  amount    bigint,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -1437,16 +1670,24 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'rentals.receivable:' || v_row."id"::text), 0)::text);
 end;
 $$;
-revoke execute on function "better_supabase"."record_rental_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."record_rental_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_rental"(rental_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."record_rental_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_rental_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_rental" (
+  rental_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
@@ -1471,20 +1712,25 @@ begin
       'metadata', v_row."metadata", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_rental"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_rental"(uuid) to authenticated, service_role;
 
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_rentals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_rentals.filters, '{}'::jsonb);
@@ -1831,12 +2077,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_rentals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_rentals"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_rentals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A rental's charges, oldest first.
-create or replace function "better_supabase"."list_rental_lines"(rental_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function "better_supabase"."list_rental_lines" (
+  rental_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare v_row "better_supabase"."rentals"%rowtype;
 begin
   select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_lines.rental_id;
@@ -1849,18 +2106,22 @@ begin
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id");
 end; $$;
+
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
 
 -- The periods a rental billed every day, week or month has invoiced, oldest
 -- first.
-create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_rental_periods" (
+  rental_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."rentals"%rowtype;
 begin
@@ -1877,20 +2138,35 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_rental_periods"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_rental_periods"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_rental_periods"(uuid)
+  to authenticated, service_role;
 
 -- The billing periods of a rental from a_from to a_to that end by a_until: the
 -- periods count from a_anchor in whole days, weeks (7 days) or calendar months
 -- of the block's time zone, and the first and last are cut to the rental. days
 -- is the started days the rental held the asset in the period, nominal_days
 -- the period's own days.
-create or replace function "better_supabase"."rental_billing_periods"(a_anchor date, a_unit text, a_from timestamptz, a_to timestamptz, a_until timestamptz)
-returns table (period_start timestamptz, period_end timestamptz, days integer, nominal_days integer)
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rental_billing_periods" (
+  a_anchor date,
+  a_unit   text,
+  a_from   timestamptz,
+  a_to     timestamptz,
+  a_until  timestamptz
+)
+  RETURNS TABLE (
+    period_start timestamptz,
+    period_end   timestamptz,
+    days         integer,
+    nominal_days integer
+  )
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_day date := (a_from at time zone 'UTC')::date;
   v_n integer;
@@ -1925,7 +2201,11 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."rental_billing_periods"(date, text, timestamptz, timestamptz, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."rental_billing_periods"(date, text, timestamptz, timestamptz, timestamptz)
+  from public, anon, authenticated;
 
 -- Bills one rental billed every period: each period that ends by a_until and
 -- after billed_until, and the charges added since its last invoice, on one
@@ -1934,12 +2214,16 @@ revoke execute on function "better_supabase"."rental_billing_periods"(date, text
 -- charge; the period that ends with the rental bills what the base charge has
 -- left. a_final also bills the charges when no period is due, for
 -- close_rental. Returns null when there was nothing to bill.
-create or replace function "better_supabase"."rental_bill"(rental_id uuid, a_until timestamptz, a_final boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rental_bill" (
+  rental_id uuid,
+  a_until   timestamptz,
+  a_final   boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."rentals"%rowtype;
@@ -2058,17 +2342,24 @@ begin
       from "better_supabase"."rental_periods" p where p."id" = any(v_ids)));
 end;
 $$;
-revoke execute on function "better_supabase"."rental_bill"(uuid, timestamptz, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rental_bill"(uuid, timestamptz, boolean)
+  from public, anon, authenticated;
 
 -- Bills every rental on the road or returned whose next period ends by the
 -- start of as_of in the block's time zone, in one organization or (tenant
 -- null) in all of them. Returns the bills, one per rental that billed.
-create or replace function "better_supabase"."rental_bill_due"(tenant uuid, as_of date, only_rental uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rental_bill_due" (
+  tenant      uuid,
+  as_of       date,
+  only_rental uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_until timestamptz := (rental_bill_due.as_of::timestamp at time zone 'UTC');
@@ -2092,7 +2383,10 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."rental_bill_due"(uuid, date, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rental_bill_due"(uuid, date, uuid)
+  from public, anon, authenticated;
 
 -- Bills the organization's rentals billed every day, week or month: each one on
 -- the road or returned gets a draft invoice for the periods that ended by the
@@ -2101,12 +2395,17 @@ revoke execute on function "better_supabase"."rental_bill_due"(uuid, date, uuid)
 -- the same steps and rolls them back, so it shows what a run would invoice.
 -- only_rental limits the run to one rental. Needs rentals.manage and the
 -- invoices block's permission to create an invoice.
-create or replace function "better_supabase"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_rental_billing" (
+  tenant      uuid,
+  as_of       date    default null,
+  pro_forma   boolean default false,
+  only_rental uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_as_of date := coalesce(run_rental_billing.as_of, current_date);
@@ -2135,19 +2434,25 @@ begin
   return jsonb_build_object('proForma', coalesce(run_rental_billing.pro_forma, false), 'asOf', v_as_of, 'invoices', v_result);
 end;
 $$;
-revoke execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."run_rental_billing"(uuid, date, boolean, uuid)
+  to authenticated, service_role;
 
 -- The billing job: runs rental_bill_due for every organization as of today.
 -- The housekeeping dispatcher calls it every hour; without housekeeping,
 -- schedule it with pg_cron:
 --   select cron.schedule('bill-due-rentals', '15 * * * *', 'select "better_supabase"."bill_due_rentals"()');
 create or replace function "better_supabase"."bill_due_rentals"()
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_bills jsonb;
 begin
@@ -2155,56 +2460,73 @@ begin
   return jsonb_build_object('rentals', jsonb_array_length(v_bills));
 end;
 $$;
+
 revoke execute on function "better_supabase"."bill_due_rentals"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."bill_due_rentals"() to service_role;
 
 -- Catalog extras attachable to a rental with per_rental, per_unit or per_person_per_unit rules (R2).
 create table "better_supabase"."rental_extras" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  variant_id uuid not null,
-  rule text not null default 'per_rental' constraint bsb_rental_extras_rule_check check (rule in ('per_rental', 'per_unit', 'per_person_per_unit')),
-  unit_price bigint not null default 0,
-  currency text not null default 'EUR',
-  active boolean not null default true,
-  created_at timestamptz not null default now()
+  id          uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  variant_id  uuid        not null,
+  rule        text        not null default 'per_rental' constraint bsb_rental_extras_rule_check
+    check (rule in ('per_rental', 'per_unit', 'per_person_per_unit')),
+  unit_price  bigint      not null default 0,
+  currency    text        not null default 'EUR',
+  active      boolean     not null default true,
+  created_at  timestamptz not null default now()
 );
-alter table "better_supabase"."rental_extras" enable row level security;
+
+alter table "better_supabase"."rental_extras"
+  enable row level security;
+
 create index bsb_rental_extras_tenant_idx on "better_supabase"."rental_extras" ("tenant_id");
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
 create table "better_supabase"."rental_handovers" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  rental_id uuid not null,
-  direction text not null constraint bsb_rental_handovers_direction_check check (direction in ('out', 'in')),
-  meter numeric,
-  fuel smallint,
-  notes text,
+  id          uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  rental_id   uuid        not null,
+  direction   text        not null constraint bsb_rental_handovers_direction_check
+    check (direction in ('out', 'in')),
+  meter       numeric,
+  fuel        smallint,
+  notes       text,
   recorded_at timestamptz not null default now()
 );
-alter table "better_supabase"."rental_handovers" enable row level security;
+
+alter table "better_supabase"."rental_handovers"
+  enable row level security;
+
 create index bsb_rental_handovers_tenant_idx on "better_supabase"."rental_handovers" ("tenant_id");
-create index bsb_rental_handovers_idx on "better_supabase"."rental_handovers" (rental_id, recorded_at);
+
+create index bsb_rental_handovers_idx
+  on "better_supabase"."rental_handovers" (rental_id, recorded_at);
 
 -- Due event stamp columns so each reminder fires once (R8).
-alter table "better_supabase"."rentals" add column pickup_reminded_at timestamptz;
-alter table "better_supabase"."rentals" add column return_reminded_at timestamptz;
-alter table "better_supabase"."rentals" add column overdue_emitted_at timestamptz;
+alter table "better_supabase"."rentals"
+  add column pickup_reminded_at timestamptz;
+
+alter table "better_supabase"."rentals"
+  add column return_reminded_at timestamptz;
+
+alter table "better_supabase"."rentals"
+  add column overdue_emitted_at timestamptz;
 
 -- Public availability read: returns availability and base rate, never the holder (R7).
-create or replace function "better_supabase"."public_rental_availability"(
-  tenant uuid,
-  asset_id uuid default null,
+create or replace function "better_supabase"."public_rental_availability" (
+  tenant    uuid,
+  asset_id  uuid        default null,
   starts_at timestamptz default null,
-  ends_at timestamptz default null
+  ends_at   timestamptz default null
 )
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'available', not exists (
       select 1 from "better_supabase"."rentals" x
@@ -2217,15 +2539,20 @@ as $$
     )
   );
 $$;
-grant execute on function "better_supabase"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz)
+  to anon, authenticated, service_role;
 
 -- Emits pickup reminder, return reminder and overdue events once per rental (R8).
-create or replace function "better_supabase"."run_rental_due_events"(tenant uuid default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_rental_due_events" (
+  tenant uuid default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row record;
   v_count integer := 0;
@@ -2255,17 +2582,25 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."run_rental_due_events"(uuid) from public, anon;
-grant execute on function "better_supabase"."run_rental_due_events"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."run_rental_due_events"(uuid)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."rentals_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rentals_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2276,250 +2611,459 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."rentals_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."rentals_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."rentals_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."rentals_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."rental_rates" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."rental_rates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rental_rates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_rates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rental_rates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rental_rates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rental_rates" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rentals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."rentals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rentals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rentals" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rental_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."rental_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rental_periods" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rental_periods" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_rates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+create policy bsb_tenant_scope_select on "better_supabase"."rentals"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rentals"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."rentals"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rentals"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."rental_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."rental_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."rental_periods"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rentals.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rental_periods"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."rental_periods"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rental_periods"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."rental_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."rentals"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_rental_index"
   after insert or delete on "better_supabase"."rentals"
-  for each row execute function "better_supabase"."search_index_row"('rental', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('rental', 'id');
+
 create trigger "bsb_search_rental_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."rentals"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('rental', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rentals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental","event_prefix":"rental"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rental_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental_rate","event_prefix":"rental_rate"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rentals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental","event_prefix":"rental"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rental_rates deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental_rate","event_prefix":"rental_rate"}');
 
 -- blocks.rentals.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."save_rental_rate"(tenant uuid, item jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_rental_rate"($1, $2) $$;
+create or replace function "api"."save_rental_rate" (
+  tenant uuid,
+  item   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_rental_rate"($1, $2) $$;
+
 revoke execute on function "api"."save_rental_rate"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."save_rental_rate"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_rental_rates"(tenant uuid, asset_id uuid default null, include_inactive boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_rental_rates"($1, $2, $3) $$;
+create or replace function "api"."list_rental_rates" (
+  tenant           uuid,
+  asset_id         uuid    default null,
+  include_inactive boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_rental_rates"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_rental_rates"(uuid, uuid, boolean) from public, anon;
-grant execute on function "api"."list_rental_rates"(uuid, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."quote_rental"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_rental"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon;
-grant execute on function "api"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."list_rental_rates"(uuid, uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."list_available_rental_assets"(tenant uuid, kind text, starts_at timestamptz, ends_at timestamptz, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_available_rental_assets"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer) to authenticated, service_role;
+create or replace function "api"."quote_rental" (
+  tenant    uuid,
+  asset_id  uuid,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  rate_id   uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_rental"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."create_rental"(tenant uuid, asset_id uuid, party_type text, party_id text, starts_at timestamptz, ends_at timestamptz, options jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_rental"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb) from public, anon;
-grant execute on function "api"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb) to authenticated, service_role;
+revoke execute
+  on function "api"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid)
+  from public, anon;
 
-create or replace function "api"."block_rental_asset"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."block_rental_asset"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) from public, anon;
-grant execute on function "api"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text) to authenticated, service_role;
+grant execute
+  on function "api"."quote_rental"(uuid, uuid, timestamptz, timestamptz, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."confirm_rental"(rental_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."confirm_rental"($1) $$;
+create or replace function "api"."list_available_rental_assets" (
+  tenant    uuid,
+  kind      text,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  page_size integer     default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_available_rental_assets"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_available_rental_assets"(uuid, text, timestamptz, timestamptz, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."create_rental" (
+  tenant     uuid,
+  asset_id   uuid,
+  party_type text,
+  party_id   text,
+  starts_at  timestamptz,
+  ends_at    timestamptz,
+  options    jsonb       default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_rental"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_rental"(uuid, uuid, text, text, timestamptz, timestamptz, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."block_rental_asset" (
+  tenant    uuid,
+  asset_id  uuid,
+  starts_at timestamptz,
+  ends_at   timestamptz,
+  reason    text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."block_rental_asset"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."block_rental_asset"(uuid, uuid, timestamptz, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."confirm_rental" (
+  rental_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."confirm_rental"($1) $$;
+
 revoke execute on function "api"."confirm_rental"(uuid) from public, anon;
+
 grant execute on function "api"."confirm_rental"(uuid) to authenticated, service_role;
 
-create or replace function "api"."extend_rental"(rental_id uuid, ends_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."extend_rental"($1, $2) $$;
+create or replace function "api"."extend_rental" (
+  rental_id uuid,
+  ends_at   timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."extend_rental"($1, $2) $$;
+
 revoke execute on function "api"."extend_rental"(uuid, timestamptz) from public, anon;
+
 grant execute on function "api"."extend_rental"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."check_out_rental"(rental_id uuid, handover jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_out_rental"($1, $2) $$;
+create or replace function "api"."check_out_rental" (
+  rental_id uuid,
+  handover  jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_out_rental"($1, $2) $$;
+
 revoke execute on function "api"."check_out_rental"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."check_out_rental"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."check_in_rental"(rental_id uuid, handover jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_in_rental"($1, $2) $$;
+create or replace function "api"."check_in_rental" (
+  rental_id uuid,
+  handover  jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_in_rental"($1, $2) $$;
+
 revoke execute on function "api"."check_in_rental"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."check_in_rental"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."add_rental_line"(rental_id uuid, kind text, description text, quantity numeric default 1, unit_price bigint default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_rental_line"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."add_rental_line"(uuid, text, text, numeric, bigint) from public, anon;
-grant execute on function "api"."add_rental_line"(uuid, text, text, numeric, bigint) to authenticated, service_role;
+create or replace function "api"."add_rental_line" (
+  rental_id   uuid,
+  kind        text,
+  description text,
+  quantity    numeric default 1,
+  unit_price  bigint  default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_rental_line"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."close_rental"(rental_id uuid, apply_deposit boolean default true)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_rental"($1, $2) $$;
+revoke execute
+  on function "api"."add_rental_line"(uuid, text, text, numeric, bigint)
+  from public, anon;
+
+grant execute
+  on function "api"."add_rental_line"(uuid, text, text, numeric, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."close_rental" (
+  rental_id     uuid,
+  apply_deposit boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_rental"($1, $2) $$;
+
 revoke execute on function "api"."close_rental"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."close_rental"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."cancel_rental"(rental_id uuid, reason text default null, fee bigint default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_rental"($1, $2, $3) $$;
+create or replace function "api"."cancel_rental" (
+  rental_id uuid,
+  reason    text   default null,
+  fee       bigint default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_rental"($1, $2, $3) $$;
+
 revoke execute on function "api"."cancel_rental"(uuid, text, bigint) from public, anon;
+
 grant execute on function "api"."cancel_rental"(uuid, text, bigint) to authenticated, service_role;
 
-create or replace function "api"."record_rental_payment"(rental_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_rental_payment"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_rental_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "api"."record_rental_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."record_rental_payment" (
+  rental_id uuid,
+  amount    bigint,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_rental_payment"($1, $2, $3, $4) $$;
 
-create or replace function "api"."get_rental"(rental_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_rental"($1) $$;
+revoke execute
+  on function "api"."record_rental_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_rental_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_rental" (
+  rental_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_rental"($1) $$;
+
 revoke execute on function "api"."get_rental"(uuid) from public, anon;
+
 grant execute on function "api"."get_rental"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_rentals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_rentals"($1, $2) $$;
+create or replace function "api"."list_rentals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_rentals"($1, $2) $$;
+
 revoke execute on function "api"."list_rentals"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_rentals"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_rental_lines"(rental_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create or replace function "api"."list_rental_lines" (
+  rental_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare v_row "better_supabase"."rentals"%rowtype;
 begin
   select * into v_row from "better_supabase"."rentals" x where x."id" = list_rental_lines.rental_id;
@@ -2532,64 +3076,100 @@ begin
       'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id"), '[]'::jsonb)
     from "better_supabase"."rental_lines" y where y."rental_id" = v_row."id");
 end; $$;
+
 revoke execute on function "better_supabase"."list_rental_lines"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."list_rental_lines"(uuid) to authenticated, service_role;
 
 -- The periods a rental billed every day, week or month has invoiced, oldest
 -- first.
-create or replace function "better_supabase"."list_rental_periods"(rental_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_rental_lines"($1) $$;
+create or replace function "better_supabase"."list_rental_periods" (
+  rental_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_rental_lines"($1) $$;
+
 revoke execute on function "api"."list_rental_lines"(uuid) from public, anon;
+
 grant execute on function "api"."list_rental_lines"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_rental_periods"(rental_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_rental_periods"($1) $$;
+create or replace function "api"."list_rental_periods" (
+  rental_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_rental_periods"($1) $$;
+
 revoke execute on function "api"."list_rental_periods"(uuid) from public, anon;
+
 grant execute on function "api"."list_rental_periods"(uuid) to authenticated, service_role;
 
-create or replace function "api"."run_rental_billing"(tenant uuid, as_of date default null, pro_forma boolean default false, only_rental uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_rental_billing"($1, $2, $3, $4) $$;
+create or replace function "api"."run_rental_billing" (
+  tenant      uuid,
+  as_of       date    default null,
+  pro_forma   boolean default false,
+  only_rental uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_rental_billing"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."run_rental_billing"(uuid, date, boolean, uuid) from public, anon;
-grant execute on function "api"."run_rental_billing"(uuid, date, boolean, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."run_rental_billing"(uuid, date, boolean, uuid)
+  to authenticated, service_role;
 
 create or replace function "api"."bill_due_rentals"()
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bill_due_rentals"() $$;
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bill_due_rentals"() $$;
+
 revoke execute on function "api"."bill_due_rentals"() from public, anon, authenticated;
+
 grant execute on function "api"."bill_due_rentals"() to service_role;
 
-create or replace function "api"."public_rental_availability"(tenant uuid, asset_id uuid default null, starts_at timestamptz default null, ends_at timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."public_rental_availability"($1, $2, $3, $4) $$;
-revoke execute on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) from public;
-grant execute on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz) to anon, authenticated, service_role;
+create or replace function "api"."public_rental_availability" (
+  tenant    uuid,
+  asset_id  uuid        default null,
+  starts_at timestamptz default null,
+  ends_at   timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."public_rental_availability"($1, $2, $3, $4) $$;
 
-create or replace function "api"."run_rental_due_events"(tenant uuid default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_rental_due_events"($1) $$;
+revoke execute
+  on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz)
+  from public;
+
+grant execute
+  on function "api"."public_rental_availability"(uuid, uuid, timestamptz, timestamptz)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."run_rental_due_events" (
+  tenant uuid default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_rental_due_events"($1) $$;
+
 revoke execute on function "api"."run_rental_due_events"(uuid) from public, anon;
+
 grant execute on function "api"."run_rental_due_events"(uuid) to authenticated, service_role;

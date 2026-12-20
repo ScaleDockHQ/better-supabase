@@ -1,18 +1,20 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:b2ac49d6350f1641943f5b4b12ecc541d70c9a77cd4c150180c294f12f280aaa
+-- @bsb-hash sha256:02291e106e369a171587a15b7d5043e128f9d2d798d44b84bb16834d5a4e5ef6
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-create or replace function "better_supabase"."bsb_valid_bsn"(value text)
-returns boolean
-language sql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bsb_valid_bsn" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
   select case
     when value !~ '^[0-9]{9}$' or value = '000000000' then false
     else (
@@ -21,16 +23,21 @@ as $$
     ) % 11 = 0
   end
 $$;
+
 revoke execute on function "better_supabase"."bsb_valid_bsn"(text) from public, anon;
+
 grant execute on function "better_supabase"."bsb_valid_bsn"(text) to authenticated, service_role;
-create or replace function "better_supabase"."bsb_valid_iban"(value text)
-returns boolean
-language sql
-immutable
-strict
-parallel safe
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."bsb_valid_iban" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  strict
+  parallel safe
+  set search_path = ''
+  as $$
   select case
     when value !~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$' then false
     else (
@@ -39,61 +46,88 @@ as $$
     )::numeric % 97 = 1
   end
 $$;
+
 revoke execute on function "better_supabase"."bsb_valid_iban"(text) from public, anon;
+
 grant execute on function "better_supabase"."bsb_valid_iban"(text) to authenticated, service_role;
+
 -- A sensitive value is returned only when the caller holds the field's
 -- permission, or custom_fields.sensitive.read when the field names none.
 create table "better_supabase"."field_definitions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "entity" text not null,
-  "key" text not null,
-  "label" text not null,
-  "type" text not null,
-  "required" boolean not null default false,
-  "sensitive" boolean not null default false,
-  "permission" text,
-  "encrypted" boolean not null default false,
-  "pack" text,
+  "id"           uuid    primary key default gen_random_uuid(),
+  "tenant_id"    uuid    not null,
+  "entity"       text    not null,
+  "key"          text    not null,
+  "label"        text    not null,
+  "type"         text    not null,
+  "required"     boolean not null default false,
+  "sensitive"    boolean not null default false,
+  "permission"   text,
+  "encrypted"    boolean not null default false,
+  "pack"         text,
   "pack_version" integer,
-  "scope_type" text,
-  "scope_id" text,
-  "rank" text collate "C" not null default 'V',
+  "scope_type"   text,
+  "scope_id"     text,
+  "rank"         text    collate "C" not null default 'V',
   unique ("tenant_id", "entity", "key")
 );
-alter table "better_supabase"."field_definitions" add constraint "bsb_field_definitions_type"
-  check ("type" in ('text', 'number', 'date', 'bool', 'option', 'json', 'email', 'url', 'multi_option', 'user', 'rating', 'currency', 'bsn', 'iban', 'phone_e164'));
-alter table "better_supabase"."field_definitions" enable row level security;
-revoke all on "better_supabase"."field_definitions" from public, anon, authenticated;
-grant select on "better_supabase"."field_definitions" to authenticated;
-grant all on "better_supabase"."field_definitions" to service_role;
-create table "better_supabase"."field_values" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "definition_id" uuid references "better_supabase"."field_definitions" ("id") on delete cascade,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "value_text" text,
-  "value_number" numeric,
-  "value_date" date,
-  "value_bool" boolean,
-  "option_id" uuid,
-  "value_json" jsonb
-  
-);
-alter table "better_supabase"."field_values" enable row level security;
-revoke all on "better_supabase"."field_values" from public, anon, authenticated;
-grant select on "better_supabase"."field_values" to authenticated;
-grant all on "better_supabase"."field_values" to service_role;
-create index field_values_definition_idx on "better_supabase"."field_values" ("definition_id");
-alter table "better_supabase"."field_definitions" add column "archived_at" timestamptz;
 
-create or replace function "better_supabase"."upsert_field_definition"(tenant uuid, entity text, key text, label text, type text, sensitive boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+alter table "better_supabase"."field_definitions"
+  add constraint "bsb_field_definitions_type"
+  check
+    ("type" in ('text', 'number', 'date', 'bool', 'option', 'json', 'email', 'url', 'multi_option',
+    'user', 'rating', 'currency', 'bsn', 'iban', 'phone_e164'));
+
+alter table "better_supabase"."field_definitions"
+  enable row level security;
+
+revoke all on "better_supabase"."field_definitions" from public, anon, authenticated;
+
+grant select on "better_supabase"."field_definitions" to authenticated;
+
+grant all on "better_supabase"."field_definitions" to service_role;
+
+create table "better_supabase"."field_values" (
+  "id"            uuid    primary key default gen_random_uuid(),
+  "tenant_id"     uuid    not null,
+  "definition_id" uuid    references "better_supabase"."field_definitions" ("id") on delete cascade,
+  "subject_type"  text    not null,
+  "subject_id"    text    not null,
+  "value_text"    text,
+  "value_number"  numeric,
+  "value_date"    date,
+  "value_bool"    boolean,
+  "option_id"     uuid,
+  "value_json"    jsonb
+);
+
+alter table "better_supabase"."field_values"
+  enable row level security;
+
+revoke all on "better_supabase"."field_values" from public, anon, authenticated;
+
+grant select on "better_supabase"."field_values" to authenticated;
+
+grant all on "better_supabase"."field_values" to service_role;
+
+create index field_values_definition_idx on "better_supabase"."field_values" ("definition_id");
+
+alter table "better_supabase"."field_definitions"
+  add column "archived_at" timestamptz;
+
+create or replace function "better_supabase"."upsert_field_definition" (
+  tenant    uuid,
+  entity    text,
+  key       text,
+  label     text,
+  type      text,
+  sensitive boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -141,15 +175,27 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean) to authenticated, service_role;
-create or replace function "better_supabase"."get_field_values"(tenant uuid, subject_type text, subject_id text, legal_entity uuid default null)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_field_values" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_values jsonb;
   v_key text;
@@ -193,14 +239,28 @@ begin
   return v_values;
 end;
 $$;
-revoke execute on function "better_supabase"."get_field_values"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."get_field_values"(uuid, text, text, uuid) to authenticated, service_role;
-create or replace function "better_supabase"."set_field_value"(tenant uuid, subject_type text, subject_id text, definition uuid, value text, legal_entity uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."get_field_values"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."get_field_values"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."set_field_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid,
+  value        text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -299,16 +359,25 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_field_value"(uuid, text, text, uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Changes the value of one field value row. The row's subject and field stay.
-create or replace function "better_supabase"."update_field_value"(value_id uuid, value text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_field_value" (
+  value_id uuid,
+  value    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -415,16 +484,22 @@ begin
   return jsonb_build_object('id', update_field_value.value_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_field_value"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_field_value"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_field_value"(uuid, text)
+  to authenticated, service_role;
 
 -- Removes one field value.
-create or replace function "better_supabase"."delete_field_value"(value_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_field_value" (
+  value_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -523,16 +598,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_field_value"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_field_value"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_field_value"(uuid)
+  to authenticated, service_role;
 
 -- Archives a field: it leaves list_field_definitions and upsert_field_definition and set_field_value refuse it. Its values stay and stay readable. Needs the manage key; archiving an archived field returns it unchanged.
-create or replace function "better_supabase"."archive_field_definition"(definition uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_field_definition" (
+  definition uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_archived timestamptz;
@@ -559,16 +640,22 @@ begin
   return jsonb_build_object('id', archive_field_definition.definition, 'archivedAt', v_archived);
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_field_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived field. Needs the manage key; restoring one that is not archived returns it unchanged.
-create or replace function "better_supabase"."restore_field_definition"(definition uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_field_definition" (
+  definition uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_archived timestamptz;
@@ -595,18 +682,24 @@ begin
   return jsonb_build_object('id', restore_field_definition.definition, 'archivedAt', v_archived);
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_field_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- Deletes a field for good with every value stored under it; archive keeps
 -- them. Needs 'custom_fields.manage', which falls back to the manage key.
 
-create or replace function "better_supabase"."purge_field_definition"(definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_field_definition" (
+  definition uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -628,20 +721,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_field_definition"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."purge_field_definition"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."purge_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- The definitions of one entity in display order. Archived fields stay out
 -- unless include_archived is true.
 
-create or replace function "better_supabase"."list_field_definitions"(tenant uuid, entity text, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_field_definitions" (
+  tenant           uuid,
+  entity           text,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', d."id",
     'entity', d."entity",
@@ -664,21 +764,30 @@ as $$
     and (coalesce(list_field_definitions.include_archived, false) or d."archived_at" is null)
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_field_definitions.tenant, 'custom_fields.read'), false))
 $$;
-revoke execute on function "better_supabase"."list_field_definitions"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_field_definitions"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_field_definitions"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_field_definitions"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- One entity's definitions as a keyset page in display order (ADR 1077).
 -- filters is { entity, type (each a value or a list), sensitive (true keeps
 -- sensitive fields), archived (true adds archived fields), search (key,
 -- label), sort (key, label, type${rank === "" ? "" : ", rank"}), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_field_definitions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_field_definitions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_field_definitions.filters, '{}'::jsonb);
@@ -1147,17 +1256,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_field_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_field_definitions"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_field_definitions"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One definition the caller may read, or null.
-create or replace function "better_supabase"."get_field_definition"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_field_definition" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."field_definitions"%rowtype;
 begin
@@ -1186,19 +1301,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_field_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- Scopes a field to one parent record, such as one pipeline or one project, so
 -- it applies only to the records of that parent. Both arguments null makes it
 -- tenant-wide again. The record type must declare the scope type in
 -- blocks.custom-fields.options.scopes.
-create or replace function "better_supabase"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scope_field_definition" (
+  definition uuid,
+  scope_type text,
+  scope_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1235,18 +1358,28 @@ begin
   return jsonb_build_object('id', scope_field_definition.definition);
 end;
 $$;
-revoke execute on function "better_supabase"."scope_field_definition"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."scope_field_definition"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."scope_field_definition"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The definitions that apply to one record: the tenant-wide ones of its type
 -- and the ones scoped to a parent the record belongs to.
-create or replace function "better_supabase"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_subject_field_definitions" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', d."id",
     'entity', d."entity",
@@ -1270,20 +1403,30 @@ as $$
     and (d."scope_type" is null or case list_subject_field_definitions.subject_type when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (list_subject_field_definitions.subject_id)::uuid and ((d."scope_type" = 'pipeline' and s."pipeline_id"::text = d."scope_id"))) else false end)
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_subject_field_definitions.tenant, 'custom_fields.read'), false))
 $$;
-revoke execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_subject_field_definitions"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_subject_field_definitions"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The ids of the records of one type whose custom fields hold the values in
 -- fields ({ <key>: value or list }, every key must match). Sensitive and
 -- encrypted fields never match. A list filters on this instead of reading the
 -- tables, which only the block's functions can.
-create or replace function "better_supabase"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
-returns setof text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_filter_subjects" (
+  tenant       uuid,
+  subject_type text,
+  fields       jsonb
+)
+  returns setof text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_filter_subjects.tenant, 'custom_fields.read'), false)) then
@@ -1308,18 +1451,28 @@ begin
   where m.n = (select count(*) from jsonb_each(field_filter_subjects.fields));
 end;
 $$;
-revoke execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_filter_subjects"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The id of the field a list sorts by, or null when the type has no field with
 -- this key that a list may show: a sensitive or encrypted field is never one.
-create or replace function "better_supabase"."field_sort_definition"(tenant uuid, subject_type text, key text)
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_sort_definition" (
+  tenant       uuid,
+  subject_type text,
+  key          text
+)
+  returns uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -1333,19 +1486,30 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."field_sort_definition"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_sort_definition"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_sort_definition"(uuid, text, text)
+  to authenticated, service_role;
 
 -- One record's value of a field, for a list that sorts by it. It reads one row
 -- through the key of tenant, record type, record id and field, and answers
 -- null for a sensitive or encrypted field or a caller who may not read fields.
-create or replace function "better_supabase"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."field_sort_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select y."value_text" from "better_supabase"."field_values" y
   join "better_supabase"."field_definitions" d on d."id" = y."definition_id"
   where y."tenant_id" = field_sort_value.tenant and y."subject_type" = field_sort_value.subject_type
@@ -1354,16 +1518,25 @@ as $$
     and (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', field_sort_value.tenant, 'custom_fields.read'), false))
   limit 1
 $$;
-revoke execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."field_sort_value"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."field_sort_value"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Sets a field's rank key, from rankBetween over its neighbours' keys.
-create or replace function "better_supabase"."rank_field_definition"(definition uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_field_definition" (
+  definition uuid,
+  rank       text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1387,16 +1560,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_field_definition"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."rank_field_definition"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_field_definition"(uuid, text)
+  to authenticated, service_role;
 
 -- Encrypts a text field and the values it already has. It can't be undone.
-create or replace function "better_supabase"."encrypt_field_definition"(definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."encrypt_field_definition" (
+  definition uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_type text;
@@ -1427,18 +1606,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."encrypt_field_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."encrypt_field_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."encrypt_field_definition"(uuid)
+  to authenticated, service_role;
 
 -- Installs a field pack (apiVersion 1): { key, version, subjects: { <type>:
 -- [{ key, label, type, required?, sensitive?, permission? }] } }. A definition
 -- is matched by (pack, key), so a second install changes nothing.
-create or replace function "better_supabase"."install_field_pack"(tenant uuid, pack jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."install_field_pack" (
+  tenant uuid,
+  pack   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := install_field_pack.pack ->> 'key';
@@ -1547,18 +1733,26 @@ begin
   return jsonb_build_object('pack', v_key, 'version', v_version, 'created', v_created, 'updated', v_updated, 'unchanged', v_unchanged);
 end;
 $$;
+
 revoke execute on function "better_supabase"."install_field_pack"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."install_field_pack"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."install_field_pack"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The import target of the field_value entity (ADR 0156). A subject is named by
 -- its external key in the run's source, so the value follows the record the
 -- import record map holds.
-create or replace function "better_supabase"."import_field_value"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_field_value" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := (import_field_value.item ->> 'tenant')::uuid;
@@ -1634,37 +1828,64 @@ begin
   return jsonb_build_object('subjectId', v_row::text, 'subjectType', 'field_value');
 end;
 $$;
-revoke execute on function "better_supabase"."import_field_value"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_field_value"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_field_value"(uuid, jsonb, text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."field_definitions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."field_definitions"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."field_definitions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."field_definitions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."field_definitions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."field_definitions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."field_definitions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."field_definitions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."field_values" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."field_values"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "better_supabase"."field_values" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."field_values"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."field_values" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."field_values"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."field_values"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
@@ -1672,215 +1893,370 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
 create index "field_values_tenant_idx" on "better_supabase"."field_values" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.field_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"field_definition","event_prefix":"field_definition","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.field_definitions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"field_definition","event_prefix":"field_definition","archive_column":"archived_at"}');
 
 -- blocks.custom-fields.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."bsb_valid_bsn"(value text)
-returns boolean
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bsb_valid_bsn"($1) $$;
+create or replace function "api"."bsb_valid_bsn" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bsb_valid_bsn"($1) $$;
+
 revoke execute on function "api"."bsb_valid_bsn"(text) from public, anon;
+
 grant execute on function "api"."bsb_valid_bsn"(text) to authenticated, service_role;
 
-create or replace function "api"."bsb_valid_iban"(value text)
-returns boolean
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bsb_valid_iban"($1) $$;
+create or replace function "api"."bsb_valid_iban" (
+  value text
+)
+  returns boolean
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bsb_valid_iban"($1) $$;
+
 revoke execute on function "api"."bsb_valid_iban"(text) from public, anon;
+
 grant execute on function "api"."bsb_valid_iban"(text) to authenticated, service_role;
 
-create or replace function "api"."upsert_field_definition"(tenant uuid, entity text, key text, label text, type text, sensitive boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_field_definition"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_field_definition"(uuid, text, text, text, text, boolean) from public, anon;
-grant execute on function "api"."upsert_field_definition"(uuid, text, text, text, text, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_field_definition" (
+  tenant    uuid,
+  entity    text,
+  key       text,
+  label     text,
+  type      text,
+  sensitive boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_field_definition"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."get_field_values"(tenant uuid, subject_type text, subject_id text, legal_entity uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_field_values"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_field_definition"(uuid, text, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."get_field_values" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_field_values"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."get_field_values"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."get_field_values"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_field_value"(tenant uuid, subject_type text, subject_id text, definition uuid, value text, legal_entity uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_field_value"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_field_value"(uuid, text, text, uuid, text, uuid) from public, anon;
-grant execute on function "api"."set_field_value"(uuid, text, text, uuid, text, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."get_field_values"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."update_field_value"(value_id uuid, value text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_field_value"($1, $2) $$;
+create or replace function "api"."set_field_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid,
+  value        text,
+  legal_entity uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_field_value"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."set_field_value"(uuid, text, text, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."set_field_value"(uuid, text, text, uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."update_field_value" (
+  value_id uuid,
+  value    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_field_value"($1, $2) $$;
+
 revoke execute on function "api"."update_field_value"(uuid, text) from public, anon;
+
 grant execute on function "api"."update_field_value"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_field_value"(value_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_field_value"($1) $$;
+create or replace function "api"."delete_field_value" (
+  value_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_field_value"($1) $$;
+
 revoke execute on function "api"."delete_field_value"(uuid) from public, anon;
+
 grant execute on function "api"."delete_field_value"(uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_field_definition"(definition uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_field_definition"($1) $$;
+create or replace function "api"."archive_field_definition" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_field_definition"($1) $$;
+
 revoke execute on function "api"."archive_field_definition"(uuid) from public, anon;
+
 grant execute on function "api"."archive_field_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_field_definition"(definition uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_field_definition"($1) $$;
+create or replace function "api"."restore_field_definition" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_field_definition"($1) $$;
+
 revoke execute on function "api"."restore_field_definition"(uuid) from public, anon;
+
 grant execute on function "api"."restore_field_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_field_definition"(definition uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_field_definition"($1) $$;
+create or replace function "api"."purge_field_definition" (
+  definition uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_field_definition"($1) $$;
+
 revoke execute on function "api"."purge_field_definition"(uuid) from public, anon;
+
 grant execute on function "api"."purge_field_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_field_definitions"(tenant uuid, entity text, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_field_definitions"($1, $2, $3) $$;
-revoke execute on function "api"."list_field_definitions"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."list_field_definitions"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."list_field_definitions" (
+  tenant           uuid,
+  entity           text,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_field_definitions"($1, $2, $3) $$;
 
-create or replace function "api"."page_field_definitions"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_field_definitions"($1, $2) $$;
+revoke execute on function "api"."list_field_definitions"(uuid, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_field_definitions"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_field_definitions" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_field_definitions"($1, $2) $$;
+
 revoke execute on function "api"."page_field_definitions"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_field_definitions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_field_definition"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_field_definition"($1) $$;
+create or replace function "api"."get_field_definition" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_field_definition"($1) $$;
+
 revoke execute on function "api"."get_field_definition"(uuid) from public, anon;
+
 grant execute on function "api"."get_field_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."scope_field_definition"(definition uuid, scope_type text, scope_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."scope_field_definition"($1, $2, $3) $$;
+create or replace function "api"."scope_field_definition" (
+  definition uuid,
+  scope_type text,
+  scope_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."scope_field_definition"($1, $2, $3) $$;
+
 revoke execute on function "api"."scope_field_definition"(uuid, text, text) from public, anon;
-grant execute on function "api"."scope_field_definition"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_subject_field_definitions"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_subject_field_definitions"($1, $2, $3) $$;
-revoke execute on function "api"."list_subject_field_definitions"(uuid, text, text) from public, anon;
-grant execute on function "api"."list_subject_field_definitions"(uuid, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."scope_field_definition"(uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."field_filter_subjects"(tenant uuid, subject_type text, fields jsonb)
-returns setof text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."field_filter_subjects"($1, $2, $3) $$;
+create or replace function "api"."list_subject_field_definitions" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_subject_field_definitions"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."list_subject_field_definitions"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_subject_field_definitions"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."field_filter_subjects" (
+  tenant       uuid,
+  subject_type text,
+  fields       jsonb
+)
+  returns setof text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."field_filter_subjects"($1, $2, $3) $$;
+
 revoke execute on function "api"."field_filter_subjects"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."field_filter_subjects"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."field_sort_definition"(tenant uuid, subject_type text, key text)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."field_sort_definition"($1, $2, $3) $$;
+grant execute
+  on function "api"."field_filter_subjects"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."field_sort_definition" (
+  tenant       uuid,
+  subject_type text,
+  key          text
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."field_sort_definition"($1, $2, $3) $$;
+
 revoke execute on function "api"."field_sort_definition"(uuid, text, text) from public, anon;
-grant execute on function "api"."field_sort_definition"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."field_sort_value"(tenant uuid, subject_type text, subject_id text, definition uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."field_sort_value"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."field_sort_definition"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."field_sort_value" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  definition   uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."field_sort_value"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."field_sort_value"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."field_sort_value"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."rank_field_definition"(definition uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_field_definition"($1, $2) $$;
+grant execute
+  on function "api"."field_sort_value"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."rank_field_definition" (
+  definition uuid,
+  rank       text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_field_definition"($1, $2) $$;
+
 revoke execute on function "api"."rank_field_definition"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_field_definition"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."encrypt_field_definition"(definition uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."encrypt_field_definition"($1) $$;
+create or replace function "api"."encrypt_field_definition" (
+  definition uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."encrypt_field_definition"($1) $$;
+
 revoke execute on function "api"."encrypt_field_definition"(uuid) from public, anon;
+
 grant execute on function "api"."encrypt_field_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."install_field_pack"(tenant uuid, pack jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."install_field_pack"($1, $2) $$;
+create or replace function "api"."install_field_pack" (
+  tenant uuid,
+  pack   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."install_field_pack"($1, $2) $$;
+
 revoke execute on function "api"."install_field_pack"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."install_field_pack"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."import_field_value"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_field_value"($1, $2, $3) $$;
-revoke execute on function "api"."import_field_value"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_field_value" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_field_value"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_field_value"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_field_value"(uuid, jsonb, text) to service_role;

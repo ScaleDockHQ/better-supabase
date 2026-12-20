@@ -1,0 +1,75 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:0d4e56693e34d7ffc62666e620f7c34706c32a1a0bdb5ac1ecf4bd959b400b15",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:bee12f1c7d8892ff60255d6b3bd819e95159d8fa6357d44faf81513a6b4bee4d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:2780896740ca27daaaaca720f906f5c7ddcb9a883e14fb868785da8e6ffbe9c3",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:620b08978d7eba83c3449c687e8fdcb11bdf9f792860b3af8e8cb08cedc193cf",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:625e0d82563c78e1df781983fa3eb090dcb632b750208bf8612dfe64d3183aa0",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:75bc9b7fe134a1e49cb18915097d2569e34004f6efee9d2e7286cd336caa9667",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_000_prelude.sql",
+      "hash": "sha256:b2ca55e513b8f1fc1d1bed904509ae3216a08c983e31c425d06a33f7f33dd8a1",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:5ec7e578cbadfdbda48d88f6c8d7323124441fec65c43784c6a8cc37c09c6dd8",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:50597c9e7a3f77d26df05f2b11bbaec540beea2a67a9c64ce10125819eabd65a",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:a5b7b404ad4e70b2414eff9876edc8cfa26f41db001b28130ce3bfa511150213",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:f211d500b8b9073c83fa1750bdfdc9b778f0a94dc088b4b6f31d7a21180121ec",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_022_profiles.sql",
+      "hash": "sha256:2c77279584fff2ca2f0e2f7d2c6dde06f6e4e5138d8b5e838df1bfe8c820e6ce",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:b92f2f7a09f4d013f8d2408810f2e117608726e69d956b5d78161c5f333cdb9d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_999_unscoped.sql",
+      "hash": "sha256:094261216178e80da1172c5c62f1f57fe8513e8f6d03501bb7072e8dc9a34e89",
+      "task": "sql"
+    }
+  ]
+}

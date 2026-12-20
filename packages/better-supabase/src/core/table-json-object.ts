@@ -80,16 +80,7 @@ function scalarJsonSchema(kind: ScalarField): JsonSchema {
   }
 }
 
-function columnJsonSchema(
-  base: JsonSchema,
-  field: Pick<FieldSpec, "array" | "nullable">,
-): JsonSchema {
-  const schema = field.array ? { type: "array", items: base } : base;
-
-  if (!field.nullable) {
-    return schema;
-  }
-
+function withNullable(schema: JsonSchema): JsonSchema {
   if (Object.keys(schema).length === 0) {
     return schema;
   }
@@ -105,6 +96,18 @@ function columnJsonSchema(
     : { anyOf: [schema, { type: "null" }] };
 }
 
+function columnJsonSchema(
+  base: JsonSchema,
+  field: Pick<FieldSpec, "array" | "nullable" | "elementNotNull">,
+): JsonSchema {
+  const item =
+    field.array && field.elementNotNull === false ? withNullable(base) : base;
+
+  const schema = field.array ? { type: "array", items: item } : base;
+
+  return field.nullable ? withNullable(schema) : schema;
+}
+
 const BOUND_KEYS = [
   "minimum",
   "exclusiveMinimum",
@@ -117,8 +120,13 @@ const BOUND_KEYS = [
 function propertySchema(field: FieldSpec, base: JsonSchema): JsonSchema {
   const bounds: JsonSchema = {};
 
+  const source =
+    field.array && field.elementBounds !== undefined
+      ? field.elementBounds
+      : field;
+
   for (const key of BOUND_KEYS) {
-    const value = field[key];
+    const value = source[key];
 
     if (value !== undefined) {
       bounds[key] = value;

@@ -26889,6 +26889,249 @@ export const PRESET_CATALOG: PresetCatalog = {
               "additionalProperties": false
             },
             "export": "contractChangesSchema"
+          },
+          "output": {
+            "title": "Contract",
+            "fields": {
+              "id": {
+                "kind": "uuid"
+              },
+              "organizationId": {
+                "kind": "uuid"
+              },
+              "title": {
+                "kind": "string"
+              },
+              "description": {
+                "kind": "string",
+                "optional": true
+              },
+              "counterparty": {
+                "kind": "custom",
+                "optional": true,
+                "description": "The counterparty, a registered subject: `{ type, id }`."
+              },
+              "ownerId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "draft",
+                  "in_review",
+                  "out_for_signature",
+                  "active",
+                  "expired",
+                  "terminated"
+                ]
+              },
+              "value": {
+                "kind": "custom",
+                "optional": true
+              },
+              "startsOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "endsOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "autoRenew": {
+                "kind": "boolean"
+              },
+              "renewalMonths": {
+                "kind": "integer"
+              },
+              "noticeDays": {
+                "kind": "integer"
+              },
+              "noticeDeadline": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "renewedCount": {
+                "kind": "integer"
+              },
+              "signatureRequestId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "signedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "terminatedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "terminationReason": {
+                "kind": "string",
+                "optional": true
+              },
+              "createdBy": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "createdAt": {
+                "kind": "instant"
+              },
+              "updatedAt": {
+                "kind": "instant"
+              },
+              "fields": {
+                "kind": "json",
+                "description": "The extra columns, keyed by database name."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "Contract",
+              "description": "Public contract payload.",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "organizationId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "counterparty": {
+                  "title": "RecordRef",
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The counterparty, a registered subject: `{ type, id }`."
+                },
+                "ownerId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "in_review",
+                    "out_for_signature",
+                    "active",
+                    "expired",
+                    "terminated"
+                  ]
+                },
+                "value": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "startsOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "endsOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "autoRenew": {
+                  "type": "boolean"
+                },
+                "renewalMonths": {
+                  "type": "integer"
+                },
+                "noticeDays": {
+                  "type": "integer"
+                },
+                "noticeDeadline": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "renewedCount": {
+                  "type": "integer"
+                },
+                "signatureRequestId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "signedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "terminatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "terminationReason": {
+                  "type": "string"
+                },
+                "createdBy": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "fields": {
+                  "description": "The extra columns, keyed by database name."
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "title",
+                "status",
+                "autoRenew",
+                "renewalMonths",
+                "noticeDays",
+                "renewedCount",
+                "createdAt",
+                "updatedAt",
+                "fields"
+              ],
+              "additionalProperties": false
+            },
+            "export": "contractOutputSchema"
           }
         },
         "contract_obligation": {
@@ -27607,6 +27850,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "IncidentOpenedEventData"
         },
         {
+          "name": "IncidentOutput",
+          "fields": true
+        },
+        {
           "name": "IncidentProfileUpdatedEventData"
         },
         {
@@ -27837,6 +28084,353 @@ export const PRESET_CATALOG: PresetCatalog = {
               "additionalProperties": false
             },
             "export": "incidentChangesSchema"
+          },
+          "output": {
+            "title": "Incident",
+            "fields": {
+              "id": {
+                "kind": "uuid"
+              },
+              "organizationId": {
+                "kind": "uuid"
+              },
+              "title": {
+                "kind": "string"
+              },
+              "description": {
+                "kind": "string",
+                "optional": true
+              },
+              "severity": {
+                "kind": "enum",
+                "values": [
+                  "sev1",
+                  "sev2",
+                  "sev3",
+                  "sev4"
+                ]
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "investigating",
+                  "identified",
+                  "monitoring",
+                  "resolved"
+                ]
+              },
+              "public": {
+                "kind": "boolean"
+              },
+              "commanderId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "startedAt": {
+                "kind": "instant"
+              },
+              "resolvedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "createdBy": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "createdAt": {
+                "kind": "instant"
+              },
+              "updatedAt": {
+                "kind": "instant"
+              },
+              "impacts": {
+                "kind": "custom",
+                "array": true
+              },
+              "fields": {
+                "kind": "json",
+                "description": "The extra columns, keyed by database name."
+              },
+              "updates": {
+                "kind": "custom",
+                "array": true,
+                "optional": true
+              },
+              "postmortem": {
+                "kind": "custom",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "Incident",
+              "description": "Public incident payload.",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "organizationId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "sev1",
+                    "sev2",
+                    "sev3",
+                    "sev4"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "investigating",
+                    "identified",
+                    "monitoring",
+                    "resolved"
+                  ]
+                },
+                "public": {
+                  "type": "boolean"
+                },
+                "commanderId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "resolvedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "createdBy": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "impacts": {
+                  "type": "array",
+                  "items": {
+                    "title": "IncidentImpact",
+                    "type": "object",
+                    "properties": {
+                      "componentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "impact": {
+                        "type": "string",
+                        "enum": [
+                          "maintenance",
+                          "degraded",
+                          "partial_outage",
+                          "major_outage"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "componentId",
+                      "name",
+                      "impact"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "fields": {
+                  "description": "The extra columns, keyed by database name."
+                },
+                "updates": {
+                  "type": "array",
+                  "items": {
+                    "title": "IncidentUpdate",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "incidentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "investigating",
+                          "identified",
+                          "monitoring",
+                          "resolved"
+                        ]
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "public": {
+                        "type": "boolean"
+                      },
+                      "authorId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "incidentId",
+                      "status",
+                      "body",
+                      "public",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "postmortem": {
+                  "title": "Postmortem",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "incidentId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "impact": {
+                      "type": "string"
+                    },
+                    "rootCause": {
+                      "type": "string"
+                    },
+                    "resolution": {
+                      "type": "string"
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "title": "PostmortemAction",
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "postmortemId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "dueAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "closedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "postmortemId",
+                          "taskId",
+                          "title",
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "draft",
+                        "published"
+                      ]
+                    },
+                    "publishedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "authorId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "incidentId",
+                    "actions",
+                    "status",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "organizationId",
+                "title",
+                "severity",
+                "status",
+                "public",
+                "startedAt",
+                "createdAt",
+                "updatedAt",
+                "impacts",
+                "fields"
+              ],
+              "additionalProperties": false
+            },
+            "export": "incidentOutputSchema"
           }
         },
         "status_component": {

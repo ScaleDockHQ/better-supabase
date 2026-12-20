@@ -1,20 +1,24 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:50e93fc869eeb753d669cbde39e18fb3ca92fba7ba8a18919766b3164f2128df
+-- @bsb-hash sha256:da303d6f0d065920c0cf6ee7c93c84994a4624bbc5f0c211ce3687ebae5edbf0
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.recurrence_rules is the app's table, and it has every column this block needs.
-alter table "large_app"."recurrence_rules" enable row level security;
+alter table "large_app"."recurrence_rules"
+  enable row level security;
+
 grant select on "large_app"."recurrence_rules" to authenticated;
+
 grant all on "large_app"."recurrence_rules" to service_role;
+
 -- A rule's time zone is an IANA name and its RRULE is normalized on write.
 create or replace function "better_supabase"."normalize_recurrence_rule"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = new."tzid") then
     raise exception 'tzid must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'REMINDER_TIME_ZONE_INVALID';
@@ -25,28 +29,56 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."normalize_recurrence_rule"() from public, anon, authenticated;
-create trigger "bsb_recurrence_rule_normalize" before insert or update on "large_app"."recurrence_rules"
-  for each row execute function "better_supabase"."normalize_recurrence_rule"();
-create index if not exists "recurrence_rules_subject_idx" on "large_app"."recurrence_rules" ("subject_type", "subject_id");
+
+revoke execute
+  on function "better_supabase"."normalize_recurrence_rule"()
+  from public, anon, authenticated;
+
+create trigger "bsb_recurrence_rule_normalize"
+  before insert or update on "large_app"."recurrence_rules"
+  for each row
+  execute function "better_supabase"."normalize_recurrence_rule"();
+
+create index if not exists "recurrence_rules_subject_idx"
+  on "large_app"."recurrence_rules" ("subject_type", "subject_id");
+
 -- large_app.reminders is the app's table, and it has every column this block needs.
-alter table "large_app"."reminders" add column if not exists "remind_at" timestamptz;
-alter table "large_app"."reminders" enable row level security;
+alter table "large_app"."reminders"
+  add column if not exists "remind_at" timestamptz;
+
+alter table "large_app"."reminders"
+  enable row level security;
+
 grant select on "large_app"."reminders" to authenticated;
+
 grant all on "large_app"."reminders" to service_role;
-create index if not exists "reminders_subject_idx" on "large_app"."reminders" ("subject_type", "subject_id");
+
+create index if not exists "reminders_subject_idx"
+  on "large_app"."reminders" ("subject_type", "subject_id");
+
 create index if not exists "reminders_tenant_idx" on "large_app"."reminders" ("tenant_id");
+
 create index if not exists "reminders_user_idx" on "large_app"."reminders" ("tenant_id", "user_id");
+
 -- A negative offset fires after the occurrence; a year either way bounds it.
 -- large_app.reminder_deliveries is the app's table, and it has every column this block needs.
-alter table "large_app"."reminder_deliveries" enable row level security;
+alter table "large_app"."reminder_deliveries"
+  enable row level security;
+
 grant all on "large_app"."reminder_deliveries" to service_role;
-create or replace function "better_supabase"."upsert_reminder"(tenant uuid, subject_type text, subject_id text, offset_minutes integer, remind_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."upsert_reminder" (
+  tenant         uuid,
+  subject_type   text,
+  subject_id     text,
+  offset_minutes integer,
+  remind_at      timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -75,18 +107,28 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_reminder"(uuid, text, text, integer, timestamptz)
+  to authenticated, service_role;
 
 -- The caller's reminders on one subject, or on every subject when both are
 -- null, the earliest first.
-create or replace function "better_supabase"."list_my_reminders"(tenant uuid, subject_type text default null, subject_id text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_my_reminders" (
+  tenant       uuid,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_my_reminders.tenant, 'reminders.manage'), false)) then
     raise exception 'not allowed to manage reminders' using errcode = '42501', hint = 'REMINDER_FORBIDDEN';
@@ -110,20 +152,27 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_my_reminders"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."list_my_reminders"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_my_reminders"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The caller's reminders in the tenant as a keyset page, the earliest before
 -- the occurrence first (ADR 1077). filters is { subjectType, subjectId, method
 -- (each a value or a list), sort (offsetMinutes, subjectType), direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_my_reminders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_my_reminders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_my_reminders.filters, '{}'::jsonb);
@@ -339,35 +388,45 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_my_reminders"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_my_reminders"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_my_reminders"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One of the caller's reminders, or null.
-create or replace function "better_supabase"."get_my_reminder"(reminder uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_my_reminder" (
+  reminder uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', r."id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'method', r."method", 'offsetMinutes', r."offset_minutes", 'remindAt', r."remind_at")
   from "large_app"."reminders" r
   where r."id" = get_my_reminder.reminder
     and r."user_id" = auth.uid()
     and coalesce(better_supabase.can('tenant', r."tenant_id", 'reminders.manage'), false);
 $$;
+
 revoke execute on function "better_supabase"."get_my_reminder"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_my_reminder"(uuid) to authenticated, service_role;
 
 -- Removes one of the caller's reminders, with its delivery history. Reminders
 -- have no read policy: like get_my_reminder, a caller sees their own reminder
 -- only while they may manage reminders in its organization.
-create or replace function "better_supabase"."delete_reminder"(reminder uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_reminder" (
+  reminder uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -388,15 +447,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_reminder"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_reminder"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."mark_reminder_sent"(reminder uuid, occurrence_at timestamptz)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_reminder_sent" (
+  reminder      uuid,
+  occurrence_at timestamptz
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -421,29 +485,33 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."mark_reminder_sent"(uuid, timestamptz) to service_role;
 
 -- Every reminder's schedule: its subject's rule, its own time, or the
 -- subject's `at` column. Delivery dedupes on (reminder, occurrence).
 
 create function "better_supabase"."list_reminder_schedule"()
-returns table (
-  reminder uuid,
-  dtstart timestamptz,
-  tzid text,
-  rrule text,
-  offset_minutes integer,
-  tenant uuid,
-  subject_type text,
-  subject_id text,
-  user_id uuid
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    reminder       uuid,
+    dtstart        timestamptz,
+    tzid           text,
+    rrule          text,
+    offset_minutes integer,
+    tenant         uuid,
+    subject_type   text,
+    subject_id     text,
+    user_id        uuid
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select r."id",
     u."dtstart",
     u."tzid",
@@ -466,35 +534,62 @@ as $$
   from "large_app"."reminders" r
   where r."remind_at" is not null;
 $$;
-revoke execute on function "better_supabase"."list_reminder_schedule"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_reminder_schedule"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_reminder_schedule"() to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."recurrence_rules" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."recurrence_rules"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "large_app"."recurrence_rules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."recurrence_rules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."recurrence_rules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."recurrence_rules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."recurrence_rules" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."recurrence_rules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "large_app"."reminders" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "large_app"."reminders"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "large_app"."reminders" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."reminders"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."reminders" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."reminders"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."reminders" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."reminders"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

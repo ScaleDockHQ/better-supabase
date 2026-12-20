@@ -1,6 +1,6 @@
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:358c2e62ca6f8d40d6ade96dc3a92214a059cb73313bd29beedc02e079a8fe30
+-- @bsb-hash sha256:ff0e340023a954c70e1026fd8e0a941a633d7a79fa75b478347bfa03665216fc
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,54 +10,82 @@ create extension if not exists pgcrypto with schema extensions;
 -- People waiting for access. join_waitlist() adds them; staff approve or
 -- reject; the before-user-created hook lets approved addresses sign up.
 create table "better_supabase"."waitlist_entries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "email" text not null unique constraint bsb_waitlist_entries_email_check check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
-  "status" text not null default 'waiting' constraint bsb_waitlist_entries_status_check check ("status" in ('waiting', 'approved', 'rejected', 'joined')),
-  "position" bigint generated always as identity,
-  "referrer" text constraint bsb_waitlist_entries_referrer_check check (length("referrer") <= 200),
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_waitlist_entries_metadata_check check (jsonb_typeof("metadata") = 'object' and pg_column_size("metadata") <= 4096),
-  "user_id" uuid references auth.users (id) on delete set null,
-  "decided_by" uuid references auth.users (id) on delete set null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "email"      text        not null unique constraint bsb_waitlist_entries_email_check
+    check ("email" = lower("email") and "email" ~ '^[^@[:space:]]+@[^@[:space:]]+$'),
+  "status"     text        not null default 'waiting' constraint bsb_waitlist_entries_status_check
+    check ("status" in ('waiting', 'approved', 'rejected', 'joined')),
+  "position"   bigint      generated always as identity,
+  "referrer"   text        constraint bsb_waitlist_entries_referrer_check
+    check (length("referrer") <= 200),
+  "metadata"   jsonb       not null default '{}'::jsonb
+    constraint bsb_waitlist_entries_metadata_check
+    check (jsonb_typeof("metadata") = 'object' and pg_column_size("metadata") <= 4096),
+  "user_id"    uuid        references auth.users (id) on delete set null,
+  "decided_by" uuid        references auth.users (id) on delete set null,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
-create index waitlist_entries_status_idx on "better_supabase"."waitlist_entries" ("status", "position");
+
+create index waitlist_entries_status_idx
+  on "better_supabase"."waitlist_entries" ("status", "position");
+
 create index waitlist_entries_user_idx on "better_supabase"."waitlist_entries" ("user_id");
+
 create index waitlist_entries_decided_by_idx on "better_supabase"."waitlist_entries" ("decided_by");
-alter table "better_supabase"."waitlist_entries" enable row level security;
+
+alter table "better_supabase"."waitlist_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."waitlist_entries" from public, anon, authenticated;
+
 grant all on "better_supabase"."waitlist_entries" to service_role;
 
 -- Invite codes, stored as the SHA-256 of the upper-cased code. One with an
 -- organization also adds the user to it with role (or defaultRole).
 create table "better_supabase"."invite_codes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "code_hash" text not null unique,
-  "prefix" text not null,
-  "max_uses" integer constraint bsb_invite_codes_max_uses_check check ("max_uses" > 0),
-  "uses" integer not null default 0 constraint bsb_invite_codes_uses_check check ("uses" >= 0),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "code_hash"  text        not null unique,
+  "prefix"     text        not null,
+  "max_uses"   integer     constraint bsb_invite_codes_max_uses_check check ("max_uses" > 0),
+  "uses"       integer     not null default 0 constraint bsb_invite_codes_uses_check
+    check ("uses" >= 0),
   "expires_at" timestamptz,
-  "tenant_id" uuid,
-  "role" text constraint bsb_invite_codes_check check ("role" is null or "tenant_id" is not null),
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
+  "tenant_id"  uuid,
+  "role"       text        constraint bsb_invite_codes_check check ("role" is null or "tenant_id" is
+    not null),
+  "created_by" uuid        references auth.users (id) on delete set null default auth.uid(),
   "created_at" timestamptz not null default now(),
   "revoked_at" timestamptz
 );
+
 create index invite_codes_tenant_idx on "better_supabase"."invite_codes" ("tenant_id");
+
 create index invite_codes_created_by_idx on "better_supabase"."invite_codes" ("created_by");
-alter table "better_supabase"."invite_codes" enable row level security;
+
+alter table "better_supabase"."invite_codes"
+  enable row level security;
+
 revoke all on "better_supabase"."invite_codes" from public, anon, authenticated;
+
 grant all on "better_supabase"."invite_codes" to service_role;
 
 create table "better_supabase"."invite_code_redemptions" (
-  "code_id" uuid not null references "better_supabase"."invite_codes" ("id") on delete cascade,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
+  "code_id"     uuid        not null references "better_supabase"."invite_codes" ("id")
+    on delete cascade,
+  "user_id"     uuid        not null references auth.users (id) on delete cascade,
   "redeemed_at" timestamptz not null default now(),
   primary key ("code_id", "user_id")
 );
-create index invite_code_redemptions_user_idx on "better_supabase"."invite_code_redemptions" ("user_id");
-alter table "better_supabase"."invite_code_redemptions" enable row level security;
+
+create index invite_code_redemptions_user_idx
+  on "better_supabase"."invite_code_redemptions" ("user_id");
+
+alter table "better_supabase"."invite_code_redemptions"
+  enable row level security;
+
 revoke all on "better_supabase"."invite_code_redemptions" from public, anon, authenticated;
+
 grant all on "better_supabase"."invite_code_redemptions" to service_role;
 
 -- { position, status } for an address; adding it again changes nothing.
@@ -67,12 +95,16 @@ grant all on "better_supabase"."invite_code_redemptions" to service_role;
 -- whether someone was approved or signed up. fields: the extra columns
 -- (columns your schema files add), written only on a new entry.
 
-create or replace function "better_supabase"."join_waitlist"(email text, referrer text default null, metadata jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."join_waitlist" (
+  email    text,
+  referrer text  default null,
+  metadata jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_email text := lower(trim(join_waitlist.email));
@@ -107,13 +139,17 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_waitlist"(status text default 'waiting', page_size integer default 50, after_position bigint default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_waitlist" (
+  status         text    default 'waiting',
+  page_size      integer default 50,
+  after_position bigint  default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('waitlist.manage'), false))) then
     raise exception 'You may not manage the waitlist' using errcode = '42501', hint = 'WAITLIST_FORBIDDEN';
@@ -133,12 +169,15 @@ $$;
 
 -- Approves or rejects an entry. Approving emits waitlist_entry.approved, for the
 -- email that says they can sign up.
-create or replace function "better_supabase"."decide_waitlist_entry"(id uuid, approve boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_waitlist_entry" (
+  id      uuid,
+  approve boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."waitlist_entries";
 begin
@@ -187,12 +226,18 @@ $$;
 
 -- Creates an invite code: platform staff for any, inviters (members.invite)
 -- for their organization's. The app generates the code; only its hash is kept.
-create or replace function "better_supabase"."create_invite_code"(code text, max_uses integer default 1, expires_at timestamptz default null, tenant uuid default null, role text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_invite_code" (
+  code       text,
+  max_uses   integer     default 1,
+  expires_at timestamptz default null,
+  tenant     uuid        default null,
+  role       text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."invite_codes";
 begin
@@ -239,13 +284,15 @@ exception when unique_violation then
 end;
 $$;
 
-create or replace function "better_supabase"."list_invite_codes"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_invite_codes" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('waitlist.manage'), false))) or (list_invite_codes.tenant is not null and coalesce(better_supabase.can('tenant', list_invite_codes.tenant, 'waitlist.invite'), false))) then
     raise exception 'You may not see these invite codes' using errcode = '42501', hint = 'WAITLIST_FORBIDDEN';
@@ -258,12 +305,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."revoke_invite_code"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_invite_code" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_code "better_supabase"."invite_codes";
@@ -302,13 +351,16 @@ $$;
 
 -- Whether an address may sign up: approved on the waitlist, or carrying a
 -- usable code. For the before-user-created hook; it consumes nothing.
-create or replace function "better_supabase"."waitlist_admit"(email text, code text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."waitlist_admit" (
+  email text,
+  code  text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."waitlist_entries" x
@@ -330,12 +382,15 @@ $$;
 -- Uses one code for member: counts it, and adds them to its organization.
 -- { organizationId, role }, role null when they were a member already; or
 -- raises WAITLIST_CODE_INVALID.
-create or replace function "better_supabase"."redeem_for"(code text, member uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."redeem_for" (
+  code   text,
+  member uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_code "better_supabase"."invite_codes";
   v_role text;
@@ -380,12 +435,14 @@ end;
 $$;
 
 -- For a signed-in user, e.g. a code that joins an organization.
-create or replace function "better_supabase"."redeem_invite_code"(code text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."redeem_invite_code" (
+  code text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null then
     raise exception 'Sign in first' using errcode = '42501', hint = 'WAITLIST_FORBIDDEN';
@@ -397,11 +454,11 @@ $$;
 -- On sign-up: marks the waitlist entry joined and redeems the code the
 -- client passed in user metadata (invite_code), then drops it from the metadata.
 create or replace function "better_supabase"."waitlist_on_auth_user"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_code text := new.raw_user_meta_data ->> 'invite_code';
 begin
@@ -421,114 +478,223 @@ exception when others then
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."waitlist_on_auth_user"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."waitlist_on_auth_user"()
+  from public, anon, authenticated;
 
 revoke execute on function "better_supabase"."join_waitlist"(text, text, jsonb) from public;
-revoke execute on function "better_supabase"."list_waitlist"(text, integer, bigint) from public, anon;
-revoke execute on function "better_supabase"."decide_waitlist_entry"(uuid, boolean) from public, anon;
-revoke execute on function "better_supabase"."create_invite_code"(text, integer, timestamptz, uuid, text) from public, anon;
+
+revoke execute
+  on function "better_supabase"."list_waitlist"(text, integer, bigint)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."decide_waitlist_entry"(uuid, boolean)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."create_invite_code"(text, integer, timestamptz, uuid, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."list_invite_codes"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."revoke_invite_code"(uuid) from public, anon;
-revoke execute on function "better_supabase"."waitlist_admit"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."redeem_for"(text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."waitlist_admit"(text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."redeem_for"(text, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."redeem_invite_code"(text) from public, anon;
-grant execute on function "better_supabase"."join_waitlist"(text, text, jsonb) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."list_waitlist"(text, integer, bigint) to authenticated, service_role;
-grant execute on function "better_supabase"."decide_waitlist_entry"(uuid, boolean) to authenticated, service_role;
-grant execute on function "better_supabase"."create_invite_code"(text, integer, timestamptz, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."join_waitlist"(text, text, jsonb)
+  to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_waitlist"(text, integer, bigint)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decide_waitlist_entry"(uuid, boolean)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_invite_code"(text, integer, timestamptz, uuid, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."list_invite_codes"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."revoke_invite_code"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."waitlist_admit"(text, text) to service_role, supabase_auth_admin;
+
+grant execute
+  on function "better_supabase"."revoke_invite_code"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."waitlist_admit"(text, text)
+  to service_role, supabase_auth_admin;
+
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
-grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."redeem_invite_code"(text)
+  to authenticated, service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.waitlist_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"waitlist_entry","event_prefix":"waitlist_entry"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.waitlist_entries deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"waitlist_entry","event_prefix":"waitlist_entry"}');
 
 -- blocks.waitlist.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."join_waitlist"(email text, referrer text default null, metadata jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."join_waitlist"($1, $2, $3) $$;
+create or replace function "api"."join_waitlist" (
+  email    text,
+  referrer text  default null,
+  metadata jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."join_waitlist"($1, $2, $3) $$;
+
 revoke execute on function "api"."join_waitlist"(text, text, jsonb) from public;
-grant execute on function "api"."join_waitlist"(text, text, jsonb) to anon, authenticated, service_role;
 
-create or replace function "api"."list_waitlist"(status text default 'waiting', page_size integer default 50, after_position bigint default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_waitlist"($1, $2, $3) $$;
+grant execute
+  on function "api"."join_waitlist"(text, text, jsonb)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."list_waitlist" (
+  status         text    default 'waiting',
+  page_size      integer default 50,
+  after_position bigint  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_waitlist"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_waitlist"(text, integer, bigint) from public, anon;
-grant execute on function "api"."list_waitlist"(text, integer, bigint) to authenticated, service_role;
 
-create or replace function "api"."decide_waitlist_entry"(id uuid, approve boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decide_waitlist_entry"($1, $2) $$;
+grant execute
+  on function "api"."list_waitlist"(text, integer, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."decide_waitlist_entry" (
+  id      uuid,
+  approve boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_waitlist_entry"($1, $2) $$;
+
 revoke execute on function "api"."decide_waitlist_entry"(uuid, boolean) from public, anon;
-grant execute on function "api"."decide_waitlist_entry"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."create_invite_code"(code text, max_uses integer default 1, expires_at timestamptz default null, tenant uuid default null, role text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_invite_code"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_invite_code"(text, integer, timestamptz, uuid, text) from public, anon;
-grant execute on function "api"."create_invite_code"(text, integer, timestamptz, uuid, text) to authenticated, service_role;
+grant execute
+  on function "api"."decide_waitlist_entry"(uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."list_invite_codes"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_invite_codes"($1) $$;
+create or replace function "api"."create_invite_code" (
+  code       text,
+  max_uses   integer     default 1,
+  expires_at timestamptz default null,
+  tenant     uuid        default null,
+  role       text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_invite_code"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."create_invite_code"(text, integer, timestamptz, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_invite_code"(text, integer, timestamptz, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_invite_codes" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_invite_codes"($1) $$;
+
 revoke execute on function "api"."list_invite_codes"(uuid) from public, anon;
+
 grant execute on function "api"."list_invite_codes"(uuid) to authenticated, service_role;
 
-create or replace function "api"."revoke_invite_code"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_invite_code"($1) $$;
+create or replace function "api"."revoke_invite_code" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_invite_code"($1) $$;
+
 revoke execute on function "api"."revoke_invite_code"(uuid) from public, anon;
+
 grant execute on function "api"."revoke_invite_code"(uuid) to authenticated, service_role;
 
-create or replace function "api"."waitlist_admit"(email text, code text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."waitlist_admit"($1, $2) $$;
+create or replace function "api"."waitlist_admit" (
+  email text,
+  code  text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."waitlist_admit"($1, $2) $$;
+
 revoke execute on function "api"."waitlist_admit"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."waitlist_admit"(text, text) to service_role;
 
-create or replace function "api"."redeem_for"(code text, member uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."redeem_for"($1, $2) $$;
+create or replace function "api"."redeem_for" (
+  code   text,
+  member uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."redeem_for"($1, $2) $$;
+
 revoke execute on function "api"."redeem_for"(text, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."redeem_for"(text, uuid) to service_role;
 
-create or replace function "api"."redeem_invite_code"(code text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."redeem_invite_code"($1) $$;
+create or replace function "api"."redeem_invite_code" (
+  code text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."redeem_invite_code"($1) $$;
+
 revoke execute on function "api"."redeem_invite_code"(text) from public, anon;
+
 grant execute on function "api"."redeem_invite_code"(text) to authenticated, service_role;

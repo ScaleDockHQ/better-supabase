@@ -1,6 +1,6 @@
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:bd444eb4c624c86d58416171140058b994b5f617994745801b54236fb6e61839
+-- @bsb-hash sha256:081f08463f138aa5018adbf6a0193296e8038c725de6948afc46acf911f1cb3b
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,95 +14,143 @@ create extension if not exists pgcrypto with schema extensions;
 -- evaluates the same way, so policies and the app agree. An archived flag
 -- serves its default variant.
 create table "better_supabase"."flags" (
-  "key" text primary key constraint bsb_flags_key_check check ("key" ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,127}$'),
-  "type" text not null default 'boolean' constraint bsb_flags_type_check check ("type" in ('boolean', 'string', 'number', 'object')),
-  "description" text,
-  "variants" jsonb not null default '{"on": true, "off": false}'::jsonb constraint bsb_flags_variants_check check (jsonb_typeof("variants") = 'object'),
-  "default_variant" text not null default 'off',
-  "enabled" boolean not null default true,
-  "archived" boolean not null default false,
-  "rules" jsonb not null default '[]'::jsonb constraint bsb_flags_rules_check check (jsonb_typeof("rules") = 'array'),
-  "rollout_bps" integer not null default 0 constraint bsb_flags_rollout_bps_check check ("rollout_bps" >= 0 and "rollout_bps" <= 10000),
-  "rollout_variants" jsonb not null default '[]'::jsonb constraint bsb_flags_rollout_variants_check check (jsonb_typeof("rollout_variants") = 'array'),
-  "rollout_schedule" jsonb constraint bsb_flags_rollout_schedule_check check ("rollout_schedule" is null or jsonb_typeof("rollout_schedule") = 'object'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "key"              text        primary key constraint bsb_flags_key_check
+    check ("key" ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,127}$'),
+  "type"             text        not null default 'boolean' constraint bsb_flags_type_check
+    check ("type" in ('boolean', 'string', 'number', 'object')),
+  "description"      text,
+  "variants"         jsonb       not null default '{"on": true, "off": false}'::jsonb
+    constraint bsb_flags_variants_check check (jsonb_typeof("variants") = 'object'),
+  "default_variant"  text        not null default 'off',
+  "enabled"          boolean     not null default true,
+  "archived"         boolean     not null default false,
+  "rules"            jsonb       not null default '[]'::jsonb constraint bsb_flags_rules_check
+    check (jsonb_typeof("rules") = 'array'),
+  "rollout_bps"      integer     not null default 0 constraint bsb_flags_rollout_bps_check
+    check ("rollout_bps" >= 0 and "rollout_bps" <= 10000),
+  "rollout_variants" jsonb       not null default '[]'::jsonb
+    constraint bsb_flags_rollout_variants_check check (jsonb_typeof("rollout_variants") = 'array'),
+  "rollout_schedule" jsonb       constraint bsb_flags_rollout_schedule_check
+    check ("rollout_schedule" is null or jsonb_typeof("rollout_schedule") = 'object'),
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
   constraint bsb_flags_check check ("variants" ? "default_variant")
 );
-alter table "better_supabase"."flags" enable row level security;
+
+alter table "better_supabase"."flags"
+  enable row level security;
+
 revoke all on "better_supabase"."flags" from public, anon, authenticated;
+
 grant all on "better_supabase"."flags" to service_role;
 
 -- A variant for one tenant, one user or one value of a custom context (such
 -- as brand acme). A user override beats a tenant one, and a tenant override
 -- beats a context one.
 create table "better_supabase"."flag_overrides" (
-  "id" uuid primary key default gen_random_uuid(),
-  "flag_key" text not null references "better_supabase"."flags" ("key") on delete cascade on update cascade,
-  "tenant_id" uuid,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "context" text constraint bsb_flag_overrides_context_check check ("context" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "context_key" text constraint bsb_flag_overrides_context_key_check check (length("context_key") >= 1 and length("context_key") <= 200),
-  "variant" text not null,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_flag_overrides_target check (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
-  constraint flag_overrides_key unique nulls not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
+  "id"          uuid        primary key default gen_random_uuid(),
+  "flag_key"    text        not null references "better_supabase"."flags" ("key") on delete cascade
+    on update cascade,
+  "tenant_id"   uuid,
+  "user_id"     uuid        references auth.users (id) on delete cascade,
+  "context"     text        constraint bsb_flag_overrides_context_check
+    check ("context" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "context_key" text        constraint bsb_flag_overrides_context_key_check
+    check (length("context_key") >= 1 and length("context_key") <= 200),
+  "variant"     text        not null,
+  "created_at"  timestamptz not null default now(),
+  constraint bsb_flag_overrides_target
+    check
+    (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is
+    null)),
+  constraint flag_overrides_key unique nulls
+    not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
 );
+
 create index flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("tenant_id");
+
 create index flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
-alter table "better_supabase"."flag_overrides" enable row level security;
+
+alter table "better_supabase"."flag_overrides"
+  enable row level security;
+
 revoke all on "better_supabase"."flag_overrides" from public, anon, authenticated;
+
 grant all on "better_supabase"."flag_overrides" to service_role;
 
 -- Every state upsert_flag leaves, numbered per flag, so staff can see what
 -- changed and restore it. A deleted flag keeps its revisions.
 create table "better_supabase"."flag_revisions" (
-  "id" bigint generated always as identity primary key,
-  "flag_key" text not null,
-  "revision" integer not null constraint bsb_flag_revisions_revision_check check ("revision" > 0),
-  "definition" jsonb not null constraint bsb_flag_revisions_definition_check check (jsonb_typeof("definition") = 'object'),
-  "message" text constraint bsb_flag_revisions_message_check check (length("message") <= 500),
-  "changed_by" uuid references auth.users (id) on delete set null,
+  "id"         bigint      generated always as identity primary key,
+  "flag_key"   text        not null,
+  "revision"   integer     not null constraint bsb_flag_revisions_revision_check
+    check ("revision" > 0),
+  "definition" jsonb       not null constraint bsb_flag_revisions_definition_check
+    check (jsonb_typeof("definition") = 'object'),
+  "message"    text        constraint bsb_flag_revisions_message_check
+    check (length("message") <= 500),
+  "changed_by" uuid        references auth.users (id) on delete set null,
   "changed_at" timestamptz not null default now(),
   constraint flag_revisions_key unique ("flag_key", "revision")
 );
+
 create index flag_revisions_changed_by_idx on "better_supabase"."flag_revisions" ("changed_by");
-alter table "better_supabase"."flag_revisions" enable row level security;
+
+alter table "better_supabase"."flag_revisions"
+  enable row level security;
+
 revoke all on "better_supabase"."flag_revisions" from public, anon, authenticated;
+
 grant all on "better_supabase"."flag_revisions" to service_role;
 
 -- Named audiences: rules is one condition, { tenants?, users?, plans?,
 -- roles?, contexts? }, and a rule's segments list matches a caller in any of
 -- them.
 create table "better_supabase"."flag_segments" (
-  "name" text primary key constraint bsb_flag_segments_name_check check ("name" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"        text        primary key constraint bsb_flag_segments_name_check
+    check ("name" ~ '^[a-z][a-z0-9_-]{0,62}$'),
   "description" text,
-  "rules" jsonb not null default '{}'::jsonb constraint bsb_flag_segments_rules_check check (jsonb_typeof("rules") = 'object'),
-  "updated_at" timestamptz not null default now()
+  "rules"       jsonb       not null default '{}'::jsonb constraint bsb_flag_segments_rules_check
+    check (jsonb_typeof("rules") = 'object'),
+  "updated_at"  timestamptz not null default now()
 );
-alter table "better_supabase"."flag_segments" enable row level security;
+
+alter table "better_supabase"."flag_segments"
+  enable row level security;
+
 revoke all on "better_supabase"."flag_segments" from public, anon, authenticated;
+
 grant all on "better_supabase"."flag_segments" to service_role;
 
 -- The rollout bucket of target for flag: the first 32 bits of
 -- SHA-256(flag || '.' || target), modulo 10000, so 0 to 9999 basis points.
-create or replace function "better_supabase"."flag_bucket"(flag text, target text)
-returns integer
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_bucket" (
+  flag   text,
+  target text
+)
+  returns integer
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select (('x' || substr(encode(extensions.digest(flag || '.' || target, 'sha256'), 'hex'), 1, 8))::bit(32)::bigint % 10000)::integer
 $$;
 
 -- Whether a rule's or a segment's condition matches: every list it sets must
 -- contain the caller's value.
-create or replace function "better_supabase"."flag_condition_matches"(condition jsonb, tenant text, member text, role text, plans text[], context_values jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_condition_matches" (
+  condition      jsonb,
+  tenant         text,
+  member         text,
+  role           text,
+  plans          text[],
+  context_values jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select (not condition ? 'tenants' or condition -> 'tenants' ? coalesce(tenant, ''))
     and (not condition ? 'users' or condition -> 'users' ? coalesce(member, ''))
     and (not condition ? 'roles' or condition -> 'roles' ? coalesce(role, ''))
@@ -118,12 +166,16 @@ $$;
 -- durationSeconds, then finalBps (default the last step's). rolloutBpsAt() in
 -- TypeScript computes the same number.
 
-create or replace function "better_supabase"."flag_rollout_bps"(bps integer, schedule jsonb, at timestamptz default now())
-returns integer
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_rollout_bps" (
+  bps      integer,
+  schedule jsonb,
+  at       timestamptz default now()
+)
+  returns integer
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   start timestamptz;
   elapsed numeric;
@@ -160,13 +212,18 @@ $$;
 -- nor a tenant to bucket, GENERAL when an override, rule or split names a
 -- variant the flag doesn't have.
 
-create or replace function "better_supabase"."flag_evaluation"(key text, tenant uuid default null, member uuid default auth.uid(), contexts jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_evaluation" (
+  key      text,
+  tenant   uuid  default null,
+  member   uuid  default auth.uid(),
+  contexts jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   flag "better_supabase"."flags";
   chosen text;
@@ -258,26 +315,31 @@ $$;
 
 -- For policies on one row (tenant_ids_with_flag is the form for many rows):
 --   using (better_supabase.flag_enabled('new_editor', organization_id))
-create or replace function "better_supabase"."flag_enabled"(key text, tenant uuid default null)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_enabled" (
+  key    text,
+  tenant uuid default null
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(("better_supabase"."flag_evaluation"(key, tenant) -> 'value') = 'true'::jsonb, false)
 $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
 --   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
-create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."tenant_ids_with_flag" (
+  key text
+)
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select t.id from better_supabase.member_organization_ids() as t(id)
   where "better_supabase"."flag_enabled"(tenant_ids_with_flag.key, t.id)
 $$;
@@ -285,12 +347,12 @@ $$;
 -- Every flag with its overrides, for the TypeScript provider's cache. The
 -- overrides come in the order flag_evaluation tries them.
 create or replace function "better_supabase"."flag_definitions"()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'key', x."key",
     'type', x."type",
@@ -323,12 +385,12 @@ $$;
 -- Staff management, for an admin page over the Data API: platform staff with
 -- flags.manage or the service role.
 create or replace function "better_supabase"."list_flags"()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('flags.manage'), false))) then
     raise exception 'Not allowed to manage feature flags' using errcode = '42501', hint = 'FLAGS_FORBIDDEN';
@@ -345,12 +407,16 @@ $$;
 -- (the extra columns by name); missing keys keep their value (or the default
 -- for a new flag). Each save records a revision with message.
 
-create or replace function "better_supabase"."upsert_flag"(key text, definition jsonb, message text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_flag" (
+  key        text,
+  definition jsonb,
+  message    text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   d jsonb := coalesce(definition, '{}');
@@ -430,13 +496,15 @@ end;
 $$;
 
 -- The revisions of a flag, newest first.
-create or replace function "better_supabase"."flag_history"(key text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."flag_history" (
+  key text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('flags.manage'), false))) then
     raise exception 'Not allowed to manage feature flags' using errcode = '42501', hint = 'FLAGS_FORBIDDEN';
@@ -450,12 +518,15 @@ $$;
 
 -- Saves a revision again as a new one, recreating a deleted flag; null when
 -- the revision doesn't exist. Overrides are not part of a revision.
-create or replace function "better_supabase"."restore_flag"(key text, revision integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_flag" (
+  key      text,
+  revision integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   stored jsonb;
 begin
@@ -472,12 +543,12 @@ end;
 $$;
 
 create or replace function "better_supabase"."list_flag_segments"()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('flags.manage'), false))) then
     raise exception 'Not allowed to manage feature flags' using errcode = '42501', hint = 'FLAGS_FORBIDDEN';
@@ -490,12 +561,16 @@ end;
 $$;
 
 -- Creates or replaces a segment; rules naming it see the change at once.
-create or replace function "better_supabase"."upsert_flag_segment"(name text, description text, rules jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_flag_segment" (
+  name        text,
+  description text,
+  rules       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -514,12 +589,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_flag_segment"(name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_flag_segment" (
+  name text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -532,12 +609,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_flag"(key text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_flag" (
+  key text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -565,12 +644,19 @@ $$;
 -- (context and context_key together); pass exactly one target. A null
 -- variant removes the override. Returns whether a row changed.
 
-create or replace function "better_supabase"."set_flag_override"(key text, variant text, tenant uuid default null, member uuid default null, context text default null, context_key text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_flag_override" (
+  key         text,
+  variant     text,
+  tenant      uuid default null,
+  member      uuid default null,
+  context     text default null,
+  context_key text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -619,199 +705,360 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."list_flags"() from public, anon;
+
 revoke execute on function "better_supabase"."upsert_flag"(text, jsonb, text) from public, anon;
+
 revoke execute on function "better_supabase"."delete_flag"(text) from public, anon;
+
 revoke execute on function "better_supabase"."flag_history"(text) from public, anon;
+
 revoke execute on function "better_supabase"."restore_flag"(text, integer) from public, anon;
+
 revoke execute on function "better_supabase"."list_flag_segments"() from public, anon;
-revoke execute on function "better_supabase"."upsert_flag_segment"(text, text, jsonb) from public, anon;
+
+revoke execute
+  on function "better_supabase"."upsert_flag_segment"(text, text, jsonb)
+  from public, anon;
+
 revoke execute on function "better_supabase"."delete_flag_segment"(text) from public, anon;
-revoke execute on function "better_supabase"."set_flag_override"(text, text, uuid, uuid, text, text) from public, anon;
+
+revoke execute
+  on function "better_supabase"."set_flag_override"(text, text, uuid, uuid, text, text)
+  from public, anon;
+
 grant execute on function "better_supabase"."list_flags"() to authenticated, service_role;
-grant execute on function "better_supabase"."upsert_flag"(text, jsonb, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_flag"(text, jsonb, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."delete_flag"(text) to authenticated, service_role;
+
 grant execute on function "better_supabase"."flag_history"(text) to authenticated, service_role;
-grant execute on function "better_supabase"."restore_flag"(text, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_flag"(text, integer)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."list_flag_segments"() to authenticated, service_role;
-grant execute on function "better_supabase"."upsert_flag_segment"(text, text, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."delete_flag_segment"(text) to authenticated, service_role;
-grant execute on function "better_supabase"."set_flag_override"(text, text, uuid, uuid, text, text) to authenticated, service_role;
-grant execute on function "better_supabase"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."flag_rollout_bps"(integer, jsonb, timestamptz) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."upsert_flag_segment"(text, text, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_flag_segment"(text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_flag_override"(text, text, uuid, uuid, text, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb)
+  to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."flag_rollout_bps"(integer, jsonb, timestamptz)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."flag_enabled"(text, uuid) from public, anon;
+
 revoke execute on function "better_supabase"."flag_definitions"() from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."tenant_ids_with_flag"(text) from public, anon;
-grant execute on function "better_supabase"."tenant_ids_with_flag"(text) to authenticated, service_role;
-grant execute on function "better_supabase"."flag_bucket"(text, text) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb) to service_role;
-grant execute on function "better_supabase"."flag_enabled"(text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."tenant_ids_with_flag"(text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."flag_bucket"(text, text)
+  to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."flag_enabled"(text, uuid)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."flag_definitions"() to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."flags"
+create trigger bsb_updated_at
+  before update on "better_supabase"."flags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."flag_segments"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."flag_segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.flags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"flag","event_prefix":"flag"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.flags deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"flag","event_prefix":"flag"}');
 
 -- blocks.flags.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 create or replace function "api"."list_flags"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_flags"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_flags"() $$;
+
 revoke execute on function "api"."list_flags"() from public, anon;
+
 grant execute on function "api"."list_flags"() to authenticated, service_role;
 
-create or replace function "api"."upsert_flag"(key text, definition jsonb, message text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_flag"($1, $2, $3) $$;
+create or replace function "api"."upsert_flag" (
+  key        text,
+  definition jsonb,
+  message    text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_flag"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_flag"(text, jsonb, text) from public, anon;
+
 grant execute on function "api"."upsert_flag"(text, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."delete_flag"(key text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_flag"($1) $$;
+create or replace function "api"."delete_flag" (
+  key text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_flag"($1) $$;
+
 revoke execute on function "api"."delete_flag"(text) from public, anon;
+
 grant execute on function "api"."delete_flag"(text) to authenticated, service_role;
 
-create or replace function "api"."flag_history"(key text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_history"($1) $$;
+create or replace function "api"."flag_history" (
+  key text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_history"($1) $$;
+
 revoke execute on function "api"."flag_history"(text) from public, anon;
+
 grant execute on function "api"."flag_history"(text) to authenticated, service_role;
 
-create or replace function "api"."restore_flag"(key text, revision integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_flag"($1, $2) $$;
+create or replace function "api"."restore_flag" (
+  key      text,
+  revision integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_flag"($1, $2) $$;
+
 revoke execute on function "api"."restore_flag"(text, integer) from public, anon;
+
 grant execute on function "api"."restore_flag"(text, integer) to authenticated, service_role;
 
 create or replace function "api"."list_flag_segments"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_flag_segments"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_flag_segments"() $$;
+
 revoke execute on function "api"."list_flag_segments"() from public, anon;
+
 grant execute on function "api"."list_flag_segments"() to authenticated, service_role;
 
-create or replace function "api"."upsert_flag_segment"(name text, description text, rules jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_flag_segment"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_flag_segment"(text, text, jsonb) from public, anon;
-grant execute on function "api"."upsert_flag_segment"(text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_flag_segment" (
+  name        text,
+  description text,
+  rules       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_flag_segment"($1, $2, $3) $$;
 
-create or replace function "api"."delete_flag_segment"(name text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_flag_segment"($1) $$;
+revoke execute on function "api"."upsert_flag_segment"(text, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_flag_segment"(text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_flag_segment" (
+  name text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_flag_segment"($1) $$;
+
 revoke execute on function "api"."delete_flag_segment"(text) from public, anon;
+
 grant execute on function "api"."delete_flag_segment"(text) to authenticated, service_role;
 
-create or replace function "api"."set_flag_override"(key text, variant text, tenant uuid default null, member uuid default null, context text default null, context_key text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_flag_override"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_flag_override"(text, text, uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."set_flag_override"(text, text, uuid, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."set_flag_override" (
+  key         text,
+  variant     text,
+  tenant      uuid default null,
+  member      uuid default null,
+  context     text default null,
+  context_key text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_flag_override"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."flag_condition_matches"(condition jsonb, tenant text, member text, role text, plans text[], context_values jsonb)
-returns boolean
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_condition_matches"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) from public;
-grant execute on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) to anon, authenticated, service_role;
+revoke execute
+  on function "api"."set_flag_override"(text, text, uuid, uuid, text, text)
+  from public, anon;
 
-create or replace function "api"."flag_rollout_bps"(bps integer, schedule jsonb, at timestamptz default now())
-returns integer
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_rollout_bps"($1, $2, $3) $$;
+grant execute
+  on function "api"."set_flag_override"(text, text, uuid, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."flag_condition_matches" (
+  condition      jsonb,
+  tenant         text,
+  member         text,
+  role           text,
+  plans          text[],
+  context_values jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_condition_matches"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb)
+  from public;
+
+grant execute
+  on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."flag_rollout_bps" (
+  bps      integer,
+  schedule jsonb,
+  at       timestamptz default now()
+)
+  returns integer
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_rollout_bps"($1, $2, $3) $$;
+
 revoke execute on function "api"."flag_rollout_bps"(integer, jsonb, timestamptz) from public;
-grant execute on function "api"."flag_rollout_bps"(integer, jsonb, timestamptz) to anon, authenticated, service_role;
 
-create or replace function "api"."tenant_ids_with_flag"(key text)
-returns setof uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."tenant_ids_with_flag"($1) $$;
+grant execute
+  on function "api"."flag_rollout_bps"(integer, jsonb, timestamptz)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."tenant_ids_with_flag" (
+  key text
+)
+  returns setof uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."tenant_ids_with_flag"($1) $$;
+
 revoke execute on function "api"."tenant_ids_with_flag"(text) from public, anon;
+
 grant execute on function "api"."tenant_ids_with_flag"(text) to authenticated, service_role;
 
-create or replace function "api"."flag_bucket"(flag text, target text)
-returns integer
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_bucket"($1, $2) $$;
+create or replace function "api"."flag_bucket" (
+  flag   text,
+  target text
+)
+  returns integer
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_bucket"($1, $2) $$;
+
 revoke execute on function "api"."flag_bucket"(text, text) from public;
+
 grant execute on function "api"."flag_bucket"(text, text) to anon, authenticated, service_role;
 
-create or replace function "api"."flag_evaluation"(key text, tenant uuid default null, member uuid default auth.uid(), contexts jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_evaluation"($1, $2, $3, $4) $$;
-revoke execute on function "api"."flag_evaluation"(text, uuid, uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."flag_evaluation" (
+  key      text,
+  tenant   uuid  default null,
+  member   uuid  default auth.uid(),
+  contexts jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_evaluation"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."flag_evaluation"(text, uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."flag_evaluation"(text, uuid, uuid, jsonb) to service_role;
 
-create or replace function "api"."flag_enabled"(key text, tenant uuid default null)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_enabled"($1, $2) $$;
+create or replace function "api"."flag_enabled" (
+  key    text,
+  tenant uuid default null
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_enabled"($1, $2) $$;
+
 revoke execute on function "api"."flag_enabled"(text, uuid) from public, anon;
+
 grant execute on function "api"."flag_enabled"(text, uuid) to authenticated, service_role;
 
 create or replace function "api"."flag_definitions"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."flag_definitions"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."flag_definitions"() $$;
+
 revoke execute on function "api"."flag_definitions"() from public, anon, authenticated;
+
 grant execute on function "api"."flag_definitions"() to service_role;

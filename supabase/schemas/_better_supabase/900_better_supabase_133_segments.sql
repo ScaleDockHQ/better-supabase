@@ -1,6 +1,6 @@
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:02d69c1ff7c8d3086bb89cf317338431c9119d437600c0004bfd36bd8156c074
+-- @bsb-hash sha256:501dee3f3d57f5d51caf3a782b66feb89b8ae4bd456b094962191151eac060af
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,43 +8,70 @@
 -- Segments: a tenant's saved filter over one subject type, with materialized
 -- members and events when a record enters or leaves.
 create table "better_supabase"."segments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_segments_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_segments_description_check check (length("description") <= 2000),
-  "subject_type" text not null constraint bsb_segments_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "conditions" jsonb not null constraint bsb_segments_conditions_check check (jsonb_typeof("conditions") = 'object'),
-  "member_count" integer not null default 0,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "name"         text        not null constraint bsb_segments_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"  text        constraint bsb_segments_description_check
+    check (length("description") <= 2000),
+  "subject_type" text        not null constraint bsb_segments_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "conditions"   jsonb       not null constraint bsb_segments_conditions_check
+    check (jsonb_typeof("conditions") = 'object'),
+  "member_count" integer     not null default 0,
   "refreshed_at" timestamptz,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"   uuid        references auth.users (id) on delete set null,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "name")
 );
+
 create index segments_due_idx on "better_supabase"."segments" ("refreshed_at" nulls first);
-create index segments_created_by_idx on "better_supabase"."segments" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."segments" enable row level security;
+
+create index segments_created_by_idx on "better_supabase"."segments" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."segments"
+  enable row level security;
+
 revoke all on "better_supabase"."segments" from public, anon, authenticated;
+
 grant select on "better_supabase"."segments" to authenticated;
+
 grant all on "better_supabase"."segments" to service_role;
+
 create table "better_supabase"."segment_members" (
-  "segment_id" uuid not null references "better_supabase"."segments" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "subject_id" text not null,
+  "segment_id" uuid        not null references "better_supabase"."segments" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "subject_id" text        not null,
   "entered_at" timestamptz not null default now(),
   primary key ("segment_id", "subject_id")
 );
-create index segment_members_subject_idx on "better_supabase"."segment_members" ("tenant_id", "subject_id");
-create index segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
-alter table "better_supabase"."segment_members" enable row level security;
+
+create index segment_members_subject_idx
+  on "better_supabase"."segment_members" ("tenant_id", "subject_id");
+
+create index segment_members_entered_idx
+  on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
+
+alter table "better_supabase"."segment_members"
+  enable row level security;
+
 revoke all on "better_supabase"."segment_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."segment_members" to authenticated;
+
 grant all on "better_supabase"."segment_members" to service_role;
+
 create policy bsb_segments_read on "better_supabase"."segments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))));
+
 create policy bsb_segment_members_read on "better_supabase"."segment_members"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))));
 
 -- Creates or changes a segment: segment is { id?, subjectType, name,
@@ -52,12 +79,15 @@ create policy bsb_segment_members_read on "better_supabase"."segment_members"
 -- fields of the subject type, whose columns name the subject table's columns.
 -- Changing the conditions clears refreshed_at, so refresh_due_segments picks
 -- the segment up.
-create or replace function "better_supabase"."upsert_segment"(tenant uuid, segment jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_segment" (
+  tenant  uuid,
+  segment jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_old "better_supabase"."segments";
@@ -151,16 +181,22 @@ exception when unique_violation then
   raise exception 'Another segment in this organization has this name' using errcode = '23505', hint = 'SEGMENT_NAME_TAKEN';
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_segment"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_segment"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_segment"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a segment and its members. Members leave without segment.left.
-create or replace function "better_supabase"."delete_segment"(segment uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_segment" (
+  segment uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."segments";
 begin
@@ -191,17 +227,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_segment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_segment"(uuid) to authenticated, service_role;
 
 -- The organization's segments, optionally of one subject type, by name.
-create or replace function "better_supabase"."segments_list"(tenant uuid, subject_type text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."segments_list" (
+  tenant       uuid,
+  subject_type text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not coalesce(better_supabase.can('tenant', segments_list.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
@@ -214,20 +255,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."segments_list"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."segments_list"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."segments_list"(uuid, text)
+  to authenticated, service_role;
 
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
 -- limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_segments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_segments.filters, '{}'::jsonb);
@@ -467,33 +515,46 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_segments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_segments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."segment_get"(segment uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."page_segments"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."page_segments"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."segment_get" (
+  segment uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'description', x."description", 'subjectType', x."subject_type", 'conditions', x."conditions", 'memberCount', x."member_count", 'refreshedAt', x."refreshed_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") from "better_supabase"."segments" x
   where x."id" = segment_get.segment and coalesce(better_supabase.can('tenant', x."tenant_id", 'segments.read'), false)
 $$;
+
 revoke execute on function "better_supabase"."segment_get"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
 -- after and after_id are the enteredAt and subjectId of the last page's last
 -- member. The caller also needs the subject type's read permission.
 
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_segment_members" (
+  segment   uuid,
+  after     timestamptz default null,
+  max_count integer     default null,
+  after_id  text        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."segments";
 begin
@@ -581,17 +642,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text)
+  to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
-create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."segments_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'name', x."name", 'enteredAt', y."entered_at") order by x."name"), '[]'::jsonb)
   from "better_supabase"."segment_members" y
   join "better_supabase"."segments" x on x."id" = y."segment_id"
@@ -666,19 +736,23 @@ as $$
     else true
   end)
 $$;
+
 revoke execute on function "better_supabase"."segments_of"(text, text) from public, anon;
+
 grant execute on function "better_supabase"."segments_of"(text, text) to authenticated, service_role;
 
 -- Evaluates a segment over its subject table and stores the records that
 -- match: records that start matching enter (segment.entered), records that
 -- stop matching or are deleted leave (segment.left). Returns { entered,
 -- left, memberCount }.
-create or replace function "better_supabase"."evaluate_segment"(segment uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."evaluate_segment" (
+  segment uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."segments";
   v_fields jsonb;
@@ -1206,15 +1280,20 @@ begin
   return jsonb_build_object('entered', cardinality(v_entered), 'left', cardinality(v_left), 'memberCount', cardinality(v_ids));
 end;
 $$;
-revoke execute on function "better_supabase"."evaluate_segment"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."evaluate_segment"(uuid)
+  from public, anon, authenticated;
 
 -- Refreshes one segment now: segments.edit, or the service role.
-create or replace function "better_supabase"."refresh_segment"(segment uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refresh_segment" (
+  segment uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1231,17 +1310,22 @@ begin
   return "better_supabase"."evaluate_segment"(refresh_segment.segment);
 end;
 $$;
+
 revoke execute on function "better_supabase"."refresh_segment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."refresh_segment"(uuid) to authenticated, service_role;
 
 -- Refreshes the segments not refreshed within stale_after, oldest first, for
 -- a cron. Returns { segments, entered, left }.
-create or replace function "better_supabase"."refresh_due_segments"(max_count integer default null, stale_after interval default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refresh_due_segments" (
+  max_count   integer  default null,
+  stale_after interval default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_segment uuid;
   v_result jsonb;
@@ -1264,138 +1348,226 @@ begin
   return jsonb_build_object('segments', v_count, 'entered', v_entered, 'left', v_left);
 end;
 $$;
-revoke execute on function "better_supabase"."refresh_due_segments"(integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."refresh_due_segments"(integer, interval) to service_role;
+
+revoke execute
+  on function "better_supabase"."refresh_due_segments"(integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."refresh_due_segments"(integer, interval)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."segments" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."segments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."segments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."segments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."segments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."segments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."segments" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."segment_members" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."segment_members" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."segment_members" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."segments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."segments"
+create policy bsb_tenant_scope_select on "better_supabase"."segment_members"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."segment_members"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."segment_members"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."segment_members"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.segments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"segment","event_prefix":"segment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.segments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"segment","event_prefix":"segment"}');
 
 -- blocks.segments.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_segment"(tenant uuid, segment jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_segment"($1, $2) $$;
+create or replace function "api"."upsert_segment" (
+  tenant  uuid,
+  segment jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_segment"($1, $2) $$;
+
 revoke execute on function "api"."upsert_segment"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_segment"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_segment"(segment uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_segment"($1) $$;
+create or replace function "api"."delete_segment" (
+  segment uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_segment"($1) $$;
+
 revoke execute on function "api"."delete_segment"(uuid) from public, anon;
+
 grant execute on function "api"."delete_segment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."segments_list"(tenant uuid, subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."segments_list"($1, $2) $$;
+create or replace function "api"."segments_list" (
+  tenant       uuid,
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."segments_list"($1, $2) $$;
+
 revoke execute on function "api"."segments_list"(uuid, text) from public, anon;
+
 grant execute on function "api"."segments_list"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_segments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_segments"($1, $2) $$;
+create or replace function "api"."page_segments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_segments"($1, $2) $$;
+
 revoke execute on function "api"."page_segments"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_segments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."segment_get"(segment uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."segment_get"($1) $$;
+create or replace function "api"."segment_get" (
+  segment uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."segment_get"($1) $$;
+
 revoke execute on function "api"."segment_get"(uuid) from public, anon;
+
 grant execute on function "api"."segment_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_segment_members"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
-grant execute on function "api"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
+create or replace function "api"."list_segment_members" (
+  segment   uuid,
+  after     timestamptz default null,
+  max_count integer     default null,
+  after_id  text        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_segment_members"($1, $2, $3, $4) $$;
 
-create or replace function "api"."segments_of"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."segments_of"($1, $2) $$;
+revoke execute
+  on function "api"."list_segment_members"(uuid, timestamptz, integer, text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_segment_members"(uuid, timestamptz, integer, text)
+  to authenticated, service_role;
+
+create or replace function "api"."segments_of" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."segments_of"($1, $2) $$;
+
 revoke execute on function "api"."segments_of"(text, text) from public, anon;
+
 grant execute on function "api"."segments_of"(text, text) to authenticated, service_role;
 
-create or replace function "api"."refresh_segment"(segment uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."refresh_segment"($1) $$;
+create or replace function "api"."refresh_segment" (
+  segment uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."refresh_segment"($1) $$;
+
 revoke execute on function "api"."refresh_segment"(uuid) from public, anon;
+
 grant execute on function "api"."refresh_segment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."refresh_due_segments"(max_count integer default null, stale_after interval default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."refresh_due_segments"($1, $2) $$;
-revoke execute on function "api"."refresh_due_segments"(integer, interval) from public, anon, authenticated;
+create or replace function "api"."refresh_due_segments" (
+  max_count   integer  default null,
+  stale_after interval default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."refresh_due_segments"($1, $2) $$;
+
+revoke execute
+  on function "api"."refresh_due_segments"(integer, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."refresh_due_segments"(integer, interval) to service_role;

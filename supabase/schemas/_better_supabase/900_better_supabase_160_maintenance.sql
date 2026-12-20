@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:b7827503f4881bb1198874de22e1676cc4cd4ac5452c2bf81575b849bc69c359
+-- @bsb-hash sha256:ce2e99d97ec06cf1615256a779b6f5444770b706f2f5d50b9e864395c2c31740
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,177 +10,287 @@
 -- plans open.
 
 create table "better_supabase"."maintenance_meters" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_maintenance_meters_name_check check (length("name") >= 1 and length("name") <= 200),
-  "unit" text not null constraint bsb_maintenance_meters_unit_check check (length("unit") >= 1 and length("unit") <= 30),
-  "asset_id" uuid,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "name"       text        not null constraint bsb_maintenance_meters_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "unit"       text        not null constraint bsb_maintenance_meters_unit_check
+    check (length("unit") >= 1 and length("unit") <= 30),
+  "asset_id"   uuid,
   -- The unit of the asset's own readings this meter follows, if it does.
   "asset_unit" text,
   -- The latest reading, as the meter shows it.
-  "reading" numeric not null default 0 constraint bsb_maintenance_meters_reading_check check ("reading" >= 0),
+  "reading" numeric not null default 0 constraint bsb_maintenance_meters_reading_check
+    check ("reading" >= 0),
   -- What earlier meters counted, so reading + carried is the lifetime total.
   "carried" numeric not null default 0,
-  "read_at" timestamptz,
+  "read_at"    timestamptz,
   "created_at" timestamptz not null default now(),
   unique ("tenant_id", "id")
 );
-create unique index "maintenance_meters_asset_unit_key" on "better_supabase"."maintenance_meters" ("asset_id", "asset_unit") where "asset_unit" is not null;
-create index "maintenance_meters_asset_idx" on "better_supabase"."maintenance_meters" ("tenant_id", "asset_id");
-alter table "better_supabase"."maintenance_meters" enable row level security;
+
+create unique index "maintenance_meters_asset_unit_key"
+  on "better_supabase"."maintenance_meters" ("asset_id", "asset_unit")
+  where "asset_unit" is not null;
+
+create index "maintenance_meters_asset_idx"
+  on "better_supabase"."maintenance_meters" ("tenant_id", "asset_id");
+
+alter table "better_supabase"."maintenance_meters"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_meters" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_meters" to authenticated;
+
 grant all on "better_supabase"."maintenance_meters" to service_role;
+
 create policy bsb_maintenance_meters_read on "better_supabase"."maintenance_meters"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_meter_readings" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "meter_id" uuid not null,
-  "value" numeric not null constraint bsb_maintenance_meter_readings_value_check check ("value" >= 0),
-  "read_at" timestamptz not null default now(),
-  "read_by" uuid,
-  foreign key ("tenant_id", "meter_id") references "better_supabase"."maintenance_meters" ("tenant_id", "id") on delete cascade
+  "id"        uuid        primary key default gen_random_uuid(),
+  "tenant_id" uuid        not null,
+  "meter_id"  uuid        not null,
+  "value"     numeric     not null constraint bsb_maintenance_meter_readings_value_check
+    check ("value" >= 0),
+  "read_at"   timestamptz not null default now(),
+  "read_by"   uuid,
+  foreign key ("tenant_id", "meter_id")
+    references "better_supabase"."maintenance_meters" ("tenant_id", "id") on delete cascade
 );
+
 -- replaced marks the first reading of a new or reset meter, and reason says
 -- why. A corrected reading stays, voided, and the row that replaces it points
 -- at it. asset_reading_id is the asset's own reading this row mirrors.
-alter table "better_supabase"."maintenance_meter_readings" add column "replaced" boolean not null default false;
-alter table "better_supabase"."maintenance_meter_readings" add column "reason" text;
-alter table "better_supabase"."maintenance_meter_readings" add column "asset_reading_id" uuid;
-alter table "better_supabase"."maintenance_meter_readings" add column "corrects_id" uuid;
-alter table "better_supabase"."maintenance_meter_readings" add column "voided_at" timestamptz;
-alter table "better_supabase"."maintenance_meter_readings" add column "voided_by" uuid;
-alter table "better_supabase"."maintenance_meter_readings" add column "created_at" timestamptz;
-alter table "better_supabase"."maintenance_meter_readings" alter column "created_at" set default clock_timestamp();
-create index "maintenance_meter_readings_asset_reading_idx" on "better_supabase"."maintenance_meter_readings" ("asset_reading_id") where "asset_reading_id" is not null;
-create index "maintenance_meter_readings_meter_idx" on "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "read_at" desc);
-alter table "better_supabase"."maintenance_meter_readings" enable row level security;
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "replaced" boolean not null default false;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "reason" text;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "asset_reading_id" uuid;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "corrects_id" uuid;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "voided_at" timestamptz;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "voided_by" uuid;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  add column "created_at" timestamptz;
+
+alter table "better_supabase"."maintenance_meter_readings"
+  alter column "created_at" set default clock_timestamp();
+
+create index "maintenance_meter_readings_asset_reading_idx"
+  on "better_supabase"."maintenance_meter_readings" ("asset_reading_id")
+  where "asset_reading_id" is not null;
+
+create index "maintenance_meter_readings_meter_idx"
+  on "better_supabase"."maintenance_meter_readings" ("tenant_id", "meter_id", "read_at" desc);
+
+alter table "better_supabase"."maintenance_meter_readings"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_meter_readings" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_meter_readings" to authenticated;
+
 grant all on "better_supabase"."maintenance_meter_readings" to service_role;
+
 create policy bsb_maintenance_meter_readings_read on "better_supabase"."maintenance_meter_readings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_plans" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_maintenance_plans_title_check check (length("title") >= 1 and length("title") <= 200),
-  "asset_id" uuid,
-  "kind" text not null constraint bsb_maintenance_plans_kind_check check ("kind" in ('time', 'meter', 'rrule', 'time_or_meter')),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "title"           text        not null constraint bsb_maintenance_plans_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "asset_id"        uuid,
+  "kind"            text        not null constraint bsb_maintenance_plans_kind_check
+    check ("kind" in ('time', 'meter', 'rrule', 'time_or_meter')),
   -- A time plan falls due every_days after it was last done.
-  "every_days" integer constraint bsb_maintenance_plans_every_days_check check ("every_days" is null or "every_days" > 0),
+  "every_days" integer constraint bsb_maintenance_plans_every_days_check
+    check ("every_days" is null or "every_days" > 0),
   -- A meter plan falls due every_value units of the meter after it was last
   -- done. A time_or_meter plan has both and falls due at whichever comes first.
   "meter_id" uuid,
-  "every_value" numeric constraint bsb_maintenance_plans_every_value_check check ("every_value" is null or "every_value" > 0),
-  "priority" text not null default 'normal' constraint bsb_maintenance_plans_priority_check check ("priority" in ('low', 'normal', 'high', 'urgent')),
-  "status" text not null default 'active' constraint bsb_maintenance_plans_status_check check ("status" in ('active', 'paused')),
-  "last_done_at" timestamptz,
+  "every_value"     numeric     constraint bsb_maintenance_plans_every_value_check
+    check ("every_value" is null or "every_value" > 0),
+  "priority"        text        not null default 'normal'
+    constraint bsb_maintenance_plans_priority_check
+    check ("priority" in ('low', 'normal', 'high', 'urgent')),
+  "status"          text        not null default 'active'
+    constraint bsb_maintenance_plans_status_check check ("status" in ('active', 'paused')),
+  "last_done_at"    timestamptz,
   "last_done_value" numeric,
-  "next_due_at" timestamptz,
+  "next_due_at"     timestamptz,
   -- The open work order, so a plan never has two at once.
   "work_order_id" uuid,
   -- An rrule plan (RFC 5545: FREQ DAILY to YEARLY with INTERVAL, COUNT, UNTIL,
   -- BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS and WKST) falls due on each
   -- occurrence from dtstart, read in the time zone tz.
-  "rrule" text constraint bsb_maintenance_plans_rrule_check check ("rrule" is null or length("rrule") >= 1 and length("rrule") <= 500),
-  "dtstart" timestamptz,
-  "tz" text not null default 'UTC',
+  "rrule" text constraint bsb_maintenance_plans_rrule_check
+    check ("rrule" is null or length("rrule") >= 1 and length("rrule") <= 500),
+  "dtstart"         timestamptz,
+  "tz"              text        not null default 'UTC',
   -- Qualification type keys the technician of the work order must hold.
   "required_qualifications" text[] not null default '{}',
   -- The work order opens this many days before the plan falls due.
-  "lead_days" integer not null default 0 constraint bsb_maintenance_plans_lead_days_check check ("lead_days" >= 0 and "lead_days" <= 365),
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "lead_days" integer not null default 0 constraint bsb_maintenance_plans_lead_days_check
+    check ("lead_days" >= 0 and "lead_days" <= 365),
+  "archived_at"     timestamptz,
+  "created_by"      uuid,
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "meter_id") references "better_supabase"."maintenance_meters" ("tenant_id", "id") on delete no action,
+  foreign key ("tenant_id", "meter_id")
+    references "better_supabase"."maintenance_meters" ("tenant_id", "id") on delete no action,
   constraint bsb_maintenance_plans_check check (
-    ("kind" = 'time' and "every_days" is not null and "meter_id" is null and "every_value" is null and "rrule" is null)
-    or ("kind" = 'meter' and "every_days" is null and "meter_id" is not null and "every_value" is not null and "rrule" is null)
-    or ("kind" = 'time_or_meter' and "every_days" is not null and "meter_id" is not null and "every_value" is not null and "rrule" is null)
-    or ("kind" = 'rrule' and "every_days" is null and "meter_id" is null and "every_value" is null and "rrule" is not null and "dtstart" is not null)
+    ("kind" = 'time' and "every_days" is
+      not null and "meter_id" is null and "every_value" is null and "rrule" is null)
+    or ("kind" = 'meter' and "every_days" is null and "meter_id" is not null and "every_value" is
+      not null and "rrule" is null)
+    or ("kind" = 'time_or_meter' and "every_days" is not null and "meter_id" is
+      not null and "every_value" is not null and "rrule" is null)
+    or
+      ("kind" = 'rrule' and "every_days" is null and "meter_id" is null and "every_value" is null
+      and "rrule" is not null and "dtstart" is not null)
   )
 );
-create index "maintenance_plans_tenant_idx" on "better_supabase"."maintenance_plans" ("tenant_id", "status", "next_due_at");
-create index "maintenance_plans_list_idx" on "better_supabase"."maintenance_plans" ("tenant_id", (coalesce("next_due_at", 'infinity'::timestamptz)), "id");
-create index "maintenance_plans_asset_idx" on "better_supabase"."maintenance_plans" ("tenant_id", "asset_id");
-create index "maintenance_plans_meter_idx" on "better_supabase"."maintenance_plans" ("tenant_id", "meter_id");
-create index "maintenance_plans_work_order_idx" on "better_supabase"."maintenance_plans" ("work_order_id") where "work_order_id" is not null;
-alter table "better_supabase"."maintenance_plans" enable row level security;
+
+create index "maintenance_plans_tenant_idx"
+  on "better_supabase"."maintenance_plans" ("tenant_id", "status", "next_due_at");
+
+create index "maintenance_plans_list_idx"
+  on "better_supabase"."maintenance_plans"
+  ("tenant_id", (coalesce("next_due_at", 'infinity'::timestamptz)), "id");
+
+create index "maintenance_plans_asset_idx"
+  on "better_supabase"."maintenance_plans" ("tenant_id", "asset_id");
+
+create index "maintenance_plans_meter_idx"
+  on "better_supabase"."maintenance_plans" ("tenant_id", "meter_id");
+
+create index "maintenance_plans_work_order_idx"
+  on "better_supabase"."maintenance_plans" ("work_order_id")
+  where "work_order_id" is not null;
+
+alter table "better_supabase"."maintenance_plans"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_plans" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_plans" to authenticated;
+
 grant all on "better_supabase"."maintenance_plans" to service_role;
+
 create policy bsb_maintenance_plans_read on "better_supabase"."maintenance_plans"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 -- The spare parts a plan's work order carries, copied to it when it opens.
 create table "better_supabase"."maintenance_plan_parts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
-  "name" text not null constraint bsb_maintenance_plan_parts_name_check check (length("name") >= 1 and length("name") <= 200),
-  "quantity" numeric not null default 1 constraint bsb_maintenance_plan_parts_quantity_check check ("quantity" > 0),
+  "id"         uuid    primary key default gen_random_uuid(),
+  "tenant_id"  uuid    not null,
+  "plan_id"    uuid    not null,
+  "name"       text    not null constraint bsb_maintenance_plan_parts_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "quantity"   numeric not null default 1 constraint bsb_maintenance_plan_parts_quantity_check
+    check ("quantity" > 0),
   "variant_id" uuid,
-  foreign key ("tenant_id", "plan_id") references "better_supabase"."maintenance_plans" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "plan_id")
+    references "better_supabase"."maintenance_plans" ("tenant_id", "id") on delete cascade
 );
-create index "maintenance_plan_parts_plan_idx" on "better_supabase"."maintenance_plan_parts" ("tenant_id", "plan_id");
-create index "maintenance_plan_parts_plan_lookup_idx" on "better_supabase"."maintenance_plan_parts" ("plan_id");
-alter table "better_supabase"."maintenance_plan_parts" enable row level security;
+
+create index "maintenance_plan_parts_plan_idx"
+  on "better_supabase"."maintenance_plan_parts" ("tenant_id", "plan_id");
+
+create index "maintenance_plan_parts_plan_lookup_idx"
+  on "better_supabase"."maintenance_plan_parts" ("plan_id");
+
+alter table "better_supabase"."maintenance_plan_parts"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_plan_parts" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_plan_parts" to authenticated;
+
 grant all on "better_supabase"."maintenance_plan_parts" to service_role;
+
 create policy bsb_maintenance_plan_parts_read on "better_supabase"."maintenance_plan_parts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_calibrations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid,
-  "instrument" text not null constraint bsb_maintenance_calibrations_instrument_check check (length("instrument") >= 1 and length("instrument") <= 200),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "asset_id"     uuid,
+  "instrument"   text        not null constraint bsb_maintenance_calibrations_instrument_check
+    check (length("instrument") >= 1 and length("instrument") <= 200),
   "performed_at" timestamptz not null,
-  "due_at" timestamptz,
-  "result" text not null constraint bsb_maintenance_calibrations_result_check check ("result" in ('pass', 'fail', 'adjusted')),
-  "reference" text constraint bsb_maintenance_calibrations_reference_check check ("reference" is null or length("reference") <= 200),
+  "due_at"       timestamptz,
+  "result"       text        not null constraint bsb_maintenance_calibrations_result_check
+    check ("result" in ('pass', 'fail', 'adjusted')),
+  "reference"    text        constraint bsb_maintenance_calibrations_reference_check
+    check ("reference" is null or length("reference") <= 200),
   "performed_by" uuid,
   -- Qualification type keys the person who calibrated held and the work needs.
   "qualifications" text[] not null default '{}',
-  constraint bsb_maintenance_calibrations_check check ("due_at" is null or "due_at" >= "performed_at")
+  constraint bsb_maintenance_calibrations_check
+    check ("due_at" is null or "due_at" >= "performed_at")
 );
-create index "maintenance_calibrations_asset_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "asset_id", "performed_at" desc);
-create index "maintenance_calibrations_list_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "performed_at" desc, "id");
-create index "maintenance_calibrations_due_idx" on "better_supabase"."maintenance_calibrations" ("tenant_id", "due_at");
-alter table "better_supabase"."maintenance_calibrations" enable row level security;
-revoke all on "better_supabase"."maintenance_calibrations" from public, anon, authenticated;
-grant select on "better_supabase"."maintenance_calibrations" to authenticated;
-grant all on "better_supabase"."maintenance_calibrations" to service_role;
-create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
+create index "maintenance_calibrations_asset_idx"
+  on "better_supabase"."maintenance_calibrations" ("tenant_id", "asset_id", "performed_at" desc);
+
+create index "maintenance_calibrations_list_idx"
+  on "better_supabase"."maintenance_calibrations" ("tenant_id", "performed_at" desc, "id");
+
+create index "maintenance_calibrations_due_idx"
+  on "better_supabase"."maintenance_calibrations" ("tenant_id", "due_at");
+
+alter table "better_supabase"."maintenance_calibrations"
+  enable row level security;
+
+revoke all on "better_supabase"."maintenance_calibrations" from public, anon, authenticated;
+
+grant select on "better_supabase"."maintenance_calibrations" to authenticated;
+
+grant all on "better_supabase"."maintenance_calibrations" to service_role;
+
+create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 -- B13: contract_id on maintenance plans
 alter table "better_supabase"."maintenance_plans"
   add column contract_id uuid;
 
-
 -- Sets a meter from its readings: the latest one, and in carried what earlier
 -- meters counted. A reading below the one before it starts a new meter, as
 -- does one marked replaced. A plan done at a reading that was too high counts
 -- from the corrected total.
-create or replace function "better_supabase"."refresh_maintenance_meter"(meter_id uuid)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."refresh_maintenance_meter" (
+  meter_id uuid
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with series as (
     select x."value" as value, x."read_at" as read_at, x."replaced" as replaced,
       lag(x."value") over w as previous, row_number() over w as n
@@ -204,18 +314,27 @@ as $$
   from moved v
   where x."meter_id" = v.id and x."last_done_value" > v.total;
 $$;
-revoke execute on function "better_supabase"."refresh_maintenance_meter"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."refresh_maintenance_meter"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."refresh_maintenance_meter"(uuid) to service_role;
 
 -- Raises unless a reading fits its place in the series: not below the reading
 -- before it and not above the one after it on the same meter.
-create or replace function "better_supabase"."check_meter_reading"(meter_id uuid, value numeric, read_at timestamptz, recorded_at timestamptz)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_meter_reading" (
+  meter_id    uuid,
+  value       numeric,
+  read_at     timestamptz,
+  recorded_at timestamptz
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_previous numeric;
@@ -246,18 +365,24 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz)
+  to service_role;
 
 -- Copies a reading of an asset, from an import or your own code, to the meter
 -- that follows its unit, so a plan counts from the same readings. Deleting an
 -- asset keeps the meter's history.
 create or replace function "better_supabase"."maintenance_asset_reading"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_meter "better_supabase"."maintenance_meters";
   v_row "better_supabase"."maintenance_meter_readings";
@@ -302,18 +427,27 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_asset_reading"() from public, anon, authenticated;
-create trigger bsb_maintenance_asset_reading after insert or update or delete on "better_supabase"."asset_meter_readings"
-  for each row execute function "better_supabase"."maintenance_asset_reading"();
+
+revoke execute
+  on function "better_supabase"."maintenance_asset_reading"()
+  from public, anon, authenticated;
+
+create trigger bsb_maintenance_asset_reading
+  after insert or update or delete on "better_supabase"."asset_meter_readings"
+  for each row
+  execute function "better_supabase"."maintenance_asset_reading"();
 
 -- Points a meter at the asset's readings in one unit, or at none, and takes
 -- over the readings the asset already has. One meter per asset and unit.
-create or replace function "better_supabase"."set_meter_asset_unit"(meter_id uuid, asset_unit text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_meter_asset_unit" (
+  meter_id   uuid,
+  asset_unit text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."maintenance_meter_readings" x set "asset_reading_id" = null
@@ -339,23 +473,38 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_meter_asset_unit"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_meter_asset_unit"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."set_meter_asset_unit"(uuid, text) to service_role;
 
 -- The first occurrence of an RRULE strictly after an instant, or null when
 -- the rule has ended (COUNT or UNTIL) or has none within ten years.
-create or replace function "better_supabase"."maintenance_next_occurrence"(dtstart timestamptz, tz text, rrule text, after timestamptz)
-returns timestamptz
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_next_occurrence" (
+  dtstart timestamptz,
+  tz      text,
+  rrule   text,
+  after   timestamptz
+)
+  returns timestamptz
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select min(s) from better_supabase.rrule_occurrences(
     maintenance_next_occurrence.rrule, maintenance_next_occurrence.dtstart, maintenance_next_occurrence.tz,
     tstzrange(maintenance_next_occurrence.after + interval '1 microsecond', maintenance_next_occurrence.after + interval '10 years', '[)')) s;
 $$;
-revoke execute on function "better_supabase"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Creates a plan. input is { title, kind: 'time' | 'meter' | 'rrule',
 -- everyDays, meterId, everyValue, rrule, dtstart, tz, requiredQualifications,
@@ -364,12 +513,15 @@ grant execute on function "better_supabase"."maintenance_next_occurrence"(timest
 -- meter's reading; an rrule plan on the next occurrence of its RRULE after
 -- now. requiredQualifications are qualification type keys the technician of
 -- its work order must hold. Needs maintenance.manage.
-create or replace function "better_supabase"."create_maintenance_plan"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_maintenance_plan" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -531,18 +683,27 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_plan"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_plan"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_maintenance_plan"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_maintenance_plan"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a plan: title, priority, assetId, everyDays, everyValue, rrule,
 -- dtstart, tz, requiredQualifications, status ('active' or 'paused') and parts. The kind and the meter stay. Needs
 -- maintenance.manage.
-create or replace function "better_supabase"."update_maintenance_plan"(plan_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_maintenance_plan" (
+  plan_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -711,17 +872,24 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."update_maintenance_plan"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_maintenance_plan"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."update_maintenance_plan"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_maintenance_plan"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a plan: it stops opening work orders and leaves the list, and keeps its parts and its open work order. Needs maintenance.manage.
-create or replace function "better_supabase"."archive_maintenance_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -758,16 +926,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'kind', v_row."kind", 'assetId', v_row."asset_id", 'everyDays', v_row."every_days", 'meterId', v_row."meter_id", 'everyValue', v_row."every_value"::text, 'priority', v_row."priority", 'status', v_row."status", 'lastDoneAt', v_row."last_done_at", 'lastDoneValue', v_row."last_done_value"::text, 'nextDueAt', v_row."next_due_at", 'workOrderId', v_row."work_order_id", 'rrule', v_row."rrule", 'dtstart', v_row."dtstart", 'tz', v_row."tz", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'leadDays', v_row."lead_days", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_maintenance_plan"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_maintenance_plan"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_maintenance_plan"(uuid)
+  to authenticated, service_role;
 
 -- Brings an archived plan back to the list and the schedule. Needs maintenance.manage.
-create or replace function "better_supabase"."restore_maintenance_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -804,17 +978,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'kind', v_row."kind", 'assetId', v_row."asset_id", 'everyDays', v_row."every_days", 'meterId', v_row."meter_id", 'everyValue', v_row."every_value"::text, 'priority', v_row."priority", 'status', v_row."status", 'lastDoneAt', v_row."last_done_at", 'lastDoneValue', v_row."last_done_value"::text, 'nextDueAt', v_row."next_due_at", 'workOrderId', v_row."work_order_id", 'rrule', v_row."rrule", 'dtstart', v_row."dtstart", 'tz', v_row."tz", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'leadDays', v_row."lead_days", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_maintenance_plan"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_maintenance_plan"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_maintenance_plan"(uuid)
+  to authenticated, service_role;
 
 -- Removes a plan and its parts for good. Archive keeps them. Its open work
 -- order stays. Needs maintenance.manage, or permissions.purge.
-create or replace function "better_supabase"."purge_maintenance_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -844,20 +1024,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'title', v_row."title", 'kind', v_row."kind", 'assetId', v_row."asset_id", 'everyDays', v_row."every_days", 'meterId', v_row."meter_id", 'everyValue', v_row."every_value"::text, 'priority', v_row."priority", 'status', v_row."status", 'lastDoneAt', v_row."last_done_at", 'lastDoneValue', v_row."last_done_value"::text, 'nextDueAt', v_row."next_due_at", 'workOrderId', v_row."work_order_id", 'rrule', v_row."rrule", 'dtstart', v_row."dtstart", 'tz', v_row."tz", 'requiredQualifications', to_jsonb(v_row."required_qualifications"), 'leadDays', v_row."lead_days", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_maintenance_plan"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_maintenance_plan"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_maintenance_plan"(uuid)
+  to authenticated, service_role;
 
 -- Adds a meter, for example hours run or kilometres, optionally on an asset.
 -- A meter on an asset follows the asset's own readings in asset_unit (the
 -- meter's unit by default, '' for none): it starts from them, and a reading of
 -- either one reaches both. Needs maintenance.manage.
 
-create or replace function "better_supabase"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null, asset_unit text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_maintenance_meter" (
+  tenant     uuid,
+  name       text,
+  unit       text,
+  asset_id   uuid default null,
+  asset_unit text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
@@ -891,20 +1081,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_maintenance_meter"(uuid, text, text, uuid, text)
+  to authenticated, service_role;
 
 -- Records a reading. A reading never goes below the one before it nor above
 -- the one after it, and one taken earlier than the latest only adds history.
 -- Correct a wrong reading with correct_meter_reading. The same value at the same
 -- read_at counts once. Needs
 -- maintenance.record.
-create or replace function "better_supabase"."record_meter_reading"(meter_id uuid, value numeric, read_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_meter_reading" (
+  meter_id uuid,
+  value    numeric,
+  read_at  timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
@@ -951,17 +1151,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_meter_reading"(uuid, numeric, timestamptz) from public, anon;
-grant execute on function "better_supabase"."record_meter_reading"(uuid, numeric, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_meter_reading"(uuid, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_meter_reading"(uuid, numeric, timestamptz)
+  to authenticated, service_role;
 
 -- The meters of an organization with their latest reading.
-create or replace function "better_supabase"."list_maintenance_meters"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_meters" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_maintenance_meters.tenant is not null and coalesce(better_supabase.can('tenant', list_maintenance_meters.tenant, 'maintenance.read'), false))) then
@@ -973,20 +1181,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_maintenance_meters"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_meters"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_maintenance_meters"(uuid)
+  to authenticated, service_role;
 
 -- The meters of an organization as a keyset page, by name unless sort says
 -- otherwise (ADR 1077). filters may hold unit and assetId (a value or a
 -- list), search, sort (name, readAt), direction, facet, count, limit and
 -- after.
-create or replace function "better_supabase"."page_maintenance_meters"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_maintenance_meters" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_maintenance_meters.filters, '{}'::jsonb);
@@ -1195,17 +1410,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_maintenance_meters"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_maintenance_meters"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_maintenance_meters"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_maintenance_meters"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One meter the caller may read, or null.
-create or replace function "better_supabase"."get_maintenance_meter"(meter_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_maintenance_meter" (
+  meter_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1224,19 +1447,27 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_maintenance_meter"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_maintenance_meter"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_maintenance_meter"(uuid)
+  to authenticated, service_role;
 
 -- Corrects a reading, or takes it back when value is null. The old row stays
 -- in the history, voided, and the meter and its plans count from what is left.
 -- Needs maintenance.manage, or maintenance.record for a reading the caller
 -- recorded.
-create or replace function "better_supabase"."correct_meter_reading"(reading_id uuid, value numeric, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."correct_meter_reading" (
+  reading_id uuid,
+  value      numeric,
+  reason     text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
@@ -1305,18 +1536,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."correct_meter_reading"(uuid, numeric, text) from public, anon;
-grant execute on function "better_supabase"."correct_meter_reading"(uuid, numeric, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."correct_meter_reading"(uuid, numeric, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."correct_meter_reading"(uuid, numeric, text)
+  to authenticated, service_role;
 
 -- Starts a new or reset meter at start_value. final_value is what the old one
 -- showed last, when that is higher than its latest reading. The total goes on,
 -- so plans stay where they were. Needs maintenance.manage.
-create or replace function "better_supabase"."replace_maintenance_meter"(meter_id uuid, reason text, start_value numeric default 0, final_value numeric default null, replaced_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."replace_maintenance_meter" (
+  meter_id    uuid,
+  reason      text,
+  start_value numeric     default 0,
+  final_value numeric     default null,
+  replaced_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
@@ -1376,18 +1619,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) from public, anon;
-grant execute on function "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz)
+  to authenticated, service_role;
 
 -- The readings of a meter, newest first. filters is { voided: true to include
 -- the corrected ones, limit, after, paged }. Needs maintenance.read.
-create or replace function "better_supabase"."list_meter_readings"(meter_id uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_meter_readings" (
+  meter_id uuid,
+  filters  jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_meter_readings.filters, '{}'::jsonb);
@@ -1442,18 +1696,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_meter_readings"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_meter_readings"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_meter_readings"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Makes a meter follow its asset's own readings in asset_unit, or stop when it
 -- is null. It takes over the readings the asset already has. Needs
 -- maintenance.manage.
-create or replace function "better_supabase"."follow_asset_readings"(meter_id uuid, asset_unit text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."follow_asset_readings" (
+  meter_id   uuid,
+  asset_unit text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_meters";
@@ -1476,19 +1737,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'unit', v_row."unit", 'assetId', v_row."asset_id", 'reading', v_row."reading"::text, 'total', (v_row."reading" + v_row."carried")::text, 'assetUnit', v_row."asset_unit", 'readAt', v_row."read_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."follow_asset_readings"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."follow_asset_readings"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."follow_asset_readings"(uuid, text)
+  to authenticated, service_role;
 
 -- Records a calibration. input is { assetId, instrument, performedAt, dueAt,
 -- result: 'pass' | 'fail' | 'adjusted', reference, qualifications }. The
 -- caller must hold every qualification type key in qualifications on the day
 -- of performedAt. Needs maintenance.record.
-create or replace function "better_supabase"."record_calibration"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_calibration" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_calibrations";
@@ -1546,17 +1814,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id", 'instrument', v_row."instrument", 'performedAt', v_row."performed_at", 'dueAt', v_row."due_at", 'result', v_row."result", 'reference', v_row."reference", 'performedBy', v_row."performed_by", 'qualifications', to_jsonb(v_row."qualifications"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_calibration"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_calibration"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_calibration"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One calibration, as listed. Needs maintenance.read.
-create or replace function "better_supabase"."get_calibration"(calibration_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_calibration" (
+  calibration_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_calibrations";
@@ -1568,19 +1842,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id", 'instrument', v_row."instrument", 'performedAt', v_row."performed_at", 'dueAt', v_row."due_at", 'result', v_row."result", 'reference', v_row."reference", 'performedBy', v_row."performed_by", 'qualifications', to_jsonb(v_row."qualifications"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_calibration"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_calibration"(uuid) to authenticated, service_role;
 
 -- Calibrations, newest first. filters is { assetId (a value or a list of them),
 -- dueBefore, sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_calibrations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_calibrations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_calibrations.filters, '{}'::jsonb);
@@ -1789,17 +2068,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_calibrations"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_calibrations"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_calibrations"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One plan with its parts and whether it is due now. Needs maintenance.read.
-create or replace function "better_supabase"."get_maintenance_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."maintenance_plans";
@@ -1824,20 +2109,27 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_maintenance_plan"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_maintenance_plan"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_maintenance_plan"(uuid)
+  to authenticated, service_role;
 
 -- Plans of an organization, soonest due first. filters is { status, kind,
 -- assetId (each a value or a list of them), due: true, sort, direction, facet,
 -- count, limit, after, paged, total, totalCap } (ADR 0749). Each plan
 -- carries its parts and whether it is due now.
-create or replace function "better_supabase"."list_maintenance_plans"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_maintenance_plans" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_maintenance_plans.filters, '{}'::jsonb);
@@ -2268,19 +2560,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_maintenance_plans"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_maintenance_plans"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_maintenance_plans"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Opens a dispatch work order for every active plan that is due and has none
 -- open, with the plan's spare parts on it. It returns [{ planId, workOrderId }].
 -- The caller needs maintenance.manage and the dispatch permission to create
 -- work orders. Run it on a schedule with the service role.
-create or replace function "better_supabase"."generate_maintenance_work_orders"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."generate_maintenance_work_orders" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."maintenance_plans";
@@ -2351,17 +2649,23 @@ begin
   return v_made;
 end;
 $$;
-revoke execute on function "better_supabase"."generate_maintenance_work_orders"(uuid) from public, anon;
-grant execute on function "better_supabase"."generate_maintenance_work_orders"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."generate_maintenance_work_orders"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."generate_maintenance_work_orders"(uuid)
+  to authenticated, service_role;
 
 -- A plan's next due date moves when its work order is done, and a cancelled
 -- work order frees the plan to open another one.
 create or replace function "better_supabase"."maintenance_work_order_closed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_plan "better_supabase"."maintenance_plans";
   v_done timestamptz;
@@ -2404,16 +2708,19 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_work_order_closed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."maintenance_work_order_closed"()
+  from public, anon, authenticated;
 
 -- Assigning a technician to the work order of a plan that requires
 -- qualifications fails unless the technician holds them today.
 create or replace function "better_supabase"."maintenance_work_order_assigned"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_plan "better_supabase"."maintenance_plans";
   v_key text;
@@ -2431,342 +2738,618 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."maintenance_work_order_assigned"() from public, anon, authenticated;
-create trigger bsb_maintenance_work_order_technician before update of "technician_id" on "better_supabase"."work_orders"
-  for each row when (new."technician_id" is not null and old."technician_id" is distinct from new."technician_id")
+
+revoke execute
+  on function "better_supabase"."maintenance_work_order_assigned"()
+  from public, anon, authenticated;
+
+create trigger bsb_maintenance_work_order_technician
+  before update of "technician_id" on "better_supabase"."work_orders"
+  for each row
+  when (new."technician_id" is
+    not null and old."technician_id" is distinct from new."technician_id")
   execute function "better_supabase"."maintenance_work_order_assigned"();
-create trigger bsb_maintenance_work_order after update of "status" on "better_supabase"."work_orders"
-  for each row when (new."status"::text in ('done', 'cancelled') and old."status"::text is distinct from new."status"::text)
+
+create trigger bsb_maintenance_work_order
+  after update of "status" on "better_supabase"."work_orders"
+  for each row
+  when
+    (new."status"::text in ('done', 'cancelled') and old."status"::text is distinct from
+    new."status"::text)
   execute function "better_supabase"."maintenance_work_order_closed"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plans" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plans"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plans" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plans"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plans" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plans"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plans" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plan_parts" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plan_parts" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plan_parts" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plan_parts" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meters" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meters" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meters" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meters" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meter_readings" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meter_readings" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meter_readings" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meter_readings" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."maintenance_calibrations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_calibrations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."maintenance_calibrations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plans"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."maintenance_plans"
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plan_parts"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plan_parts"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plan_parts"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plan_parts"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meters"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meters"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meters"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meters"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meter_readings"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meter_readings"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meter_readings"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meter_readings"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."maintenance_calibrations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_calibrations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."maintenance_calibrations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."maintenance_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_maintenance_plan_index"
   after insert or delete on "better_supabase"."maintenance_plans"
-  for each row execute function "better_supabase"."search_index_row"('maintenance_plan', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('maintenance_plan', 'id');
+
 create trigger "bsb_search_maintenance_plan_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."maintenance_plans"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('maintenance_plan', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan","event_prefix":"maintenance_plan","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_plan_parts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan_part","event_prefix":"maintenance_plan_part"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_meters deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter","event_prefix":"maintenance_meter"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_meter_readings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter_reading","event_prefix":"maintenance_meter_reading"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_calibrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_calibration","event_prefix":"maintenance_calibration"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_plans deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan","event_prefix":"maintenance_plan","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_plan_parts deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_plan_part","event_prefix":"maintenance_plan_part"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_meters deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter","event_prefix":"maintenance_meter"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_meter_readings deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter_reading","event_prefix":"maintenance_meter_reading"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.maintenance_calibrations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_calibration","event_prefix":"maintenance_calibration"}');
 
 -- blocks.maintenance.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."refresh_maintenance_meter"(meter_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."refresh_maintenance_meter"($1) $$;
+create or replace function "api"."refresh_maintenance_meter" (
+  meter_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."refresh_maintenance_meter"($1) $$;
+
 revoke execute on function "api"."refresh_maintenance_meter"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."refresh_maintenance_meter"(uuid) to service_role;
 
-create or replace function "api"."check_meter_reading"(meter_id uuid, value numeric, read_at timestamptz, recorded_at timestamptz)
-returns void
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_meter_reading"($1, $2, $3, $4) $$;
-revoke execute on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz) to service_role;
+create or replace function "api"."check_meter_reading" (
+  meter_id    uuid,
+  value       numeric,
+  read_at     timestamptz,
+  recorded_at timestamptz
+)
+  returns void
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_meter_reading"($1, $2, $3, $4) $$;
 
-create or replace function "api"."set_meter_asset_unit"(meter_id uuid, asset_unit text)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_meter_asset_unit"($1, $2) $$;
+revoke execute
+  on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."check_meter_reading"(uuid, numeric, timestamptz, timestamptz)
+  to service_role;
+
+create or replace function "api"."set_meter_asset_unit" (
+  meter_id   uuid,
+  asset_unit text
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_meter_asset_unit"($1, $2) $$;
+
 revoke execute on function "api"."set_meter_asset_unit"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."set_meter_asset_unit"(uuid, text) to service_role;
 
-create or replace function "api"."maintenance_next_occurrence"(dtstart timestamptz, tz text, rrule text, after timestamptz)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."maintenance_next_occurrence"($1, $2, $3, $4) $$;
-revoke execute on function "api"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz) from public, anon;
-grant execute on function "api"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."maintenance_next_occurrence" (
+  dtstart timestamptz,
+  tz      text,
+  rrule   text,
+  after   timestamptz
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."maintenance_next_occurrence"($1, $2, $3, $4) $$;
 
-create or replace function "api"."create_maintenance_plan"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_maintenance_plan"($1, $2) $$;
+revoke execute
+  on function "api"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."maintenance_next_occurrence"(timestamptz, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."create_maintenance_plan" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_maintenance_plan"($1, $2) $$;
+
 revoke execute on function "api"."create_maintenance_plan"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_maintenance_plan"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_maintenance_plan"(plan_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_maintenance_plan"($1, $2) $$;
+grant execute
+  on function "api"."create_maintenance_plan"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_maintenance_plan" (
+  plan_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_maintenance_plan"($1, $2) $$;
+
 revoke execute on function "api"."update_maintenance_plan"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_maintenance_plan"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_maintenance_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_maintenance_plan"($1) $$;
+grant execute
+  on function "api"."update_maintenance_plan"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_maintenance_plan"($1) $$;
+
 revoke execute on function "api"."archive_maintenance_plan"(uuid) from public, anon;
+
 grant execute on function "api"."archive_maintenance_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_maintenance_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_maintenance_plan"($1) $$;
+create or replace function "api"."restore_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_maintenance_plan"($1) $$;
+
 revoke execute on function "api"."restore_maintenance_plan"(uuid) from public, anon;
+
 grant execute on function "api"."restore_maintenance_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_maintenance_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_maintenance_plan"($1) $$;
+create or replace function "api"."purge_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_maintenance_plan"($1) $$;
+
 revoke execute on function "api"."purge_maintenance_plan"(uuid) from public, anon;
+
 grant execute on function "api"."purge_maintenance_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_maintenance_meter"(tenant uuid, name text, unit text, asset_id uuid default null, asset_unit text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_maintenance_meter"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text) from public, anon;
-grant execute on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text) to authenticated, service_role;
+create or replace function "api"."create_maintenance_meter" (
+  tenant     uuid,
+  name       text,
+  unit       text,
+  asset_id   uuid default null,
+  asset_unit text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_maintenance_meter"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."record_meter_reading"(meter_id uuid, value numeric, read_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_meter_reading"($1, $2, $3) $$;
-revoke execute on function "api"."record_meter_reading"(uuid, numeric, timestamptz) from public, anon;
-grant execute on function "api"."record_meter_reading"(uuid, numeric, timestamptz) to authenticated, service_role;
+revoke execute
+  on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text)
+  from public, anon;
 
-create or replace function "api"."list_maintenance_meters"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_meters"($1) $$;
+grant execute
+  on function "api"."create_maintenance_meter"(uuid, text, text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_meter_reading" (
+  meter_id uuid,
+  value    numeric,
+  read_at  timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_meter_reading"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_meter_reading"(uuid, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."record_meter_reading"(uuid, numeric, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."list_maintenance_meters" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_meters"($1) $$;
+
 revoke execute on function "api"."list_maintenance_meters"(uuid) from public, anon;
+
 grant execute on function "api"."list_maintenance_meters"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_maintenance_meters"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_maintenance_meters"($1, $2) $$;
-revoke execute on function "api"."page_maintenance_meters"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_maintenance_meters"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_maintenance_meters" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_maintenance_meters"($1, $2) $$;
 
-create or replace function "api"."get_maintenance_meter"(meter_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_maintenance_meter"($1) $$;
+revoke execute on function "api"."page_maintenance_meters"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_maintenance_meters"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_maintenance_meter" (
+  meter_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_maintenance_meter"($1) $$;
+
 revoke execute on function "api"."get_maintenance_meter"(uuid) from public, anon;
+
 grant execute on function "api"."get_maintenance_meter"(uuid) to authenticated, service_role;
 
-create or replace function "api"."correct_meter_reading"(reading_id uuid, value numeric, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."correct_meter_reading"($1, $2, $3) $$;
+create or replace function "api"."correct_meter_reading" (
+  reading_id uuid,
+  value      numeric,
+  reason     text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."correct_meter_reading"($1, $2, $3) $$;
+
 revoke execute on function "api"."correct_meter_reading"(uuid, numeric, text) from public, anon;
-grant execute on function "api"."correct_meter_reading"(uuid, numeric, text) to authenticated, service_role;
 
-create or replace function "api"."replace_maintenance_meter"(meter_id uuid, reason text, start_value numeric default 0, final_value numeric default null, replaced_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."replace_maintenance_meter"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) from public, anon;
-grant execute on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz) to authenticated, service_role;
+grant execute
+  on function "api"."correct_meter_reading"(uuid, numeric, text)
+  to authenticated, service_role;
 
-create or replace function "api"."list_meter_readings"(meter_id uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_meter_readings"($1, $2) $$;
+create or replace function "api"."replace_maintenance_meter" (
+  meter_id    uuid,
+  reason      text,
+  start_value numeric     default 0,
+  final_value numeric     default null,
+  replaced_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."replace_maintenance_meter"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."replace_maintenance_meter"(uuid, text, numeric, numeric, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."list_meter_readings" (
+  meter_id uuid,
+  filters  jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_meter_readings"($1, $2) $$;
+
 revoke execute on function "api"."list_meter_readings"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_meter_readings"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."follow_asset_readings"(meter_id uuid, asset_unit text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."follow_asset_readings"($1, $2) $$;
+create or replace function "api"."follow_asset_readings" (
+  meter_id   uuid,
+  asset_unit text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."follow_asset_readings"($1, $2) $$;
+
 revoke execute on function "api"."follow_asset_readings"(uuid, text) from public, anon;
+
 grant execute on function "api"."follow_asset_readings"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_calibration"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_calibration"($1, $2) $$;
+create or replace function "api"."record_calibration" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_calibration"($1, $2) $$;
+
 revoke execute on function "api"."record_calibration"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."record_calibration"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_calibration"(calibration_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_calibration"($1) $$;
+create or replace function "api"."get_calibration" (
+  calibration_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_calibration"($1) $$;
+
 revoke execute on function "api"."get_calibration"(uuid) from public, anon;
+
 grant execute on function "api"."get_calibration"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_calibrations"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_calibrations"($1, $2) $$;
+create or replace function "api"."list_calibrations" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_calibrations"($1, $2) $$;
+
 revoke execute on function "api"."list_calibrations"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_calibrations"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_maintenance_plan"(plan_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_maintenance_plan"($1) $$;
+create or replace function "api"."get_maintenance_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_maintenance_plan"($1) $$;
+
 revoke execute on function "api"."get_maintenance_plan"(uuid) from public, anon;
+
 grant execute on function "api"."get_maintenance_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_maintenance_plans"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_maintenance_plans"($1, $2) $$;
+create or replace function "api"."list_maintenance_plans" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_maintenance_plans"($1, $2) $$;
+
 revoke execute on function "api"."list_maintenance_plans"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_maintenance_plans"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."generate_maintenance_work_orders"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."generate_maintenance_work_orders"($1) $$;
+create or replace function "api"."generate_maintenance_work_orders" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."generate_maintenance_work_orders"($1) $$;
+
 revoke execute on function "api"."generate_maintenance_work_orders"(uuid) from public, anon;
-grant execute on function "api"."generate_maintenance_work_orders"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."generate_maintenance_work_orders"(uuid)
+  to authenticated, service_role;

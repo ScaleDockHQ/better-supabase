@@ -263,7 +263,11 @@ interface Planned {
 }
 
 /** The options of every `planSchemaFiles` call, part of the cache key. */
-const PLAN_OPTIONS = { renames: "prompt", seedAssumedSchemas: true } as const;
+const PLAN_OPTIONS = {
+  renames: "prompt",
+  seedAssumedSchemas: true,
+  strictDataStatements: true,
+} as const;
 
 /** The entry to store for a fresh plan, or `undefined` if it can't be. */
 function toStored(
@@ -391,20 +395,10 @@ function behindMessage(behind: readonly string[]): string {
   return `The stack has not applied ${String(behind.length)} migration(s) (${behind.slice(0, 3).join(", ")}${behind.length > 3 ? ", ..." : ""}), so the diff would repeat them. Run supabase migration up, then diff again.`;
 }
 
-/** One SQL statement per action, each ended with a semicolon. */
-function actionsSql(actions: readonly { readonly sql: string }[]): string {
-  return actions
-    .map((action) => {
-      const sql = action.sql.trim();
-
-      return sql.endsWith(";") ? sql : `${sql};`;
-    })
-    .join("\n\n");
-}
-
 /**
- * Renders a gated plan into ordered migration file bodies using
- * `renderPlanFiles`.
+ * Renders a gated plan into ordered migration file bodies using the pinned
+ * pg-delta `renderPlanFiles`. Never substitutes joined `action.sql`, which
+ * would drop routine settings, commit boundaries and standalone segments.
  */
 function renderMigrationFiles(
   delta: PgDelta,
@@ -414,22 +408,14 @@ function renderMigrationFiles(
     return [];
   }
 
-  if (typeof delta.renderPlanFiles === "function") {
-    return delta.renderPlanFiles(plan, { allowDrops: true }).files;
+  if (typeof delta.renderPlanFiles !== "function") {
+    throw new CliError(
+      "failed",
+      "pg-delta renderPlanFiles is unavailable; pinned @supabase/pg-delta is required to render migration files.",
+    );
   }
 
-  const sql = actionsSql(plan.actions);
-
-  return sql === ""
-    ? []
-    : [
-        {
-          suffix: null,
-          contents: `${sql}\n`,
-          transactional: true,
-          actionCount: plan.actions.length,
-        },
-      ];
+  return delta.renderPlanFiles(plan, { allowDrops: true }).files;
 }
 
 /**
@@ -632,7 +618,7 @@ export async function inStackDiff(
     const platformBlocked =
       platform.length > 0 && options.allowPlatformStatements !== true;
 
-    const schemaDml = findSchemaDml(result.skipped);
+    const schemaDml = findSchemaDml(result.skipped, diagnostics);
     const warnings = extractDiffWarnings(diagnostics);
 
     // A refused plan is not kept, so the next run plans and refuses it again.
@@ -1059,11 +1045,21 @@ async function proveOnClone(
     await clone.cleanup();
   }
 
-  if (
-    renderedFiles.length === 0 ||
-    typeof delta.renderPlanFiles !== "function"
-  ) {
+  if (result.plan.actions.length === 0) {
     return { status: "proved" };
+  }
+
+  if (
+    typeof delta.renderPlanFiles !== "function" ||
+    renderedFiles.length === 0
+  ) {
+    return {
+      status: "skipped",
+      reason:
+        typeof delta.renderPlanFiles === "function"
+          ? "no rendered migration files were produced for a non-empty plan"
+          : "pg-delta renderPlanFiles is unavailable; rendered file replay proof is unsupported",
+    };
   }
 
   let replayClone: StackClone;

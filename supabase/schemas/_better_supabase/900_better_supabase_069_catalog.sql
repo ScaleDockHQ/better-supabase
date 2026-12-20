@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:41acb3938dbdfadc55548d7dcdd1b635fb0d85ae9953fda07d6c3bf27352222d
+-- @bsb-hash sha256:d80246cdbac26b5e9c9cdd6b163a0de83ba48b2abf52e66ed974f1aaaabac4e0
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,394 +8,625 @@
 -- Products with options, variants and prices in minor units, plus
 -- categories, collections, price lists, sales channels, translations,
 -- product media and an optional public storefront.
-create or replace function "better_supabase"."currency_minor_units"(code text)
-returns integer
-language sql
-immutable
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."currency_minor_units" (
+  code text
+)
+  returns integer
+  language sql
+  immutable
+  parallel safe
+  set search_path = ''
+  as $$
   select c.units from (values ('AED', 2), ('AFN', 2), ('ALL', 2), ('AMD', 2), ('AOA', 2), ('ARS', 2), ('AUD', 2), ('AWG', 2), ('AZN', 2), ('BAM', 2), ('BBD', 2), ('BDT', 2), ('BHD', 3), ('BIF', 0), ('BMD', 2), ('BND', 2), ('BOB', 2), ('BOV', 2), ('BRL', 2), ('BSD', 2), ('BTN', 2), ('BWP', 2), ('BYN', 2), ('BZD', 2), ('CAD', 2), ('CDF', 2), ('CHE', 2), ('CHF', 2), ('CHW', 2), ('CLF', 4), ('CLP', 0), ('CNY', 2), ('COP', 2), ('COU', 2), ('CRC', 2), ('CUP', 2), ('CVE', 2), ('CZK', 2), ('DJF', 0), ('DKK', 2), ('DOP', 2), ('DZD', 2), ('EGP', 2), ('ERN', 2), ('ETB', 2), ('EUR', 2), ('FJD', 2), ('FKP', 2), ('GBP', 2), ('GEL', 2), ('GHS', 2), ('GIP', 2), ('GMD', 2), ('GNF', 0), ('GTQ', 2), ('GYD', 2), ('HKD', 2), ('HNL', 2), ('HTG', 2), ('HUF', 2), ('IDR', 2), ('ILS', 2), ('INR', 2), ('IQD', 3), ('IRR', 2), ('ISK', 0), ('JMD', 2), ('JOD', 3), ('JPY', 0), ('KES', 2), ('KGS', 2), ('KHR', 2), ('KMF', 0), ('KPW', 2), ('KRW', 0), ('KWD', 3), ('KYD', 2), ('KZT', 2), ('LAK', 2), ('LBP', 2), ('LKR', 2), ('LRD', 2), ('LSL', 2), ('LYD', 3), ('MAD', 2), ('MDL', 2), ('MGA', 2), ('MKD', 2), ('MMK', 2), ('MNT', 2), ('MOP', 2), ('MRU', 2), ('MUR', 2), ('MVR', 2), ('MWK', 2), ('MXN', 2), ('MXV', 2), ('MYR', 2), ('MZN', 2), ('NAD', 2), ('NGN', 2), ('NIO', 2), ('NOK', 2), ('NPR', 2), ('NZD', 2), ('OMR', 3), ('PAB', 2), ('PEN', 2), ('PGK', 2), ('PHP', 2), ('PKR', 2), ('PLN', 2), ('PYG', 0), ('QAR', 2), ('RON', 2), ('RSD', 2), ('RUB', 2), ('RWF', 0), ('SAR', 2), ('SBD', 2), ('SCR', 2), ('SDG', 2), ('SEK', 2), ('SGD', 2), ('SHP', 2), ('SLE', 2), ('SOS', 2), ('SRD', 2), ('SSP', 2), ('STN', 2), ('SVC', 2), ('SYP', 2), ('SZL', 2), ('THB', 2), ('TJS', 2), ('TMT', 2), ('TND', 3), ('TOP', 2), ('TRY', 2), ('TTD', 2), ('TWD', 2), ('TZS', 2), ('UAH', 2), ('UGX', 0), ('USD', 2), ('USN', 2), ('UYI', 0), ('UYU', 2), ('UYW', 4), ('UZS', 2), ('VED', 2), ('VES', 2), ('VND', 0), ('VUV', 0), ('WST', 2), ('XAD', 2), ('XAF', 0), ('XCD', 2), ('XCG', 2), ('XOF', 0), ('XPF', 0), ('YER', 2), ('ZAR', 2), ('ZMW', 2), ('ZWG', 2)) as c (code, units) where c.code = $1
 $$;
-grant execute on function "better_supabase"."currency_minor_units"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."currency_minor_units"(text)
+  to anon, authenticated, service_role;
 
 create table "better_supabase"."products" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "slug" text not null constraint bsb_products_slug_check check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
-  "title" text not null constraint bsb_products_title_check check (length("title") >= 1 and length("title") <= 500),
-  "description" text,
-  "kind" text not null default 'physical' constraint bsb_products_kind_check check ("kind" in ('physical', 'digital', 'service')),
-  "status" text not null default 'draft',
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "slug"         text        not null constraint bsb_products_slug_check
+    check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  "title"        text        not null constraint bsb_products_title_check
+    check (length("title") >= 1 and length("title") <= 500),
+  "description"  text,
+  "kind"         text        not null default 'physical' constraint bsb_products_kind_check
+    check ("kind" in ('physical', 'digital', 'service')),
+  "status"       text        not null default 'draft',
   "manufacturer" text,
-  "model" text,
-  "tax_code" text,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "model"        text,
+  "tax_code"     text,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "slug")
 );
+
 create index products_status_idx on "better_supabase"."products" ("tenant_id", "status");
-alter table "better_supabase"."products" enable row level security;
+
+alter table "better_supabase"."products"
+  enable row level security;
+
 revoke all on "better_supabase"."products" from public, anon, authenticated;
+
 grant select on "better_supabase"."products" to authenticated;
+
 grant all on "better_supabase"."products" to service_role;
+
 create policy bsb_products_read on "better_supabase"."products"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_options" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"         uuid primary key default gen_random_uuid(),
+  "tenant_id"  uuid not null,
   "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "name" text not null constraint bsb_product_options_name_check check (length("name") >= 1 and length("name") <= 80),
-  "rank" text collate "C" not null default 'V',
+  "name"       text not null constraint bsb_product_options_name_check
+    check (length("name") >= 1 and length("name") <= 80),
+  "rank"       text collate "C" not null default 'V',
   unique ("product_id", "name")
 );
-alter table "better_supabase"."product_options" enable row level security;
+
+alter table "better_supabase"."product_options"
+  enable row level security;
+
 revoke all on "better_supabase"."product_options" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_options" to authenticated;
+
 grant all on "better_supabase"."product_options" to service_role;
+
 create policy bsb_product_options_read on "better_supabase"."product_options"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_option_values" (
-  "id" uuid primary key default gen_random_uuid(),
+  "id"        uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "option_id" uuid not null references "better_supabase"."product_options" ("id") on delete cascade,
-  "value" text not null constraint bsb_product_option_values_value_check check (length("value") >= 1 and length("value") <= 80),
-  "rank" text collate "C" not null default 'V',
+  "value"     text not null constraint bsb_product_option_values_value_check
+    check (length("value") >= 1 and length("value") <= 80),
+  "rank"      text collate "C" not null default 'V',
   unique ("option_id", "value")
 );
-alter table "better_supabase"."product_option_values" enable row level security;
+
+alter table "better_supabase"."product_option_values"
+  enable row level security;
+
 revoke all on "better_supabase"."product_option_values" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_option_values" to authenticated;
+
 grant all on "better_supabase"."product_option_values" to service_role;
+
 create policy bsb_product_option_values_read on "better_supabase"."product_option_values"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "sku" text not null constraint bsb_product_variants_sku_check check (length("sku") >= 1 and length("sku") <= 100),
-  "title" text,
-  "barcode" text,
-  "weight_grams" integer constraint bsb_product_variants_weight_grams_check check ("weight_grams" >= 0),
-  "track_inventory" boolean not null default true,
-  "allow_backorder" boolean not null default false,
-  "rank" text collate "C" not null default 'V',
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "product_id"      uuid        not null references "better_supabase"."products" ("id")
+    on delete cascade,
+  "sku"             text        not null constraint bsb_product_variants_sku_check
+    check (length("sku") >= 1 and length("sku") <= 100),
+  "title"           text,
+  "barcode"         text,
+  "weight_grams"    integer     constraint bsb_product_variants_weight_grams_check
+    check ("weight_grams" >= 0),
+  "track_inventory" boolean     not null default true,
+  "allow_backorder" boolean     not null default false,
+  "rank"            text        collate "C" not null default 'V',
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now(),
   unique ("tenant_id", "sku")
 );
+
 create index product_variants_product_idx on "better_supabase"."product_variants" ("product_id");
-alter table "better_supabase"."product_variants" enable row level security;
+
+alter table "better_supabase"."product_variants"
+  enable row level security;
+
 revoke all on "better_supabase"."product_variants" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_variants" to authenticated;
+
 grant all on "better_supabase"."product_variants" to service_role;
+
 create policy bsb_product_variants_read on "better_supabase"."product_variants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variant_values" (
-  "tenant_id" uuid not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "option_value_id" uuid not null references "better_supabase"."product_option_values" ("id") on delete no action,
+  "tenant_id"       uuid not null,
+  "variant_id"      uuid not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "option_value_id" uuid not null references "better_supabase"."product_option_values" ("id")
+    on delete no action,
   primary key ("variant_id", "option_value_id")
 );
-create index product_variant_values_value_idx on "better_supabase"."product_variant_values" ("option_value_id");
-alter table "better_supabase"."product_variant_values" enable row level security;
+
+create index product_variant_values_value_idx
+  on "better_supabase"."product_variant_values" ("option_value_id");
+
+alter table "better_supabase"."product_variant_values"
+  enable row level security;
+
 revoke all on "better_supabase"."product_variant_values" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_variant_values" to authenticated;
+
 grant all on "better_supabase"."product_variant_values" to service_role;
+
 create policy bsb_product_variant_values_read on "better_supabase"."product_variant_values"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_price_lists" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_catalog_price_lists_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "name"           text        not null constraint bsb_catalog_price_lists_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   "customer_group" text,
-  "created_at" timestamptz not null default now(),
+  "created_at"     timestamptz not null default now(),
   unique ("tenant_id", "name")
 );
-alter table "better_supabase"."catalog_price_lists" enable row level security;
+
+alter table "better_supabase"."catalog_price_lists"
+  enable row level security;
+
 revoke all on "better_supabase"."catalog_price_lists" from public, anon, authenticated;
+
 grant select on "better_supabase"."catalog_price_lists" to authenticated;
+
 grant all on "better_supabase"."catalog_price_lists" to service_role;
+
 create policy bsb_catalog_price_lists_read on "better_supabase"."catalog_price_lists"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_prices" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "price_list_id" uuid references "better_supabase"."catalog_price_lists" ("id") on delete cascade,
-  "currency" char(3) not null constraint bsb_product_prices_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "amount" bigint not null constraint bsb_product_prices_amount_check check ("amount" >= 0),
-  "compare_at_amount" bigint constraint bsb_product_prices_check check ("compare_at_amount" > "amount"),
-  "starts_at" timestamptz,
-  "expires_at" timestamptz constraint bsb_product_prices_check1 check ("expires_at" > "starts_at"),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "variant_id"        uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "price_list_id"     uuid        references "better_supabase"."catalog_price_lists" ("id")
+    on delete cascade,
+  "currency"          char(3)     not null constraint bsb_product_prices_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "amount"            bigint      not null constraint bsb_product_prices_amount_check
+    check ("amount" >= 0),
+  "compare_at_amount" bigint      constraint bsb_product_prices_check
+    check ("compare_at_amount" > "amount"),
+  "starts_at"         timestamptz,
+  "expires_at"        timestamptz constraint bsb_product_prices_check1
+    check ("expires_at" > "starts_at"),
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now()
 );
-create index product_prices_variant_idx on "better_supabase"."product_prices" ("variant_id", "currency");
+
+create index product_prices_variant_idx
+  on "better_supabase"."product_prices" ("variant_id", "currency");
+
 create index product_prices_price_list_idx on "better_supabase"."product_prices" ("price_list_id");
-alter table "better_supabase"."product_prices" enable row level security;
+
+alter table "better_supabase"."product_prices"
+  enable row level security;
+
 revoke all on "better_supabase"."product_prices" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_prices" to authenticated;
+
 grant all on "better_supabase"."product_prices" to service_role;
+
 create policy bsb_product_prices_read on "better_supabase"."product_prices"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_categories" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid references "better_supabase"."catalog_categories" ("id") on delete no action,
-  "name" text not null constraint bsb_catalog_categories_name_check check (length("name") >= 1 and length("name") <= 200),
-  "slug" text not null constraint bsb_catalog_categories_slug_check check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "parent_id"   uuid        references "better_supabase"."catalog_categories" ("id")
+    on delete no action,
+  "name"        text        not null constraint bsb_catalog_categories_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "slug"        text        not null constraint bsb_catalog_categories_slug_check
+    check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
   "description" text,
-  "rank" text collate "C" not null default 'V',
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "rank"        text        collate "C" not null default 'V',
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "slug")
 );
+
 create index "catalog_categories_parent_idx" on "better_supabase"."catalog_categories" ("parent_id");
-alter table "better_supabase"."catalog_categories" enable row level security;
+
+alter table "better_supabase"."catalog_categories"
+  enable row level security;
+
 revoke all on "better_supabase"."catalog_categories" from public, anon, authenticated;
+
 grant select on "better_supabase"."catalog_categories" to authenticated;
+
 grant all on "better_supabase"."catalog_categories" to service_role;
+
 create policy bsb_catalog_categories_read on "better_supabase"."catalog_categories"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_categories" (
-  "tenant_id" uuid not null,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "category_id" uuid not null references "better_supabase"."catalog_categories" ("id") on delete cascade,
+  "tenant_id"   uuid not null,
+  "product_id"  uuid not null references "better_supabase"."products" ("id") on delete cascade,
+  "category_id" uuid not null references "better_supabase"."catalog_categories" ("id")
+    on delete cascade,
   primary key ("product_id", "category_id")
 );
-create index product_categories_category_idx on "better_supabase"."product_categories" ("category_id");
-alter table "better_supabase"."product_categories" enable row level security;
+
+create index product_categories_category_idx
+  on "better_supabase"."product_categories" ("category_id");
+
+alter table "better_supabase"."product_categories"
+  enable row level security;
+
 revoke all on "better_supabase"."product_categories" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_categories" to authenticated;
+
 grant all on "better_supabase"."product_categories" to service_role;
+
 create policy bsb_product_categories_read on "better_supabase"."product_categories"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_collections" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "title" text not null constraint bsb_product_collections_title_check check (length("title") >= 1 and length("title") <= 200),
-  "slug" text not null constraint bsb_product_collections_slug_check check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
-  "kind" text not null default 'manual' constraint bsb_product_collections_kind_check check ("kind" in ('manual', 'rule')),
-  "rule" jsonb,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "title"      text        not null constraint bsb_product_collections_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "slug"       text        not null constraint bsb_product_collections_slug_check
+    check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  "kind"       text        not null default 'manual' constraint bsb_product_collections_kind_check
+    check ("kind" in ('manual', 'rule')),
+  "rule"       jsonb,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "slug"),
   constraint bsb_product_collections_check check (("kind" = 'rule') = ("rule" is not null))
 );
-alter table "better_supabase"."product_collections" enable row level security;
+
+alter table "better_supabase"."product_collections"
+  enable row level security;
+
 revoke all on "better_supabase"."product_collections" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_collections" to authenticated;
+
 grant all on "better_supabase"."product_collections" to service_role;
+
 create policy bsb_product_collections_read on "better_supabase"."product_collections"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."collection_products" (
-  "tenant_id" uuid not null,
-  "collection_id" uuid not null references "better_supabase"."product_collections" ("id") on delete cascade,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "rank" text collate "C" not null default 'V',
+  "tenant_id"     uuid not null,
+  "collection_id" uuid not null references "better_supabase"."product_collections" ("id")
+    on delete cascade,
+  "product_id"    uuid not null references "better_supabase"."products" ("id") on delete cascade,
+  "rank"          text collate "C" not null default 'V',
   primary key ("collection_id", "product_id")
 );
-create index collection_products_product_idx on "better_supabase"."collection_products" ("product_id");
-alter table "better_supabase"."collection_products" enable row level security;
+
+create index collection_products_product_idx
+  on "better_supabase"."collection_products" ("product_id");
+
+alter table "better_supabase"."collection_products"
+  enable row level security;
+
 revoke all on "better_supabase"."collection_products" from public, anon, authenticated;
+
 grant select on "better_supabase"."collection_products" to authenticated;
+
 grant all on "better_supabase"."collection_products" to service_role;
+
 create policy bsb_collection_products_read on "better_supabase"."collection_products"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_storefronts" (
-  "tenant_id" uuid primary key,
+  "tenant_id"    uuid        primary key,
   "published_at" timestamptz
 );
-alter table "better_supabase"."catalog_storefronts" enable row level security;
+
+alter table "better_supabase"."catalog_storefronts"
+  enable row level security;
+
 revoke all on "better_supabase"."catalog_storefronts" from public, anon, authenticated;
+
 grant select on "better_supabase"."catalog_storefronts" to authenticated;
+
 grant all on "better_supabase"."catalog_storefronts" to service_role;
+
 create policy bsb_catalog_storefronts_read on "better_supabase"."catalog_storefronts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_channels" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_catalog_channels_key_check check ("key" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
-  "name" text not null constraint bsb_catalog_channels_name_check check (length("name") >= 1 and length("name") <= 200),
-  "currency" char(3) constraint bsb_catalog_channels_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "price_list_id" uuid references "better_supabase"."catalog_price_lists" ("id") on delete set null,
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "key"           text        not null constraint bsb_catalog_channels_key_check
+    check ("key" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  "name"          text        not null constraint bsb_catalog_channels_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "currency"      char(3)     constraint bsb_catalog_channels_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "price_list_id" uuid        references "better_supabase"."catalog_price_lists" ("id") on delete
+    set null,
+  "active"        boolean     not null default true,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
-create index catalog_channels_price_list_idx on "better_supabase"."catalog_channels" ("price_list_id");
-alter table "better_supabase"."catalog_channels" enable row level security;
+
+create index catalog_channels_price_list_idx
+  on "better_supabase"."catalog_channels" ("price_list_id");
+
+alter table "better_supabase"."catalog_channels"
+  enable row level security;
+
 revoke all on "better_supabase"."catalog_channels" from public, anon, authenticated;
+
 grant select on "better_supabase"."catalog_channels" to authenticated;
+
 grant all on "better_supabase"."catalog_channels" to service_role;
+
 create policy bsb_catalog_channels_read on "better_supabase"."catalog_channels"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_channel_products" (
-  "tenant_id" uuid not null,
-  "channel_id" uuid not null references "better_supabase"."catalog_channels" ("id") on delete cascade,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "listed_at" timestamptz not null default now(),
+  "tenant_id"  uuid        not null,
+  "channel_id" uuid        not null references "better_supabase"."catalog_channels" ("id")
+    on delete cascade,
+  "product_id" uuid        not null references "better_supabase"."products" ("id")
+    on delete cascade,
+  "listed_at"  timestamptz not null default now(),
   primary key ("channel_id", "product_id")
 );
-create index catalog_channel_products_product_idx on "better_supabase"."catalog_channel_products" ("product_id");
-alter table "better_supabase"."catalog_channel_products" enable row level security;
+
+create index catalog_channel_products_product_idx
+  on "better_supabase"."catalog_channel_products" ("product_id");
+
+alter table "better_supabase"."catalog_channel_products"
+  enable row level security;
+
 revoke all on "better_supabase"."catalog_channel_products" from public, anon, authenticated;
+
 grant select on "better_supabase"."catalog_channel_products" to authenticated;
+
 grant all on "better_supabase"."catalog_channel_products" to service_role;
+
 create policy bsb_catalog_channel_products_read on "better_supabase"."catalog_channel_products"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_translations" (
-  "tenant_id" uuid not null,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "locale" text not null constraint bsb_product_translations_locale_check check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "title" text constraint bsb_product_translations_title_check check (length("title") >= 1 and length("title") <= 500),
+  "tenant_id"   uuid        not null,
+  "product_id"  uuid        not null references "better_supabase"."products" ("id")
+    on delete cascade,
+  "locale"      text        not null constraint bsb_product_translations_locale_check
+    check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "title"       text        constraint bsb_product_translations_title_check
+    check (length("title") >= 1 and length("title") <= 500),
   "description" text,
-  "updated_at" timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   primary key ("product_id", "locale")
 );
-alter table "better_supabase"."product_translations" enable row level security;
+
+alter table "better_supabase"."product_translations"
+  enable row level security;
+
 revoke all on "better_supabase"."product_translations" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_translations" to authenticated;
+
 grant all on "better_supabase"."product_translations" to service_role;
+
 create policy bsb_product_translations_read on "better_supabase"."product_translations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variant_translations" (
-  "tenant_id" uuid not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "locale" text not null constraint bsb_product_variant_translations_locale_check check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "title" text constraint bsb_product_variant_translations_title_check check (length("title") >= 1 and length("title") <= 500),
+  "tenant_id"  uuid        not null,
+  "variant_id" uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "locale"     text        not null constraint bsb_product_variant_translations_locale_check
+    check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
+  "title"      text        constraint bsb_product_variant_translations_title_check
+    check (length("title") >= 1 and length("title") <= 500),
   "updated_at" timestamptz not null default now(),
   primary key ("variant_id", "locale")
 );
-alter table "better_supabase"."product_variant_translations" enable row level security;
+
+alter table "better_supabase"."product_variant_translations"
+  enable row level security;
+
 revoke all on "better_supabase"."product_variant_translations" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_variant_translations" to authenticated;
+
 grant all on "better_supabase"."product_variant_translations" to service_role;
-create policy bsb_product_variant_translations_read on "better_supabase"."product_variant_translations"
-  for select to authenticated
+
+create policy bsb_product_variant_translations_read
+  on "better_supabase"."product_variant_translations"
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_media" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "product_id" uuid not null references "better_supabase"."products" ("id") on delete cascade,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "attachment_id" uuid not null references "better_supabase"."attachments" ("id") on delete cascade,
-  "position" integer not null constraint bsb_product_media_position_check check ("position" >= 0),
-  "alt" jsonb not null default '{}'::jsonb constraint bsb_product_media_alt_check check (jsonb_typeof("alt") = 'object'),
-  "created_at" timestamptz not null default now(),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "product_id"    uuid        not null references "better_supabase"."products" ("id")
+    on delete cascade,
+  "variant_id"    uuid        references "better_supabase"."product_variants" ("id") on delete
+    set null,
+  "attachment_id" uuid        not null references "better_supabase"."attachments" ("id")
+    on delete cascade,
+  "position"      integer     not null constraint bsb_product_media_position_check
+    check ("position" >= 0),
+  "alt"           jsonb       not null default '{}'::jsonb constraint bsb_product_media_alt_check
+    check (jsonb_typeof("alt") = 'object'),
+  "created_at"    timestamptz not null default now(),
   unique ("product_id", "attachment_id")
 );
-create index product_media_position_idx on "better_supabase"."product_media" ("product_id", "position");
+
+create index product_media_position_idx
+  on "better_supabase"."product_media" ("product_id", "position");
+
 create index product_media_attachment_idx on "better_supabase"."product_media" ("attachment_id");
+
 create index product_media_variant_idx on "better_supabase"."product_media" ("variant_id");
-alter table "better_supabase"."product_media" enable row level security;
+
+alter table "better_supabase"."product_media"
+  enable row level security;
+
 revoke all on "better_supabase"."product_media" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_media" to authenticated;
+
 grant all on "better_supabase"."product_media" to service_role;
+
 create policy bsb_product_media_read on "better_supabase"."product_media"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
+
 create table "better_supabase"."product_identifiers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "type" text not null constraint bsb_product_identifiers_type_check check ("type" in ('ean', 'gtin', 'supplier', 'manufacturer', 'other')),
-  "value" text not null constraint bsb_product_identifiers_value_check check (length("value") >= 1 and length("value") <= 100),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "variant_id" uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "type"       text        not null constraint bsb_product_identifiers_type_check
+    check ("type" in ('ean', 'gtin', 'supplier', 'manufacturer', 'other')),
+  "value"      text        not null constraint bsb_product_identifiers_value_check
+    check (length("value") >= 1 and length("value") <= 100),
   -- The supplier or manufacturer the code belongs to; a soft reference, so the
   -- contacts block stays optional.
   "party_id" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now()
 );
-create unique index product_identifiers_key on "better_supabase"."product_identifiers" ("variant_id", "type", "value", coalesce("party_id", '00000000-0000-0000-0000-000000000000'::uuid));
-create index product_identifiers_lookup_idx on "better_supabase"."product_identifiers" ("tenant_id", "type", "value");
-alter table "better_supabase"."product_identifiers" enable row level security;
+
+create unique index product_identifiers_key
+  on "better_supabase"."product_identifiers"
+  ("variant_id", "type", "value", coalesce("party_id",
+  '00000000-0000-0000-0000-000000000000'::uuid));
+
+create index product_identifiers_lookup_idx
+  on "better_supabase"."product_identifiers" ("tenant_id", "type", "value");
+
+alter table "better_supabase"."product_identifiers"
+  enable row level security;
+
 revoke all on "better_supabase"."product_identifiers" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_identifiers" to authenticated;
+
 grant all on "better_supabase"."product_identifiers" to service_role;
+
 create policy bsb_product_identifiers_read on "better_supabase"."product_identifiers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- A relation points from a variant to another: the variant "from" has the
 -- alternative, is superseded by the variant "to", or has it as an accessory.
 create table "better_supabase"."product_relations" (
-  "tenant_id" uuid not null,
-  "from_variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "to_variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "kind" text not null constraint bsb_product_relations_kind_check check ("kind" in ('alternative', 'superseded_by', 'accessory')),
-  "created_at" timestamptz not null default now(),
+  "tenant_id"       uuid        not null,
+  "from_variant_id" uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "to_variant_id"   uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "kind"            text        not null constraint bsb_product_relations_kind_check
+    check ("kind" in ('alternative', 'superseded_by', 'accessory')),
+  "created_at"      timestamptz not null default now(),
   primary key ("from_variant_id", "to_variant_id", "kind"),
   constraint bsb_product_relations_check check ("from_variant_id" <> "to_variant_id")
 );
-create index product_relations_to_idx on "better_supabase"."product_relations" ("to_variant_id", "kind");
-alter table "better_supabase"."product_relations" enable row level security;
+
+create index product_relations_to_idx
+  on "better_supabase"."product_relations" ("to_variant_id", "kind");
+
+alter table "better_supabase"."product_relations"
+  enable row level security;
+
 revoke all on "better_supabase"."product_relations" from public, anon, authenticated;
+
 grant select on "better_supabase"."product_relations" to authenticated;
+
 grant all on "better_supabase"."product_relations" to service_role;
+
 create policy bsb_product_relations_read on "better_supabase"."product_relations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- What a supplier sells under its own code. A row becomes a catalog variant
 -- when it is first used (promote_supplier_item).
 create table "better_supabase"."supplier_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "supplier_id" uuid not null,
-  "code" text not null constraint bsb_supplier_items_code_check check (length("code") >= 1 and length("code") <= 100),
-  "description" text,
-  "price" bigint constraint bsb_supplier_items_price_check check ("price" >= 0),
-  "currency" char(3) constraint bsb_supplier_items_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "unit" text,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "supplier_id"   uuid        not null,
+  "code"          text        not null constraint bsb_supplier_items_code_check
+    check (length("code") >= 1 and length("code") <= 100),
+  "description"   text,
+  "price"         bigint      constraint bsb_supplier_items_price_check check ("price" >= 0),
+  "currency"      char(3)     constraint bsb_supplier_items_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "unit"          text,
   "keywords_text" text,
-  "keywords" tsvector generated always as (to_tsvector('simple', "code" || ' ' || coalesce("description", '') || ' ' || coalesce("keywords_text", ''))) stored,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "keywords"      tsvector    generated always as
+    (to_tsvector('simple', "code" || ' ' || coalesce("description", '') || ' ' ||
+    coalesce("keywords_text", ''))) stored,
+  "variant_id"    uuid        references "better_supabase"."product_variants" ("id") on delete
+    set null,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("tenant_id", "supplier_id", "code")
 );
-create index supplier_items_keywords_idx on "better_supabase"."supplier_items" using gin ("keywords");
+
+create index supplier_items_keywords_idx on "better_supabase"."supplier_items"
+  using gin ("keywords");
+
 create index supplier_items_variant_idx on "better_supabase"."supplier_items" ("variant_id");
-alter table "better_supabase"."supplier_items" enable row level security;
+
+alter table "better_supabase"."supplier_items"
+  enable row level security;
+
 revoke all on "better_supabase"."supplier_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."supplier_items" to authenticated;
+
 grant all on "better_supabase"."supplier_items" to service_role;
+
 create policy bsb_supplier_items_read on "better_supabase"."supplier_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- Which column of a supplier's price list fills which field: columns maps
@@ -403,54 +634,86 @@ create policy bsb_supplier_items_read on "better_supabase"."supplier_items"
 -- (keywords may list several); defaults holds the currency and unit for rows
 -- that carry none.
 create table "better_supabase"."supplier_item_mappings" (
-  "tenant_id" uuid not null,
-  "supplier_id" uuid not null,
-  "columns" jsonb not null constraint bsb_supplier_item_mappings_columns_check check (jsonb_typeof("columns") = 'object'),
-  "defaults" jsonb not null default '{}'::jsonb constraint bsb_supplier_item_mappings_defaults_check check (jsonb_typeof("defaults") = 'object'),
-  "updated_at" timestamptz not null default now(),
+  "tenant_id"   uuid        not null,
+  "supplier_id" uuid        not null,
+  "columns"     jsonb       not null constraint bsb_supplier_item_mappings_columns_check
+    check (jsonb_typeof("columns") = 'object'),
+  "defaults"    jsonb       not null default '{}'::jsonb
+    constraint bsb_supplier_item_mappings_defaults_check
+    check (jsonb_typeof("defaults") = 'object'),
+  "updated_at"  timestamptz not null default now(),
   primary key ("tenant_id", "supplier_id")
 );
-alter table "better_supabase"."supplier_item_mappings" enable row level security;
+
+alter table "better_supabase"."supplier_item_mappings"
+  enable row level security;
+
 revoke all on "better_supabase"."supplier_item_mappings" from public, anon, authenticated;
+
 grant select on "better_supabase"."supplier_item_mappings" to authenticated;
+
 grant all on "better_supabase"."supplier_item_mappings" to service_role;
+
 create policy bsb_supplier_item_mappings_read on "better_supabase"."supplier_item_mappings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
+
 -- Customer groups and product groups. A rule of the matrix pairs one of each.
 create table "better_supabase"."discount_groups" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_discount_groups_kind_check check ("kind" in ('customer', 'product')),
-  "code" text not null constraint bsb_discount_groups_code_check check (length("code") >= 1 and length("code") <= 50),
-  "name" text not null constraint bsb_discount_groups_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "kind"       text        not null constraint bsb_discount_groups_kind_check
+    check ("kind" in ('customer', 'product')),
+  "code"       text        not null constraint bsb_discount_groups_code_check
+    check (length("code") >= 1 and length("code") <= 50),
+  "name"       text        not null constraint bsb_discount_groups_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "kind", "code")
 );
-alter table "better_supabase"."discount_groups" enable row level security;
+
+alter table "better_supabase"."discount_groups"
+  enable row level security;
+
 revoke all on "better_supabase"."discount_groups" from public, anon, authenticated;
+
 grant select on "better_supabase"."discount_groups" to authenticated;
+
 grant all on "better_supabase"."discount_groups" to service_role;
+
 create policy bsb_discount_groups_read on "better_supabase"."discount_groups"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- The customers of a customer group; a party is in one group.
 create table "better_supabase"."discount_group_parties" (
-  "tenant_id" uuid not null,
-  "group_id" uuid not null references "better_supabase"."discount_groups" ("id") on delete cascade,
-  "party_id" text not null constraint bsb_discount_group_parties_party_id_check check (length("party_id") >= 1 and length("party_id") <= 200),
+  "tenant_id"  uuid        not null,
+  "group_id"   uuid        not null references "better_supabase"."discount_groups" ("id")
+    on delete cascade,
+  "party_id"   text        not null constraint bsb_discount_group_parties_party_id_check
+    check (length("party_id") >= 1 and length("party_id") <= 200),
   "created_at" timestamptz not null default now(),
   primary key ("tenant_id", "party_id")
 );
-create index discount_group_parties_group_idx on "better_supabase"."discount_group_parties" ("group_id");
-alter table "better_supabase"."discount_group_parties" enable row level security;
+
+create index discount_group_parties_group_idx
+  on "better_supabase"."discount_group_parties" ("group_id");
+
+alter table "better_supabase"."discount_group_parties"
+  enable row level security;
+
 revoke all on "better_supabase"."discount_group_parties" from public, anon, authenticated;
+
 grant select on "better_supabase"."discount_group_parties" to authenticated;
+
 grant all on "better_supabase"."discount_group_parties" to service_role;
+
 create policy bsb_discount_group_parties_read on "better_supabase"."discount_group_parties"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- The discount matrix. A rule without a customer group or without a product
@@ -458,49 +721,95 @@ create policy bsb_discount_group_parties_read on "better_supabase"."discount_gro
 -- with a higher min_quantity. A fixed price replaces the unit amount, in its
 -- currency; the discount still applies to it.
 create table "better_supabase"."discount_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "customer_group_id" uuid references "better_supabase"."discount_groups" ("id") on delete restrict,
-  "product_group_id" uuid references "better_supabase"."discount_groups" ("id") on delete restrict,
-  "valid_from" date,
-  "valid_to" date,
-  "min_quantity" numeric(18, 4) not null default 0 constraint bsb_discount_rules_min_quantity_check check ("min_quantity" >= 0),
-  "discount_bps" integer not null default 0 constraint bsb_discount_rules_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "fixed_price" bigint constraint bsb_discount_rules_fixed_price_check check ("fixed_price" >= 0),
-  "currency" char(3) constraint bsb_discount_rules_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_discount_rules_check check ("valid_to" is null or "valid_from" is null or "valid_to" >= "valid_from"),
+  "id"                uuid           primary key default gen_random_uuid(),
+  "tenant_id"         uuid           not null,
+  "customer_group_id" uuid           references "better_supabase"."discount_groups" ("id")
+    on delete restrict,
+  "product_group_id"  uuid           references "better_supabase"."discount_groups" ("id")
+    on delete restrict,
+  "valid_from"        date,
+  "valid_to"          date,
+  "min_quantity"      numeric(18, 4) not null default 0
+    constraint bsb_discount_rules_min_quantity_check check ("min_quantity" >= 0),
+  "discount_bps"      integer        not null default 0
+    constraint bsb_discount_rules_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "fixed_price"       bigint         constraint bsb_discount_rules_fixed_price_check
+    check ("fixed_price" >= 0),
+  "currency"          char(3)        constraint bsb_discount_rules_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "created_at"        timestamptz    not null default now(),
+  "updated_at"        timestamptz    not null default now(),
+  constraint bsb_discount_rules_check
+    check ("valid_to" is null or "valid_from" is null or "valid_to" >= "valid_from"),
   constraint bsb_discount_rules_check1 check (("fixed_price" is null) = ("currency" is null))
 );
-create unique index discount_rules_key on "better_supabase"."discount_rules" ("tenant_id", coalesce("customer_group_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("product_group_id", '00000000-0000-4000-8000-000000000000'::uuid), coalesce("valid_from", date '0001-01-01'), "min_quantity");
-create index discount_rules_customer_group_idx on "better_supabase"."discount_rules" ("customer_group_id") where "customer_group_id" is not null;
-create index discount_rules_product_group_idx on "better_supabase"."discount_rules" ("product_group_id") where "product_group_id" is not null;
-alter table "better_supabase"."discount_rules" enable row level security;
+
+create unique index discount_rules_key
+  on "better_supabase"."discount_rules"
+  ("tenant_id", coalesce("customer_group_id", '00000000-0000-4000-8000-000000000000'::uuid),
+  coalesce("product_group_id", '00000000-0000-4000-8000-000000000000'::uuid),
+  coalesce("valid_from", date '0001-01-01'), "min_quantity");
+
+create index discount_rules_customer_group_idx
+  on "better_supabase"."discount_rules" ("customer_group_id")
+  where "customer_group_id" is not null;
+
+create index discount_rules_product_group_idx
+  on "better_supabase"."discount_rules" ("product_group_id")
+  where "product_group_id" is not null;
+
+alter table "better_supabase"."discount_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."discount_rules" from public, anon, authenticated;
+
 grant select on "better_supabase"."discount_rules" to authenticated;
+
 grant all on "better_supabase"."discount_rules" to service_role;
+
 create policy bsb_discount_rules_read on "better_supabase"."discount_rules"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
-
 -- The Combined Nomenclature code (4 to 10 digits) customs and Intrastat use.
-alter table "better_supabase"."product_variants" add column "trade_code" text;
-alter table "better_supabase"."product_variants" add constraint bsb_product_variants_trade_code_check check ("trade_code" ~ '^[0-9]{4,10}$');
+alter table "better_supabase"."product_variants"
+  add column "trade_code" text;
+
+alter table "better_supabase"."product_variants"
+  add constraint bsb_product_variants_trade_code_check check ("trade_code" ~ '^[0-9]{4,10}$');
+
 -- The product group a variant belongs to for the discount matrix.
-alter table "better_supabase"."product_variants" add column "discount_group_id" uuid references "better_supabase"."discount_groups" ("id") on delete set null;
-create index product_variants_discount_group_idx on "better_supabase"."product_variants" ("discount_group_id") where "discount_group_id" is not null;
+alter table "better_supabase"."product_variants"
+  add column "discount_group_id" uuid references "better_supabase"."discount_groups" ("id")
+    on delete set null;
+
+create index product_variants_discount_group_idx
+  on "better_supabase"."product_variants" ("discount_group_id")
+  where "discount_group_id" is not null;
+
 -- Creates a product (product null) or updates one. Returns its id, slug and
 -- status. On an update a null argument keeps the column and clear names the
 -- columns to empty; a cleared slug is derived from the title again.
 
-create or replace function "better_supabase"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null, manufacturer text default null, model text default null, tax_code text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_product" (
+  tenant       uuid,
+  product      uuid,
+  title        text,
+  slug         text,
+  description  text,
+  kind         text,
+  clear        text[] default null,
+  manufacturer text   default null,
+  model        text   default null,
+  tax_code     text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_product.product;
   v_title text := upsert_product.title;
@@ -599,16 +908,27 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'status', v_status);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text)
+  to authenticated, service_role;
 
 -- Moves a product to another status: draft, active or archived.
-create or replace function "better_supabase"."set_product_status"(product uuid, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_product_status" (
+  product uuid,
+  status  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_from text;
@@ -655,34 +975,44 @@ begin
   return jsonb_build_object('id', set_product_status.product, 'status', v_to, 'from', v_from);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_product_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_product_status"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_product_status"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives a product: it takes status archived, which takes it off the
 -- storefront and out of carts, and records product.archived. Its variants,
 -- prices and stock stay. Does nothing when it is archived already.
-create or replace function "better_supabase"."archive_product"(product uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_product" (
+  product uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   return "better_supabase"."set_product_status"(archive_product.product, 'archived');
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_product"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_product"(uuid) to authenticated, service_role;
 
 -- Brings an archived product back as a draft (as active when the app has no
 -- draft status), so it is published again on purpose, and records
 -- product.restored. Does nothing when it is not archived.
-create or replace function "better_supabase"."restore_product"(product uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_product" (
+  product uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status text;
 begin
@@ -693,18 +1023,22 @@ begin
   return "better_supabase"."set_product_status"(restore_product.product, 'draft');
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_product"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_product"(uuid) to authenticated, service_role;
 
 -- Removes a product for good with its options, variants and prices; false
 -- when it was already gone. Needs permissions.purge, which falls back to
 -- catalog.manage.
-create or replace function "better_supabase"."purge_product"(product uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_product" (
+  product uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -729,7 +1063,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_product"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_product"(uuid) to authenticated, service_role;
 
 -- Creates a variant (variant null) or updates one. option_values holds one
@@ -737,12 +1073,23 @@ grant execute on function "better_supabase"."purge_product"(uuid) to authenticat
 -- On an update a null argument keeps the column and clear names the columns
 -- to empty. fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."upsert_variant"(product uuid, variant uuid, sku text, option_values uuid[], title text, barcode text, weight_grams integer, track_inventory boolean, allow_backorder boolean, clear text[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_variant" (
+  product         uuid,
+  variant         uuid,
+  sku             text,
+  option_values   uuid[],
+  title           text,
+  barcode         text,
+  weight_grams    integer,
+  track_inventory boolean,
+  allow_backorder boolean,
+  clear           text[]  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_id uuid := upsert_variant.variant;
@@ -870,16 +1217,29 @@ begin
   return jsonb_build_object('id', v_id, 'sku', v_sku, 'rank', v_rank);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[]) from public, anon;
-grant execute on function "better_supabase"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[]) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean,
+    boolean, text[])
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean,
+    boolean, text[])
+  to authenticated, service_role;
 
 -- Sets a variant's rank key among the product's variants.
-create or replace function "better_supabase"."rank_variant"(variant uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_variant" (
+  variant uuid,
+  rank    text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -903,17 +1263,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_variant"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."rank_variant"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_variant"(uuid, text)
+  to authenticated, service_role;
 
 -- Removes a variant for good with its prices; false when it was already gone.
 -- Needs permissions.purge, which falls back to catalog.manage.
-create or replace function "better_supabase"."purge_variant"(variant uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_variant" (
+  variant uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_product uuid;
@@ -939,7 +1305,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_variant"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_variant"(uuid) to authenticated, service_role;
 
 -- One product and its default variant. The price is data.price, then
@@ -947,12 +1315,16 @@ grant execute on function "better_supabase"."purge_variant"(uuid) to authenticat
 -- options.priceFallback is set. A name that is mostly control characters is
 -- refused. A sku already used by another product is refused. A taken slug
 -- gains the item key.
-create or replace function "better_supabase"."import_product"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_product" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_product.item -> 'data';
   v_tenant uuid := (import_product.item ->> 'tenant')::uuid;
@@ -1014,21 +1386,28 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_product"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_product"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_product"(uuid, jsonb, text) to service_role;
 
 -- The batch form of import_product (ADR 1217): new products without the price
 -- fallback, whose slug and sku no other item of the batch and no stored
 -- product uses, are written in one statement with their default variant.
 -- Every other item goes through import_product.
-create or replace function "better_supabase"."import_product_batch"(run uuid, items jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
+create or replace function "better_supabase"."import_product_batch" (
+  run   uuid,
+  items jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
 -- CTE row counts are guesses; a nested loop over 2,000 items costs seconds.
-set enable_nestloop = off
-as $$
+  set enable_nestloop = off
+  as $$
 declare
   v_done jsonb[] := array_fill(null::jsonb, array[jsonb_array_length(items)]);
   v_row record;
@@ -1096,27 +1475,41 @@ begin
   return to_jsonb(v_done);
 end;
 $$;
-revoke execute on function "better_supabase"."import_product_batch"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_product_batch"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_product_batch"(uuid, jsonb) to service_role;
 
-create or replace function "better_supabase"."product_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."product_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
-revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."product_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;
 
-create or replace function "better_supabase"."import_product_category"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_product_category" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_product_category.item -> 'data';
   v_product uuid := nullif(coalesce(import_product_category.item -> 'resolved' ->> 'product', v_data ->> 'productId'), '')::uuid;
@@ -1135,73 +1528,104 @@ begin
   return jsonb_build_object('subjectId', v_product::text || ':' || v_category::text, 'updatedAt', now());
 end;
 $$;
-revoke execute on function "better_supabase"."import_product_category"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_product_category"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."product_category_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_product_category"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_product_category"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."product_category_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select now()
 $$;
-revoke execute on function "better_supabase"."product_category_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."product_category_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."product_category_updated_at"(text) to service_role;
 
-
 -- Variants have no status column (columns.variants.status), so this refuses.
-create or replace function "better_supabase"."set_variant_status"(variant uuid, status text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_variant_status" (
+  variant uuid,
+  status  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   raise exception 'this variants table has no status column' using errcode = '22023', hint = 'CATALOG_VARIANT_STATUS_UNSUPPORTED';
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_variant_status"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_variant_status"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_variant_status"(uuid, text)
+  to authenticated, service_role;
 
 -- Archives a variant through its status, so it refuses without a status column.
-create or replace function "better_supabase"."archive_variant"(variant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_variant" (
+  variant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   raise exception 'this variants table has no status column' using errcode = '22023', hint = 'CATALOG_VARIANT_STATUS_UNSUPPORTED';
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_variant"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_variant"(uuid) to authenticated, service_role;
 
 -- Restores a variant through its status, so it refuses without a status column.
-create or replace function "better_supabase"."restore_variant"(variant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_variant" (
+  variant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   raise exception 'this variants table has no status column' using errcode = '22023', hint = 'CATALOG_VARIANT_STATUS_UNSUPPORTED';
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_variant"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_variant"(uuid) to authenticated, service_role;
 
 -- Creates an option (option null) or updates one, with its values in order.
 -- Values missing from the list are removed with the variants that use them;
 -- a variant something still references is archived instead.
-create or replace function "better_supabase"."upsert_product_option"(product uuid, option uuid, name text, option_values text[])
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_product_option" (
+  product       uuid,
+  option        uuid,
+  name          text,
+  option_values text[]
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_id uuid := upsert_product_option.option;
@@ -1295,16 +1719,25 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_product_option"(uuid, uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."upsert_product_option"(uuid, uuid, text, text[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_product_option"(uuid, uuid, text, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_product_option"(uuid, uuid, text, text[])
+  to authenticated, service_role;
 
 -- Puts a product's options in the given order; the list names each once.
-create or replace function "better_supabase"."reorder_product_options"(product uuid, options uuid[])
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reorder_product_options" (
+  product uuid,
+  options uuid[]
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_rank text;
@@ -1339,16 +1772,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."reorder_product_options"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."reorder_product_options"(uuid, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reorder_product_options"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reorder_product_options"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Deletes an option and its values; refused while a variant uses one.
-create or replace function "better_supabase"."delete_product_option"(option uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_product_option" (
+  option uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1373,17 +1814,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_product_option"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_product_option"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_product_option"(uuid)
+  to authenticated, service_role;
 
 -- Replaces a product's options by name and makes its variants the full matrix
 -- of their values in one transaction.
-create or replace function "better_supabase"."set_product_options"(product uuid, options jsonb, title_separator text default ' / ')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_product_options" (
+  product         uuid,
+  options         jsonb,
+  title_separator text  default ' / '
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_slug text;
@@ -1514,17 +1963,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."set_product_options"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."set_product_options"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_product_options"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_product_options"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Creates a price list (price_list null) or renames one. customer_group
 -- names the customers it is for, such as a B2B tier.
-create or replace function "better_supabase"."upsert_price_list"(tenant uuid, price_list uuid, name text, customer_group text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_price_list" (
+  tenant         uuid,
+  price_list     uuid,
+  name           text,
+  customer_group text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_price_list.price_list;
 begin
@@ -1552,16 +2012,24 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_price_list"(uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_price_list"(uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_price_list"(uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_price_list"(uuid, uuid, text, text)
+  to authenticated, service_role;
 
 -- Deletes a price list and its prices.
-create or replace function "better_supabase"."delete_price_list"(price_list uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_price_list" (
+  price_list uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1582,18 +2050,28 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_price_list"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_price_list"(uuid) to authenticated, service_role;
 
 -- Sets a variant's price in a currency, in minor units, for a price list
 -- (null for the base price) and a validity window. The same window is
 -- updated in place; a window that overlaps another price is refused.
-create or replace function "better_supabase"."set_price"(variant uuid, currency text, amount text, compare_at text, price_list uuid, starts_at timestamptz, expires_at timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_price" (
+  variant    uuid,
+  currency   text,
+  amount     text,
+  compare_at text,
+  price_list uuid,
+  starts_at  timestamptz,
+  expires_at timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_amount bigint := case when set_price.amount ~ '^[0-9]{1,18}$' then set_price.amount::bigint end;
@@ -1670,16 +2148,24 @@ begin
   return jsonb_build_object('id', v_id, 'amount', v_amount::text, 'previousAmount', v_previous::text);
 end;
 $$;
-revoke execute on function "better_supabase"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- Deletes a price.
-create or replace function "better_supabase"."delete_price"(price uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_price" (
+  price uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1700,20 +2186,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_price"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_price"(uuid) to authenticated, service_role;
 
 -- The price a variant sells at in a currency at a time: the price list's
 -- price when it has one, otherwise the base price. Runs as the caller, so
 -- the read policies decide which prices it sees. Amounts are text: JSON
 -- numbers lose bigint precision.
-create or replace function "better_supabase"."variant_price"(variant uuid, currency text, price_list uuid default null, as_of timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."variant_price" (
+  variant    uuid,
+  currency   text,
+  price_list uuid        default null,
+  as_of      timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'variantId', x."variant_id",
@@ -1729,19 +2222,32 @@ as $$
   order by (x."price_list_id" is null), x."updated_at" desc
   limit 1
 $$;
-revoke execute on function "better_supabase"."variant_price"(uuid, text, uuid, timestamptz) from public;
-grant execute on function "better_supabase"."variant_price"(uuid, text, uuid, timestamptz) to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."variant_price"(uuid, text, uuid, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."variant_price"(uuid, text, uuid, timestamptz)
+  to anon, authenticated, service_role;
 
 -- Creates a category (category null) or updates one, under parent (null
 -- for the top level). A new category goes after its siblings. fields: the
 -- extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."upsert_category"(tenant uuid, category uuid, parent uuid, name text, slug text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_category" (
+  tenant      uuid,
+  category    uuid,
+  parent      uuid,
+  name        text,
+  slug        text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_category.category;
   v_slug text := coalesce(nullif(upsert_category.slug, ''), trim(both '-' from regexp_replace(lower(upsert_category.name), '[^a-z0-9]+', '-', 'g')));
@@ -1821,17 +2327,27 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'rank', v_rank);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_category"(uuid, uuid, uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_category"(uuid, uuid, uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_category"(uuid, uuid, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_category"(uuid, uuid, uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Moves a category under parent (null for the top level) at rank, a key
 -- from rankBetween over its new siblings' keys.
-create or replace function "better_supabase"."move_category"(category uuid, parent uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move_category" (
+  category uuid,
+  parent   uuid,
+  rank     text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1869,16 +2385,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."move_category"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."move_category"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."move_category"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Deletes a category without subcategories; products leave it.
-create or replace function "better_supabase"."delete_category"(category uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_category" (
+  category uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1903,16 +2425,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_category"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_category"(uuid) to authenticated, service_role;
 
 -- Replaces the categories a product is filed under.
-create or replace function "better_supabase"."set_product_categories"(product uuid, categories uuid[])
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_product_categories" (
+  product    uuid,
+  categories uuid[]
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1944,18 +2471,31 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_product_categories"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."set_product_categories"(uuid, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_product_categories"(uuid, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_product_categories"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Creates a collection (collection null) or updates one. A manual
 -- collection lists ranked products; a rule collection stores a filter tree
 -- (a FilterQuery group) that picks them.
-create or replace function "better_supabase"."upsert_collection"(tenant uuid, collection uuid, title text, slug text, kind text, rule jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_collection" (
+  tenant     uuid,
+  collection uuid,
+  title      text,
+  slug       text,
+  kind       text,
+  rule       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_collection.collection;
   v_kind text := coalesce(upsert_collection.kind, 'manual');
@@ -2006,16 +2546,24 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'kind', v_kind);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_collection"(uuid, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_collection"(uuid, uuid, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_collection"(uuid, uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_collection"(uuid, uuid, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a collection.
-create or replace function "better_supabase"."delete_collection"(collection uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_collection" (
+  collection uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2036,17 +2584,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_collection"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_collection"(uuid) to authenticated, service_role;
 
 -- Adds a product to a manual collection at rank (null to append), or moves
 -- it there. Returns its rank key.
-create or replace function "better_supabase"."add_to_collection"(collection uuid, product uuid, rank text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."add_to_collection" (
+  collection uuid,
+  product    uuid,
+  rank       text
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_kind text;
@@ -2089,16 +2643,23 @@ begin
   return v_rank;
 end;
 $$;
+
 revoke execute on function "better_supabase"."add_to_collection"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."add_to_collection"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."add_to_collection"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Removes a product from a manual collection.
-create or replace function "better_supabase"."remove_from_collection"(collection uuid, product uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remove_from_collection" (
+  collection uuid,
+  product    uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2119,46 +2680,61 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."remove_from_collection"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."remove_from_collection"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."remove_from_collection"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Tenants whose storefront is published. The storefront read policies
 -- call it, so it runs as its owner and returns nothing else.
 create or replace function "better_supabase"."storefront_tenants"()
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."tenant_id" from "better_supabase"."catalog_storefronts" x where x."published_at" is not null
 $$;
+
 revoke execute on function "better_supabase"."storefront_tenants"() from public;
-grant execute on function "better_supabase"."storefront_tenants"() to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."storefront_tenants"()
+  to anon, authenticated, service_role;
 
 -- Active products of published storefronts, for the storefront policies.
 create or replace function "better_supabase"."storefront_products"()
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."id" from "better_supabase"."products" x
   where x."status" = 'active'
     and x."tenant_id" in (select y."tenant_id" from "better_supabase"."catalog_storefronts" y where y."published_at" is not null)
 $$;
+
 revoke execute on function "better_supabase"."storefront_products"() from public;
-grant execute on function "better_supabase"."storefront_products"() to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."storefront_products"()
+  to anon, authenticated, service_role;
 
 -- Publishes or unpublishes a tenant's storefront. With options.storefront
 -- "public", anyone can read the active products of a published storefront.
-create or replace function "better_supabase"."publish_storefront"(tenant uuid, published boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_storefront" (
+  tenant    uuid,
+  published boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2178,18 +2754,30 @@ begin
   return publish_storefront.published;
 end;
 $$;
+
 revoke execute on function "better_supabase"."publish_storefront"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."publish_storefront"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."publish_storefront"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Creates a sales channel (channel null) or updates one. A channel has a
 -- key, unique per organization, and optionally a currency and a price list
 -- its prices come from.
-create or replace function "better_supabase"."upsert_catalog_channel"(tenant uuid, channel uuid, key text, name text, currency text, price_list uuid, active boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_catalog_channel" (
+  tenant     uuid,
+  channel    uuid,
+  key        text,
+  name       text,
+  currency   text,
+  price_list uuid,
+  active     boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid := upsert_catalog_channel.channel;
@@ -2229,16 +2817,26 @@ begin
   return jsonb_build_object('id', v_id, 'key', upsert_catalog_channel.key, 'active', v_active);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean)
+  to authenticated, service_role;
 
 -- Deletes a channel and its listings.
-create or replace function "better_supabase"."delete_catalog_channel"(channel uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_catalog_channel" (
+  channel uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2259,33 +2857,49 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_catalog_channel"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_catalog_channel"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_catalog_channel"(uuid)
+  to authenticated, service_role;
 
 -- The price a variant sells at on a channel: variant_price in the channel's
 -- currency and price list. Null when the channel has no currency.
-create or replace function "better_supabase"."channel_price"(channel uuid, variant uuid, as_of timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."channel_price" (
+  channel uuid,
+  variant uuid,
+  as_of   timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select "better_supabase"."variant_price"($2, k."currency", k."price_list_id", $3)
   from "better_supabase"."catalog_channels" k
   where k."id" = $1 and k."currency" is not null
 $$;
+
 revoke execute on function "better_supabase"."channel_price"(uuid, uuid, timestamptz) from public;
-grant execute on function "better_supabase"."channel_price"(uuid, uuid, timestamptz) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."channel_price"(uuid, uuid, timestamptz)
+  to anon, authenticated, service_role;
 
 -- Lists products on a channel (listed true) or takes them off it. Returns
 -- how many listings changed.
-create or replace function "better_supabase"."set_channel_listing"(channel uuid, products uuid[], listed boolean)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_channel_listing" (
+  channel  uuid,
+  products uuid[],
+  listed   boolean
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_count integer;
@@ -2322,8 +2936,14 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."set_channel_listing"(uuid, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."set_channel_listing"(uuid, uuid[], boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_channel_listing"(uuid, uuid[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_channel_listing"(uuid, uuid[], boolean)
+  to authenticated, service_role;
 
 -- The products listed on a channel by slug, with their text in locale
 -- (the default text where a translation is missing). after is the last
@@ -2331,13 +2951,19 @@ grant execute on function "better_supabase"."set_channel_listing"(uuid, uuid[], 
 -- products and true lists only them. Runs as the caller, so the read policies
 -- decide what it sees.
 
-create or replace function "better_supabase"."channel_products"(channel uuid, locale text default null, page_size integer default null, after text default null, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."channel_products" (
+  channel   uuid,
+  locale    text    default null,
+  page_size integer default null,
+  after     text    default null,
+  archived  boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(item order by slug collate "C"), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -2360,18 +2986,29 @@ as $$
     limit least(greatest(coalesce($3, 100), 1), 500)
   ) items
 $$;
-revoke execute on function "better_supabase"."channel_products"(uuid, text, integer, text, boolean) from public;
-grant execute on function "better_supabase"."channel_products"(uuid, text, integer, text, boolean) to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."channel_products"(uuid, text, integer, text, boolean)
+  from public;
+
+grant execute
+  on function "better_supabase"."channel_products"(uuid, text, integer, text, boolean)
+  to anon, authenticated, service_role;
 
 -- Sets a product's title and description in a locale other than the
 -- default. Null text falls back to the default text; both null removes the
 -- translation. Returns whether one is stored.
-create or replace function "better_supabase"."set_product_translation"(product uuid, locale text, title text, description text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_product_translation" (
+  product     uuid,
+  locale      text,
+  title       text,
+  description text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -2410,17 +3047,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_product_translation"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."set_product_translation"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_product_translation"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_product_translation"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Sets a variant's title in a locale other than the default; a null title
 -- removes the translation. Returns whether one is stored.
-create or replace function "better_supabase"."set_variant_translation"(variant uuid, locale text, title text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_variant_translation" (
+  variant uuid,
+  locale  text,
+  title   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -2459,19 +3106,28 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_variant_translation"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."set_variant_translation"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_variant_translation"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_variant_translation"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A product's text and its variants' titles in locale: the locale itself,
 -- then its language, then the default locale's text on the product. Runs
 -- as the caller, so the read policies decide what it sees.
-create or replace function "better_supabase"."product_text"(product uuid, locale text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."product_text" (
+  product uuid,
+  locale  text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', p."id",
     'slug', p."slug",
@@ -2487,18 +3143,27 @@ as $$
   left join "better_supabase"."product_translations" t on t."product_id" = p."id" and t."locale" = (case when $2 = any ('{en}'::text[]) then $2 when split_part($2, '-', 1) = any ('{en}'::text[]) then split_part($2, '-', 1) else 'en' end)
   where p."id" = $1
 $$;
+
 revoke execute on function "better_supabase"."product_text"(uuid, text) from public;
-grant execute on function "better_supabase"."product_text"(uuid, text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."product_text"(uuid, text)
+  to anon, authenticated, service_role;
 
 -- Adds a file to a product's media, last. The attachment must belong to the
 -- product or one of its variants. variant shows it for one variant; alt
 -- maps configured locales to alt text.
-create or replace function "better_supabase"."create_product_media"(product uuid, attachment uuid, variant uuid, alt jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_product_media" (
+  product    uuid,
+  attachment uuid,
+  variant    uuid,
+  alt        jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_position integer;
@@ -2548,16 +3213,26 @@ begin
   return jsonb_build_object('id', v_id, 'position', v_position);
 end;
 $$;
-revoke execute on function "better_supabase"."create_product_media"(uuid, uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_product_media"(uuid, uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_product_media"(uuid, uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_product_media"(uuid, uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Replaces a media item's variant and alt text.
-create or replace function "better_supabase"."update_product_media"(media uuid, variant uuid, alt jsonb)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_product_media" (
+  media   uuid,
+  variant uuid,
+  alt     jsonb
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_product uuid;
@@ -2589,16 +3264,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."update_product_media"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_product_media"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_product_media"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_product_media"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Puts a product's media in the order of media, which lists every item once.
-create or replace function "better_supabase"."reorder_product_media"(product uuid, media uuid[])
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reorder_product_media" (
+  product uuid,
+  media   uuid[]
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_order uuid[] := coalesce(reorder_product_media.media, '{}'::uuid[]);
@@ -2628,16 +3312,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reorder_product_media"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."reorder_product_media"(uuid, uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reorder_product_media"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Removes a media item (the attachment stays) and closes the gap.
-create or replace function "better_supabase"."delete_product_media"(media uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_product_media" (
+  media uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_product uuid;
@@ -2662,18 +3352,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_product_media"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_product_media"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_product_media"(uuid)
+  to authenticated, service_role;
 
 -- A product's media in order, with alt text in locale (the default
 -- locale's where it has none). Runs as the caller.
-create or replace function "better_supabase"."product_media"(product uuid, locale text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."product_media" (
+  product uuid,
+  locale  text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'attachmentId', x."attachment_id",
@@ -2685,18 +3382,28 @@ as $$
   from "better_supabase"."product_media" x
   where x."product_id" = $1
 $$;
+
 revoke execute on function "better_supabase"."product_media"(uuid, text) from public;
-grant execute on function "better_supabase"."product_media"(uuid, text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."product_media"(uuid, text)
+  to anon, authenticated, service_role;
 
 -- Adds an identifier (an EAN, a supplier's or manufacturer's code) to a
 -- variant. A code is stored once per variant, type and party, so a second
 -- call returns the existing row with created false.
-create or replace function "better_supabase"."upsert_product_identifier"(tenant uuid, variant uuid, type text, value text, party uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_product_identifier" (
+  tenant  uuid,
+  variant uuid,
+  type    text,
+  value   text,
+  party   uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_created boolean := false;
@@ -2748,16 +3455,24 @@ begin
   return jsonb_build_object('id', v_id, 'created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_product_identifier"(uuid, uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_product_identifier"(uuid, uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_product_identifier"(uuid, uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_product_identifier"(uuid, uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Removes an identifier.
-create or replace function "better_supabase"."delete_product_identifier"(identifier uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_product_identifier" (
+  identifier uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2778,18 +3493,27 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_product_identifier"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_product_identifier"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_product_identifier"(uuid)
+  to authenticated, service_role;
 
 -- The variants that carry a code, with the identifier that matched. type and
 -- party narrow the search; the caller's read access limits the rows.
-create or replace function "better_supabase"."find_variants_by_identifier"(tenant uuid, value text, type text default null, party uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_variants_by_identifier" (
+  tenant uuid,
+  value  text,
+  type   text default null,
+  party  uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('identifierId', x."id", 'variantId', y."id", 'productId', y."product_id", 'sku', y."sku", 'type', x."type", 'value', x."value", 'partyId', x."party_id") order by y."sku", x."type"), '[]'::jsonb)
   from "better_supabase"."product_identifiers" x join "better_supabase"."product_variants" y on y."id" = x."variant_id"
   where x."tenant_id" = $1
@@ -2797,32 +3521,49 @@ as $$
     and ($3 is null or x."type" = $3)
     and ($4 is null or x."party_id" = $4)
 $$;
-revoke execute on function "better_supabase"."find_variants_by_identifier"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."find_variants_by_identifier"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."find_variants_by_identifier"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."find_variants_by_identifier"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Every identifier of a variant.
-create or replace function "better_supabase"."variant_identifiers"(variant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."variant_identifiers" (
+  variant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'type', x."type", 'value', x."value", 'partyId', x."party_id") order by x."type", x."value"), '[]'::jsonb)
   from "better_supabase"."product_identifiers" x where x."variant_id" = $1
 $$;
+
 revoke execute on function "better_supabase"."variant_identifiers"(uuid) from public, anon;
-grant execute on function "better_supabase"."variant_identifiers"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."variant_identifiers"(uuid)
+  to authenticated, service_role;
 
 -- Links the variant "from" to the variant "to": "from" has "to" as an
 -- alternative or an accessory, or is superseded by it. A repeated call
 -- returns created false. A supersession can't point back along its own chain.
-create or replace function "better_supabase"."upsert_product_relation"(tenant uuid, from_variant uuid, to_variant uuid, kind text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_product_relation" (
+  tenant       uuid,
+  from_variant uuid,
+  to_variant   uuid,
+  kind         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_created boolean;
 begin
@@ -2858,16 +3599,26 @@ begin
   return jsonb_build_object('created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_product_relation"(uuid, uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."upsert_product_relation"(uuid, uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_product_relation"(uuid, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_product_relation"(uuid, uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Removes one relation.
-create or replace function "better_supabase"."delete_product_relation"(from_variant uuid, to_variant uuid, kind text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_product_relation" (
+  from_variant uuid,
+  to_variant   uuid,
+  kind         text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -2890,19 +3641,28 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_product_relation"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."delete_product_relation"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_product_relation"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_product_relation"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- The relations a variant is part of. direction is outgoing where the variant
 -- is "from" (it is superseded by, or has as an alternative or accessory, the
 -- variant named) and incoming where it is "to".
-create or replace function "better_supabase"."variant_relations"(variant uuid, kind text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."variant_relations" (
+  variant uuid,
+  kind    text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('kind', q.kind, 'direction', q.direction, 'variantId', q.other, 'sku', y."sku") order by q.kind, q.direction, y."sku"), '[]'::jsonb)
   from (
     select x."kind" as kind, 'outgoing' as direction, x."to_variant_id" as other from "better_supabase"."product_relations" x where x."from_variant_id" = $1
@@ -2912,18 +3672,24 @@ as $$
   join "better_supabase"."product_variants" y on y."id" = q.other
   where $2 is null or q.kind = $2
 $$;
+
 revoke execute on function "better_supabase"."variant_relations"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."variant_relations"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."variant_relations"(uuid, text)
+  to authenticated, service_role;
 
 -- The variant at the end of a variant's superseded_by chain: the variant
 -- itself when nothing replaces it.
-create or replace function "better_supabase"."replacement_variant"(variant uuid)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."replacement_variant" (
+  variant uuid
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with recursive chain(id, depth) as (
     select $1, 0
     union all
@@ -2931,18 +3697,27 @@ as $$
   )
   select id from chain order by depth desc, id limit 1
 $$;
+
 revoke execute on function "better_supabase"."replacement_variant"(uuid) from public, anon;
-grant execute on function "better_supabase"."replacement_variant"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."replacement_variant"(uuid)
+  to authenticated, service_role;
 
 -- Sets how a supplier's price list columns fill supplier items. columns maps
 -- code, description, price, currency, unit, keywords to source column names (keywords
 -- may list several); defaults may hold currency and unit.
-create or replace function "better_supabase"."set_supplier_item_mapping"(tenant uuid, supplier uuid, columns jsonb, defaults jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid,
+  columns  jsonb,
+  defaults jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_key text;
   v_value jsonb;
@@ -2980,30 +3755,46 @@ begin
   return jsonb_build_object('supplierId', set_supplier_item_mapping.supplier, 'columns', set_supplier_item_mapping.columns, 'defaults', v_defaults);
 end;
 $$;
-revoke execute on function "better_supabase"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- A supplier's mapping, or null.
-create or replace function "better_supabase"."supplier_item_mapping"(tenant uuid, supplier uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('supplierId', x."supplier_id", 'columns', x."columns", 'defaults', x."defaults")
   from "better_supabase"."supplier_item_mappings" x where x."tenant_id" = $1 and x."supplier_id" = $2
 $$;
+
 revoke execute on function "better_supabase"."supplier_item_mapping"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."supplier_item_mapping"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."supplier_item_mapping"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Removes a supplier's mapping.
-create or replace function "better_supabase"."delete_supplier_item_mapping"(tenant uuid, supplier uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3015,19 +3806,29 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_supplier_item_mapping"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."delete_supplier_item_mapping"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."delete_supplier_item_mapping"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_supplier_item_mapping"(uuid, uuid)
+  to authenticated, service_role;
 
 -- One source row of a supplier's price list as supplier item fields, through
 -- the supplier's mapping. price is in minor units: the source value is a
 -- decimal in major units, with a comma or a dot as the decimal separator.
-create or replace function "better_supabase"."supplier_item_from_row"(tenant uuid, supplier uuid, source jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."supplier_item_from_row" (
+  tenant   uuid,
+  supplier uuid,
+  source   jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_columns jsonb;
   v_defaults jsonb;
@@ -3085,17 +3886,33 @@ begin
   return jsonb_strip_nulls(jsonb_build_object('code', v_code, 'description', v_description, 'price', v_amount, 'currency', v_currency, 'unit', v_unit, 'keywords', v_keywords));
 end;
 $$;
-revoke execute on function "better_supabase"."supplier_item_from_row"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."supplier_item_from_row"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."supplier_item_from_row"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."supplier_item_from_row"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Creates a supplier item (item null) or updates one; on an update a null
 -- argument keeps the column. price is in minor units.
-create or replace function "better_supabase"."upsert_supplier_item"(tenant uuid, item uuid, supplier uuid, code text, description text, price bigint, currency text, unit text, keywords text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_supplier_item" (
+  tenant      uuid,
+  item        uuid,
+  supplier    uuid,
+  code        text,
+  description text,
+  price       bigint,
+  currency    text,
+  unit        text,
+  keywords    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid := upsert_supplier_item.item;
   v_code text := btrim(upsert_supplier_item.code);
@@ -3136,16 +3953,26 @@ begin
   return jsonb_build_object('id', v_id, 'code', v_code);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text)
+  to authenticated, service_role;
 
 -- Deletes a supplier item. The variant it was promoted to stays.
-create or replace function "better_supabase"."delete_supplier_item"(item uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_supplier_item" (
+  item uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3166,19 +3993,28 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_supplier_item"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_supplier_item"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_supplier_item"(uuid)
+  to authenticated, service_role;
 
 -- Searches supplier items by words in the code, the description and the
 -- keywords, and by the start of a code. The caller's read access limits the
 -- rows; the best matches come first.
-create or replace function "better_supabase"."search_supplier_items"(tenant uuid, query text, supplier uuid default null, row_limit integer default 25)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_supplier_items" (
+  tenant    uuid,
+  query     text,
+  supplier  uuid    default null,
+  row_limit integer default 25
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(r.item order by r.rank desc, r.code), '[]'::jsonb)
   from (
     select x."code" as code,
@@ -3191,19 +4027,28 @@ as $$
     limit least(greatest(coalesce($4, 25), 1), 200)
   ) r
 $$;
-revoke execute on function "better_supabase"."search_supplier_items"(uuid, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."search_supplier_items"(uuid, text, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."search_supplier_items"(uuid, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."search_supplier_items"(uuid, text, uuid, integer)
+  to authenticated, service_role;
 
 -- Makes a supplier item a catalog product on first use: a product and a variant
 -- (sku defaults to the supplier's code), the supplier's code as an identifier,
 -- and the link back on the item. A second call returns the same variant with
 -- created false.
-create or replace function "better_supabase"."promote_supplier_item"(item uuid, sku text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."promote_supplier_item" (
+  item uuid,
+  sku  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item "better_supabase"."supplier_items";
   v_sku text;
@@ -3258,17 +4103,24 @@ begin
   return jsonb_build_object('productId', v_product, 'variantId', v_variant, 'created', true);
 end;
 $$;
+
 revoke execute on function "better_supabase"."promote_supplier_item"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."promote_supplier_item"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."promote_supplier_item"(uuid, text)
+  to authenticated, service_role;
 
 -- Sets a variant's Combined Nomenclature code (4 to 10 digits; spaces are
 -- dropped), or clears it with null.
-create or replace function "better_supabase"."set_variant_trade_code"(variant uuid, trade_code text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_variant_trade_code" (
+  variant    uuid,
+  trade_code text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_code text := nullif(replace(btrim(set_variant_trade_code.trade_code), ' ', ''), '');
@@ -3293,8 +4145,12 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_variant_trade_code"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_variant_trade_code"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_variant_trade_code"(uuid, text)
+  to authenticated, service_role;
 
 -- The import target of the supplier_item entity (ADR 0141): item.data is {
 -- supplierId, row?, code?, description?, price?, currency?, unit?, keywords? }.
@@ -3302,12 +4158,16 @@ grant execute on function "better_supabase"."set_variant_trade_code"(uuid, text)
 -- it win. Without supplierId the supplier or customer ref the item names, once
 -- an earlier entity imported it, gives the supplier. price is in minor units. A key that is new but names a code the
 -- supplier already has takes over that row.
-create or replace function "better_supabase"."import_supplier_item"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_supplier_item" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_supplier_item.item ->> 'tenant')::uuid;
   v_data jsonb := import_supplier_item.item -> 'data';
@@ -3360,31 +4220,47 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_supplier_item"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_supplier_item"(uuid, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."import_supplier_item"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_supplier_item"(uuid, jsonb, text)
+  to service_role;
 
 -- When a supplier item last changed, for the conflict check of imports.
-create or replace function "better_supabase"."supplier_item_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."supplier_item_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."supplier_items" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."supplier_item_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."supplier_item_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."supplier_item_updated_at"(text) to service_role;
 
 -- The import target of the product_identifier entity: item.data is { sku or
 -- variantId, type, value, partyId? }. A key that is new but names a code the
 -- variant already has takes over that row.
-create or replace function "better_supabase"."import_product_identifier"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_product_identifier" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_product_identifier.item ->> 'tenant')::uuid;
   v_data jsonb := import_product_identifier.item -> 'data';
@@ -3442,30 +4318,48 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_product_identifier"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_product_identifier"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."product_identifier_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_product_identifier"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_product_identifier"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."product_identifier_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."product_identifiers" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."product_identifier_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."product_identifier_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."product_identifier_updated_at"(text) to service_role;
 
 -- Creates a discount group (group null) or renames one. kind is customer or
 -- product and can't change; the code is unique per tenant and kind. Returns
 -- its id and whether it was created.
-create or replace function "better_supabase"."upsert_discount_group"(tenant uuid, "group" uuid, kind text, code text, name text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_discount_group" (
+  tenant  uuid,
+  "group" uuid,
+  kind    text,
+  code    text,
+  name    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_created boolean := upsert_discount_group."group" is null;
@@ -3502,17 +4396,25 @@ begin
   return jsonb_build_object('id', v_id, 'created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_discount_group"(uuid, uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_discount_group"(uuid, uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_discount_group"(uuid, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_discount_group"(uuid, uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Deletes a group no rule uses. Its customers leave it and its variants lose
 -- the group.
-create or replace function "better_supabase"."delete_discount_group"("group" uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_discount_group" (
+  "group" uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3536,17 +4438,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_discount_group"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_discount_group"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_discount_group"(uuid)
+  to authenticated, service_role;
 
 -- Puts a party (a company or person id) in a customer group, or takes it out
 -- with null. A party is in one group; setting another moves it.
-create or replace function "better_supabase"."set_party_discount_group"(tenant uuid, party text, "group" uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_party_discount_group" (
+  tenant  uuid,
+  party   text,
+  "group" uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3570,16 +4480,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_party_discount_group"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."set_party_discount_group"(uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_party_discount_group"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_party_discount_group"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Puts a variant in a product group, or takes it out with null.
-create or replace function "better_supabase"."set_variant_discount_group"(variant uuid, "group" uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_variant_discount_group" (
+  variant uuid,
+  "group" uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3604,17 +4523,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_variant_discount_group"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."set_variant_discount_group"(uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_variant_discount_group"(uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_variant_discount_group"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The checks of a rule's attributes, shared by the function and the import.
-create or replace function "better_supabase"."discount_rule_check"(tenant uuid, attrs jsonb)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."discount_rule_check" (
+  tenant uuid,
+  attrs  jsonb
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_customer uuid;
   v_product uuid;
@@ -3651,19 +4579,26 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."discount_rule_check"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."discount_rule_check"(uuid, jsonb)
+  from public, anon, authenticated;
 
 -- Creates a rule of the discount matrix (rule null) or replaces one. attrs: {
 -- customerGroupId?, productGroupId?, validFrom?, validTo?, minQuantity?,
 -- discountBps?, fixedPrice? (minor units as text), currency? }. A rule with the
 -- same groups, start date and minimum quantity is one rule: the call updates
 -- it. Returns its id and whether it was created.
-create or replace function "better_supabase"."upsert_discount_rule"(tenant uuid, rule uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_discount_rule" (
+  tenant uuid,
+  rule   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_attrs jsonb := coalesce(upsert_discount_rule.attrs, '{}'::jsonb);
   v_id uuid;
@@ -3700,16 +4635,24 @@ begin
   return jsonb_build_object('id', v_id, 'created', v_created);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_discount_rule"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_discount_rule"(uuid, uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_discount_rule"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_discount_rule"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
 -- Deletes a rule of the matrix.
-create or replace function "better_supabase"."delete_discount_rule"(rule uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_discount_rule" (
+  rule uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3730,8 +4673,12 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_discount_rule"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_discount_rule"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_discount_rule"(uuid)
+  to authenticated, service_role;
 
 -- The discount a line gets: { discountBps, fixedPrice, currency, ruleId }.
 -- party is the customer's id, product a catalog variant, quantity the line's
@@ -3743,13 +4690,20 @@ grant execute on function "better_supabase"."delete_discount_rule"(uuid) to auth
 -- highest quantity break wins, then the latest start date. With a currency, a
 -- rule whose fixed price is in another currency is skipped. No rule gives a
 -- discountBps of 0 and a null ruleId. It reads as the caller.
-create or replace function "better_supabase"."resolve_line_discount"(tenant uuid, party text, product uuid, quantity numeric, "on" date, currency text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_line_discount" (
+  tenant   uuid,
+  party    text,
+  product  uuid,
+  quantity numeric,
+  "on"     date,
+  currency text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with scope as (
     select (select x."group_id" from "better_supabase"."discount_group_parties" x where x."tenant_id" = $1 and x."party_id" = $2) as customer_group,
       (select y."discount_group_id" from "better_supabase"."product_variants" y where y."id" = $3 and y."tenant_id" = $1) as item_group
@@ -3771,19 +4725,29 @@ as $$
   select coalesce((select jsonb_build_object('discountBps', m.discount_bps, 'fixedPrice', m.fixed_price::text, 'currency', m.currency, 'ruleId', m.id) from matched m),
     jsonb_build_object('discountBps', 0, 'fixedPrice', null, 'currency', null, 'ruleId', null))
 $$;
-revoke execute on function "better_supabase"."resolve_line_discount"(uuid, text, uuid, numeric, date, text) from public, anon;
-grant execute on function "better_supabase"."resolve_line_discount"(uuid, text, uuid, numeric, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_line_discount"(uuid, text, uuid, numeric, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_line_discount"(uuid, text, uuid, numeric, date, text)
+  to authenticated, service_role;
 
 -- The import target of the discount_group entity: item.data is { kind, code,
 -- name, parties? } where parties lists the ids of a customer group's members
 -- and replaces them. A new key with a code the tenant already has for that kind
 -- takes over that group.
-create or replace function "better_supabase"."import_discount_group"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_discount_group" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_discount_group.item ->> 'tenant')::uuid;
   v_data jsonb := import_discount_group.item -> 'data';
@@ -3825,32 +4789,48 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_discount_group"(uuid, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."import_discount_group"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_discount_group"(uuid, jsonb, text)
+  to service_role;
 
 -- When a discount group last changed, for the conflict check of imports.
-create or replace function "better_supabase"."discount_group_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."discount_group_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."discount_groups" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."discount_group_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."discount_group_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."discount_group_updated_at"(text) to service_role;
 
 -- The import target of the discount_rule entity: item.data is {
 -- customerGroup?, productGroup? (group codes) or customerGroupId?,
 -- productGroupId?, validFrom?, validTo?, minQuantity?, discountBps?,
 -- fixedPrice?, currency? }. Import groups first.
-create or replace function "better_supabase"."import_discount_rule"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_discount_rule" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_discount_rule.item ->> 'tenant')::uuid;
   v_data jsonb := import_discount_rule.item -> 'data';
@@ -3914,29 +4894,45 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_discount_rule"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_discount_rule"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."discount_rule_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_discount_rule"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_discount_rule"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."discount_rule_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."discount_rules" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."discount_rule_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."discount_rule_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."discount_rule_updated_at"(text) to service_role;
 
 -- Puts a party in a customer group from an import. item.data is { party,
 -- groupId? , groupCode? }. A missing group removes the party from its group.
-create or replace function "better_supabase"."import_party_discount_group"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_party_discount_group" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_party_discount_group.item ->> 'tenant')::uuid;
   v_data jsonb := import_party_discount_group.item -> 'data';
@@ -3962,9 +4958,14 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
+revoke execute
+  on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_party_discount_group"(uuid, jsonb, text)
+  to service_role;
 
 -- B9 & B16: supplier catalog batch, variant code lookup, sales bundles
 
@@ -3972,7 +4973,8 @@ alter table "better_supabase"."supplier_items"
   add column available_quantity numeric,
   add column availability_as_of_at timestamptz,
   add column lead_days integer,
-  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check check (pack_size > 0),
+  add column pack_size numeric not null default 1 constraint bsb_supplier_items_pack_size_check
+    check (pack_size > 0),
   add column min_purchase_quantity numeric,
   add column price_breaks jsonb not null default '[]'::jsonb,
   add column discontinued boolean not null default false,
@@ -3981,16 +4983,16 @@ alter table "better_supabase"."supplier_items"
   add column mpn text,
   add column content_hash text;
 
-create or replace function "better_supabase"."upsert_supplier_items"(
-  tenant uuid,
+create or replace function "better_supabase"."upsert_supplier_items" (
+  tenant   uuid,
   supplier uuid,
-  items jsonb
+  items    jsonb
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _item jsonb;
   _inserted integer := 0;
@@ -4068,17 +5070,17 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."page_supplier_items"(
-  tenant uuid,
-  filters jsonb default '{}'::jsonb,
-  after_id uuid default null,
+create or replace function "better_supabase"."page_supplier_items" (
+  tenant   uuid,
+  filters  jsonb   default '{}'::jsonb,
+  after_id uuid    default null,
   max_rows integer default 50
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _rows jsonb;
   _q text := nullif(filters->>'q', '');
@@ -4103,31 +5105,38 @@ begin
 end;
 $$;
 
-
 create table "better_supabase"."product_bundle_items" (
-  id uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  bundle_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete cascade,
-  component_variant_id uuid not null references "better_supabase"."product_variants"("id") on delete restrict,
-  quantity numeric not null constraint bsb_product_bundle_items_quantity_check check (quantity > 0),
-  created_at timestamptz not null default now(),
+  id                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  bundle_variant_id    uuid        not null references "better_supabase"."product_variants"("id")
+    on delete cascade,
+  component_variant_id uuid        not null references "better_supabase"."product_variants"("id")
+    on delete restrict,
+  quantity             numeric     not null constraint bsb_product_bundle_items_quantity_check
+    check (quantity > 0),
+  created_at           timestamptz not null default now(),
   unique (bundle_variant_id, component_variant_id)
 );
 
-alter table "better_supabase"."product_bundle_items" enable row level security;
-create index bsb_product_bundle_items_tenant_idx on "better_supabase"."product_bundle_items" ("tenant_id");
-create index bsb_product_bundle_items_component_idx on "better_supabase"."product_bundle_items" (component_variant_id);
+alter table "better_supabase"."product_bundle_items"
+  enable row level security;
 
-create or replace function "better_supabase"."find_variants_by_code"(
+create index bsb_product_bundle_items_tenant_idx
+  on "better_supabase"."product_bundle_items" ("tenant_id");
+
+create index bsb_product_bundle_items_component_idx
+  on "better_supabase"."product_bundle_items" (component_variant_id);
+
+create or replace function "better_supabase"."find_variants_by_code" (
   tenant uuid,
-  code text,
-  party uuid default null
+  code   text,
+  party  uuid default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _rows jsonb;
 begin
@@ -4153,15 +5162,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."explode_bundle"(
-  variant uuid,
+create or replace function "better_supabase"."explode_bundle" (
+  variant  uuid,
   quantity numeric default 1
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   _rows jsonb;
 begin
@@ -4178,1218 +5187,2149 @@ $$;
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."products" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."products"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."products" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."products"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."products" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."products"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."products" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."products"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_options" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_options"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_options" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_options"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_options" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_options"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_options" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_options"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_option_values" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_option_values"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_option_values" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_option_values"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_option_values" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_option_values"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_option_values" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_option_values"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_variants" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_variants"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_variants" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_variants"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_variants" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_variants"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_variants" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_variants"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_variant_values" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_variant_values"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_values" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_values"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_variant_values" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_variant_values"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_values" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_values"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."catalog_price_lists" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."catalog_price_lists"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."catalog_price_lists" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."catalog_price_lists"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."catalog_price_lists" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."catalog_price_lists"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."catalog_price_lists" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."catalog_price_lists"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_prices" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_prices"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_prices" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_prices"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_prices" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_prices"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_prices" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_prices"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."catalog_categories" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."catalog_categories"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."catalog_categories" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."catalog_categories"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."catalog_categories" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."catalog_categories"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."catalog_categories" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."catalog_categories"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_categories" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_categories"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_categories" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_categories"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_categories" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_categories"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_categories" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_categories"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_collections" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_collections"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_collections" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_collections"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_collections" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_collections"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_collections" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_collections"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."collection_products" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."collection_products"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."collection_products" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."collection_products"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."collection_products" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."collection_products"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."collection_products" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."collection_products"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."catalog_storefronts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."catalog_storefronts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."catalog_storefronts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."catalog_storefronts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."catalog_storefronts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."catalog_storefronts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."catalog_storefronts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."catalog_storefronts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."catalog_channels" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."catalog_channels"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channels" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channels"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."catalog_channels" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."catalog_channels"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channels" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channels"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."catalog_channel_products" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."catalog_channel_products"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channel_products" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channel_products"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."catalog_channel_products" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."catalog_channel_products"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channel_products" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channel_products"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_translations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_translations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_translations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_translations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_translations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_translations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_translations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_translations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_variant_translations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_variant_translations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_translations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_translations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_variant_translations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_variant_translations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_translations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_translations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_media" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_media"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_media" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_media"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_media" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_media"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_media" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_media"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_identifiers" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_identifiers"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_identifiers" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_identifiers"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_identifiers" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_identifiers"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_identifiers" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_identifiers"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."product_relations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."product_relations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."product_relations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."product_relations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."product_relations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."product_relations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."product_relations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."product_relations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."supplier_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."supplier_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."supplier_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."supplier_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."supplier_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."supplier_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."supplier_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."supplier_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."supplier_item_mappings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."supplier_item_mappings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."supplier_item_mappings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."supplier_item_mappings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."supplier_item_mappings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."supplier_item_mappings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."supplier_item_mappings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."supplier_item_mappings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."discount_groups" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."discount_groups"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."discount_groups" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."discount_groups"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."discount_groups" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."discount_groups"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."discount_groups" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."discount_groups"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."discount_group_parties" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."discount_group_parties"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."discount_group_parties" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."discount_group_parties"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."discount_group_parties" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."discount_group_parties"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."discount_group_parties" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."discount_group_parties"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."discount_rules" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."discount_rules"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."discount_rules" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."discount_rules"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."discount_rules" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."discount_rules"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
-create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
-create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+
+create index "product_option_values_tenant_idx"
+  on "better_supabase"."product_option_values" ("tenant_id");
+
+create index "product_variant_values_tenant_idx"
+  on "better_supabase"."product_variant_values" ("tenant_id");
+
 create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+
 create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
-create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
-create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
-create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
-create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+
+create index "collection_products_tenant_idx"
+  on "better_supabase"."collection_products" ("tenant_id");
+
+create index "catalog_channel_products_tenant_idx"
+  on "better_supabase"."catalog_channel_products" ("tenant_id");
+
+create index "product_translations_tenant_idx"
+  on "better_supabase"."product_translations" ("tenant_id");
+
+create index "product_variant_translations_tenant_idx"
+  on "better_supabase"."product_variant_translations" ("tenant_id");
+
 create index "product_media_tenant_idx" on "better_supabase"."product_media" ("tenant_id");
+
 create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."products"
+create trigger bsb_updated_at
+  before update on "better_supabase"."products"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_variants"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_variants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_prices"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_prices"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."catalog_categories"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."catalog_categories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_collections"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."catalog_channels"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."catalog_channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_translations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_translations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_variant_translations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_variant_translations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."product_identifiers"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."product_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."supplier_items"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."supplier_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."supplier_item_mappings"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."supplier_item_mappings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."discount_groups"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."discount_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."discount_rules"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."discount_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.product_variants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product_variant","event_prefix":"product_variant"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.products deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.product_variants deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product_variant","event_prefix":"product_variant"}');
 
 -- blocks.catalog.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."currency_minor_units"(code text)
-returns integer
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."currency_minor_units"($1) $$;
+create or replace function "api"."currency_minor_units" (
+  code text
+)
+  returns integer
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."currency_minor_units"($1) $$;
+
 revoke execute on function "api"."currency_minor_units"(text) from public;
+
 grant execute on function "api"."currency_minor_units"(text) to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_product"(tenant uuid, product uuid, title text, slug text, description text, kind text, clear text[] default null, manufacturer text default null, model text default null, tax_code text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_product"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) from public, anon;
-grant execute on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_product" (
+  tenant       uuid,
+  product      uuid,
+  title        text,
+  slug         text,
+  description  text,
+  kind         text,
+  clear        text[] default null,
+  manufacturer text   default null,
+  model        text   default null,
+  tax_code     text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_product"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."set_product_status"(product uuid, status text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_product_status"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_product"(uuid, uuid, text, text, text, text, text[], text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_product_status" (
+  product uuid,
+  status  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_product_status"($1, $2) $$;
+
 revoke execute on function "api"."set_product_status"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_product_status"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_product"(product uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_product"($1) $$;
+create or replace function "api"."archive_product" (
+  product uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_product"($1) $$;
+
 revoke execute on function "api"."archive_product"(uuid) from public, anon;
+
 grant execute on function "api"."archive_product"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_product"(product uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_product"($1) $$;
+create or replace function "api"."restore_product" (
+  product uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_product"($1) $$;
+
 revoke execute on function "api"."restore_product"(uuid) from public, anon;
+
 grant execute on function "api"."restore_product"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_product"(product uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_product"($1) $$;
+create or replace function "api"."purge_product" (
+  product uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_product"($1) $$;
+
 revoke execute on function "api"."purge_product"(uuid) from public, anon;
+
 grant execute on function "api"."purge_product"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_variant"(product uuid, variant uuid, sku text, option_values uuid[], title text, barcode text, weight_grams integer, track_inventory boolean, allow_backorder boolean, clear text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_variant"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[]) from public, anon;
-grant execute on function "api"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[]) to authenticated, service_role;
+create or replace function "api"."upsert_variant" (
+  product         uuid,
+  variant         uuid,
+  sku             text,
+  option_values   uuid[],
+  title           text,
+  barcode         text,
+  weight_grams    integer,
+  track_inventory boolean,
+  allow_backorder boolean,
+  clear           text[]  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_variant"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."rank_variant"(variant uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_variant"($1, $2) $$;
+revoke execute
+  on function
+    "api"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[])
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_variant"(uuid, uuid, text, uuid[], text, text, integer, boolean, boolean, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."rank_variant" (
+  variant uuid,
+  rank    text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_variant"($1, $2) $$;
+
 revoke execute on function "api"."rank_variant"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_variant"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."purge_variant"(variant uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_variant"($1) $$;
+create or replace function "api"."purge_variant" (
+  variant uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_variant"($1) $$;
+
 revoke execute on function "api"."purge_variant"(uuid) from public, anon;
+
 grant execute on function "api"."purge_variant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_product"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_product"($1, $2, $3) $$;
-revoke execute on function "api"."import_product"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_product" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_product"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_product"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_product"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."import_product_batch"(run uuid, items jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_product_batch"($1, $2) $$;
-revoke execute on function "api"."import_product_batch"(uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."import_product_batch" (
+  run   uuid,
+  items jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_product_batch"($1, $2) $$;
+
+revoke execute
+  on function "api"."import_product_batch"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_product_batch"(uuid, jsonb) to service_role;
 
-create or replace function "api"."product_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."product_updated_at"($1) $$;
+create or replace function "api"."product_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."product_updated_at"($1) $$;
+
 revoke execute on function "api"."product_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."product_updated_at"(text) to service_role;
 
-create or replace function "api"."import_product_category"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_product_category"($1, $2, $3) $$;
-revoke execute on function "api"."import_product_category"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_product_category" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_product_category"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_product_category"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_product_category"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."product_category_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."product_category_updated_at"($1) $$;
-revoke execute on function "api"."product_category_updated_at"(text) from public, anon, authenticated;
+create or replace function "api"."product_category_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."product_category_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."product_category_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."product_category_updated_at"(text) to service_role;
 
-create or replace function "api"."set_variant_status"(variant uuid, status text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_variant_status"($1, $2) $$;
+create or replace function "api"."set_variant_status" (
+  variant uuid,
+  status  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_variant_status"($1, $2) $$;
+
 revoke execute on function "api"."set_variant_status"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_variant_status"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."archive_variant"(variant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_variant"($1) $$;
+create or replace function "api"."archive_variant" (
+  variant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_variant"($1) $$;
+
 revoke execute on function "api"."archive_variant"(uuid) from public, anon;
+
 grant execute on function "api"."archive_variant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_variant"(variant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_variant"($1) $$;
+create or replace function "api"."restore_variant" (
+  variant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_variant"($1) $$;
+
 revoke execute on function "api"."restore_variant"(uuid) from public, anon;
+
 grant execute on function "api"."restore_variant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_product_option"(product uuid, option uuid, name text, option_values text[])
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_product_option"($1, $2, $3, $4) $$;
+create or replace function "api"."upsert_product_option" (
+  product       uuid,
+  option        uuid,
+  name          text,
+  option_values text[]
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_product_option"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_product_option"(uuid, uuid, text, text[]) from public, anon;
-grant execute on function "api"."upsert_product_option"(uuid, uuid, text, text[]) to authenticated, service_role;
 
-create or replace function "api"."reorder_product_options"(product uuid, options uuid[])
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reorder_product_options"($1, $2) $$;
+grant execute
+  on function "api"."upsert_product_option"(uuid, uuid, text, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."reorder_product_options" (
+  product uuid,
+  options uuid[]
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reorder_product_options"($1, $2) $$;
+
 revoke execute on function "api"."reorder_product_options"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."reorder_product_options"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."delete_product_option"(option uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_product_option"($1) $$;
+grant execute
+  on function "api"."reorder_product_options"(uuid, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."delete_product_option" (
+  option uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_product_option"($1) $$;
+
 revoke execute on function "api"."delete_product_option"(uuid) from public, anon;
+
 grant execute on function "api"."delete_product_option"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_product_options"(product uuid, options jsonb, title_separator text default ' / ')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_product_options"($1, $2, $3) $$;
+create or replace function "api"."set_product_options" (
+  product         uuid,
+  options         jsonb,
+  title_separator text  default ' / '
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_product_options"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_product_options"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."set_product_options"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."upsert_price_list"(tenant uuid, price_list uuid, name text, customer_group text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_price_list"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."set_product_options"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_price_list" (
+  tenant         uuid,
+  price_list     uuid,
+  name           text,
+  customer_group text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_price_list"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_price_list"(uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."upsert_price_list"(uuid, uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."delete_price_list"(price_list uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_price_list"($1) $$;
+grant execute
+  on function "api"."upsert_price_list"(uuid, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_price_list" (
+  price_list uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_price_list"($1) $$;
+
 revoke execute on function "api"."delete_price_list"(uuid) from public, anon;
+
 grant execute on function "api"."delete_price_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_price"(variant uuid, currency text, amount text, compare_at text, price_list uuid, starts_at timestamptz, expires_at timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_price"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz) to authenticated, service_role;
+create or replace function "api"."set_price" (
+  variant    uuid,
+  currency   text,
+  amount     text,
+  compare_at text,
+  price_list uuid,
+  starts_at  timestamptz,
+  expires_at timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_price"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."delete_price"(price uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_price"($1) $$;
+revoke execute
+  on function "api"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."set_price"(uuid, text, text, text, uuid, timestamptz, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_price" (
+  price uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_price"($1) $$;
+
 revoke execute on function "api"."delete_price"(uuid) from public, anon;
+
 grant execute on function "api"."delete_price"(uuid) to authenticated, service_role;
 
-create or replace function "api"."variant_price"(variant uuid, currency text, price_list uuid default null, as_of timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."variant_price"($1, $2, $3, $4) $$;
+create or replace function "api"."variant_price" (
+  variant    uuid,
+  currency   text,
+  price_list uuid        default null,
+  as_of      timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."variant_price"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."variant_price"(uuid, text, uuid, timestamptz) from public;
-grant execute on function "api"."variant_price"(uuid, text, uuid, timestamptz) to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_category"(tenant uuid, category uuid, parent uuid, name text, slug text, description text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_category"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_category"(uuid, uuid, uuid, text, text, text) from public, anon;
-grant execute on function "api"."upsert_category"(uuid, uuid, uuid, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."variant_price"(uuid, text, uuid, timestamptz)
+  to anon, authenticated, service_role;
 
-create or replace function "api"."move_category"(category uuid, parent uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move_category"($1, $2, $3) $$;
+create or replace function "api"."upsert_category" (
+  tenant      uuid,
+  category    uuid,
+  parent      uuid,
+  name        text,
+  slug        text,
+  description text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_category"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."upsert_category"(uuid, uuid, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_category"(uuid, uuid, uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."move_category" (
+  category uuid,
+  parent   uuid,
+  rank     text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move_category"($1, $2, $3) $$;
+
 revoke execute on function "api"."move_category"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."move_category"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_category"(category uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_category"($1) $$;
+create or replace function "api"."delete_category" (
+  category uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_category"($1) $$;
+
 revoke execute on function "api"."delete_category"(uuid) from public, anon;
+
 grant execute on function "api"."delete_category"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_product_categories"(product uuid, categories uuid[])
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_product_categories"($1, $2) $$;
+create or replace function "api"."set_product_categories" (
+  product    uuid,
+  categories uuid[]
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_product_categories"($1, $2) $$;
+
 revoke execute on function "api"."set_product_categories"(uuid, uuid[]) from public, anon;
-grant execute on function "api"."set_product_categories"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."upsert_collection"(tenant uuid, collection uuid, title text, slug text, kind text, rule jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_collection"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_collection"(uuid, uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."upsert_collection"(uuid, uuid, text, text, text, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."set_product_categories"(uuid, uuid[])
+  to authenticated, service_role;
 
-create or replace function "api"."delete_collection"(collection uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_collection"($1) $$;
+create or replace function "api"."upsert_collection" (
+  tenant     uuid,
+  collection uuid,
+  title      text,
+  slug       text,
+  kind       text,
+  rule       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_collection"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."upsert_collection"(uuid, uuid, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_collection"(uuid, uuid, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_collection" (
+  collection uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_collection"($1) $$;
+
 revoke execute on function "api"."delete_collection"(uuid) from public, anon;
+
 grant execute on function "api"."delete_collection"(uuid) to authenticated, service_role;
 
-create or replace function "api"."add_to_collection"(collection uuid, product uuid, rank text)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_to_collection"($1, $2, $3) $$;
+create or replace function "api"."add_to_collection" (
+  collection uuid,
+  product    uuid,
+  rank       text
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_to_collection"($1, $2, $3) $$;
+
 revoke execute on function "api"."add_to_collection"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."add_to_collection"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."remove_from_collection"(collection uuid, product uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."remove_from_collection"($1, $2) $$;
+create or replace function "api"."remove_from_collection" (
+  collection uuid,
+  product    uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."remove_from_collection"($1, $2) $$;
+
 revoke execute on function "api"."remove_from_collection"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."remove_from_collection"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."storefront_tenants"()
-returns setof uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."storefront_tenants"() $$;
+  returns setof uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."storefront_tenants"() $$;
+
 revoke execute on function "api"."storefront_tenants"() from public;
+
 grant execute on function "api"."storefront_tenants"() to anon, authenticated, service_role;
 
 create or replace function "api"."storefront_products"()
-returns setof uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."storefront_products"() $$;
+  returns setof uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."storefront_products"() $$;
+
 revoke execute on function "api"."storefront_products"() from public;
+
 grant execute on function "api"."storefront_products"() to anon, authenticated, service_role;
 
-create or replace function "api"."publish_storefront"(tenant uuid, published boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_storefront"($1, $2) $$;
+create or replace function "api"."publish_storefront" (
+  tenant    uuid,
+  published boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_storefront"($1, $2) $$;
+
 revoke execute on function "api"."publish_storefront"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."publish_storefront"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."upsert_catalog_channel"(tenant uuid, channel uuid, key text, name text, currency text, price_list uuid, active boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_catalog_channel"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean) from public, anon;
-grant execute on function "api"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_catalog_channel" (
+  tenant     uuid,
+  channel    uuid,
+  key        text,
+  name       text,
+  currency   text,
+  price_list uuid,
+  active     boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_catalog_channel"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."delete_catalog_channel"(channel uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_catalog_channel"($1) $$;
+revoke execute
+  on function "api"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_catalog_channel"(uuid, uuid, text, text, text, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_catalog_channel" (
+  channel uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_catalog_channel"($1) $$;
+
 revoke execute on function "api"."delete_catalog_channel"(uuid) from public, anon;
+
 grant execute on function "api"."delete_catalog_channel"(uuid) to authenticated, service_role;
 
-create or replace function "api"."channel_price"(channel uuid, variant uuid, as_of timestamptz default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."channel_price"($1, $2, $3) $$;
+create or replace function "api"."channel_price" (
+  channel uuid,
+  variant uuid,
+  as_of   timestamptz default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."channel_price"($1, $2, $3) $$;
+
 revoke execute on function "api"."channel_price"(uuid, uuid, timestamptz) from public;
-grant execute on function "api"."channel_price"(uuid, uuid, timestamptz) to anon, authenticated, service_role;
 
-create or replace function "api"."set_channel_listing"(channel uuid, products uuid[], listed boolean)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_channel_listing"($1, $2, $3) $$;
+grant execute
+  on function "api"."channel_price"(uuid, uuid, timestamptz)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."set_channel_listing" (
+  channel  uuid,
+  products uuid[],
+  listed   boolean
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_channel_listing"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_channel_listing"(uuid, uuid[], boolean) from public, anon;
-grant execute on function "api"."set_channel_listing"(uuid, uuid[], boolean) to authenticated, service_role;
 
-create or replace function "api"."channel_products"(channel uuid, locale text default null, page_size integer default null, after text default null, archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."channel_products"($1, $2, $3, $4, $5) $$;
+grant execute
+  on function "api"."set_channel_listing"(uuid, uuid[], boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."channel_products" (
+  channel   uuid,
+  locale    text    default null,
+  page_size integer default null,
+  after     text    default null,
+  archived  boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."channel_products"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."channel_products"(uuid, text, integer, text, boolean) from public;
-grant execute on function "api"."channel_products"(uuid, text, integer, text, boolean) to anon, authenticated, service_role;
 
-create or replace function "api"."set_product_translation"(product uuid, locale text, title text, description text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_product_translation"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."channel_products"(uuid, text, integer, text, boolean)
+  to anon, authenticated, service_role;
+
+create or replace function "api"."set_product_translation" (
+  product     uuid,
+  locale      text,
+  title       text,
+  description text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_product_translation"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."set_product_translation"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."set_product_translation"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."set_variant_translation"(variant uuid, locale text, title text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_variant_translation"($1, $2, $3) $$;
+grant execute
+  on function "api"."set_product_translation"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_variant_translation" (
+  variant uuid,
+  locale  text,
+  title   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_variant_translation"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_variant_translation"(uuid, text, text) from public, anon;
-grant execute on function "api"."set_variant_translation"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."product_text"(product uuid, locale text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."product_text"($1, $2) $$;
+grant execute
+  on function "api"."set_variant_translation"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."product_text" (
+  product uuid,
+  locale  text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."product_text"($1, $2) $$;
+
 revoke execute on function "api"."product_text"(uuid, text) from public;
+
 grant execute on function "api"."product_text"(uuid, text) to anon, authenticated, service_role;
 
-create or replace function "api"."create_product_media"(product uuid, attachment uuid, variant uuid, alt jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_product_media"($1, $2, $3, $4) $$;
+create or replace function "api"."create_product_media" (
+  product    uuid,
+  attachment uuid,
+  variant    uuid,
+  alt        jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_product_media"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."create_product_media"(uuid, uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."create_product_media"(uuid, uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_product_media"(media uuid, variant uuid, alt jsonb)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_product_media"($1, $2, $3) $$;
+grant execute
+  on function "api"."create_product_media"(uuid, uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_product_media" (
+  media   uuid,
+  variant uuid,
+  alt     jsonb
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_product_media"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_product_media"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."update_product_media"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."reorder_product_media"(product uuid, media uuid[])
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reorder_product_media"($1, $2) $$;
+grant execute
+  on function "api"."update_product_media"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."reorder_product_media" (
+  product uuid,
+  media   uuid[]
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reorder_product_media"($1, $2) $$;
+
 revoke execute on function "api"."reorder_product_media"(uuid, uuid[]) from public, anon;
+
 grant execute on function "api"."reorder_product_media"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."delete_product_media"(media uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_product_media"($1) $$;
+create or replace function "api"."delete_product_media" (
+  media uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_product_media"($1) $$;
+
 revoke execute on function "api"."delete_product_media"(uuid) from public, anon;
+
 grant execute on function "api"."delete_product_media"(uuid) to authenticated, service_role;
 
-create or replace function "api"."product_media"(product uuid, locale text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."product_media"($1, $2) $$;
+create or replace function "api"."product_media" (
+  product uuid,
+  locale  text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."product_media"($1, $2) $$;
+
 revoke execute on function "api"."product_media"(uuid, text) from public;
+
 grant execute on function "api"."product_media"(uuid, text) to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_product_identifier"(tenant uuid, variant uuid, type text, value text, party uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_product_identifier"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_product_identifier"(uuid, uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."upsert_product_identifier"(uuid, uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_product_identifier" (
+  tenant  uuid,
+  variant uuid,
+  type    text,
+  value   text,
+  party   uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_product_identifier"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."delete_product_identifier"(identifier uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_product_identifier"($1) $$;
+revoke execute
+  on function "api"."upsert_product_identifier"(uuid, uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_product_identifier"(uuid, uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_product_identifier" (
+  identifier uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_product_identifier"($1) $$;
+
 revoke execute on function "api"."delete_product_identifier"(uuid) from public, anon;
+
 grant execute on function "api"."delete_product_identifier"(uuid) to authenticated, service_role;
 
-create or replace function "api"."find_variants_by_identifier"(tenant uuid, value text, type text default null, party uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_variants_by_identifier"($1, $2, $3, $4) $$;
-revoke execute on function "api"."find_variants_by_identifier"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."find_variants_by_identifier"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."find_variants_by_identifier" (
+  tenant uuid,
+  value  text,
+  type   text default null,
+  party  uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_variants_by_identifier"($1, $2, $3, $4) $$;
 
-create or replace function "api"."variant_identifiers"(variant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."variant_identifiers"($1) $$;
+revoke execute
+  on function "api"."find_variants_by_identifier"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."find_variants_by_identifier"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."variant_identifiers" (
+  variant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."variant_identifiers"($1) $$;
+
 revoke execute on function "api"."variant_identifiers"(uuid) from public, anon;
+
 grant execute on function "api"."variant_identifiers"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_product_relation"(tenant uuid, from_variant uuid, to_variant uuid, kind text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_product_relation"($1, $2, $3, $4) $$;
+create or replace function "api"."upsert_product_relation" (
+  tenant       uuid,
+  from_variant uuid,
+  to_variant   uuid,
+  kind         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_product_relation"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."upsert_product_relation"(uuid, uuid, uuid, text) from public, anon;
-grant execute on function "api"."upsert_product_relation"(uuid, uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."delete_product_relation"(from_variant uuid, to_variant uuid, kind text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_product_relation"($1, $2, $3) $$;
+grant execute
+  on function "api"."upsert_product_relation"(uuid, uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_product_relation" (
+  from_variant uuid,
+  to_variant   uuid,
+  kind         text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_product_relation"($1, $2, $3) $$;
+
 revoke execute on function "api"."delete_product_relation"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."delete_product_relation"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."variant_relations"(variant uuid, kind text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."variant_relations"($1, $2) $$;
+grant execute
+  on function "api"."delete_product_relation"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."variant_relations" (
+  variant uuid,
+  kind    text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."variant_relations"($1, $2) $$;
+
 revoke execute on function "api"."variant_relations"(uuid, text) from public, anon;
+
 grant execute on function "api"."variant_relations"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."replacement_variant"(variant uuid)
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."replacement_variant"($1) $$;
+create or replace function "api"."replacement_variant" (
+  variant uuid
+)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."replacement_variant"($1) $$;
+
 revoke execute on function "api"."replacement_variant"(uuid) from public, anon;
+
 grant execute on function "api"."replacement_variant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_supplier_item_mapping"(tenant uuid, supplier uuid, columns jsonb, defaults jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_supplier_item_mapping"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."set_supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid,
+  columns  jsonb,
+  defaults jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_supplier_item_mapping"($1, $2, $3, $4) $$;
 
-create or replace function "api"."supplier_item_mapping"(tenant uuid, supplier uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."supplier_item_mapping"($1, $2) $$;
+revoke execute
+  on function "api"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."set_supplier_item_mapping"(uuid, uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."supplier_item_mapping"($1, $2) $$;
+
 revoke execute on function "api"."supplier_item_mapping"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."supplier_item_mapping"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_supplier_item_mapping"(tenant uuid, supplier uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_supplier_item_mapping"($1, $2) $$;
+create or replace function "api"."delete_supplier_item_mapping" (
+  tenant   uuid,
+  supplier uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_supplier_item_mapping"($1, $2) $$;
+
 revoke execute on function "api"."delete_supplier_item_mapping"(uuid, uuid) from public, anon;
-grant execute on function "api"."delete_supplier_item_mapping"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."supplier_item_from_row"(tenant uuid, supplier uuid, source jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."supplier_item_from_row"($1, $2, $3) $$;
+grant execute
+  on function "api"."delete_supplier_item_mapping"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."supplier_item_from_row" (
+  tenant   uuid,
+  supplier uuid,
+  source   jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."supplier_item_from_row"($1, $2, $3) $$;
+
 revoke execute on function "api"."supplier_item_from_row"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."supplier_item_from_row"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_supplier_item"(tenant uuid, item uuid, supplier uuid, code text, description text, price bigint, currency text, unit text, keywords text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_supplier_item"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text) from public, anon;
-grant execute on function "api"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text) to authenticated, service_role;
+grant execute
+  on function "api"."supplier_item_from_row"(uuid, uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."delete_supplier_item"(item uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_supplier_item"($1) $$;
+create or replace function "api"."upsert_supplier_item" (
+  tenant      uuid,
+  item        uuid,
+  supplier    uuid,
+  code        text,
+  description text,
+  price       bigint,
+  currency    text,
+  unit        text,
+  keywords    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_supplier_item"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function "api"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_supplier_item"(uuid, uuid, uuid, text, text, bigint, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_supplier_item" (
+  item uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_supplier_item"($1) $$;
+
 revoke execute on function "api"."delete_supplier_item"(uuid) from public, anon;
+
 grant execute on function "api"."delete_supplier_item"(uuid) to authenticated, service_role;
 
-create or replace function "api"."search_supplier_items"(tenant uuid, query text, supplier uuid default null, row_limit integer default 25)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_supplier_items"($1, $2, $3, $4) $$;
-revoke execute on function "api"."search_supplier_items"(uuid, text, uuid, integer) from public, anon;
-grant execute on function "api"."search_supplier_items"(uuid, text, uuid, integer) to authenticated, service_role;
+create or replace function "api"."search_supplier_items" (
+  tenant    uuid,
+  query     text,
+  supplier  uuid    default null,
+  row_limit integer default 25
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_supplier_items"($1, $2, $3, $4) $$;
 
-create or replace function "api"."promote_supplier_item"(item uuid, sku text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."promote_supplier_item"($1, $2) $$;
+revoke execute
+  on function "api"."search_supplier_items"(uuid, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."search_supplier_items"(uuid, text, uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."promote_supplier_item" (
+  item uuid,
+  sku  text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."promote_supplier_item"($1, $2) $$;
+
 revoke execute on function "api"."promote_supplier_item"(uuid, text) from public, anon;
+
 grant execute on function "api"."promote_supplier_item"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."set_variant_trade_code"(variant uuid, trade_code text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_variant_trade_code"($1, $2) $$;
+create or replace function "api"."set_variant_trade_code" (
+  variant    uuid,
+  trade_code text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_variant_trade_code"($1, $2) $$;
+
 revoke execute on function "api"."set_variant_trade_code"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_variant_trade_code"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."import_supplier_item"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_supplier_item"($1, $2, $3) $$;
-revoke execute on function "api"."import_supplier_item"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_supplier_item" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_supplier_item"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_supplier_item"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_supplier_item"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."supplier_item_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."supplier_item_updated_at"($1) $$;
+create or replace function "api"."supplier_item_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."supplier_item_updated_at"($1) $$;
+
 revoke execute on function "api"."supplier_item_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."supplier_item_updated_at"(text) to service_role;
 
-create or replace function "api"."import_product_identifier"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_product_identifier"($1, $2, $3) $$;
-revoke execute on function "api"."import_product_identifier"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_product_identifier" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_product_identifier"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_product_identifier"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_product_identifier"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."product_identifier_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."product_identifier_updated_at"($1) $$;
-revoke execute on function "api"."product_identifier_updated_at"(text) from public, anon, authenticated;
+create or replace function "api"."product_identifier_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."product_identifier_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."product_identifier_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."product_identifier_updated_at"(text) to service_role;
 
-create or replace function "api"."upsert_discount_group"(tenant uuid, "group" uuid, kind text, code text, name text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_discount_group"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_discount_group"(uuid, uuid, text, text, text) from public, anon;
-grant execute on function "api"."upsert_discount_group"(uuid, uuid, text, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_discount_group" (
+  tenant  uuid,
+  "group" uuid,
+  kind    text,
+  code    text,
+  name    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_discount_group"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."delete_discount_group"("group" uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_discount_group"($1) $$;
+revoke execute
+  on function "api"."upsert_discount_group"(uuid, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_discount_group"(uuid, uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_discount_group" (
+  "group" uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_discount_group"($1) $$;
+
 revoke execute on function "api"."delete_discount_group"(uuid) from public, anon;
+
 grant execute on function "api"."delete_discount_group"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_party_discount_group"(tenant uuid, party text, "group" uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_party_discount_group"($1, $2, $3) $$;
+create or replace function "api"."set_party_discount_group" (
+  tenant  uuid,
+  party   text,
+  "group" uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_party_discount_group"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_party_discount_group"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."set_party_discount_group"(uuid, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_variant_discount_group"(variant uuid, "group" uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_variant_discount_group"($1, $2) $$;
+grant execute
+  on function "api"."set_party_discount_group"(uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."set_variant_discount_group" (
+  variant uuid,
+  "group" uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_variant_discount_group"($1, $2) $$;
+
 revoke execute on function "api"."set_variant_discount_group"(uuid, uuid) from public, anon;
-grant execute on function "api"."set_variant_discount_group"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_discount_rule"(tenant uuid, rule uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_discount_rule"($1, $2, $3) $$;
+grant execute
+  on function "api"."set_variant_discount_group"(uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."upsert_discount_rule" (
+  tenant uuid,
+  rule   uuid,
+  attrs  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_discount_rule"($1, $2, $3) $$;
+
 revoke execute on function "api"."upsert_discount_rule"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_discount_rule"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."delete_discount_rule"(rule uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_discount_rule"($1) $$;
+grant execute
+  on function "api"."upsert_discount_rule"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_discount_rule" (
+  rule uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_discount_rule"($1) $$;
+
 revoke execute on function "api"."delete_discount_rule"(uuid) from public, anon;
+
 grant execute on function "api"."delete_discount_rule"(uuid) to authenticated, service_role;
 
-create or replace function "api"."resolve_line_discount"(tenant uuid, party text, product uuid, quantity numeric, "on" date, currency text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_line_discount"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."resolve_line_discount"(uuid, text, uuid, numeric, date, text) from public, anon;
-grant execute on function "api"."resolve_line_discount"(uuid, text, uuid, numeric, date, text) to authenticated, service_role;
+create or replace function "api"."resolve_line_discount" (
+  tenant   uuid,
+  party    text,
+  product  uuid,
+  quantity numeric,
+  "on"     date,
+  currency text    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_line_discount"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."import_discount_group"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_discount_group"($1, $2, $3) $$;
-revoke execute on function "api"."import_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
+revoke execute
+  on function "api"."resolve_line_discount"(uuid, text, uuid, numeric, date, text)
+  from public, anon;
+
+grant execute
+  on function "api"."resolve_line_discount"(uuid, text, uuid, numeric, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."import_discount_group" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_discount_group"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_discount_group"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_discount_group"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."discount_group_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."discount_group_updated_at"($1) $$;
+create or replace function "api"."discount_group_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."discount_group_updated_at"($1) $$;
+
 revoke execute on function "api"."discount_group_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."discount_group_updated_at"(text) to service_role;
 
-create or replace function "api"."import_discount_rule"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_discount_rule"($1, $2, $3) $$;
-revoke execute on function "api"."import_discount_rule"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_discount_rule" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_discount_rule"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_discount_rule"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_discount_rule"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."discount_rule_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."discount_rule_updated_at"($1) $$;
+create or replace function "api"."discount_rule_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."discount_rule_updated_at"($1) $$;
+
 revoke execute on function "api"."discount_rule_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."discount_rule_updated_at"(text) to service_role;
 
-create or replace function "api"."import_party_discount_group"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_party_discount_group"($1, $2, $3) $$;
-revoke execute on function "api"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_party_discount_group" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_party_discount_group"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_party_discount_group"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_party_discount_group"(uuid, jsonb, text) to service_role;

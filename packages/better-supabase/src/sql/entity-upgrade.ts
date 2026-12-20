@@ -55,6 +55,71 @@ interface Created {
   readonly functions: Qualified[];
 }
 
+/**
+ * Splits a `create table (...)` body into its top-level comma-separated items
+ * (column definitions and table constraints) so wrapped multi-line column
+ * definitions like `references ... \n on delete cascade` stay one item.
+ */
+function splitTableItems(body: string): string[] {
+  const items: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+
+    if (inSingle) {
+      if (ch === "'" && body[i + 1] === "'") {
+        i += 1;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+
+      continue;
+    }
+
+    if (inDouble) {
+      if (ch === '"' && body[i + 1] === '"') {
+        i += 1;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+
+      continue;
+    }
+
+    if (ch === "-" && body[i + 1] === "-") {
+      const newline = body.indexOf("\n", i);
+
+      if (newline === -1) {
+        break;
+      }
+
+      i = newline;
+      continue;
+    }
+
+    if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === "," && depth === 0) {
+      items.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+
+  items.push(body.slice(start));
+
+  return items;
+}
+
 function created(body: string, schema: string): Created {
   const tables: Qualified[] = [];
   const columns: (readonly [Qualified, string])[] = [];
@@ -63,11 +128,17 @@ function created(body: string, schema: string): Created {
     const table = qualified(match[1]!, schema);
     tables.push(table);
 
-    for (const line of match[2]!.split("\n")) {
-      const text = line.trim();
+    for (const rawItem of splitTableItems(match[2]!)) {
+      const text = rawItem
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== "" && !line.startsWith("--"))
+        .join(" ")
+        .trim();
+
       const first = identParts(text)[0];
 
-      if (text === "" || text.startsWith("--") || NOT_COLUMN.test(text)) {
+      if (text === "" || NOT_COLUMN.test(text)) {
         continue;
       }
 

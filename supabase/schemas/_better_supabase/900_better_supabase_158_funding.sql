@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:b0203b050ddb27c97a79563fc624755f58a4e6b9d483c076dc0e0610ab903012
+-- @bsb-hash sha256:fa071c5d994b01baa79cdc272d949765c5cb8da2705ea4346b0102fcd3bada06
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,75 +10,109 @@
 -- response per line.
 
 create table "better_supabase"."funding_products" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
   -- The funder's product code, such as 45A48 for a Wlz product.
-  "code" text not null constraint bsb_funding_products_code_check check (length("code") >= 1 and length("code") <= 50),
-  "title" text not null constraint bsb_funding_products_title_check check (length("title") >= 1 and length("title") <= 300),
-  "unit" text not null constraint bsb_funding_products_unit_check check ("unit" in ('minute', 'hour', 'day_part', 'day', 'visit', 'piece')),
+  "code" text not null constraint bsb_funding_products_code_check
+    check (length("code") >= 1 and length("code") <= 50),
+  "title"       text        not null constraint bsb_funding_products_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "unit"        text        not null constraint bsb_funding_products_unit_check
+    check ("unit" in ('minute', 'hour', 'day_part', 'day', 'visit', 'piece')),
   -- The price of one unit, in minor units of currency.
   "rate" bigint not null constraint bsb_funding_products_rate_check check ("rate" >= 0),
-  "currency" char(3) not null constraint bsb_funding_products_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "valid_from" date,
+  "currency"    char(3)     not null constraint bsb_funding_products_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "valid_from"  date,
   "valid_until" date,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_funding_products_check check ("valid_until" is null or "valid_from" is null or "valid_until" >= "valid_from"),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
+  constraint bsb_funding_products_check
+    check ("valid_until" is null or "valid_from" is null or "valid_until" >= "valid_from"),
   unique ("tenant_id", "id")
 );
-create unique index "funding_products_code_idx" on "better_supabase"."funding_products" ("tenant_id", "code");
-alter table "better_supabase"."funding_products" enable row level security;
+
+create unique index "funding_products_code_idx"
+  on "better_supabase"."funding_products" ("tenant_id", "code");
+
+alter table "better_supabase"."funding_products"
+  enable row level security;
+
 revoke all on "better_supabase"."funding_products" from public, anon, authenticated;
+
 grant select on "better_supabase"."funding_products" to authenticated;
+
 grant all on "better_supabase"."funding_products" to service_role;
+
 create policy bsb_funding_products_read on "better_supabase"."funding_products"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_awards" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
   -- The record the award is for, a type in config.recordTypes.
   "subject_type" text not null,
-  "subject_id" text not null,
+  "subject_id" text        not null,
   -- The contacts company or person that pays, holding the funder role.
   "funder_id" uuid not null,
-  "product_id" uuid not null,
+  "product_id" uuid        not null,
   -- The units awarded per period.
   "units" numeric not null constraint bsb_funding_awards_units_check check ("units" > 0),
-  "period" text not null constraint bsb_funding_awards_period_check check ("period" in ('week', 'month', 'total')),
-  "starts_on" date not null,
-  "ends_on" date,
+  "period"     text        not null constraint bsb_funding_awards_period_check
+    check ("period" in ('week', 'month', 'total')),
+  "starts_on"  date        not null,
+  "ends_on"    date,
   -- The funder's reference for the award, such as an indication number.
-  "reference" text constraint bsb_funding_awards_reference_check check ("reference" is null or length("reference") <= 200),
-  "status" text not null default 'active' constraint bsb_funding_awards_status_check check ("status" in ('requested', 'active', 'ended', 'canceled')),
+  "reference" text constraint bsb_funding_awards_reference_check
+    check ("reference" is null or length("reference") <= 200),
+  "status"     text        not null default 'active' constraint bsb_funding_awards_status_check
+    check ("status" in ('requested', 'active', 'ended', 'canceled')),
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_funding_awards_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
+  foreign key ("tenant_id", "product_id")
+    references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
 );
-create index "funding_awards_product_idx" on "better_supabase"."funding_awards" ("tenant_id", "product_id");
-create index "funding_awards_subject_idx" on "better_supabase"."funding_awards" ("subject_type", "subject_id");
-create index "funding_awards_funder_idx" on "better_supabase"."funding_awards" ("tenant_id", "funder_id", "status");
-alter table "better_supabase"."funding_awards" enable row level security;
+
+create index "funding_awards_product_idx"
+  on "better_supabase"."funding_awards" ("tenant_id", "product_id");
+
+create index "funding_awards_subject_idx"
+  on "better_supabase"."funding_awards" ("subject_type", "subject_id");
+
+create index "funding_awards_funder_idx"
+  on "better_supabase"."funding_awards" ("tenant_id", "funder_id", "status");
+
+alter table "better_supabase"."funding_awards"
+  enable row level security;
+
 revoke all on "better_supabase"."funding_awards" from public, anon, authenticated;
+
 grant select on "better_supabase"."funding_awards" to authenticated;
+
 grant all on "better_supabase"."funding_awards" to service_role;
+
 -- Whether the caller may read the subject a row of funding names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
 -- visible to them (its own policies apply), with the record grants and team
 -- check of the types that have them. plpgsql, so a statement plans only the
 -- branch of the type it reads and a table a later module creates binds late.
-create or replace function "better_supabase"."funding_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-cost 1000
-set search_path = ''
-as $$
+create or replace function "better_supabase"."funding_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  cost 1000
+  set search_path = ''
+  as $$
 begin
   case funding_subject_readable.subject_type
     when 'message' then return coalesce(exists (select 1 from "better_supabase"."messages" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant), false);
@@ -140,124 +174,360 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."funding_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."funding_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."funding_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."funding_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
+
 create policy bsb_funding_awards_read on "better_supabase"."funding_awards"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and case "better_supabase"."funding_awards"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id") and ("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."funding_awards"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" = "better_supabase"."funding_awards"."tenant_id" and (("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."funding_awards"."subject_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."id" = "better_supabase"."funding_awards"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
-    else (coalesce("better_supabase"."funding_awards"."subject_type" = any(array['message', 'conversation', 'channel', 'company', 'person', 'deal', 'course', 'post', 'activity', 'quote', 'work_item', 'work_project', 'employee', 'ledger_account', 'invoice', 'product', 'product_variant', 'order', 'calendar_event', 'booking', 'asset', 'asset_location', 'lease', 'expense_report', 'expense_line', 'donation_fund', 'work_order', 'shipment', 'contract', 'control', 'compliance_policy', 'qualification_type', 'risk', 'case', 'inspection', 'inspection_program', 'inspection_finding', 'form', 'meeting', 'meeting_decision', 'tax_code', 'production_order', 'work_center', 'bank_account', 'care_plan', 'incident', 'content_entry', 'document', 'application']), false) = false or ("better_supabase"."funding_awards"."tenant_id", "better_supabase"."funding_awards"."subject_type") in (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant) cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join unnest(array['company', 'person']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join unnest(array['deal']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join unnest(array['course']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join unnest(array['post']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join unnest(array['activity']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join unnest(array['quote']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join unnest(array['employee']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join unnest(array['ledger_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join unnest(array['invoice']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join unnest(array['product', 'product_variant']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join unnest(array['order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join unnest(array['calendar_event']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join unnest(array['booking']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join unnest(array['lease']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join unnest(array['donation_fund']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join unnest(array['work_order']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join unnest(array['shipment']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join unnest(array['contract']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join unnest(array['qualification_type']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join unnest(array['risk']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join unnest(array['case']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('inspections.read') as t(tenant) cross join unnest(array['inspection', 'inspection_program', 'inspection_finding']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join unnest(array['form']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('meetings.read') as t(tenant) cross join unnest(array['meeting', 'meeting_decision']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join unnest(array['tax_code']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('manufacturing.read') as t(tenant) cross join unnest(array['production_order', 'work_center']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('banking.read') as t(tenant) cross join unnest(array['bank_account']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('care_plans.read') as t(tenant) cross join unnest(array['care_plan']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join unnest(array['incident']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join unnest(array['content_entry']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join unnest(array['document']) as g(type) union all select t.tenant, g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join unnest(array['application']) as g(type))) and "better_supabase"."funding_subject_readable"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", "better_supabase"."funding_awards"."tenant_id")
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and case
+    "better_supabase"."funding_awards"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id"
+      = "better_supabase"."funding_awards"."tenant_id") and
+      ("better_supabase"."funding_awards"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."funding_awards"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" =
+      "better_supabase"."funding_awards"."tenant_id" and
+      (("better_supabase"."funding_awards"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."funding_awards"."subject_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."id" =
+      "better_supabase"."funding_awards"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id"
+      = "better_supabase"."funding_awards"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id"
+      = "better_supabase"."funding_awards"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id"
+      = "better_supabase"."funding_awards"."tenant_id")
+    else
+      (coalesce("better_supabase"."funding_awards"."subject_type" = any(array['message',
+      'conversation',
+      'channel',
+      'company',
+      'person',
+      'deal',
+      'course',
+      'post',
+      'activity',
+      'quote',
+      'work_item',
+      'work_project',
+      'employee',
+      'ledger_account',
+      'invoice',
+      'product',
+      'product_variant',
+      'order',
+      'calendar_event',
+      'booking',
+      'asset',
+      'asset_location',
+      'lease',
+      'expense_report',
+      'expense_line',
+      'donation_fund',
+      'work_order',
+      'shipment',
+      'contract',
+      'control',
+      'compliance_policy',
+      'qualification_type',
+      'risk',
+      'case',
+      'inspection',
+      'inspection_program',
+      'inspection_finding',
+      'form',
+      'meeting',
+      'meeting_decision',
+      'tax_code',
+      'production_order',
+      'work_center',
+      'bank_account',
+      'care_plan',
+      'incident',
+      'content_entry',
+      'document',
+      'application']),
+      false) = false or
+      ("better_supabase"."funding_awards"."tenant_id",
+      "better_supabase"."funding_awards"."subject_type") in
+      (select t.tenant, g.type from better_supabase.tenant_ids_with('messages.read') as t(tenant)
+      cross join unnest(array['message', 'conversation', 'channel']) as g(type) union all select
+      t.tenant,
+      g.type from better_supabase.tenant_ids_with('contacts.read') as t(tenant) cross join
+      unnest(array['company', 'person']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('deals.read') as t(tenant) cross join
+      unnest(array['deal']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('courses.read') as t(tenant) cross join
+      unnest(array['course']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('posts.read') as t(tenant) cross join
+      unnest(array['post']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('activities.read') as t(tenant) cross join
+      unnest(array['activity']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('quotes.read') as t(tenant) cross join
+      unnest(array['quote']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tasks.read') as t(tenant) cross join
+      unnest(array['work_item', 'work_project']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('employees.read') as t(tenant) cross join
+      unnest(array['employee']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('ledger.read') as t(tenant) cross join
+      unnest(array['ledger_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('invoices.read') as t(tenant) cross join
+      unnest(array['invoice']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('catalog.read') as t(tenant) cross join
+      unnest(array['product', 'product_variant']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('orders.read') as t(tenant) cross join
+      unnest(array['order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('calendar.read') as t(tenant) cross join
+      unnest(array['calendar_event']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('bookings.read') as t(tenant) cross join
+      unnest(array['booking']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('assets.read') as t(tenant) cross join
+      unnest(array['asset', 'asset_location']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('leases.read') as t(tenant) cross join
+      unnest(array['lease']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('expenses.read') as t(tenant) cross join
+      unnest(array['expense_report', 'expense_line']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('donations.read') as t(tenant) cross join
+      unnest(array['donation_fund']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('dispatch.read') as t(tenant) cross join
+      unnest(array['work_order']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('shipments.read') as t(tenant) cross join
+      unnest(array['shipment']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('contracts.read') as t(tenant) cross join
+      unnest(array['contract']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('compliance.read') as t(tenant) cross join
+      unnest(array['control', 'compliance_policy']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('qualifications.read') as t(tenant) cross join
+      unnest(array['qualification_type']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('risks.read') as t(tenant) cross join
+      unnest(array['risk']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('cases.read') as t(tenant) cross join
+      unnest(array['case']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('inspections.read') as t(tenant) cross join
+      unnest(array['inspection', 'inspection_program', 'inspection_finding']) as g(type) union all
+      select t.tenant,
+      g.type from better_supabase.tenant_ids_with('forms.read') as t(tenant) cross join
+      unnest(array['form']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('meetings.read') as t(tenant) cross join
+      unnest(array['meeting', 'meeting_decision']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('tax.read') as t(tenant) cross join
+      unnest(array['tax_code']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('manufacturing.read') as t(tenant) cross join
+      unnest(array['production_order', 'work_center']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('banking.read') as t(tenant) cross join
+      unnest(array['bank_account']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('care_plans.read') as t(tenant) cross join
+      unnest(array['care_plan']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('incidents.read') as t(tenant) cross join
+      unnest(array['incident']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('content.read') as t(tenant) cross join
+      unnest(array['content_entry']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('documents.read') as t(tenant) cross join
+      unnest(array['document']) as g(type) union all select t.tenant,
+      g.type from better_supabase.tenant_ids_with('hiring.read') as t(tenant) cross join
+      unnest(array['application']) as g(type))) and
+      "better_supabase"."funding_subject_readable"("better_supabase"."funding_awards"."subject_type", "better_supabase"."funding_awards"."subject_id", "better_supabase"."funding_awards"."tenant_id")
   end);
 
 create table "better_supabase"."funding_claims" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "funder_id" uuid not null,
-  "number" text not null constraint bsb_funding_claims_number_check check (length("number") >= 1 and length("number") <= 100),
-  "period_start" date not null,
-  "period_end" date not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "funder_id"    uuid        not null,
+  "number"       text        not null constraint bsb_funding_claims_number_check
+    check (length("number") >= 1 and length("number") <= 100),
+  "period_start" date        not null,
+  "period_end"   date        not null,
   -- The FundingClaimFormat key that renders the claim, such as iwlz-aw319.
-  "format" text not null constraint bsb_funding_claims_format_check check ("format" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
-  "status" text not null default 'draft' constraint bsb_funding_claims_status_check check ("status" in ('draft', 'sent', 'accepted', 'partially_accepted', 'rejected')),
+  "format" text not null constraint bsb_funding_claims_format_check
+    check ("format" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
+  "status"       text        not null default 'draft' constraint bsb_funding_claims_status_check
+    check ("status" in ('draft', 'sent', 'accepted', 'partially_accepted', 'rejected')),
   -- The funder's or the channel's reference for the sent claim.
-  "external_ref" text constraint bsb_funding_claims_external_ref_check check ("external_ref" is null or length("external_ref") <= 200),
-  "sent_at" timestamptz,
+  "external_ref" text constraint bsb_funding_claims_external_ref_check
+    check ("external_ref" is null or length("external_ref") <= 200),
+  "sent_at"      timestamptz,
   -- The SHA-256 of the rendered file that was sent, in hex.
-  "payload_sha256" text constraint bsb_funding_claims_payload_sha256_check check ("payload_sha256" is null or "payload_sha256" ~ '^[0-9a-f]{64}$'),
+  "payload_sha256" text constraint bsb_funding_claims_payload_sha256_check
+    check ("payload_sha256" is null or "payload_sha256" ~ '^[0-9a-f]{64}$'),
   -- The funder's response as the format parsed it.
   "response" jsonb,
-  "total" bigint not null default 0,
-  "currency" char(3) not null constraint bsb_funding_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "invoice_id" uuid,
-  "approval_id" uuid,
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "total"        bigint      not null default 0,
+  "currency"     char(3)     not null constraint bsb_funding_claims_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "invoice_id"   uuid,
+  "approval_id"  uuid,
+  "archived_at"  timestamptz,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_funding_claims_check check ("period_end" >= "period_start"),
   unique ("tenant_id", "id")
 );
-create unique index "funding_claims_number_idx" on "better_supabase"."funding_claims" ("tenant_id", "number");
-create index "funding_claims_funder_idx" on "better_supabase"."funding_claims" ("tenant_id", "funder_id", "status");
-alter table "better_supabase"."funding_claims" enable row level security;
+
+create unique index "funding_claims_number_idx"
+  on "better_supabase"."funding_claims" ("tenant_id", "number");
+
+create index "funding_claims_funder_idx"
+  on "better_supabase"."funding_claims" ("tenant_id", "funder_id", "status");
+
+alter table "better_supabase"."funding_claims"
+  enable row level security;
+
 revoke all on "better_supabase"."funding_claims" from public, anon, authenticated;
+
 grant select on "better_supabase"."funding_claims" to authenticated;
+
 grant all on "better_supabase"."funding_claims" to service_role;
+
 create policy bsb_funding_claims_read on "better_supabase"."funding_claims"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_claim_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "claim_id" uuid not null,
-  "award_id" uuid not null,
-  "product_id" uuid not null,
-  "units" numeric not null constraint bsb_funding_claim_lines_units_check check ("units" > 0),
+  "id"         uuid    primary key default gen_random_uuid(),
+  "tenant_id"  uuid    not null,
+  "claim_id"   uuid    not null,
+  "award_id"   uuid    not null,
+  "product_id" uuid    not null,
+  "units"      numeric not null constraint bsb_funding_claim_lines_units_check check ("units" > 0),
   -- The units times the product rate, in minor units of the claim currency.
   "amount" bigint not null,
-  "status" text not null default 'pending' constraint bsb_funding_claim_lines_status_check check ("status" in ('pending', 'accepted', 'rejected')),
+  "status"     text    not null default 'pending' constraint bsb_funding_claim_lines_status_check
+    check ("status" in ('pending', 'accepted', 'rejected')),
   -- The funder's code for a rejected line.
-  "rejection_code" text constraint bsb_funding_claim_lines_rejection_code_check check ("rejection_code" is null or length("rejection_code") <= 100),
-  foreign key ("tenant_id", "claim_id") references "better_supabase"."funding_claims" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete no action,
-  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
+  "rejection_code" text constraint bsb_funding_claim_lines_rejection_code_check
+    check ("rejection_code" is null or length("rejection_code") <= 100),
+  foreign key ("tenant_id", "claim_id")
+    references "better_supabase"."funding_claims" ("tenant_id", "id") on delete cascade,
+  foreign key ("tenant_id", "award_id")
+    references "better_supabase"."funding_awards" ("tenant_id", "id") on delete no action,
+  foreign key ("tenant_id", "product_id")
+    references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
 );
-create index "funding_claim_lines_claim_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "claim_id");
-create index "funding_claim_lines_award_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "award_id");
-create index "funding_claim_lines_product_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "product_id");
-alter table "better_supabase"."funding_claim_lines" enable row level security;
+
+create index "funding_claim_lines_claim_idx"
+  on "better_supabase"."funding_claim_lines" ("tenant_id", "claim_id");
+
+create index "funding_claim_lines_award_idx"
+  on "better_supabase"."funding_claim_lines" ("tenant_id", "award_id");
+
+create index "funding_claim_lines_product_idx"
+  on "better_supabase"."funding_claim_lines" ("tenant_id", "product_id");
+
+alter table "better_supabase"."funding_claim_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."funding_claim_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."funding_claim_lines" to authenticated;
+
 grant all on "better_supabase"."funding_claim_lines" to service_role;
+
 create policy bsb_funding_claim_lines_read on "better_supabase"."funding_claim_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_deliveries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "award_id" uuid not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "award_id"     uuid        not null,
   -- Where the delivery came from; source_id is the time entry or booking id.
-  "source_type" text not null default 'manual' constraint bsb_funding_deliveries_source_type_check check ("source_type" in ('time_entry', 'booking', 'manual')),
-  "source_id" text constraint bsb_funding_deliveries_source_id_check check ("source_id" is null or length("source_id") <= 200),
-  "delivered_on" date not null,
-  "units" numeric not null constraint bsb_funding_deliveries_units_check check ("units" > 0),
+  "source_type" text not null default 'manual' constraint bsb_funding_deliveries_source_type_check
+    check ("source_type" in ('time_entry', 'booking', 'manual')),
+  "source_id"    text        constraint bsb_funding_deliveries_source_id_check
+    check ("source_id" is null or length("source_id") <= 200),
+  "delivered_on" date        not null,
+  "units"        numeric     not null constraint bsb_funding_deliveries_units_check
+    check ("units" > 0),
   "performer_id" uuid,
-  "status" text not null default 'registered' constraint bsb_funding_deliveries_status_check check ("status" in ('registered', 'approved', 'claimed', 'rejected')),
+  "status"       text        not null default 'registered'
+    constraint bsb_funding_deliveries_status_check
+    check ("status" in ('registered', 'approved', 'claimed', 'rejected')),
   -- The claim line that claims it, once a claim gathered it.
   "claim_line_id" uuid references "better_supabase"."funding_claim_lines" ("id") on delete set null,
-  "note" text constraint bsb_funding_deliveries_note_check check ("note" is null or length("note") <= 2000),
-  "created_at" timestamptz not null default now(),
-  constraint bsb_funding_deliveries_check check ("source_type" = 'manual' or "source_id" is not null),
-  foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
+  "note"         text        constraint bsb_funding_deliveries_note_check
+    check ("note" is null or length("note") <= 2000),
+  "created_at"   timestamptz not null default now(),
+  constraint bsb_funding_deliveries_check check ("source_type" = 'manual' or "source_id" is
+    not null),
+  foreign key ("tenant_id", "award_id")
+    references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
 );
-create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
-create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
-create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
-create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
-create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
-alter table "better_supabase"."funding_deliveries" enable row level security;
+
+create index "funding_deliveries_award_idx"
+  on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+
+create index "funding_deliveries_award_lookup_idx"
+  on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
+
+create index "funding_deliveries_status_idx"
+  on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
+
+create index "funding_deliveries_claim_line_idx"
+  on "better_supabase"."funding_deliveries" ("claim_line_id");
+
+create unique index "funding_deliveries_source_idx"
+  on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id")
+  where "source_id" is not null;
+
+alter table "better_supabase"."funding_deliveries"
+  enable row level security;
+
 revoke all on "better_supabase"."funding_deliveries" from public, anon, authenticated;
+
 grant select on "better_supabase"."funding_deliveries" to authenticated;
+
 grant all on "better_supabase"."funding_deliveries" to service_role;
+
 create policy bsb_funding_deliveries_read on "better_supabase"."funding_deliveries"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists
+    (select 1 from "better_supabase"."funding_awards" x
+    where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" =
+    "better_supabase"."funding_deliveries"."award_id" and
+    coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)));
 
 -- Adds a product a funder pays for, or changes one (product_id): its code,
 -- unit and rate in minor units. The code is unique in the organization.
-create or replace function "better_supabase"."upsert_funding_product"(tenant uuid, code text, title text, unit text, rate bigint, currency text, valid_from date default null, valid_until date default null, product_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_funding_product" (
+  tenant      uuid,
+  code        text,
+  title       text,
+  unit        text,
+  rate        bigint,
+  currency    text,
+  valid_from  date   default null,
+  valid_until date   default null,
+  product_id  uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."funding_products"%rowtype;
@@ -319,35 +589,60 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'title', v_row."title", 'unit', v_row."unit", 'rate', v_row."rate"::text, 'currency', v_row."currency", 'validFrom', v_row."valid_from", 'validUntil', v_row."valid_until", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_funding_products"(tenant uuid, include_expired boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date,
+    uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_funding_products" (
+  tenant          uuid,
+  include_expired boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'code', x."code", 'title', x."title", 'unit', x."unit", 'rate', x."rate"::text, 'currency', x."currency", 'validFrom', x."valid_from", 'validUntil', x."valid_until", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."code", x."id"), '[]'::jsonb)
   from "better_supabase"."funding_products" x
   where x."tenant_id" = list_funding_products.tenant
     and (coalesce(list_funding_products.include_expired, false) or x."valid_until" is null or x."valid_until" >= current_date)
 $$;
-revoke execute on function "better_supabase"."list_funding_products"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_funding_products"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_funding_products"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_funding_products"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Awards units of a product per period to a record, from a funder in
 -- contacts, or changes an award (award_id); a key attrs leaves out keeps its
 -- value. attrs holds funderId, productId, units, period (week, month or
 -- total), startsOn, endsOn, reference, status (requested or active) and
 -- fields, the extra columns by name.
-create or replace function "better_supabase"."upsert_funding_award"(tenant uuid, subject_type text, subject_id text, attrs jsonb, award_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_funding_award" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  attrs        jsonb,
+  award_id     uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."funding_awards"%rowtype;
@@ -556,17 +851,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'funderId', v_row."funder_id", 'productId', v_row."product_id", 'units', v_row."units", 'period', v_row."period", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'reference', v_row."reference", 'status', v_row."status", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_funding_award"(uuid, text, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_funding_award"(uuid, text, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_funding_award"(uuid, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_funding_award"(uuid, text, text, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Ends an award on ends_on (today by default), or cancels it (canceled).
 -- Deliveries already registered stay.
-create or replace function "better_supabase"."end_funding_award"(award_id uuid, ends_on date default null, canceled boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."end_funding_award" (
+  award_id uuid,
+  ends_on  date    default null,
+  canceled boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."funding_awards"%rowtype;
@@ -617,16 +922,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'funderId', v_row."funder_id", 'productId', v_row."product_id", 'units', v_row."units", 'period', v_row."period", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'reference', v_row."reference", 'status', v_row."status", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."end_funding_award"(uuid, date, boolean) from public, anon;
-grant execute on function "better_supabase"."end_funding_award"(uuid, date, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_funding_awards"(tenant uuid, subject_type text default null, subject_id text default null, include_ended boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."end_funding_award"(uuid, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."end_funding_award"(uuid, date, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_funding_awards" (
+  tenant        uuid,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  include_ended boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'funderId', x."funder_id", 'productId', x."product_id", 'units', x."units", 'period', x."period", 'startsOn', x."starts_on", 'endsOn', x."ends_on", 'reference', x."reference", 'status', x."status", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('product', jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text, 'currency', y."currency", 'validFrom', y."valid_from", 'validUntil', y."valid_until", 'createdAt', y."created_at", 'updatedAt', y."updated_at")) order by x."starts_on" desc, x."id"), '[]'::jsonb)
   from "better_supabase"."funding_awards" x
   join "better_supabase"."funding_products" y on y."tenant_id" = x."tenant_id" and y."id" = x."product_id"
@@ -635,18 +951,26 @@ as $$
     and (list_funding_awards.subject_id is null or x."subject_id" = list_funding_awards.subject_id)
     and (coalesce(list_funding_awards.include_ended, false) or x."status" in ('requested', 'active'))
 $$;
-revoke execute on function "better_supabase"."list_funding_awards"(uuid, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_funding_awards"(uuid, text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_funding_awards"(uuid, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_funding_awards"(uuid, text, text, boolean)
+  to authenticated, service_role;
 
 -- The units used against the units awarded, per period of the award from its
 -- start to its end (today while it runs). Rejected deliveries don't count.
-create or replace function "better_supabase"."funding_award_usage"(award_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."funding_award_usage" (
+  award_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'awardId', a."id",
     'units', a."units",
@@ -686,19 +1010,31 @@ as $$
   from "better_supabase"."funding_awards" a
   where a."id" = funding_award_usage.award_id
 $$;
+
 revoke execute on function "better_supabase"."funding_award_usage"(uuid) from public, anon;
-grant execute on function "better_supabase"."funding_award_usage"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."funding_award_usage"(uuid)
+  to authenticated, service_role;
 
 -- Registers care delivered on an award: units on a day, from a time entry, a
 -- booking or by hand (manual). A source registered before returns its
 -- delivery, so registering it twice is safe. Crossing the units of a period
 -- emits funding_award.exceeded.
-create or replace function "better_supabase"."register_funding_delivery"(award_id uuid, delivered_on date, units numeric, source_type text default 'manual', source_id text default null, performer_id uuid default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_funding_delivery" (
+  award_id     uuid,
+  delivered_on date,
+  units        numeric,
+  source_type  text    default 'manual',
+  source_id    text    default null,
+  performer_id uuid    default null,
+  note         text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."funding_deliveries"%rowtype;
@@ -833,17 +1169,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'awardId', v_row."award_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'deliveredOn', v_row."delivered_on", 'units', v_row."units", 'performerId', v_row."performer_id", 'status', v_row."status", 'claimLineId', v_row."claim_line_id", 'note', v_row."note", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text)
+  to authenticated, service_role;
 
 -- Approves registered deliveries for a claim (approved true) or rejects them.
 -- A delivery a claim holds can't change. Returns how many changed.
-create or replace function "better_supabase"."approve_funding_deliveries"(ids uuid[], approved boolean default true)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_funding_deliveries" (
+  ids      uuid[],
+  approved boolean default true
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."funding_deliveries"%rowtype;
@@ -881,18 +1228,27 @@ begin
   return v_changed;
 end;
 $$;
-revoke execute on function "better_supabase"."approve_funding_deliveries"(uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."approve_funding_deliveries"(uuid[], boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."approve_funding_deliveries"(uuid[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approve_funding_deliveries"(uuid[], boolean)
+  to authenticated, service_role;
 
 -- The deliveries of an organization, newest first. filter holds awardId,
 -- status, since and until (days), and limit (500 by default, 1000 at most).
-create or replace function "better_supabase"."list_funding_deliveries"(tenant uuid, filter jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_funding_deliveries" (
+  tenant uuid,
+  filter jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.row order by z.day desc, z.id), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'awardId', x."award_id", 'sourceType', x."source_type", 'sourceId', x."source_id", 'deliveredOn', x."delivered_on", 'units', x."units", 'performerId', x."performer_id", 'status', x."status", 'claimLineId', x."claim_line_id", 'note', x."note", 'createdAt', x."created_at") as row, x."delivered_on" as day, x."id" as id
@@ -906,8 +1262,14 @@ as $$
     limit least(greatest(coalesce((list_funding_deliveries.filter ->> 'limit')::integer, 500), 1), 1000)
   ) z
 $$;
-revoke execute on function "better_supabase"."list_funding_deliveries"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_funding_deliveries"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_funding_deliveries"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_funding_deliveries"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Registers the approved time entries that started from since to until (days
 -- in the time-entries zone) as deliveries. An entry delivers on the active
@@ -915,12 +1277,16 @@ grant execute on function "better_supabase"."list_funding_deliveries"(uuid, json
 -- entry with no award, or with several, is returned as unmatched. Minutes and
 -- hours count the entry's duration; other units count one per entry. An entry
 -- registered before is skipped, so the import can run again.
-create or replace function "better_supabase"."register_funding_deliveries_from_time"(tenant uuid, since date, until date)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_funding_deliveries_from_time" (
+  tenant uuid,
+  since  date,
+  until  date
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_entry record;
@@ -999,18 +1365,30 @@ begin
   return jsonb_build_object('registered', v_registered, 'unmatched', v_unmatched);
 end;
 $$;
-revoke execute on function "better_supabase"."register_funding_deliveries_from_time"(uuid, date, date) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_funding_deliveries_from_time"(uuid, date, date) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_funding_deliveries_from_time"(uuid, date, date)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_funding_deliveries_from_time"(uuid, date, date)
+  to service_role;
 
 -- Gathers the approved deliveries of a funder from period_start to
 -- period_end into a draft claim in format (a FundingClaimFormat key), one
 -- line per award, priced at the product rate. The deliveries become claimed.
-create or replace function "better_supabase"."build_funding_claim"(tenant uuid, funder_id uuid, period_start date, period_end date, format text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."build_funding_claim" (
+  tenant       uuid,
+  funder_id    uuid,
+  period_start date,
+  period_end   date,
+  format       text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1125,18 +1503,26 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."build_funding_claim"(uuid, uuid, date, date, text) from public, anon;
-grant execute on function "better_supabase"."build_funding_claim"(uuid, uuid, date, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."build_funding_claim"(uuid, uuid, date, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."build_funding_claim"(uuid, uuid, date, date, text)
+  to authenticated, service_role;
 
 -- A claim with its lines, each with its award, product and deliveries: what a
 -- FundingClaimFormat renders.
-create or replace function "better_supabase"."get_funding_claim"(claim_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1164,19 +1550,22 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."get_funding_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_funding_claim"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."get_funding_claim"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."get_funding_claim"(uuid) to authenticated, service_role;
 
 -- Asks approvals to approve sending a draft claim, under the organization's
 -- policy for funding_claim send or the default one: a holder of the approve
 -- permission. A claim with a pending or approved request keeps it.
-create or replace function "better_supabase"."request_funding_claim_approval"(claim_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_funding_claim_approval" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1217,16 +1606,27 @@ begin
   return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."request_funding_claim_approval"(uuid) from public, anon;
-grant execute on function "better_supabase"."request_funding_claim_approval"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."request_funding_claim_approval"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_funding_claim_approval"(uuid)
+  to authenticated, service_role;
+
 -- Marks a draft claim sent, with the channel's reference and the SHA-256 of
 -- the file that was sent. The claim must have an approved approval.
-create or replace function "better_supabase"."mark_funding_claim_sent"(claim_id uuid, external_ref text default null, payload_sha256 text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_funding_claim_sent" (
+  claim_id       uuid,
+  external_ref   text default null,
+  payload_sha256 text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1277,19 +1677,29 @@ begin
   return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."mark_funding_claim_sent"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."mark_funding_claim_sent"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."mark_funding_claim_sent"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."mark_funding_claim_sent"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Records the funder's response to a sent claim: lines is an array of
 -- { lineId, status (accepted or rejected), rejectionCode }, or null for
 -- none. A line the response leaves out is accepted. The deliveries of a rejected line go back
 -- to approved, for correction and a later claim.
-create or replace function "better_supabase"."record_funding_claim_response"(claim_id uuid, lines jsonb, response jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_funding_claim_response" (
+  claim_id uuid,
+  lines    jsonb,
+  response jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1393,17 +1803,24 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."record_funding_claim_response"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_funding_claim_response"(uuid, jsonb, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."record_funding_claim_response"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_funding_claim_response"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Archives a claim the funder answered: it leaves the list and keeps its lines and deliveries.
-create or replace function "better_supabase"."archive_funding_claim"(claim_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."funding_claims"%rowtype;
@@ -1471,16 +1888,22 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_funding_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_funding_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_funding_claim"(uuid)
+  to authenticated, service_role;
 
 -- Brings an archived claim back to the list.
-create or replace function "better_supabase"."restore_funding_claim"(claim_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."funding_claims"%rowtype;
@@ -1545,17 +1968,23 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_funding_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_funding_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_funding_claim"(uuid)
+  to authenticated, service_role;
 
 -- Removes a draft claim for good; its deliveries go back to approved. Needs
 -- permissions.purge, which falls back to the claim permission.
-create or replace function "better_supabase"."purge_funding_claim"(claim_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_funding_claim" (
+  claim_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1595,18 +2024,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_funding_claim"(uuid) from public, anon;
-grant execute on function "better_supabase"."purge_funding_claim"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."purge_funding_claim"(uuid)
+  to authenticated, service_role;
 
 -- Invoices the funder for the accepted lines of a claim, through
 -- create_invoice: one invoice line per claim line at the product rate. attrs
 -- goes to create_invoice (title, termsDays, note); a claim is invoiced once.
-create or replace function "better_supabase"."invoice_funding_claim"(claim_id uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invoice_funding_claim" (
+  claim_id uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_claim "better_supabase"."funding_claims"%rowtype;
@@ -1659,16 +2095,25 @@ begin
   return jsonb_build_object('claim', jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at"), 'invoice', v_invoice);
 end;
 $$;
-revoke execute on function "better_supabase"."invoice_funding_claim"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."invoice_funding_claim"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_funding_claims"(tenant uuid, status text default null, funder_id uuid default null, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."invoice_funding_claim"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."invoice_funding_claim"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_funding_claims" (
+  tenant           uuid,
+  status           text    default null,
+  funder_id        uuid    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'funderId', x."funder_id", 'number', x."number", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'format', x."format", 'status', x."status", 'externalRef', x."external_ref", 'sentAt', x."sent_at", 'payloadSha256', x."payload_sha256", 'response', x."response", 'total', x."total"::text, 'currency', x."currency", 'invoiceId', x."invoice_id", 'approvalId', x."approval_id", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."period_start" desc, x."number" desc), '[]'::jsonb)
   from "better_supabase"."funding_claims" x
   where x."tenant_id" = list_funding_claims.tenant
@@ -1676,17 +2121,27 @@ as $$
     and (list_funding_claims.funder_id is null or x."funder_id" = list_funding_claims.funder_id)
     and (list_funding_claims.include_archived or x."archived_at" is null)
 $$;
-revoke execute on function "better_supabase"."list_funding_claims"(uuid, text, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_funding_claims"(uuid, text, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_funding_claims"(uuid, text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_funding_claims"(uuid, text, uuid, boolean)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."funding_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."funding_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1697,299 +2152,570 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."funding_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."funding_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."funding_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."funding_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."funding_products" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."funding_products"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."funding_products" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."funding_products"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."funding_products" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."funding_products"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."funding_products" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."funding_awards" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."funding_awards" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."funding_deliveries" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."funding_deliveries" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."funding_claims" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."funding_claims" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."funding_claims" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."funding_claims" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."funding_claim_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."funding_claim_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."funding_claim_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."funding_claim_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."funding_products"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."funding_products"
+create policy bsb_tenant_scope_select on "better_supabase"."funding_awards"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."funding_awards"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."funding_awards"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."funding_deliveries"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."funding_deliveries"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."funding_claims"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."funding_claims"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."funding_claims"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."funding_claims"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."funding_claim_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."funding_claim_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."funding_claim_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."funding_claim_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."funding_products"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."funding_awards"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."funding_awards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."funding_claims"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."funding_claims"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_product","event_prefix":"funding_product"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_awards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_award","event_prefix":"funding_award"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_deliveries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_delivery","event_prefix":"funding_delivery"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_claim","event_prefix":"funding_claim","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_claim_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_claim_line","event_prefix":"funding_claim_line"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.funding_products deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_product","event_prefix":"funding_product"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.funding_awards deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_award","event_prefix":"funding_award"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.funding_deliveries deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_delivery","event_prefix":"funding_delivery"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.funding_claims deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_claim","event_prefix":"funding_claim","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.funding_claim_lines deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_claim_line","event_prefix":"funding_claim_line"}');
 
 -- blocks.funding.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_funding_product"(tenant uuid, code text, title text, unit text, rate bigint, currency text, valid_from date default null, valid_until date default null, product_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_funding_product"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid) from public, anon;
-grant execute on function "api"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_funding_product" (
+  tenant      uuid,
+  code        text,
+  title       text,
+  unit        text,
+  rate        bigint,
+  currency    text,
+  valid_from  date   default null,
+  valid_until date   default null,
+  product_id  uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_funding_product"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."list_funding_products"(tenant uuid, include_expired boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_funding_products"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_funding_product"(uuid, text, text, text, bigint, text, date, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_funding_products" (
+  tenant          uuid,
+  include_expired boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_funding_products"($1, $2) $$;
+
 revoke execute on function "api"."list_funding_products"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_funding_products"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."upsert_funding_award"(tenant uuid, subject_type text, subject_id text, attrs jsonb, award_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_funding_award"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_funding_award"(uuid, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."upsert_funding_award"(uuid, text, text, jsonb, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."list_funding_products"(uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."end_funding_award"(award_id uuid, ends_on date default null, canceled boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."end_funding_award"($1, $2, $3) $$;
+create or replace function "api"."upsert_funding_award" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  attrs        jsonb,
+  award_id     uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_funding_award"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."upsert_funding_award"(uuid, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_funding_award"(uuid, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."end_funding_award" (
+  award_id uuid,
+  ends_on  date    default null,
+  canceled boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."end_funding_award"($1, $2, $3) $$;
+
 revoke execute on function "api"."end_funding_award"(uuid, date, boolean) from public, anon;
-grant execute on function "api"."end_funding_award"(uuid, date, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_funding_awards"(tenant uuid, subject_type text default null, subject_id text default null, include_ended boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_funding_awards"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."end_funding_award"(uuid, date, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_funding_awards" (
+  tenant        uuid,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  include_ended boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_funding_awards"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_funding_awards"(uuid, text, text, boolean) from public, anon;
-grant execute on function "api"."list_funding_awards"(uuid, text, text, boolean) to authenticated, service_role;
 
-create or replace function "api"."funding_award_usage"(award_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."funding_award_usage"($1) $$;
+grant execute
+  on function "api"."list_funding_awards"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."funding_award_usage" (
+  award_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."funding_award_usage"($1) $$;
+
 revoke execute on function "api"."funding_award_usage"(uuid) from public, anon;
+
 grant execute on function "api"."funding_award_usage"(uuid) to authenticated, service_role;
 
-create or replace function "api"."register_funding_delivery"(award_id uuid, delivered_on date, units numeric, source_type text default 'manual', source_id text default null, performer_id uuid default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_funding_delivery"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text) from public, anon;
-grant execute on function "api"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text) to authenticated, service_role;
+create or replace function "api"."register_funding_delivery" (
+  award_id     uuid,
+  delivered_on date,
+  units        numeric,
+  source_type  text    default 'manual',
+  source_id    text    default null,
+  performer_id uuid    default null,
+  note         text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_funding_delivery"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."approve_funding_deliveries"(ids uuid[], approved boolean default true)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."approve_funding_deliveries"($1, $2) $$;
+revoke execute
+  on function "api"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."register_funding_delivery"(uuid, date, numeric, text, text, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."approve_funding_deliveries" (
+  ids      uuid[],
+  approved boolean default true
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."approve_funding_deliveries"($1, $2) $$;
+
 revoke execute on function "api"."approve_funding_deliveries"(uuid[], boolean) from public, anon;
-grant execute on function "api"."approve_funding_deliveries"(uuid[], boolean) to authenticated, service_role;
 
-create or replace function "api"."list_funding_deliveries"(tenant uuid, filter jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_funding_deliveries"($1, $2) $$;
+grant execute
+  on function "api"."approve_funding_deliveries"(uuid[], boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."list_funding_deliveries" (
+  tenant uuid,
+  filter jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_funding_deliveries"($1, $2) $$;
+
 revoke execute on function "api"."list_funding_deliveries"(uuid, jsonb) from public, anon;
-grant execute on function "api"."list_funding_deliveries"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."register_funding_deliveries_from_time"(tenant uuid, since date, until date)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."register_funding_deliveries_from_time"($1, $2, $3) $$;
-revoke execute on function "api"."register_funding_deliveries_from_time"(uuid, date, date) from public, anon, authenticated;
-grant execute on function "api"."register_funding_deliveries_from_time"(uuid, date, date) to service_role;
+grant execute
+  on function "api"."list_funding_deliveries"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."build_funding_claim"(tenant uuid, funder_id uuid, period_start date, period_end date, format text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."build_funding_claim"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."build_funding_claim"(uuid, uuid, date, date, text) from public, anon;
-grant execute on function "api"."build_funding_claim"(uuid, uuid, date, date, text) to authenticated, service_role;
+create or replace function "api"."register_funding_deliveries_from_time" (
+  tenant uuid,
+  since  date,
+  until  date
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."register_funding_deliveries_from_time"($1, $2, $3) $$;
 
-create or replace function "api"."get_funding_claim"(claim_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_funding_claim"($1) $$;
+revoke execute
+  on function "api"."register_funding_deliveries_from_time"(uuid, date, date)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."register_funding_deliveries_from_time"(uuid, date, date)
+  to service_role;
+
+create or replace function "api"."build_funding_claim" (
+  tenant       uuid,
+  funder_id    uuid,
+  period_start date,
+  period_end   date,
+  format       text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."build_funding_claim"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."build_funding_claim"(uuid, uuid, date, date, text)
+  from public, anon;
+
+grant execute
+  on function "api"."build_funding_claim"(uuid, uuid, date, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_funding_claim"($1) $$;
+
 revoke execute on function "api"."get_funding_claim"(uuid) from public, anon;
+
 grant execute on function "api"."get_funding_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."request_funding_claim_approval"(claim_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_funding_claim_approval"($1) $$;
+create or replace function "api"."request_funding_claim_approval" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_funding_claim_approval"($1) $$;
+
 revoke execute on function "api"."request_funding_claim_approval"(uuid) from public, anon;
-grant execute on function "api"."request_funding_claim_approval"(uuid) to authenticated, service_role;
 
-create or replace function "api"."mark_funding_claim_sent"(claim_id uuid, external_ref text default null, payload_sha256 text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."mark_funding_claim_sent"($1, $2, $3) $$;
+grant execute
+  on function "api"."request_funding_claim_approval"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."mark_funding_claim_sent" (
+  claim_id       uuid,
+  external_ref   text default null,
+  payload_sha256 text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."mark_funding_claim_sent"($1, $2, $3) $$;
+
 revoke execute on function "api"."mark_funding_claim_sent"(uuid, text, text) from public, anon;
-grant execute on function "api"."mark_funding_claim_sent"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."record_funding_claim_response"(claim_id uuid, lines jsonb, response jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_funding_claim_response"($1, $2, $3) $$;
-revoke execute on function "api"."record_funding_claim_response"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."record_funding_claim_response"(uuid, jsonb, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."mark_funding_claim_sent"(uuid, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."archive_funding_claim"(claim_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_funding_claim"($1) $$;
+create or replace function "api"."record_funding_claim_response" (
+  claim_id uuid,
+  lines    jsonb,
+  response jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_funding_claim_response"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_funding_claim_response"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_funding_claim_response"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_funding_claim"($1) $$;
+
 revoke execute on function "api"."archive_funding_claim"(uuid) from public, anon;
+
 grant execute on function "api"."archive_funding_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_funding_claim"(claim_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_funding_claim"($1) $$;
+create or replace function "api"."restore_funding_claim" (
+  claim_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_funding_claim"($1) $$;
+
 revoke execute on function "api"."restore_funding_claim"(uuid) from public, anon;
+
 grant execute on function "api"."restore_funding_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_funding_claim"(claim_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_funding_claim"($1) $$;
+create or replace function "api"."purge_funding_claim" (
+  claim_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_funding_claim"($1) $$;
+
 revoke execute on function "api"."purge_funding_claim"(uuid) from public, anon;
+
 grant execute on function "api"."purge_funding_claim"(uuid) to authenticated, service_role;
 
-create or replace function "api"."invoice_funding_claim"(claim_id uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invoice_funding_claim"($1, $2) $$;
+create or replace function "api"."invoice_funding_claim" (
+  claim_id uuid,
+  attrs    jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invoice_funding_claim"($1, $2) $$;
+
 revoke execute on function "api"."invoice_funding_claim"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."invoice_funding_claim"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_funding_claims"(tenant uuid, status text default null, funder_id uuid default null, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_funding_claims"($1, $2, $3, $4) $$;
+create or replace function "api"."list_funding_claims" (
+  tenant           uuid,
+  status           text    default null,
+  funder_id        uuid    default null,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_funding_claims"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_funding_claims"(uuid, text, uuid, boolean) from public, anon;
-grant execute on function "api"."list_funding_claims"(uuid, text, uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "api"."list_funding_claims"(uuid, text, uuid, boolean)
+  to authenticated, service_role;

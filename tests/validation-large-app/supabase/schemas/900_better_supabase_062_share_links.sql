@@ -1,39 +1,72 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:dc9b823d20a326eb06ee39ce1e361f09d8bca33223fa2cde46bb98d08d7a62e7
+-- @bsb-hash sha256:4f28fdb5cc56124aaa1704199782dda780b029d41e7601bf543ac86b188d8348
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.share_links is the app's table, and it has every column this block needs.
-alter table "large_app"."share_links" add column if not exists "use_count" integer not null default 0;
-alter table "large_app"."share_links" add column if not exists "last_used_at" timestamptz;
-alter table "large_app"."share_links" add column if not exists "password_hash" text;
-alter table "large_app"."share_links" add column if not exists "download_allowed" boolean not null default true;
-alter table "large_app"."share_links" enable row level security;
+alter table "large_app"."share_links"
+  add column if not exists "use_count" integer not null default 0;
+
+alter table "large_app"."share_links"
+  add column if not exists "last_used_at" timestamptz;
+
+alter table "large_app"."share_links"
+  add column if not exists "password_hash" text;
+
+alter table "large_app"."share_links"
+  add column if not exists "download_allowed" boolean not null default true;
+
+alter table "large_app"."share_links"
+  enable row level security;
+
 grant select on "large_app"."share_links" to authenticated;
+
 grant all on "large_app"."share_links" to service_role;
-create index if not exists "share_links_subject_idx" on "large_app"."share_links" ("tenant_id", "subject_type", "subject_id");
-create index if not exists "share_links_subject_lookup_idx" on "large_app"."share_links" ("subject_type", "subject_id");
+
+create index if not exists "share_links_subject_idx"
+  on "large_app"."share_links" ("tenant_id", "subject_type", "subject_id");
+
+create index if not exists "share_links_subject_lookup_idx"
+  on "large_app"."share_links" ("subject_type", "subject_id");
+
 -- large_app.subject_views is the app's table, and it has every column this block needs.
-alter table "large_app"."subject_views" enable row level security;
+alter table "large_app"."subject_views"
+  enable row level security;
+
 grant all on "large_app"."subject_views" to service_role;
 
 -- large_app.subject_user_state is the app's table, and it has every column this block needs.
-create index if not exists "subject_user_state_user_idx" on "large_app"."subject_user_state" ("user_id", "subject_type");
-alter table "large_app"."subject_user_state" enable row level security;
+create index if not exists "subject_user_state_user_idx"
+  on "large_app"."subject_user_state" ("user_id", "subject_type");
+
+alter table "large_app"."subject_user_state"
+  enable row level security;
+
 grant all on "large_app"."subject_user_state" to service_role;
+
 -- fields: the extra columns (columns your schema files add) to set.
 
 -- password: at least 8 characters; resolve_share_link then needs it.
 -- download_allowed: false tells the block that serves the subject not to offer
 -- a download.
-create or replace function "better_supabase"."create_share_link"(tenant uuid, subject_type text, subject_id text, role text, version_id uuid default null, expires_at timestamptz default null, max_uses integer default null, password text default null, download_allowed boolean default true)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_share_link" (
+  tenant           uuid,
+  subject_type     text,
+  subject_id       text,
+  role             text,
+  version_id       uuid        default null,
+  expires_at       timestamptz default null,
+  max_uses         integer     default null,
+  password         text        default null,
+  download_allowed boolean     default true
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_token text := encode(extensions.gen_random_bytes(24), 'hex');
   v_id uuid;
@@ -95,17 +128,29 @@ begin
   return jsonb_build_object('id', v_id, 'token', v_token);
 end;
 $$;
-revoke execute on function "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) from public, anon;
-grant execute on function "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text,
+    boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_share_link"(uuid, text, text, text, uuid, timestamptz, integer, text,
+    boolean)
+  to authenticated, service_role;
 
 -- The link's creator, or a caller who may create links in its tenant, may
 -- revoke it. Anyone else gets SHARE_NOT_FOUND, so ids can't be probed.
-create or replace function "better_supabase"."revoke_share_link"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_share_link" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -131,7 +176,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_share_link"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."revoke_share_link"(uuid) to authenticated, service_role;
 
 -- Each resolve counts one use, so a link with max_uses stops resolving once
@@ -140,13 +187,16 @@ grant execute on function "better_supabase"."revoke_share_link"(uuid) to authent
 -- { "passwordRequired": true } until the call passes the password, and
 -- counts no use for it.
 
-create or replace function "better_supabase"."resolve_share_link"(token text, password text default null)
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_share_link" (
+  token    text,
+  password text default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_link "large_app"."share_links"%rowtype;
 begin
@@ -175,15 +225,27 @@ begin
   return jsonb_build_object('id', v_link."id", 'organizationId', v_link."tenant_id", 'subjectType', v_link."subject_type", 'subjectId', v_link."subject_id", 'role', v_link."role", 'versionId', null, 'expiresAt', v_link."expires_at", 'maxUses', v_link."max_uses", 'downloadAllowed', v_link."download_allowed", 'passwordRequired', v_link."password_hash" is not null);
 end;
 $$;
-revoke all on function "better_supabase"."resolve_share_link"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."resolve_share_link"(text, text) to anon, authenticated, service_role;
 
-create or replace function "better_supabase"."record_view"(tenant uuid, subject_type text, subject_id text, viewer_kind text, viewer text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke all
+  on function "better_supabase"."resolve_share_link"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."resolve_share_link"(text, text)
+  to anon, authenticated, service_role;
+
+create or replace function "better_supabase"."record_view" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  viewer_kind  text,
+  viewer       text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (large_app.authz_actor_may_write()) then
@@ -200,16 +262,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."record_view"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_view"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_share_links"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."record_view"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_view"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_share_links" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'role', l."role", 'expiresAt', l."expires_at", 'revokedAt', l."revoked_at", 'downloadAllowed', l."download_allowed", 'passwordRequired', l."password_hash" is not null)), '[]'::jsonb)
   from "large_app"."share_links" l
   where l."subject_type" = list_share_links.subject_type
@@ -220,15 +291,23 @@ as $$
       or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
-revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
-grant execute on function "better_supabase"."list_share_links"(text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."set_user_state"(subject_type text, subject_id text, starred boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_share_links"(text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."set_user_state" (
+  subject_type text,
+  subject_id   text,
+  starred      boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (large_app.authz_actor_may_write()) then
@@ -241,22 +320,37 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_user_state"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_user_state"(text, text, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_user_state"(text, text, boolean)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."share_links" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "large_app"."share_links"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "large_app"."share_links" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "large_app"."share_links"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."share_links" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "large_app"."share_links"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."share_links" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "large_app"."share_links"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

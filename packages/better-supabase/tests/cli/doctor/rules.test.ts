@@ -22,6 +22,7 @@ import { renderFiles } from "../../../src/cli/gen/render.ts";
 import { toCatalog } from "../../../src/cli/introspect/catalog.ts";
 import { fromCatalog } from "../../../src/cli/introspect/from-catalog.ts";
 import { SQL_ARGS } from "../../../src/cli/sql/args.ts";
+import { renderBlocksCached } from "../../../src/cli/sql/render-cache.ts";
 import { supabaseConfigFromText } from "../../../src/cli/supabase-config.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import {
@@ -818,7 +819,11 @@ describe("generated and module files (BS303, BS304)", () => {
 
     const ctx = rooted({ blocks: ["updated-at", "audit"] });
 
-    const files = renderBlocks(ctx.config.blockNames, moduleLayout(ctx.config));
+    const files = await renderBlocksCached(
+      ctx.config,
+      ctx.config.blockNames,
+      moduleLayout(ctx.config),
+    );
 
     const missing = await run("BS304", ctx);
 
@@ -920,7 +925,12 @@ describe("generated and module files (BS303, BS304)", () => {
 
   it("reports block files no installed block renders, apart from edited ones", async () => {
     const ctx = rooted({ blocks: ["audit"] });
-    const files = renderBlocks(["audit"], moduleLayout(ctx.config));
+
+    const files = await renderBlocksCached(
+      ctx.config,
+      ["audit"],
+      moduleLayout(ctx.config),
+    );
 
     for (const file of files) {
       await write(file.path, file.contents);
@@ -965,7 +975,7 @@ describe("generated and module files (BS303, BS304)", () => {
       ),
     );
 
-    const files = renderBlocks(["memberships", "mfa"], {
+    const files = await renderBlocksCached(ctx.config, ["memberships", "mfa"], {
       ...moduleLayout(ctx.config),
       rerunnable: true,
     });
@@ -1024,7 +1034,12 @@ describe("generated and module files (BS303, BS304)", () => {
 
   it("reports a module behind its version in BS311, not BS304", async () => {
     const ctx = rooted({ blocks: ["memberships"] });
-    const files = renderBlocks(["memberships"], moduleLayout(ctx.config));
+
+    const files = await renderBlocksCached(
+      ctx.config,
+      ["memberships"],
+      moduleLayout(ctx.config),
+    );
 
     for (const module of files) {
       await write(module.path, module.contents);

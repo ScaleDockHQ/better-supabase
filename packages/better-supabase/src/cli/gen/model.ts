@@ -467,7 +467,7 @@ function draftTables(ctx: ModelContext): DraftTable[] {
               ? CODEC_TYPE[codec]
               : undefined);
 
-      const columnType =
+      const rawColumnType =
         base === undefined
           ? tsType(
               table.schema,
@@ -486,6 +486,15 @@ function draftTables(ctx: ModelContext): DraftTable[] {
         ctx,
         values !== undefined,
       );
+
+      const columnType =
+        resolved.array &&
+        resolved.elementNotNull === false &&
+        rawColumnType.endsWith("[]")
+          ? arrayOf(
+              `${rawColumnType.slice(0, -2).replace(/^\((.*)\)$/s, "$1")} | null`,
+            )
+          : rawColumnType;
 
       const narrowed = column.nullable && checkedNotNull.has(column.name);
       const nullable = column.nullable && !narrowed && !resolved.notNull;
@@ -773,6 +782,14 @@ function toTableModels(
 
         if (column.resolved.array) {
           meta.array = true;
+        }
+
+        if (column.resolved.elementNotNull !== undefined) {
+          meta.elementNotNull = column.resolved.elementNotNull;
+        }
+
+        if (column.resolved.elementBounds !== undefined) {
+          meta.elementBounds = column.resolved.elementBounds;
         }
 
         if (

@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:482bc7af13088739276ae7c763147992556627d3e30d3b757ea2e9f11202c1f7
+-- @bsb-hash sha256:4f11806addd8e30047fce396ecb53f1ab4e9cdb28c52751b738bd8dbdcbea29d
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,40 +9,56 @@
 -- transaction, so a rollback releases the number. Clients get a number
 -- only through a trigger: the function is service-only.
 -- large_app.organization_number_sequences is the app's table, and it has every column this block needs.
-alter table "large_app"."organization_number_sequences" enable row level security;
+alter table "large_app"."organization_number_sequences"
+  enable row level security;
+
 grant all on "large_app"."organization_number_sequences" to service_role;
-create unique index if not exists number_sequences_series_key on "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
+
+create unique index if not exists number_sequences_series_key
+  on "large_app"."organization_number_sequences" ("tenant_id", "entity", "scope", "period");
 
 -- Numbering rules: per tenant and entity, the first enabled rule by priority
 -- whose scope (legal entity) and conditions match the row picks the pattern.
 -- Every rule keeps its own gapless counters, per legal entity and period.
 create table "better_supabase"."number_rules" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "entity" text not null,
-  "priority" integer not null constraint bsb_number_rules_priority_check check ("priority" >= 0 and "priority" <= 1000000),
-  "name" text not null default '',
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "entity"     text        not null,
+  "priority"   integer     not null constraint bsb_number_rules_priority_check
+    check ("priority" >= 0 and "priority" <= 1000000),
+  "name"       text        not null default '',
   -- The legal entity (its id as text; '' is the default entity). Null matches every entity.
   "scope" text,
   -- Column values the row must hold, as a jsonb object: {"currency": "EUR"}.
-  "conditions" jsonb not null default '{}'::jsonb constraint bsb_number_rules_conditions_check check (jsonb_typeof("conditions") = 'object'),
-  "format" text not null,
-  "period" text not null default 'format' constraint bsb_number_rules_period_check check ("period" in ('none', 'year', 'month', 'format')),
-  "enabled" boolean not null default true,
+  "conditions" jsonb not null default '{}'::jsonb constraint bsb_number_rules_conditions_check
+    check (jsonb_typeof("conditions") = 'object'),
+  "format"     text        not null,
+  "period"     text        not null default 'format' constraint bsb_number_rules_period_check
+    check ("period" in ('none', 'year', 'month', 'format')),
+  "enabled"    boolean     not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "entity", "priority")
 );
-alter table "better_supabase"."number_rules" enable row level security;
+
+alter table "better_supabase"."number_rules"
+  enable row level security;
+
 revoke all on "better_supabase"."number_rules" from public, anon, authenticated;
+
 grant all on "better_supabase"."number_rules" to service_role;
-create or replace function better_supabase.format_assigned_number(template text, n bigint, at timestamptz)
-returns text
-language plpgsql
-immutable
-security invoker
-set search_path = ''
-as $$
+
+create or replace function better_supabase.format_assigned_number (
+  template text,
+  n        bigint,
+  at       timestamptz
+)
+  returns text
+  language plpgsql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v text := template;
   width text[];
@@ -58,55 +74,85 @@ begin
   return replace(v, '{n}', n::text);
 end;
 $$;
-revoke execute on function better_supabase.format_assigned_number(text, bigint, timestamptz) from public, anon, authenticated;
-grant execute on function better_supabase.format_assigned_number(text, bigint, timestamptz) to service_role;
 
-create or replace function better_supabase.number_at(value timestamptz)
-returns timestamptz
-language sql
-immutable
-set search_path = ''
-as $$ select value $$;
-create or replace function better_supabase.number_at(value timestamp)
-returns timestamptz
-language sql
-immutable
-set search_path = ''
-as $$ select value at time zone 'utc' $$;
-create or replace function better_supabase.number_at(value date)
-returns timestamptz
-language sql
-immutable
-set search_path = ''
-as $$ select value::timestamp at time zone 'utc' $$;
+revoke execute
+  on function better_supabase.format_assigned_number(text, bigint, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.format_assigned_number(text, bigint, timestamptz)
+  to service_role;
+
+create or replace function better_supabase.number_at (
+  value timestamptz
+)
+  returns timestamptz
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select value $$;
+
+create or replace function better_supabase.number_at (
+  value timestamp
+)
+  returns timestamptz
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select value at time zone 'utc' $$;
+
+create or replace function better_supabase.number_at (
+  value date
+)
+  returns timestamptz
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select value::timestamp at time zone 'utc' $$;
+
 revoke execute on function better_supabase.number_at(timestamptz) from public, anon, authenticated;
+
 grant execute on function better_supabase.number_at(timestamptz) to service_role;
+
 revoke execute on function better_supabase.number_at(timestamp) from public, anon, authenticated;
+
 grant execute on function better_supabase.number_at(timestamp) to service_role;
+
 revoke execute on function better_supabase.number_at(date) from public, anon, authenticated;
+
 grant execute on function better_supabase.number_at(date) to service_role;
 
-create or replace function better_supabase.number_format_period(p_format text, p_at timestamptz)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.number_format_period (
+  p_format text,
+  p_at     timestamptz
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when p_format ~ '\{yy(yy)?\}' and p_format ~ '\{mm\}' then to_char(p_at at time zone 'utc', 'YYYY-MM')
     when p_format ~ '\{yy(yy)?\}' then to_char(p_at at time zone 'utc', 'YYYY')
     else ''
   end
 $$;
-revoke execute on function better_supabase.number_format_period(text, timestamptz) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.number_format_period(text, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.number_format_period(text, timestamptz) to service_role;
 
-create or replace function better_supabase.number_period_kind(p_period text, p_format text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.number_period_kind (
+  p_period text,
+  p_format text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when p_period <> 'format' then p_period
     when p_format ~ '\{yy(yy)?\}' and p_format ~ '\{mm\}' then 'month'
@@ -114,15 +160,21 @@ as $$
     else 'none'
   end
 $$;
-revoke execute on function better_supabase.number_period_kind(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.number_period_kind(text, text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.number_period_kind(text, text) to service_role;
 
-create or replace function better_supabase.number_format_pattern(p_format text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.number_format_pattern (
+  p_format text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select '^' || replace(replace(replace(
     regexp_replace(
       regexp_replace(
@@ -131,17 +183,26 @@ as $$
       '([^[:alnum:]\x01-\x03])', '\\\1', 'g'),
     chr(1), '[0-9]{4}'), chr(2), '[0-9]{2}'), chr(3), '([0-9]+)') || '$'
 $$;
-revoke execute on function better_supabase.number_format_pattern(text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.number_format_pattern(text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.number_format_pattern(text) to service_role;
 
 -- PostgreSQL refuses CREATE OR REPLACE when an argument is renamed.
 
-create or replace function "better_supabase"."next_number"(tenant uuid, p_entity text, at timestamptz default now(), p_scope text default '')
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."next_number" (
+  tenant   uuid,
+  p_entity text,
+  at       timestamptz default now(),
+  p_scope  text        default ''
+)
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_period text;
   v_n bigint;
@@ -188,17 +249,26 @@ begin
   return v_n;
 end;
 $$;
-revoke execute on function "better_supabase"."next_number"(uuid, text, timestamptz, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."next_number"(uuid, text, timestamptz, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."next_number"(uuid, text, timestamptz, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."next_number"(uuid, text, timestamptz, text)
+  to service_role;
 
 -- The series scope of a legal entity: the empty text for the default entity.
-create or replace function "better_supabase"."number_scope"(p_tenant uuid, p_legal_entity uuid)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."number_scope" (
+  p_tenant       uuid,
+  p_legal_entity uuid
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if p_legal_entity is null then
     return '';
@@ -206,7 +276,11 @@ begin
   return p_legal_entity::text;
 end;
 $$;
-revoke execute on function "better_supabase"."number_scope"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."number_scope"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."number_scope"(uuid, uuid) to service_role;
 
 -- Takes a historical number as is. Only an import (better_supabase.import_run()
@@ -215,12 +289,18 @@ grant execute on function "better_supabase"."number_scope"(uuid, uuid) to servic
 -- current format and returns the number's sequence part. A number in another
 -- format is kept: it returns the digits it ends with and sync_number_sequences
 -- lists it.
-create or replace function "better_supabase"."register_fixed_number"(p_tenant uuid, p_entity text, p_number text, p_at timestamptz default now(), p_scope text default '')
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_fixed_number" (
+  p_tenant uuid,
+  p_entity text,
+  p_number text,
+  p_at     timestamptz default now(),
+  p_scope  text        default ''
+)
+  returns bigint
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_format text;
   v_period text;
@@ -254,8 +334,14 @@ begin
   return v_n;
 end;
 $$;
-revoke execute on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_fixed_number"(uuid, text, text, timestamptz, text)
+  to service_role;
 
 -- Names the number the next document of an entity takes, for the entities
 -- that have no argument for it (quotes, orders, cases and the rest). Import
@@ -264,12 +350,16 @@ grant execute on function "better_supabase"."register_fixed_number"(uuid, text, 
 -- the next number when the fixed one is taken, and note the fixed number in
 -- better_supabase.number_reassigned; 'fail' (the default) keeps the error.
 
-create or replace function "better_supabase"."set_fixed_number"(p_entity text, p_number text, p_on_taken text default 'fail')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_fixed_number" (
+  p_entity   text,
+  p_number   text,
+  p_on_taken text default 'fail'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if better_supabase.import_run() is null then
     raise exception 'a fixed number is only accepted during an import' using errcode = '42501', hint = 'NUMBER_FIXED_FORBIDDEN';
@@ -283,20 +373,35 @@ begin
   perform set_config('better_supabase.fixed_number', p_entity || chr(31) || p_number || chr(31) || coalesce(p_on_taken, 'fail'), true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_fixed_number"(text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_fixed_number"(text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."set_fixed_number"(text, text, text) to service_role;
 
 -- The first enabled rule of the tenant and entity, by priority, that matches
 -- the legal entity scope and the row (as jsonb). Returns the pattern with its
 -- {field:name} placeholders filled, the counter's series key and the period.
 -- No row: no rule matches, and the entity's own format applies.
-create or replace function "better_supabase"."number_rule_for"(p_tenant uuid, p_entity text, p_scope text, p_at timestamptz, p_row jsonb)
-returns table (rule_id uuid, rule_format text, rule_series text, rule_period text)
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."number_rule_for" (
+  p_tenant uuid,
+  p_entity text,
+  p_scope  text,
+  p_at     timestamptz,
+  p_row    jsonb
+)
+  RETURNS TABLE (
+    rule_id     uuid,
+    rule_format text,
+    rule_series text,
+    rule_period text
+  )
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_rule record;
   v_format text;
@@ -338,18 +443,29 @@ begin
     end;
 end;
 $$;
-revoke execute on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."number_rule_for"(uuid, text, text, timestamptz, jsonb)
+  to service_role;
 
 -- The next number of a rule's counter: the same lock-then-increment as
 -- next_number, so it is gapless in the caller's transaction and a rollback
 -- releases the number. Called by the numbering trigger, service role only.
-create or replace function "better_supabase"."next_rule_number"(p_tenant uuid, p_entity text, p_series text, p_period text)
-returns bigint
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."next_rule_number" (
+  p_tenant uuid,
+  p_entity text,
+  p_series text,
+  p_period text
+)
+  returns bigint
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_n bigint;
 begin
@@ -391,29 +507,35 @@ begin
   return v_n;
 end;
 $$;
-revoke execute on function "better_supabase"."next_rule_number"(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."next_rule_number"(uuid, text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."next_rule_number"(uuid, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."next_rule_number"(uuid, text, text, text)
+  to service_role;
 
 -- Creates or replaces the rule at (tenant, entity, priority). The pattern
 -- takes {YYYY}, {YY}, {MM}, {DD}, a run of # for the counter (#####) and
 -- {field:column} for a column of the row; {n:5} and the lowercase date tokens
 -- of the entity formats work too. Exactly one counter is required.
-create or replace function "better_supabase"."put_number_rule"(
-  p_tenant uuid,
-  p_entity text,
-  p_priority integer,
-  p_format text,
-  p_scope text default null,
-  p_conditions jsonb default '{}'::jsonb,
-  p_period text default 'format',
-  p_name text default '',
-  p_enabled boolean default true
+create or replace function "better_supabase"."put_number_rule" (
+  p_tenant     uuid,
+  p_entity     text,
+  p_priority   integer,
+  p_format     text,
+  p_scope      text    default null,
+  p_conditions jsonb   default '{}'::jsonb,
+  p_period     text    default 'format',
+  p_name       text    default '',
+  p_enabled    boolean default true
 )
-returns uuid
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_format text := coalesce(p_format, '');
   v_id uuid;
@@ -452,17 +574,29 @@ begin
   return v_id;
 end;
 $$;
-revoke execute on function "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."put_number_rule"(uuid, text, integer, text, text, jsonb, text, text, boolean)
+  to service_role;
 
 -- Deletes the rule at (tenant, entity, priority). Its counters stay in
 -- number_sequences, so a rule put back at that priority never reuses a number.
-create or replace function "better_supabase"."delete_number_rule"(p_tenant uuid, p_entity text, p_priority integer)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_number_rule" (
+  p_tenant   uuid,
+  p_entity   text,
+  p_priority integer
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not ((large_app.authz_actor_may_write())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -474,16 +608,25 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."delete_number_rule"(uuid, text, integer) to service_role;
 
-create or replace function "better_supabase"."number_format"(p_tenant uuid, p_entity text)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."delete_number_rule"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."delete_number_rule"(uuid, text, integer)
+  to service_role;
+
+create or replace function "better_supabase"."number_format" (
+  p_tenant uuid,
+  p_entity text
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_format text;
 begin
@@ -491,16 +634,23 @@ begin
   return v_format;
 end;
 $$;
-revoke execute on function "better_supabase"."number_format"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."number_format"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."number_format"(uuid, text) to service_role;
 
-create or replace function "better_supabase"."number_period"(p_tenant uuid, p_entity text)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."number_period" (
+  p_tenant uuid,
+  p_entity text
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_period text;
 begin
@@ -511,15 +661,25 @@ begin
   return v_period;
 end;
 $$;
-revoke execute on function "better_supabase"."number_period"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."number_period"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."number_period"(uuid, text) to service_role;
-create or replace function "better_supabase"."preview_number"(p_tenant uuid, p_entity text, p_at timestamptz default now(), p_scope text default '')
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."preview_number" (
+  p_tenant uuid,
+  p_entity text,
+  p_at     timestamptz default now(),
+  p_scope  text        default ''
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_format text;
   v_period text;
@@ -542,8 +702,14 @@ begin
   return better_supabase.format_assigned_number(v_format, coalesce(v_last, 0) + 1, p_at);
 end;
 $$;
-revoke execute on function "better_supabase"."preview_number"(uuid, text, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."preview_number"(uuid, text, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."preview_number"(uuid, text, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."preview_number"(uuid, text, timestamptz, text)
+  to authenticated, service_role;
 
 -- Raises each sequence to the highest number its table already holds, per
 -- tenant, scope (legal entity) and period, for rows numbered outside
@@ -552,12 +718,16 @@ grant execute on function "better_supabase"."preview_number"(uuid, text, timesta
 -- match the current format are listed (and added to the import run as
 -- warnings), never rejected.
 
-create or replace function "better_supabase"."sync_number_sequences"(p_tenant uuid default null, p_entity text default null, p_scope text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_number_sequences" (
+  p_tenant uuid default null,
+  p_entity text default null,
+  p_scope  text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows integer := 0;
   v_count integer;
@@ -581,12 +751,21 @@ begin
   return jsonb_build_object('synced', v_rows, 'mismatched', v_bad);
 end;
 $$;
-revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
 
-create trigger bsb_updated_at before update on "large_app"."organization_number_sequences"
+revoke execute
+  on function "better_supabase"."sync_number_sequences"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."sync_number_sequences"(uuid, text, text)
+  to service_role;
+
+create trigger bsb_updated_at
+  before update on "large_app"."organization_number_sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."number_rules"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

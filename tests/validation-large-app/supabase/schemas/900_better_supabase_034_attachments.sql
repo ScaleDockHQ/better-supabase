@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@11 managed
--- @bsb-hash sha256:dd530f8833dd958a4d87142a792b2f3083d289ebf0734c772c29a52996a75721
+-- @bsb-hash sha256:5dd616049f532ee8322391487f58f1d65b75ff2e078efa02ede6a73965a7fc36
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,30 +13,42 @@
 -- a file of that type carries in its metadata: { <key>: { type, required?,
 -- options? } } with the types text, number, amount, date, expiry, boolean, select.
 create table "better_supabase"."attachment_document_types" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_attachment_document_types_key_check check ("key" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
-  "name" text not null constraint bsb_attachment_document_types_name_check check (length(btrim("name")) between 1 and 200),
-  "fields" jsonb not null default '{}'::jsonb constraint bsb_attachment_document_types_fields_check check (jsonb_typeof("fields") = 'object'),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "key"        text        not null constraint bsb_attachment_document_types_key_check
+    check ("key" ~ '^[a-z][a-z0-9_.-]{0,62}$'),
+  "name"       text        not null constraint bsb_attachment_document_types_name_check
+    check (length(btrim("name")) between 1 and 200),
+  "fields"     jsonb       not null default '{}'::jsonb
+    constraint bsb_attachment_document_types_fields_check check (jsonb_typeof("fields") = 'object'),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
-alter table "better_supabase"."attachment_document_types" enable row level security;
+
+alter table "better_supabase"."attachment_document_types"
+  enable row level security;
+
 revoke all on "better_supabase"."attachment_document_types" from public, anon, authenticated;
+
 grant select on "better_supabase"."attachment_document_types" to authenticated;
+
 grant all on "better_supabase"."attachment_document_types" to service_role;
+
 create policy bsb_attachment_document_types_read on "better_supabase"."attachment_document_types"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))));
 
 -- The reason a document type's field schema is invalid, or null.
-create or replace function "better_supabase"."attachment_schema_error"(fields jsonb)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_schema_error" (
+  fields jsonb
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_key text;
   v_def jsonb;
@@ -70,12 +82,15 @@ $$;
 
 -- The reason a record's metadata doesn't match a document type's fields, or
 -- null. A key the type doesn't declare is left alone.
-create or replace function "better_supabase"."attachment_fields_error"(fields jsonb, data jsonb)
-returns text
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_fields_error" (
+  fields jsonb,
+  data   jsonb
+)
+  returns text
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := coalesce(attachment_fields_error.data, '{}'::jsonb);
   v_key text;
@@ -136,18 +151,33 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."attachment_schema_error"(jsonb) from public, anon;
-revoke execute on function "better_supabase"."attachment_fields_error"(jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."attachment_schema_error"(jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."attachment_fields_error"(jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attachment_fields_error"(jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_schema_error"(jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."attachment_fields_error"(jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Creates or changes the document type with key in an organization.
-create or replace function "better_supabase"."define_attachment_document_type"(tenant uuid, key text, name text, fields jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."define_attachment_document_type" (
+  tenant uuid,
+  key    text,
+  name   text,
+  fields jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."attachment_document_types";
@@ -173,25 +203,30 @@ end;
 $$;
 
 -- The document types of an organization, by key.
-create or replace function "better_supabase"."list_attachment_document_types"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_attachment_document_types" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(t) order by t."key"), '[]'::jsonb)
   from "better_supabase"."attachment_document_types" t
   where t."tenant_id" = list_attachment_document_types.tenant
 $$;
 
 -- Deletes a document type that no attachment uses.
-create or replace function "better_supabase"."delete_attachment_document_type"(tenant uuid, key text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_attachment_document_type" (
+  tenant uuid,
+  key    text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (large_app.authz_actor_may_write()) then
@@ -207,104 +242,188 @@ exception when foreign_key_violation then
   raise exception 'attachments still use this document type' using errcode = '23503', hint = 'ATTACHMENT_DOCUMENT_TYPE_IN_USE';
 end;
 $$;
-revoke execute on function "better_supabase"."define_attachment_document_type"(uuid, text, text, jsonb) from public, anon;
-revoke execute on function "better_supabase"."list_attachment_document_types"(uuid) from public, anon;
-revoke execute on function "better_supabase"."delete_attachment_document_type"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."define_attachment_document_type"(uuid, text, text, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."list_attachment_document_types"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."delete_attachment_document_type"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."define_attachment_document_type"(uuid, text, text, jsonb)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."list_attachment_document_types"(uuid)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."delete_attachment_document_type"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."define_attachment_document_type"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_attachment_document_types"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_attachment_document_type"(uuid, text)
+  to authenticated, service_role;
 
 create table "better_supabase"."attachments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text constraint bsb_attachments_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "subject_id" text constraint bsb_attachments_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "bucket" text not null default 'attachments',
-  "object_path" text,
-  "name" text not null constraint bsb_attachments_name_check check (length("name") >= 1 and length("name") <= 255),
-  "mime_type" text not null,
-  "size" bigint not null,
-  "status" text not null default 'pending' constraint bsb_attachments_status_check check ("status" in ('pending', 'clean', 'infected', 'failed')),
-  "scan_detail" text,
-  "uploaded_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default clock_timestamp(),
-  "uploaded_at" timestamptz,
-  "scanned_at" timestamptz,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        constraint bsb_attachments_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "subject_id"   text        constraint bsb_attachments_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "bucket"       text        not null default 'attachments',
+  "object_path"  text,
+  "name"         text        not null constraint bsb_attachments_name_check
+    check (length("name") >= 1 and length("name") <= 255),
+  "mime_type"    text        not null,
+  "size"         bigint      not null,
+  "status"       text        not null default 'pending' constraint bsb_attachments_status_check
+    check ("status" in ('pending', 'clean', 'infected', 'failed')),
+  "scan_detail"  text,
+  "uploaded_by"  uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"   timestamptz not null default clock_timestamp(),
+  "uploaded_at"  timestamptz,
+  "scanned_at"   timestamptz,
   constraint bsb_attachments_check check (("subject_type" is null) = ("subject_id" is null))
 );
+
 -- The current version (replace_attachment() adds one) and the image or
 -- document size the client measured: width and height in pixels, pages.
-alter table "better_supabase"."attachments" add column "version" integer not null default 1 constraint bsb_attachments_version_check check ("version" >= 1);
+alter table "better_supabase"."attachments"
+  add column "version" integer not null default 1 constraint bsb_attachments_version_check
+    check ("version" >= 1);
+
 -- The SHA-256 of the file's bytes, hex, recorded by the scan step from the
 -- stored object. A client never supplies it.
-alter table "better_supabase"."attachments" add column "sha256" text constraint bsb_attachments_sha256_check check ("sha256" ~ '^[0-9a-f]{64}$');
-alter table "better_supabase"."attachments" add column "hash_verified_at" timestamptz;
-alter table "better_supabase"."attachments" add column "width" integer constraint bsb_attachments_width_check check ("width" > 0);
-alter table "better_supabase"."attachments" add column "height" integer constraint bsb_attachments_height_check check ("height" > 0);
-alter table "better_supabase"."attachments" add column "pages" integer constraint bsb_attachments_pages_check check ("pages" > 0);
+alter table "better_supabase"."attachments"
+  add column "sha256" text constraint bsb_attachments_sha256_check
+    check ("sha256" ~ '^[0-9a-f]{64}$');
+
+alter table "better_supabase"."attachments"
+  add column "hash_verified_at" timestamptz;
+
+alter table "better_supabase"."attachments"
+  add column "width" integer constraint bsb_attachments_width_check check ("width" > 0);
+
+alter table "better_supabase"."attachments"
+  add column "height" integer constraint bsb_attachments_height_check check ("height" > 0);
+
+alter table "better_supabase"."attachments"
+  add column "pages" integer constraint bsb_attachments_pages_check check ("pages" > 0);
+
 -- App data about the file (a caption, the source, a page count), set on create.
-alter table "better_supabase"."attachments" add column "metadata" jsonb not null default '{}' constraint bsb_attachments_metadata_check check (jsonb_typeof("metadata") = 'object');
+alter table "better_supabase"."attachments"
+  add column "metadata" jsonb not null default '{}' constraint bsb_attachments_metadata_check
+    check (jsonb_typeof("metadata") = 'object');
+
 -- Where a record came from and what it is (ADR 0157). storage_status follows
 -- the upload: stored once uploaded_at is set, pending_upload until then, and
 -- missing for a record whose file never arrived.
-alter table "better_supabase"."attachments" add column "document_type_id" uuid references "better_supabase"."attachment_document_types" ("id") on delete restrict;
-alter table "better_supabase"."attachments" add column "source" text constraint bsb_attachments_source_check check (length("source") >= 1 and length("source") <= 200);
-alter table "better_supabase"."attachments" add column "external_id" text constraint bsb_attachments_external_id_check check (length("external_id") >= 1 and length("external_id") <= 500);
-alter table "better_supabase"."attachments" add column "storage_status" text not null default 'pending_upload' constraint bsb_attachments_storage_status_check check ("storage_status" in ('stored', 'pending_upload', 'missing'));
-alter table "better_supabase"."attachments" add column "source_path" text constraint bsb_attachments_source_path_check check (length("source_path") >= 1 and length("source_path") <= 2000);
-alter table "better_supabase"."attachments" add constraint "bsb_attachments_external"
-  check (("source" is null) = ("external_id" is null));
-create unique index attachments_external_idx on "better_supabase"."attachments" ("tenant_id", "source", "external_id") where "source" is not null;
-create index attachments_document_type_idx on "better_supabase"."attachments" ("document_type_id") where "document_type_id" is not null;
+alter table "better_supabase"."attachments"
+  add column "document_type_id" uuid references "better_supabase"."attachment_document_types" ("id")
+    on delete restrict;
 
-create unique index "bsb_attachments_tenant_id_key" on "better_supabase"."attachments" ("tenant_id", "id");
+alter table "better_supabase"."attachments"
+  add column "source" text constraint bsb_attachments_source_check
+    check (length("source") >= 1 and length("source") <= 200);
+
+alter table "better_supabase"."attachments"
+  add column "external_id" text constraint bsb_attachments_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 500);
+
+alter table "better_supabase"."attachments"
+  add column "storage_status" text not null default 'pending_upload'
+    constraint bsb_attachments_storage_status_check
+    check ("storage_status" in ('stored', 'pending_upload', 'missing'));
+
+alter table "better_supabase"."attachments"
+  add column "source_path" text constraint bsb_attachments_source_path_check
+    check (length("source_path") >= 1 and length("source_path") <= 2000);
+
+alter table "better_supabase"."attachments"
+  add constraint "bsb_attachments_external"
+  check (("source" is null) = ("external_id" is null));
+
+create unique index attachments_external_idx
+  on "better_supabase"."attachments" ("tenant_id", "source", "external_id")
+  where "source" is not null;
+
+create index attachments_document_type_idx on "better_supabase"."attachments" ("document_type_id")
+  where "document_type_id" is not null;
+
+create unique index "bsb_attachments_tenant_id_key"
+  on "better_supabase"."attachments" ("tenant_id", "id");
+
 -- The bucket, size limit and MIME types come from the module options, so a
 -- re-run applies changed options to an existing table.
 -- "object_path" is a plain column a trigger fills: logical replication (PowerSync)
 -- skips generated columns. An install from before keeps its values when the
 -- expression is dropped.
 create or replace function "better_supabase"."attachment_object_path"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   select "tenant_id"::text || '/attachments/' || "id"::text into new."object_path" from (select new.*) as r;
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."attachment_object_path"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."attachment_object_path"()
+  from public, anon, authenticated;
+
 create trigger bsb_attachments_object_path
   before insert or update on "better_supabase"."attachments"
-  for each row execute function "better_supabase"."attachment_object_path"();
+  for each row
+  execute function "better_supabase"."attachment_object_path"();
+
 -- options.path: the data file recomputes the path of a row that no longer
 -- matches the template, so a changed template rewrites it.
 comment on column "better_supabase"."attachments"."object_path" is 'better-supabase path: {organization_id}/attachments/{id}';
-alter table "better_supabase"."attachments" alter column "bucket" set default 'attachments';
-alter table "better_supabase"."attachments" add constraint "bsb_attachments_bucket"
+
+alter table "better_supabase"."attachments"
+  alter column "bucket" set default 'attachments';
+
+alter table "better_supabase"."attachments"
+  add constraint "bsb_attachments_bucket"
   check ("bucket" in ('attachments')) not valid;
-alter table "better_supabase"."attachments" add constraint "bsb_attachments_size"
+
+alter table "better_supabase"."attachments"
+  add constraint "bsb_attachments_size"
   check ("size" >= 0 and "size" <= 52428800);
+
 -- A media type per RFC 6838: type and subtype of registered-name characters,
 -- stored lowercase and without parameters. The check replaces the narrower
 -- inline one of earlier releases.
 
-alter table "better_supabase"."attachments" add constraint "bsb_attachments_media_type"
+alter table "better_supabase"."attachments"
+  add constraint "bsb_attachments_media_type"
   check ("mime_type" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+
 -- The type the scan job read from the file's first bytes (WHATWG MIME
 -- Sniffing), null when they match no pattern or before the scan.
-alter table "better_supabase"."attachments" add column "detected_mime_type" text;
-alter table "better_supabase"."attachments" add constraint "bsb_attachments_detected_media_type"
-  check ("detected_mime_type" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+alter table "better_supabase"."attachments"
+  add column "detected_mime_type" text;
+
+alter table "better_supabase"."attachments"
+  add constraint "bsb_attachments_detected_media_type"
+  check
+    ("detected_mime_type" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+
 -- Stores the name in NFC and refuses control and format characters (bidi
 -- overrides, zero width spaces), so a file never reads as another type.
 create or replace function "better_supabase"."attachment_name"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   new."name" := normalize(new."name", NFC);
   if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
@@ -313,20 +432,31 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."attachment_name"() from public, anon, authenticated;
+
 create trigger bsb_attachments_name
   before insert or update of "name" on "better_supabase"."attachments"
-  for each row execute function "better_supabase"."attachment_name"();
-create unique index attachments_object_idx on "better_supabase"."attachments" ("bucket", "object_path");
-create index attachments_subject_idx on "better_supabase"."attachments" ("tenant_id", "subject_type", "subject_id");
-create index attachments_subject_lookup_idx on "better_supabase"."attachments" ("subject_type", "subject_id");
+  for each row
+  execute function "better_supabase"."attachment_name"();
+
+create unique index attachments_object_idx
+  on "better_supabase"."attachments" ("bucket", "object_path");
+
+create index attachments_subject_idx
+  on "better_supabase"."attachments" ("tenant_id", "subject_type", "subject_id");
+
+create index attachments_subject_lookup_idx
+  on "better_supabase"."attachments" ("subject_type", "subject_id");
+
 create index attachments_uploaded_by_idx on "better_supabase"."attachments" ("uploaded_by");
+
 create or replace function "better_supabase"."attachment_document_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_types text[];
   v_fields jsonb;
@@ -371,27 +501,46 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."attachment_document_guard"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."attachment_document_guard"()
+  from public, anon, authenticated;
+
 create trigger bsb_attachments_documents
   before insert or update on "better_supabase"."attachments"
-  for each row execute function "better_supabase"."attachment_document_guard"();
+  for each row
+  execute function "better_supabase"."attachment_document_guard"();
 
-alter table "better_supabase"."attachments" enable row level security;
+alter table "better_supabase"."attachments"
+  enable row level security;
+
 revoke all on "better_supabase"."attachments" from public, anon, authenticated;
+
 grant select, delete on "better_supabase"."attachments" to authenticated;
-grant insert ("tenant_id", "bucket", "subject_type", "subject_id", "name", "mime_type", "size", "metadata", "width", "height", "pages", "document_type_id", "source", "external_id", "source_path") on "better_supabase"."attachments" to authenticated;
+
+grant insert
+  ("tenant_id", "bucket", "subject_type", "subject_id", "name", "mime_type", "size", "metadata",
+  "width", "height", "pages", "document_type_id", "source", "external_id", "source_path")
+  on "better_supabase"."attachments"
+  to authenticated;
+
 grant all on "better_supabase"."attachments" to service_role;
+
 -- Whether the caller may read a subject: its row is visible to them (the
 -- subject table's own policies apply) and they hold its permission. Files
 -- without a subject pass; with on, an unlisted type fails.
 -- plpgsql, so a subject table a later module creates (messages) binds late.
-create or replace function "better_supabase"."attachment_subject_readable"(subject_type text, subject_id text, tenant uuid)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_subject_readable" (
+  subject_type text,
+  subject_id   text,
+  tenant       uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return attachment_subject_readable.subject_type is null or case attachment_subject_readable.subject_type
     when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = (attachment_subject_readable.subject_id)::uuid and s."organization_id" = attachment_subject_readable.tenant)
@@ -401,39 +550,96 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."attachment_subject_readable"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."attachment_subject_readable"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attachment_subject_readable"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_subject_readable"(text, text, uuid)
+  to authenticated, service_role;
 
 create policy bsb_attachments_read on "better_supabase"."attachments"
-  for select to authenticated
-  using ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
+  for select
+  to authenticated
+  using
+    ((("better_supabase"."attachments"."subject_type" = 'project' and
+    ("better_supabase"."attachments"."tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('attachments.read'))) or
+    "better_supabase"."attachments"."subject_id" in
+    (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or
+    ("better_supabase"."attachments"."subject_type" = 'customer' and
+    ("better_supabase"."attachments"."tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('crm.read'))))) or
+    (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false)
+    and "better_supabase"."attachments"."tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and
+    ("better_supabase"."attachments"."subject_type" is null or case
+    "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id"
+      = "better_supabase"."attachments"."tenant_id")
+    else
+      "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end));
+
 create policy bsb_attachments_insert on "better_supabase"."attachments"
-  for insert to authenticated
+  for insert
+  to authenticated
   with check (("uploaded_by" = (select auth.uid())
-    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
-    and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
+    and
+      (("better_supabase"."attachments"."subject_type" = 'project' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('attachments.upload'))) or
+      "better_supabase"."attachments"."subject_id" in
+      (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or
+      ("better_supabase"."attachments"."subject_type" = 'customer' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('crm.read'))))) or
+      (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'),
+      false) and "better_supabase"."attachments"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
+    and
+      ("better_supabase"."attachments"."subject_type" is null or case
+      "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id"
+      = "better_supabase"."attachments"."tenant_id")
+    else
+      "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end)) and (select large_app.authz_actor_may_write()));
+
 create policy bsb_attachments_delete on "better_supabase"."attachments"
-  for delete to authenticated
-  using (("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage')))))) and (select large_app.authz_actor_may_write()));
+  for delete
+  to authenticated
+  using
+    (("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in
+    (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or
+    (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('attachments.manage')))))) and
+    (select large_app.authz_actor_may_write()));
 
 -- Tells the tenant's topic which subject's files changed. The payload carries
 -- ids only; files without a tenant broadcast nothing.
 create or replace function "better_supabase"."attachments_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."attachments"%rowtype;
 begin
@@ -451,52 +657,71 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."attachments_changed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."attachments_changed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_attachments_changed"
   after insert or update or delete on "better_supabase"."attachments"
-  for each row execute function "better_supabase"."attachments_changed"();
+  for each row
+  execute function "better_supabase"."attachments_changed"();
 
 -- Members join attachments:{tenant}; payloads name the subject whose files changed.
 create policy bsb_attachments_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'attachments:%'
-        and substr((select realtime.topic()), 13) in (select x::text from better_supabase.tenant_ids_with('attachments.read') x));
+        and substr((select realtime.topic()), 13) in
+          (select x::text from better_supabase.tenant_ids_with('attachments.read') x));
 
 -- The earlier versions of each file, written by replace_attachment() and
 -- restore_attachment_version(). A reader of the file reads its versions; the
 -- rows change only through those functions.
 create table "better_supabase"."attachment_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "attachment_id" uuid not null references "better_supabase"."attachments" ("id") on delete cascade,
-  "version" integer not null constraint bsb_attachment_versions_version_check check ("version" >= 1),
-  "bucket" text not null,
-  "object_path" text not null,
-  "name" text not null,
-  "mime_type" text not null,
-  "size" bigint not null,
-  "width" integer,
-  "height" integer,
-  "pages" integer,
-  "status" text not null constraint bsb_attachment_versions_status_check check ("status" in ('pending', 'clean', 'infected', 'failed')),
-  "scan_detail" text,
-  "uploaded_by" uuid references auth.users (id) on delete set null,
-  "uploaded_at" timestamptz,
-  "scanned_at" timestamptz,
-  "sha256" text,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "attachment_id"    uuid        not null references "better_supabase"."attachments" ("id")
+    on delete cascade,
+  "version"          integer     not null constraint bsb_attachment_versions_version_check
+    check ("version" >= 1),
+  "bucket"           text        not null,
+  "object_path"      text        not null,
+  "name"             text        not null,
+  "mime_type"        text        not null,
+  "size"             bigint      not null,
+  "width"            integer,
+  "height"           integer,
+  "pages"            integer,
+  "status"           text        not null constraint bsb_attachment_versions_status_check
+    check ("status" in ('pending', 'clean', 'infected', 'failed')),
+  "scan_detail"      text,
+  "uploaded_by"      uuid        references auth.users (id) on delete set null,
+  "uploaded_at"      timestamptz,
+  "scanned_at"       timestamptz,
+  "sha256"           text,
   "hash_verified_at" timestamptz,
-  "archived_at" timestamptz not null default now(),
+  "archived_at"      timestamptz not null default now(),
   unique ("attachment_id", "version"),
   unique ("bucket", "object_path")
 );
-create index attachment_versions_uploaded_by_idx on "better_supabase"."attachment_versions" ("uploaded_by");
-alter table "better_supabase"."attachment_versions" enable row level security;
+
+create index attachment_versions_uploaded_by_idx
+  on "better_supabase"."attachment_versions" ("uploaded_by");
+
+alter table "better_supabase"."attachment_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."attachment_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."attachment_versions" to authenticated;
+
 grant all on "better_supabase"."attachment_versions" to service_role;
+
 create policy bsb_attachment_versions_read on "better_supabase"."attachment_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using (exists (select 1 from "better_supabase"."attachments" a where a."id" = "attachment_id"));
 
 -- Whether the caller may run action (insert, select or delete) on the
@@ -505,13 +730,17 @@ create policy bsb_attachment_versions_read on "better_supabase"."attachment_vers
 -- the uploader or attachments.manage. It reads the table as its owner, so
 -- the storage policies don't depend on the table's own policies.
 
-create or replace function "better_supabase"."attachment_object_allowed"(bucket text, path text, action text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_object_allowed" (
+  bucket text,
+  path   text,
+  action text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."attachments" a
     where a."bucket" = attachment_object_allowed.bucket and a."object_path" = any (array[attachment_object_allowed.path, regexp_replace(attachment_object_allowed.path, '-v[0-9]+$', '')]) and (case when a."version" > 1 then a."object_path" || '-v' || a."version"::text else a."object_path" end) = attachment_object_allowed.path
@@ -534,20 +763,29 @@ as $$
       end
   )
 $$;
-revoke execute on function "better_supabase"."attachment_object_allowed"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."attachment_object_allowed"(text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attachment_object_allowed"(text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_object_allowed"(text, text, text)
+  to authenticated, service_role;
 
 -- Whether the caller sees the object's record through the table's own read
 -- policy, which checks the subject. It runs as the caller (security invoker):
 -- attachment_object_allowed runs as its owner, so it can't apply the subject
 -- table's policies itself.
-create or replace function "better_supabase"."attachment_object_visible"(bucket text, path text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_object_visible" (
+  bucket text,
+  path   text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."attachments" a
     where a."bucket" = attachment_object_visible.bucket and a."object_path" = any (array[attachment_object_visible.path, regexp_replace(attachment_object_visible.path, '-v[0-9]+$', '')]) and (case when a."version" > 1 then a."object_path" || '-v' || a."version"::text else a."object_path" end) = attachment_object_visible.path
@@ -556,42 +794,60 @@ as $$
     where v."bucket" = attachment_object_visible.bucket and v."object_path" = attachment_object_visible.path
   )
 $$;
-revoke execute on function "better_supabase"."attachment_object_visible"(text, text) from public, anon;
-grant execute on function "better_supabase"."attachment_object_visible"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attachment_object_visible"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_object_visible"(text, text)
+  to authenticated, service_role;
 
 create policy bsb_attachments_insert on storage.objects
-  for insert to authenticated
-  with check ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'insert')) and (select large_app.authz_actor_may_write()));
+  for insert
+  to authenticated
+  with
+    check
+    ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id,
+    name, 'insert')) and (select large_app.authz_actor_may_write()));
+
 create policy bsb_attachments_select on storage.objects
-  for select to authenticated
-  using (bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'select') and "better_supabase"."attachment_object_visible"(bucket_id, name));
+  for select
+  to authenticated
+  using
+    (bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name,
+    'select') and "better_supabase"."attachment_object_visible"(bucket_id, name));
+
 create policy bsb_attachments_delete on storage.objects
-  for delete to authenticated
-  using ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id, name, 'delete')) and (select large_app.authz_actor_may_write()));
+  for delete
+  to authenticated
+  using
+    ((bucket_id in ('attachments') and "better_supabase"."attachment_object_allowed"(bucket_id,
+    name, 'delete')) and (select large_app.authz_actor_may_write()));
 
 -- The caller's new record, for a signed upload URL to its object_path.
 
-create or replace function "better_supabase"."create_attachment"(
-  tenant uuid,
-  name text,
-  mime_type text,
-  size bigint,
-  subject_type text default null,
-  subject_id text default null,
-  metadata jsonb default null,
-  width integer default null,
-  height integer default null,
-  pages integer default null,
-  document_type text default null,
-  source text default null,
-  external_id text default null,
-  source_path text default null
+create or replace function "better_supabase"."create_attachment" (
+  tenant        uuid,
+  name          text,
+  mime_type     text,
+  size          bigint,
+  subject_type  text    default null,
+  subject_id    text    default null,
+  metadata      jsonb   default null,
+  width         integer default null,
+  height        integer default null,
+  pages         integer default null,
+  document_type text    default null,
+  source        text    default null,
+  external_id   text    default null,
+  source_path   text    default null
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."attachments";
   v_columns text;
@@ -638,12 +894,15 @@ $$;
 -- Marks the upload done once the object exists, taking its size and type
 -- from Storage, and writes attachment.uploaded for the scan job.
 -- For a file in another store (Vercel Blob), only the service role may pass object.
-create or replace function "better_supabase"."confirm_attachment"(id uuid, object jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."confirm_attachment" (
+  id     uuid,
+  object jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."attachments";
   v_meta jsonb;
@@ -701,16 +960,17 @@ begin
 end;
 $$;
 
-
 -- The caller takes the upload of a record whose file hasn't arrived (pending
 -- upload or missing): they become its uploader, upload to its object_path and
 -- call confirm_attachment. The service role leaves the uploader as it is.
-create or replace function "better_supabase"."claim_attachment_upload"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."claim_attachment_upload" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."attachments";
@@ -740,12 +1000,14 @@ end;
 $$;
 
 -- Marks a record whose file will not arrive.
-create or replace function "better_supabase"."mark_attachment_missing"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_attachment_missing" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."attachments";
@@ -768,20 +1030,32 @@ begin
   return (to_jsonb(v_row) || jsonb_build_object('object_path', (case when v_row."version" > 1 then v_row."object_path" || '-v' || v_row."version"::text else v_row."object_path" end)));
 end;
 $$;
+
 revoke execute on function "better_supabase"."claim_attachment_upload"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."mark_attachment_missing"(uuid) from public, anon;
-grant execute on function "better_supabase"."claim_attachment_upload"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."mark_attachment_missing"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."claim_attachment_upload"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."mark_attachment_missing"(uuid)
+  to authenticated, service_role;
 
 -- The import target of the attachment entity (ADR 0157): the record is
 -- registered now, and claim_attachment_upload or mark_attachment_missing
 -- settles it later. The item key is the external id in the run's source.
-create or replace function "better_supabase"."import_attachment"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_attachment" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := (import_attachment.item ->> 'tenant')::uuid;
@@ -859,18 +1133,28 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'subjectType', 'attachment');
 end;
 $$;
-revoke execute on function "better_supabase"."import_attachment"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_attachment"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_attachment"(uuid, jsonb, text) to service_role;
 
 -- Records a scan result (service role). A clean or infected file keeps its
 -- status, so a replayed job changes nothing.
 
-create or replace function "better_supabase"."set_attachment_status"(id uuid, status text, detail text default null, sha256 text default null, detected_mime_type text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_attachment_status" (
+  id                 uuid,
+  status             text,
+  detail             text default null,
+  sha256             text default null,
+  detected_mime_type text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."attachments";
 begin
@@ -912,29 +1196,39 @@ $$;
 
 -- The name and avatar of each attachment's uploader, keyed by
 -- attachment id, for the attachments of ids the caller may read.
-create or replace function "better_supabase"."attachment_authors"(ids uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachment_authors" (
+  ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(y."id"::text, jsonb_build_object('id', pr."user_id", 'name', coalesce(nullif(trim(concat_ws(' ', pr."first_name", pr."last_name")), ''), pr."username"), 'avatarUrl', pr."avatar_path")), '{}'::jsonb)
   from "better_supabase"."attachments" y
   join "large_app"."profiles" pr on pr."user_id" = y."uploaded_by"
   where y."id" = any ($1)
     and ((y."subject_type" = 'project' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or y."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or (y."subject_type" = 'customer' and (y."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce(y."subject_type" in ('project', 'customer'), false) and y."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read')))))
 $$;
-revoke execute on function "better_supabase"."attachment_authors"(uuid[]) from public, anon;
-grant execute on function "better_supabase"."attachment_authors"(uuid[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_attachments"(tenant uuid, subject_type text default null, subject_id text default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."attachment_authors"(uuid[]) from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_authors"(uuid[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_attachments" (
+  tenant       uuid,
+  subject_type text default null,
+  subject_id   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_files jsonb;
 begin
@@ -950,13 +1244,18 @@ begin
   return v_files;
 end;
 $$;
-create or replace function "better_supabase"."attachment_counts"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."attachment_counts" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s.id, coalesce(n.total, 0)), '{}'::jsonb)
   from (select distinct u as id from unnest(attachment_counts.subject_ids) u where u is not null limit 200) s
   left join lateral (
@@ -971,13 +1270,16 @@ $$;
 -- the caller sees. filters is { subjectType, subjectId, status, documentTypeId (each a value
 -- or a list), search, sort (createdAt, name, size), direction, facet, count,
 -- limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_attachments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_attachments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_attachments.filters, '{}'::jsonb);
@@ -1249,37 +1551,41 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."page_attachments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_attachments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_attachment"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+grant execute
+  on function "better_supabase"."page_attachments"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_attachment" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select (to_jsonb(a) || jsonb_build_object('object_path', (case when a."version" > 1 then a."object_path" || '-v' || a."version"::text else a."object_path" end))) from "better_supabase"."attachments" a where a."id" = get_attachment.id
 $$;
-
 
 -- Starts a new version of a file: the current one, once uploaded, moves to
 -- attachment_versions, and the caller uploads the new file to the returned
 -- object_path and confirms it, which scans it again. A file whose upload
 -- never finished is replaced in place.
-create or replace function "better_supabase"."replace_attachment"(
-  id uuid,
-  name text,
+create or replace function "better_supabase"."replace_attachment" (
+  id        uuid,
+  name      text,
   mime_type text,
-  size bigint,
-  width integer default null,
-  height integer default null,
-  pages integer default null
+  size      bigint,
+  width     integer default null,
+  height    integer default null,
+  pages     integer default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."attachments";
@@ -1332,12 +1638,15 @@ $$;
 
 -- Makes an earlier version current again; the current one, once uploaded,
 -- becomes an earlier version. No object moves.
-create or replace function "better_supabase"."restore_attachment_version"(id uuid, version integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_attachment_version" (
+  id      uuid,
+  version integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."attachments";
@@ -1392,29 +1701,51 @@ end;
 $$;
 
 -- A file's earlier versions, newest first.
-create or replace function "better_supabase"."list_attachment_versions"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_attachment_versions" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(v) order by v."version" desc), '[]'::jsonb)
   from "better_supabase"."attachment_versions" v where v."attachment_id" = list_attachment_versions.id
 $$;
-revoke execute on function "better_supabase"."replace_attachment"(uuid, text, text, bigint, integer, integer, integer) from public, anon;
-revoke execute on function "better_supabase"."restore_attachment_version"(uuid, integer) from public, anon;
-revoke execute on function "better_supabase"."list_attachment_versions"(uuid) from public, anon;
-grant execute on function "better_supabase"."replace_attachment"(uuid, text, text, bigint, integer, integer, integer) to authenticated, service_role;
-grant execute on function "better_supabase"."restore_attachment_version"(uuid, integer) to authenticated, service_role;
-grant execute on function "better_supabase"."list_attachment_versions"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_attachment"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."replace_attachment"(uuid, text, text, bigint, integer, integer, integer)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."restore_attachment_version"(uuid, integer)
+  from public, anon;
+
+revoke execute on function "better_supabase"."list_attachment_versions"(uuid) from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."replace_attachment"(uuid, text, text, bigint, integer, integer, integer)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_attachment_version"(uuid, integer)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_attachment_versions"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_attachment" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$
   with removed as (
     delete from "better_supabase"."attachments" a where a."id" = delete_attachment.id returning 1
   )
@@ -1426,27 +1757,35 @@ $$;
 -- options.scanBuckets, a new object in those buckets gets a pending row and
 -- writes object.uploaded for the scan job.
 create table "better_supabase"."scanned_objects" (
-  "bucket" text not null,
-  "object_path" text not null,
-  "status" text not null default 'pending' constraint bsb_scanned_objects_status_check check ("status" in ('pending', 'clean', 'infected', 'failed')),
+  "bucket"      text        not null,
+  "object_path" text        not null,
+  "status"      text        not null default 'pending' constraint bsb_scanned_objects_status_check
+    check ("status" in ('pending', 'clean', 'infected', 'failed')),
   "scan_detail" text,
-  "created_at" timestamptz not null default now(),
-  "scanned_at" timestamptz,
+  "created_at"  timestamptz not null default now(),
+  "scanned_at"  timestamptz,
   primary key ("bucket", "object_path")
 );
-alter table "better_supabase"."scanned_objects" enable row level security;
+
+alter table "better_supabase"."scanned_objects"
+  enable row level security;
+
 revoke all on "better_supabase"."scanned_objects" from public, anon, authenticated;
+
 grant all on "better_supabase"."scanned_objects" to service_role;
 
 -- For storage policies: whether the object was scanned and found clean.
 --   using (bucket_id = 'files' and better_supabase.object_clean(bucket_id, name) and ...)
-create or replace function "better_supabase"."object_clean"(bucket text, path text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."object_clean" (
+  bucket text,
+  path   text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."scanned_objects" s
     where s."bucket" = object_clean.bucket and s."object_path" = object_clean.path and s."status" = 'clean'
@@ -1454,25 +1793,33 @@ as $$
 $$;
 
 -- The scan row of an object, or null (service role).
-create or replace function "better_supabase"."object_scan"(bucket text, path text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."object_scan" (
+  bucket text,
+  path   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(s.*) from "better_supabase"."scanned_objects" s
   where s."bucket" = object_scan.bucket and s."object_path" = object_scan.path
 $$;
 
 -- Records a scan result for any object (service role). A clean or infected
 -- object keeps its status, so a replayed job changes nothing.
-create or replace function "better_supabase"."set_object_scan"(bucket text, path text, status text, detail text default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_object_scan" (
+  bucket text,
+  path   text,
+  status text,
+  detail text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."scanned_objects";
@@ -1499,11 +1846,11 @@ $$;
 
 -- on with cascade: deleting a subject row deletes its attachments rows.
 create or replace function "better_supabase"."attachments_subject_deleted_task"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text := 'task';
   v_id text := old."id"::text;
@@ -1517,19 +1864,28 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."attachments_subject_deleted_task"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."attachments_subject_deleted_task"()
+  from public, anon, authenticated;
+
 create trigger "bsb_attachments_task_cascade"
   after delete on "large_app"."tasks"
-  for each row execute function "better_supabase"."attachments_subject_deleted_task"();
+  for each row
+  execute function "better_supabase"."attachments_subject_deleted_task"();
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."attachments_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attachments_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1540,37 +1896,94 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."attachments_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."attachments_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."attachments_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."attachments_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 revoke execute on function "better_supabase"."object_clean"(text, text) from public, anon;
-revoke execute on function "better_supabase"."object_scan"(text, text) from public, anon, authenticated;
-revoke execute on function "better_supabase"."set_object_scan"(text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."object_clean"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."object_scan"(text, text)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_object_scan"(text, text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."object_clean"(text, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."object_scan"(text, text) to service_role;
-grant execute on function "better_supabase"."set_object_scan"(text, text, text, text) to service_role;
-revoke execute on function "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer, integer, integer, text, text, text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_object_scan"(text, text, text, text)
+  to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer,
+    integer, integer, text, text, text, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."confirm_attachment"(uuid, jsonb) from public, anon;
-revoke execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."list_attachments"(uuid, text, text) from public, anon;
+
 revoke execute on function "better_supabase"."get_attachment"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."delete_attachment"(uuid) from public, anon;
-grant execute on function "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer, integer, integer, text, text, text, text) to authenticated, service_role;
-grant execute on function "better_supabase"."confirm_attachment"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text) to service_role;
-grant execute on function "better_supabase"."list_attachments"(uuid, text, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."attachment_counts"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."attachment_counts"(uuid, text, text[]) to authenticated, service_role;
+
+grant execute
+  on function
+    "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer,
+    integer, integer, text, text, text, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."confirm_attachment"(uuid, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."list_attachments"(uuid, text, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attachment_counts"(uuid, text, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attachment_counts"(uuid, text, text[])
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."get_attachment"(uuid) to authenticated, service_role;
+
 grant execute on function "better_supabase"."delete_attachment"(uuid) to authenticated, service_role;
+
 -- Seeds the rows every organization starts with for attachments. Safe to run
 -- again: a row whose key exists is kept. It is not an entry point.
-create or replace function "better_supabase"."seed_attachments_defaults"(p_tenant uuid, p_variant text default null, p_locale text default 'en')
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seed_attachments_defaults" (
+  p_tenant  uuid,
+  p_variant text default null,
+  p_locale  text default 'en'
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into "better_supabase"."attachment_document_types" ("tenant_id", "key", "name", "fields")
   select p_tenant, 'contract', 'Contract', '{"counterparty":{"type":"text","required":true},"signed_on":{"type":"date"},"expires_on":{"type":"expiry"}}'::jsonb
@@ -1592,86 +2005,181 @@ begin
   where not exists (select 1 from "better_supabase"."attachment_document_types" x where x."tenant_id" = p_tenant and x."key" is not distinct from 'other');
 end;
 $$;
-revoke execute on function "better_supabase"."seed_attachments_defaults"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."seed_attachments_defaults"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."seed_attachments_defaults"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."seed_attachments_defaults"(uuid, text, text)
+  to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."attachments" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."attachments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ((("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
+    or
+      ((("better_supabase"."attachments"."subject_type" = 'project' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('attachments.read'))) or
+      "better_supabase"."attachments"."subject_id" in
+      (select t.id::text from large_app.authz_project_ids_with('attachments.read') as t(id)))) or
+      ("better_supabase"."attachments"."subject_type" = 'customer' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('crm.read'))))) or
+      (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'),
+      false) and "better_supabase"."attachments"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('attachments.read'))))) and
+      ("better_supabase"."attachments"."subject_type" is null or case
+      "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id"
+      = "better_supabase"."attachments"."tenant_id")
+    else
+      "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."attachments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."attachments"
+  as restrictive
+  for insert
+  to public
   with check (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("uploaded_by" = (select auth.uid())
-    and (("better_supabase"."attachments"."subject_type" = 'project' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload'))) or "better_supabase"."attachments"."subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or ("better_supabase"."attachments"."subject_type" = 'customer' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('crm.read'))))) or (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'), false) and "better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
-    and ("better_supabase"."attachments"."subject_type" is null or case "better_supabase"."attachments"."subject_type"
-    when 'task' then exists (select 1 from "large_app"."tasks" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'project' then exists (select 1 from "large_app"."projects" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    when 'customer' then exists (select 1 from "large_app"."customers" s where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id" = "better_supabase"."attachments"."tenant_id")
-    else "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
+    and
+      (("better_supabase"."attachments"."subject_type" = 'project' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('attachments.upload'))) or
+      "better_supabase"."attachments"."subject_id" in
+      (select t.id::text from large_app.authz_project_ids_with('attachments.upload') as t(id)))) or
+      ("better_supabase"."attachments"."subject_type" = 'customer' and
+      ("better_supabase"."attachments"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('crm.read'))))) or
+      (not coalesce("better_supabase"."attachments"."subject_type" in ('project', 'customer'),
+      false) and "better_supabase"."attachments"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('attachments.upload')))))
+    and
+      ("better_supabase"."attachments"."subject_type" is null or case
+      "better_supabase"."attachments"."subject_type"
+    when 'task' then exists (select 1 from "large_app"."tasks" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'project' then exists (select 1 from "large_app"."projects" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" =
+      "better_supabase"."attachments"."tenant_id")
+    when 'customer' then exists (select 1 from "large_app"."customers" s
+      where s."id" = ("better_supabase"."attachments"."subject_id")::bigint and s."organization_id"
+      = "better_supabase"."attachments"."tenant_id")
+    else
+      "better_supabase"."attachment_subject_readable"("better_supabase"."attachments"."subject_type", "better_supabase"."attachments"."subject_id", "better_supabase"."attachments"."tenant_id")
   end))
   );
-create policy bsb_tenant_scope_update on "better_supabase"."attachments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."attachments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."attachments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."attachments"
+  as restrictive
+  for delete
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.manage'))))))
+    or
+      ("uploaded_by" = (select auth.uid()) or (("subject_type" = 'project' and ("tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('attachments.manage'))) or "subject_id" in
+      (select t.id::text from large_app.authz_project_ids_with('attachments.manage') as t(id)))) or
+      (not coalesce("subject_type" in ('project'), false) and "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('attachments.manage'))))))
   );
-create policy bsb_tenant_scope_select on "better_supabase"."attachment_document_types" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."attachment_document_types"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('attachments.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."attachment_document_types" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."attachment_document_types"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."attachment_document_types" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."attachment_document_types"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."attachment_document_types" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."attachment_document_types"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."attachment_versions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."attachment_versions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."attachments" a where a."id" = "attachment_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."attachment_versions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."attachment_versions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."attachment_versions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."attachment_versions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("tenant_id");
+create index "attachment_versions_tenant_idx"
+  on "better_supabase"."attachment_versions" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."attachment_document_types"
+create trigger bsb_updated_at
+  before update on "better_supabase"."attachment_document_types"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.attachments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attachment","event_prefix":"attachment"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.attachments deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attachment","event_prefix":"attachment"}');

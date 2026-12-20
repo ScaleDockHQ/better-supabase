@@ -1,6 +1,6 @@
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:3269015413656e303351196eeaa6b6c1f0d7b348dbd309bc0fa6ea06600e0de4
+-- @bsb-hash sha256:a0dfa8607a49f06b2fdfcad4877408e78f0dde91d6c525eedf2fc9c3501e6b74
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,32 +11,54 @@
 -- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
 -- once and its private JWK leaves Vault, so no token it signed verifies.
 create table "better_supabase"."signing_keys" (
-  "id" uuid primary key default gen_random_uuid(),
-  "owner_type" text not null constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
-  "owner_id" text not null constraint bsb_signing_keys_owner_id_check check (length("owner_id") >= 1 and length("owner_id") <= 200),
-  "kid" text not null unique constraint bsb_signing_keys_kid_check check (length("kid") >= 1 and length("kid") <= 200),
-  "alg" text not null constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256')),
-  "public_jwk" jsonb not null constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd')),
-  "vault_secret_id" uuid not null,
-  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked')),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "owner_type"         text        not null constraint bsb_signing_keys_owner_type_check
+    check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
+  "owner_id"           text        not null constraint bsb_signing_keys_owner_id_check
+    check (length("owner_id") >= 1 and length("owner_id") <= 200),
+  "kid"                text        not null unique constraint bsb_signing_keys_kid_check
+    check (length("kid") >= 1 and length("kid") <= 200),
+  "alg"                text        not null constraint bsb_signing_keys_alg_check
+    check ("alg" in ('Ed25519', 'ES256')),
+  "public_jwk"         jsonb       not null constraint bsb_signing_keys_public_jwk_check
+    check (not ("public_jwk" ? 'd')),
+  "vault_secret_id"    uuid        not null,
+  "state"              text        not null default 'active' constraint bsb_signing_keys_state_check
+    check ("state" in ('active', 'retired', 'revoked')),
   "publish_expires_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "retired_at" timestamptz
+  "created_at"         timestamptz not null default now(),
+  "retired_at"         timestamptz
 );
-create unique index signing_keys_active_idx on "better_supabase"."signing_keys" ("owner_type", "owner_id") where "state" = 'active';
-create index signing_keys_owner_idx on "better_supabase"."signing_keys" ("owner_type", "owner_id", "created_at" desc);
-alter table "better_supabase"."signing_keys" enable row level security;
+
+create unique index signing_keys_active_idx
+  on "better_supabase"."signing_keys" ("owner_type", "owner_id")
+  where "state" = 'active';
+
+create index signing_keys_owner_idx
+  on "better_supabase"."signing_keys" ("owner_type", "owner_id", "created_at" desc);
+
+alter table "better_supabase"."signing_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."signing_keys" from public, anon, authenticated;
+
 grant all on "better_supabase"."signing_keys" to service_role;
 
 -- Adds a key and makes it the owner's active one; the key it replaces is
 -- retired and stays published until its last token expires.
-create or replace function "better_supabase"."create_signing_key"(owner_type text, owner_id text, kid text, alg text, public_jwk jsonb, private_jwk text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_signing_key" (
+  owner_type  text,
+  owner_id    text,
+  kid         text,
+  alg         text,
+  public_jwk  jsonb,
+  private_jwk text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old "better_supabase"."signing_keys";
   v_row "better_supabase"."signing_keys";
@@ -85,17 +107,26 @@ begin
   return jsonb_build_object('kid', v_row."kid", 'alg', v_row."alg", 'retired', v_old."kid");
 end;
 $$;
-revoke execute on function "better_supabase"."create_signing_key"(text, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_signing_key"(text, text, text, text, jsonb, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."create_signing_key"(text, text, text, text, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."create_signing_key"(text, text, text, text, jsonb, text)
+  to service_role;
 
 -- The owner's active key with its private JWK, or null.
-create or replace function "better_supabase"."signing_key"(owner_type text, owner_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."signing_key" (
+  owner_type text,
+  owner_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
@@ -110,16 +141,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."signing_key"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."signing_key"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."signing_key"(text, text) to service_role;
 
 -- Keeps the key published until at least exp; false for an unknown kid.
-create or replace function "better_supabase"."note_signing_key_exp"(kid text, exp timestamptz)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."note_signing_key_exp" (
+  kid text,
+  exp timestamptz
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
@@ -130,16 +168,24 @@ begin
   return exists (select 1 from "better_supabase"."signing_keys" k where k."kid" = note_signing_key_exp.kid);
 end;
 $$;
-revoke execute on function "better_supabase"."note_signing_key_exp"(text, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."note_signing_key_exp"(text, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."note_signing_key_exp"(text, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."note_signing_key_exp"(text, timestamptz)
+  to service_role;
 
 -- Retires a key without a replacement; false when it was not active.
-create or replace function "better_supabase"."retire_signing_key"(kid text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."retire_signing_key" (
+  kid text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."signing_keys";
 begin
@@ -163,18 +209,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."retire_signing_key"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."retire_signing_key"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."retire_signing_key"(text) to service_role;
 
 -- Revokes a key that is active or retired: it leaves the JWK Set at once, its
 -- private JWK is deleted from Vault, and the owner signs with a new key next
 -- time. False for an unknown or already revoked kid.
-create or replace function "better_supabase"."revoke_signing_key"(kid text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_signing_key" (
+  kid text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."signing_keys";
 begin
@@ -199,18 +251,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."revoke_signing_key"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."revoke_signing_key"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."revoke_signing_key"(text) to service_role;
 
 -- The owner's JWK Set: the active key and every retired key still in use,
 -- never a revoked one.
-create or replace function "better_supabase"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."signing_jwks" (
+  owner_type text,
+  owner_id   text,
+  grace      interval default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
@@ -225,16 +285,23 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."signing_jwks"(text, text, interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."signing_jwks"(text, text, interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."signing_jwks"(text, text, interval) to service_role;
 
 -- Deletes every key of an owner, for example from on_organization_purge.
-create or replace function "better_supabase"."delete_signing_keys"(owner_type text, owner_id text)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_signing_keys" (
+  owner_type text,
+  owner_id   text
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -248,16 +315,22 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_signing_keys"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_signing_keys"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."delete_signing_keys"(text, text) to service_role;
 
 -- Deletes retired keys no token can still need, and revoked keys.
-create or replace function "better_supabase"."purge_signing_keys"(grace interval default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_signing_keys" (
+  grace interval default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -270,99 +343,160 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_signing_keys"(interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_signing_keys"(interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_signing_keys"(interval) to service_role;
 
 -- Deleting a key deletes its Vault secret.
 create or replace function "better_supabase"."drop_signing_key_vault_secret"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   delete from vault.secrets vs where vs.id = old."vault_secret_id";
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."drop_signing_key_vault_secret"() from public, anon, authenticated;
-create trigger "bsb_signing_key_vault" after delete on "better_supabase"."signing_keys"
-  for each row execute function "better_supabase"."drop_signing_key_vault_secret"();
+
+revoke execute
+  on function "better_supabase"."drop_signing_key_vault_secret"()
+  from public, anon, authenticated;
+
+create trigger "bsb_signing_key_vault"
+  after delete on "better_supabase"."signing_keys"
+  for each row
+  execute function "better_supabase"."drop_signing_key_vault_secret"();
 
 -- blocks.signing-keys.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_signing_key"(owner_type text, owner_id text, kid text, alg text, public_jwk jsonb, private_jwk text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_signing_key"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_signing_key"(text, text, text, text, jsonb, text) from public, anon, authenticated;
-grant execute on function "api"."create_signing_key"(text, text, text, text, jsonb, text) to service_role;
+create or replace function "api"."create_signing_key" (
+  owner_type  text,
+  owner_id    text,
+  kid         text,
+  alg         text,
+  public_jwk  jsonb,
+  private_jwk text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_signing_key"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."signing_key"(owner_type text, owner_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."signing_key"($1, $2) $$;
+revoke execute
+  on function "api"."create_signing_key"(text, text, text, text, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."create_signing_key"(text, text, text, text, jsonb, text)
+  to service_role;
+
+create or replace function "api"."signing_key" (
+  owner_type text,
+  owner_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."signing_key"($1, $2) $$;
+
 revoke execute on function "api"."signing_key"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."signing_key"(text, text) to service_role;
 
-create or replace function "api"."note_signing_key_exp"(kid text, exp timestamptz)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."note_signing_key_exp"($1, $2) $$;
-revoke execute on function "api"."note_signing_key_exp"(text, timestamptz) from public, anon, authenticated;
+create or replace function "api"."note_signing_key_exp" (
+  kid text,
+  exp timestamptz
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."note_signing_key_exp"($1, $2) $$;
+
+revoke execute
+  on function "api"."note_signing_key_exp"(text, timestamptz)
+  from public, anon, authenticated;
+
 grant execute on function "api"."note_signing_key_exp"(text, timestamptz) to service_role;
 
-create or replace function "api"."retire_signing_key"(kid text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."retire_signing_key"($1) $$;
+create or replace function "api"."retire_signing_key" (
+  kid text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."retire_signing_key"($1) $$;
+
 revoke execute on function "api"."retire_signing_key"(text) from public, anon, authenticated;
+
 grant execute on function "api"."retire_signing_key"(text) to service_role;
 
-create or replace function "api"."revoke_signing_key"(kid text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_signing_key"($1) $$;
+create or replace function "api"."revoke_signing_key" (
+  kid text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_signing_key"($1) $$;
+
 revoke execute on function "api"."revoke_signing_key"(text) from public, anon, authenticated;
+
 grant execute on function "api"."revoke_signing_key"(text) to service_role;
 
-create or replace function "api"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."signing_jwks"($1, $2, $3) $$;
-revoke execute on function "api"."signing_jwks"(text, text, interval) from public, anon, authenticated;
+create or replace function "api"."signing_jwks" (
+  owner_type text,
+  owner_id   text,
+  grace      interval default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."signing_jwks"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."signing_jwks"(text, text, interval)
+  from public, anon, authenticated;
+
 grant execute on function "api"."signing_jwks"(text, text, interval) to service_role;
 
-create or replace function "api"."delete_signing_keys"(owner_type text, owner_id text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_signing_keys"($1, $2) $$;
+create or replace function "api"."delete_signing_keys" (
+  owner_type text,
+  owner_id   text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_signing_keys"($1, $2) $$;
+
 revoke execute on function "api"."delete_signing_keys"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."delete_signing_keys"(text, text) to service_role;
 
-create or replace function "api"."purge_signing_keys"(grace interval default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_signing_keys"($1) $$;
+create or replace function "api"."purge_signing_keys" (
+  grace interval default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_signing_keys"($1) $$;
+
 revoke execute on function "api"."purge_signing_keys"(interval) from public, anon, authenticated;
+
 grant execute on function "api"."purge_signing_keys"(interval) to service_role;

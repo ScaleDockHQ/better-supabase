@@ -103,6 +103,7 @@ export async function primeAdoption(
   modules: AnyBlocksConfig,
   ownTables?: Readonly<Record<string, string>>,
   subjects?: BlockSqlLayout["subjects"],
+  readerOpts: { readonly majorVersion?: number } = {},
 ): Promise<void> {
   const names = adoptingModules(modules, ownTables, subjects);
 
@@ -110,7 +111,7 @@ export async function primeAdoption(
     return;
   }
 
-  await primeModuleDefaults(names);
+  await primeModuleDefaults(names, readerOpts);
 
   if (
     !isMemoized(
@@ -119,7 +120,10 @@ export async function primeAdoption(
       isWriteEntries,
     )
   ) {
-    await primeSchemaTexts(configuredTexts(modules, ownTables, subjects));
+    await primeSchemaTexts(
+      configuredTexts(modules, ownTables, subjects),
+      readerOpts,
+    );
   }
 }
 
@@ -173,6 +177,7 @@ function adoptingModules(
  */
 export async function primeModuleDefaults(
   names: readonly string[],
+  readerOpts: { readonly majorVersion?: number } = {},
 ): Promise<void> {
   const missing = names.filter(
     (name) =>
@@ -189,10 +194,10 @@ export async function primeModuleDefaults(
     defaults === undefined &&
     !isMemoized("default-writes", [], isWriteEntries)
   ) {
-    await primeStatements(defaultTexts());
+    await primeStatements(defaultTexts(), readerOpts);
   }
 
-  await primeSchemaTexts(missing.map(defaultText));
+  await primeSchemaTexts(missing.map(defaultText), readerOpts);
 }
 
 let defaults: ReadonlyMap<string, ReadonlySet<string>> | undefined;

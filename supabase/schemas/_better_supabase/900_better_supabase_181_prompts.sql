@@ -1,6 +1,6 @@
 -- better-supabase module: prompts
 -- @bsb-block prompts@2 managed
--- @bsb-hash sha256:15ba6f33af1f33ea1688a7d1cf3db632b1c85fca904ecb5109a27fa94af40ee0
+-- @bsb-hash sha256:886272a5eb71633af547c3d6b38de10aae5e17807e9c3475bca9ff701d3b8519
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,32 +10,53 @@
 -- such as production points at one version. Templates can hold instructions
 -- and secrets, so only the service role reads and writes them.
 create table "better_supabase"."prompt_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "name" text not null constraint bsb_prompt_versions_name_check check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
-  "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
-  "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
-  "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
-  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid,
+  "name"       text        not null constraint bsb_prompt_versions_name_check
+    check ("name" ~ '^[a-z0-9][a-z0-9_.:/-]{0,127}$'),
+  "version"    integer     not null constraint bsb_prompt_versions_version_check
+    check ("version" >= 1),
+  "template"   text        not null constraint bsb_prompt_versions_template_check
+    check (length("template") >= 1 and length("template") <= 102400),
+  "variables"  jsonb       not null default '[]'::jsonb
+    constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config"     jsonb       not null default '{}'::jsonb constraint bsb_prompt_versions_config_check
+    check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
-create unique index "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
+
+create unique index "bsb_prompt_versions_key"
+  on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
+
 create index "prompt_versions_tenant_idx" on "better_supabase"."prompt_versions" ("tenant_id");
-alter table "better_supabase"."prompt_versions" enable row level security;
+
+alter table "better_supabase"."prompt_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."prompt_versions" from public, anon, authenticated;
+
 grant all on "better_supabase"."prompt_versions" to service_role;
 
 create table "better_supabase"."prompt_labels" (
-  "tenant_id" uuid,
-  "name" text not null,
-  "label" text not null constraint bsb_prompt_labels_label_check check ("label" ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
-  "version" integer not null constraint bsb_prompt_labels_version_check check ("version" >= 1),
+  "tenant_id"  uuid,
+  "name"       text        not null,
+  "label"      text        not null constraint bsb_prompt_labels_label_check
+    check ("label" ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
+  "version"    integer     not null constraint bsb_prompt_labels_version_check
+    check ("version" >= 1),
   "updated_at" timestamptz not null default now()
 );
-create unique index "bsb_prompt_labels_key" on "better_supabase"."prompt_labels" ((coalesce("tenant_id"::text, '')), "name", "label");
+
+create unique index "bsb_prompt_labels_key"
+  on "better_supabase"."prompt_labels" ((coalesce("tenant_id"::text, '')), "name", "label");
+
 create index "prompt_labels_tenant_idx" on "better_supabase"."prompt_labels" ("tenant_id");
-alter table "better_supabase"."prompt_labels" enable row level security;
+
+alter table "better_supabase"."prompt_labels"
+  enable row level security;
+
 revoke all on "better_supabase"."prompt_labels" from public, anon, authenticated;
+
 grant all on "better_supabase"."prompt_labels" to service_role;
 
 -- Creates template as the next version of name and returns it. config holds
@@ -43,12 +64,20 @@ grant all on "better_supabase"."prompt_labels" to service_role;
 -- to the new version in the same call; actor is the user the call acts for and
 -- goes on the prompt_label.changed event.
 
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_prompt_version" (
+  name      text,
+  template  text,
+  tenant    uuid  default null,
+  variables jsonb default '[]'::jsonb,
+  label     text  default null,
+  config    jsonb default null,
+  actor     uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
@@ -92,19 +121,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid)
+  to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
 -- system prompt of the same name. Null when there is none.
-create or replace function "better_supabase"."get_prompt"(name text, label text default 'production', version integer default null, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_prompt" (
+  name    text,
+  label   text    default 'production',
+  version integer default null,
+  tenant  uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
@@ -130,19 +170,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."get_prompt"(text, text, integer, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
 -- Points label at an existing version of name and returns the version. When
 -- the label moves, it records prompt_label.changed with the previous version
 -- and actor, the user the call acts for.
 
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_prompt_label" (
+  name    text,
+  label   text,
+  version integer,
+  tenant  uuid    default null,
+  actor   uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
@@ -181,18 +231,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid)
+  to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
-create or replace function "better_supabase"."list_prompt_versions"(name text, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_prompt_versions" (
+  name   text,
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -207,7 +266,11 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_prompt_versions"(text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_prompt_versions"(text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_prompt_versions"(text, uuid) to service_role;
 
 -- One page of the prompt names a tenant (or the system when tenant is null)
@@ -215,13 +278,17 @@ grant execute on function "better_supabase"."list_prompt_versions"(text, uuid) t
 -- versions exist, the labels with the version each points at, and when the
 -- latest version was saved. after is the last name of the previous page. It
 -- runs as invoker: only the service role may call it and it reads no template.
-create or replace function "better_supabase"."list_prompts"(tenant uuid default null, after text default null, max_rows integer default 50)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_prompts" (
+  tenant   uuid    default null,
+  after    text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_size integer := least(greatest(coalesce(list_prompts.max_rows, 50), 1), 200);
@@ -259,7 +326,11 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_prompts"(uuid, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_prompts"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) to service_role;
 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
@@ -267,13 +338,16 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- label (each a value or a list), search (name), sort (name, updatedAt,
 -- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
-create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_prompts" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_prompts.filters, '{}'::jsonb);
@@ -610,71 +684,128 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."page_prompts"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."prompt_labels"
+create trigger bsb_updated_at
+  before update on "better_supabase"."prompt_labels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.prompts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_prompt_version"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
-grant execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
+create or replace function "api"."create_prompt_version" (
+  name      text,
+  template  text,
+  tenant    uuid  default null,
+  variables jsonb default '[]'::jsonb,
+  label     text  default null,
+  config    jsonb default null,
+  actor     uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_prompt_version"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."get_prompt"(name text, label text default 'production', version integer default null, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_prompt"($1, $2, $3, $4) $$;
-revoke execute on function "api"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
+revoke execute
+  on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid)
+  to service_role;
+
+create or replace function "api"."get_prompt" (
+  name    text,
+  label   text    default 'production',
+  version integer default null,
+  tenant  uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_prompt"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."get_prompt"(text, text, integer, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."get_prompt"(text, text, integer, uuid) to service_role;
 
-create or replace function "api"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_prompt_label"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."set_prompt_label" (
+  name    text,
+  label   text,
+  version integer,
+  tenant  uuid    default null,
+  actor   uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_prompt_label"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_prompt_label"(text, text, integer, uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
-create or replace function "api"."list_prompt_versions"(name text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_prompt_versions"($1, $2) $$;
+create or replace function "api"."list_prompt_versions" (
+  name   text,
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_prompt_versions"($1, $2) $$;
+
 revoke execute on function "api"."list_prompt_versions"(text, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."list_prompt_versions"(text, uuid) to service_role;
 
-create or replace function "api"."list_prompts"(tenant uuid default null, after text default null, max_rows integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_prompts"($1, $2, $3) $$;
-revoke execute on function "api"."list_prompts"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."list_prompts" (
+  tenant   uuid    default null,
+  after    text    default null,
+  max_rows integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_prompts"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."list_prompts"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."list_prompts"(uuid, text, integer) to service_role;
 
-create or replace function "api"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_prompts"($1, $2) $$;
+create or replace function "api"."page_prompts" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_prompts"($1, $2) $$;
+
 revoke execute on function "api"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."page_prompts"(uuid, jsonb) to service_role;

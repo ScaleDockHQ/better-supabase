@@ -3,12 +3,19 @@ import { resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { BlockSqlFile } from "../../sql/index.ts";
+import type { PlannedFile } from "../core/files.ts";
 
 import { moduleSchemaExtensions } from "../../sql/index.ts";
 import { changeLines } from "../core/files.ts";
 import { migrationsDir } from "../sql-layout.ts";
 import { readSupabaseConfig, sqlWorkflow } from "../supabase-config.ts";
-import { hasMigrationSuffix, withoutMarker } from "./migration-names.ts";
+import { VERSION } from "../version.ts";
+import {
+  hasMigrationSuffix,
+  markMigration,
+  migrationFile,
+  withoutMarker,
+} from "./migration-names.ts";
 import { writeMigration } from "./migration-write.ts";
 
 /** The migration the migrations workflow writes the SQL modules into. */
@@ -156,6 +163,52 @@ export function migrationInstances(text: string): ReadonlyMap<string, string> {
       match[3] === undefined ? [] : [[match[1]!, match[3]] as const],
     ),
   );
+}
+
+/**
+ * Plans a new migration ending in `suffix` without writing it, unless the
+ * newest one already holds the same statements.
+ */
+export async function planLatestMigration(
+  config: ResolvedConfig,
+  suffix: string,
+  contents: string,
+  options: { readonly now: Date; readonly force?: boolean },
+): Promise<{ readonly file?: PlannedFile; readonly unchangedLine?: string }> {
+  const latest = await latestMigration(config, suffix);
+
+  if (
+    options.force !== true &&
+    latest !== undefined &&
+    sameModuleMigration(latest.text, contents)
+  ) {
+    return {
+      unchangedLine: `Unchanged ${latest.path} (it has these statements)`,
+    };
+  }
+
+  const dir = migrationsDir(config);
+
+  const names: string[] = await readdir(resolve(config.root, dir)).catch(
+    (): string[] => [],
+  );
+
+  const picked = await migrationFile(
+    names,
+    options.now,
+    suffix,
+    contents,
+    options.force !== true,
+  );
+
+  return {
+    file: {
+      path: `${dir}/${picked.name}`,
+      contents: markMigration(suffix, contents, VERSION),
+      exclusive: true,
+      owner: "sql",
+    },
+  };
 }
 
 /**

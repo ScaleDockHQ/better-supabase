@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:3a1077a0bd52c330fea8053a52a826ac0b13b91ff9316968f758ea9b40a4e24a
+-- @bsb-hash sha256:a3dba788dc1acda9d27b1931849a39319ce3b359d601533dd6c1143f84556c05
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,130 +9,237 @@
 -- forecast call, close-date slips, a next step and line items.
 
 create table "better_supabase"."deals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" bigint not null,
-  "identifier" text not null,
-  "name" text not null constraint bsb_deals_name_check check (length("name") >= 1 and length("name") <= 300),
-  "company_type" text,
-  "company_id" text,
-  "motion" text,
-  "priority" text,
-  "owner_id" uuid,
-  "product" text,
-  "seats" integer constraint bsb_deals_seats_check check ("seats" >= 0),
-  "amount" bigint not null default 0 constraint bsb_deals_amount_check check ("amount" >= 0),
-  "existing_amount" bigint not null default 0 constraint bsb_deals_existing_amount_check check ("existing_amount" >= 0),
-  "currency" char(3) not null constraint bsb_deals_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "value_period" text not null default 'one_time' constraint bsb_deals_value_period_check check ("value_period" in ('one_time', 'monthly', 'annual')),
-  "amount_source" text not null default 'manual' constraint bsb_deals_amount_source_check check ("amount_source" in ('manual', 'line_items')),
-  "pipeline_id" uuid,
-  "stage_id" uuid,
-  "stage_entered_at" timestamptz,
-  "outcome" text not null default 'open' constraint bsb_deals_outcome_check check ("outcome" in ('open', 'won', 'lost')),
-  "probability" smallint constraint bsb_deals_probability_check check ("probability" >= 0 and "probability" <= 100),
-  "forecast_category" text constraint bsb_deals_forecast_category_check check ("forecast_category" in ('commit', 'best_case', 'pipeline', 'omit')),
-  "opened_on" date not null default current_date,
-  "expected_close_on" date not null,
-  "slipped_from" date,
-  "push_count" integer not null default 0,
-  "closed_at" timestamptz,
-  "next_step" text,
-  "next_at" timestamptz,
-  "next_kind" text,
-  "flags" text[] not null default '{}',
-  "source" text,
-  "note" text,
-  "lost_reason" text,
-  "locked" boolean not null default false,
-  "rank" text collate "C" not null default 'V',
-  "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "list_total" bigint not null default 0,
-  "discount_total" bigint not null default 0,
-  "subtotal" bigint not null default 0,
-  "tax_total" bigint not null default 0,
-  "total" bigint not null default 0,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "number"            bigint      not null,
+  "identifier"        text        not null,
+  "name"              text        not null constraint bsb_deals_name_check
+    check (length("name") >= 1 and length("name") <= 300),
+  "company_type"      text,
+  "company_id"        text,
+  "motion"            text,
+  "priority"          text,
+  "owner_id"          uuid,
+  "product"           text,
+  "seats"             integer     constraint bsb_deals_seats_check check ("seats" >= 0),
+  "amount"            bigint      not null default 0 constraint bsb_deals_amount_check
+    check ("amount" >= 0),
+  "existing_amount"   bigint      not null default 0 constraint bsb_deals_existing_amount_check
+    check ("existing_amount" >= 0),
+  "currency"          char(3)     not null constraint bsb_deals_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "value_period"      text        not null default 'one_time'
+    constraint bsb_deals_value_period_check
+    check ("value_period" in ('one_time', 'monthly', 'annual')),
+  "amount_source"     text        not null default 'manual' constraint bsb_deals_amount_source_check
+    check ("amount_source" in ('manual', 'line_items')),
+  "pipeline_id"       uuid,
+  "stage_id"          uuid,
+  "stage_entered_at"  timestamptz,
+  "outcome"           text        not null default 'open' constraint bsb_deals_outcome_check
+    check ("outcome" in ('open', 'won', 'lost')),
+  "probability"       smallint    constraint bsb_deals_probability_check
+    check ("probability" >= 0 and "probability" <= 100),
+  "forecast_category" text        constraint bsb_deals_forecast_category_check
+    check ("forecast_category" in ('commit', 'best_case', 'pipeline', 'omit')),
+  "opened_on"         date        not null default current_date,
+  "expected_close_on" date        not null,
+  "slipped_from"      date,
+  "push_count"        integer     not null default 0,
+  "closed_at"         timestamptz,
+  "next_step"         text,
+  "next_at"           timestamptz,
+  "next_kind"         text,
+  "flags"             text[]      not null default '{}',
+  "source"            text,
+  "note"              text,
+  "lost_reason"       text,
+  "locked"            boolean     not null default false,
+  "rank"              text        collate "C" not null default 'V',
+  "archived_at"       timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
+  "list_total"        bigint      not null default 0,
+  "discount_total"    bigint      not null default 0,
+  "subtotal"          bigint      not null default 0,
+  "tax_total"         bigint      not null default 0,
+  "total"             bigint      not null default 0,
   unique ("tenant_id", "number"),
   constraint bsb_deals_check check (("company_type" is null) = ("company_id" is null))
 );
-create index deals_pipeline_stage_idx on "better_supabase"."deals" ("pipeline_id", "stage_id", "rank");
-create index deals_tenant_close_idx on "better_supabase"."deals" ("tenant_id", "expected_close_on") where "outcome" = 'open';
+
+create index deals_pipeline_stage_idx
+  on "better_supabase"."deals" ("pipeline_id", "stage_id", "rank");
+
+create index deals_tenant_close_idx on "better_supabase"."deals" ("tenant_id", "expected_close_on")
+  where "outcome" = 'open';
+
 create index deals_owner_idx on "better_supabase"."deals" ("owner_id");
+
 create index deals_company_idx on "better_supabase"."deals" ("company_type", "company_id");
-alter table "better_supabase"."deals" enable row level security;
+
+alter table "better_supabase"."deals"
+  enable row level security;
+
 revoke all on "better_supabase"."deals" from public, anon, authenticated;
+
 grant select on "better_supabase"."deals" to authenticated;
+
 grant all on "better_supabase"."deals" to service_role;
 
 create table "better_supabase"."deal_contacts" (
-  "tenant_id" uuid not null,
-  "deal_id" uuid not null references "better_supabase"."deals" ("id") on delete cascade,
-  "contact_type" text not null,
-  "contact_id" text not null,
-  "role" text,
-  "is_primary" boolean not null default false,
+  "tenant_id"    uuid    not null,
+  "deal_id"      uuid    not null references "better_supabase"."deals" ("id") on delete cascade,
+  "contact_type" text    not null,
+  "contact_id"   text    not null,
+  "role"         text,
+  "is_primary"   boolean not null default false,
   primary key ("deal_id", "contact_type", "contact_id")
 );
-create index deal_contacts_contact_idx on "better_supabase"."deal_contacts" ("contact_type", "contact_id");
-create unique index deal_contacts_primary_idx on "better_supabase"."deal_contacts" ("deal_id") where "is_primary";
-alter table "better_supabase"."deal_contacts" enable row level security;
+
+create index deal_contacts_contact_idx
+  on "better_supabase"."deal_contacts" ("contact_type", "contact_id");
+
+create unique index deal_contacts_primary_idx on "better_supabase"."deal_contacts" ("deal_id")
+  where "is_primary";
+
+alter table "better_supabase"."deal_contacts"
+  enable row level security;
+
 revoke all on "better_supabase"."deal_contacts" from public, anon, authenticated;
+
 grant select on "better_supabase"."deal_contacts" to authenticated;
+
 grant all on "better_supabase"."deal_contacts" to service_role;
 
 create table "better_supabase"."deal_members" (
   "tenant_id" uuid not null,
-  "deal_id" uuid not null references "better_supabase"."deals" ("id") on delete cascade,
-  "user_id" uuid not null,
-  "role" text,
+  "deal_id"   uuid not null references "better_supabase"."deals" ("id") on delete cascade,
+  "user_id"   uuid not null,
+  "role"      text,
   primary key ("deal_id", "user_id")
 );
+
 create index deal_members_user_idx on "better_supabase"."deal_members" ("user_id");
-alter table "better_supabase"."deal_members" enable row level security;
+
+alter table "better_supabase"."deal_members"
+  enable row level security;
+
 revoke all on "better_supabase"."deal_members" from public, anon, authenticated;
+
 grant select on "better_supabase"."deal_members" to authenticated;
+
 grant all on "better_supabase"."deal_members" to service_role;
 
 -- A deal is visible to members with deals.read; with readAll off, only to
 -- its owner, its team and members with deals.manage. The team policy reads
 -- no deal, so the two policies don't recurse.
 create policy bsb_deals_read on "better_supabase"."deals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))));
+
 create policy bsb_deal_contacts_read on "better_supabase"."deal_contacts"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."deals" x where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
-    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read')))
-    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read')))
-    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read')))
-    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    else coalesce("better_supabase"."can_subject"("better_supabase"."deal_contacts"."contact_type", "better_supabase"."deal_contacts"."contact_id", 'read'), false)
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."deals" x
+    where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
+    when 'deal' then exists (select 1 from "better_supabase"."deals" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('deals.read')))
+    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('ledger.read')))
+    when 'product' then exists (select 1 from "better_supabase"."products" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'order' then exists (select 1 from "better_supabase"."orders" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('orders.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'case' then exists (select 1 from "better_supabase"."cases" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('cases.read')))
+    when 'form' then exists (select 1 from "better_supabase"."forms" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('forms.read')))
+    when 'document' then exists (select 1 from "better_supabase"."documents" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('documents.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id") and
+      ("better_supabase"."deal_contacts"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."deal_contacts"."contact_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id" and
+      (("better_supabase"."deal_contacts"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."deal_contacts"."contact_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" =
+      "better_supabase"."deal_contacts"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    else
+      coalesce("better_supabase"."can_subject"("better_supabase"."deal_contacts"."contact_type",
+      "better_supabase"."deal_contacts"."contact_id", 'read'), false)
   end);
+
 create policy bsb_deal_members_read on "better_supabase"."deal_members"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('deals.read'))));
 
 create or replace function better_supabase.bsb_deal_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_claims text;
 begin
@@ -215,21 +322,29 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_deal_guard() from public, anon, authenticated;
-create trigger bsb_deal_guard before insert or update on "better_supabase"."deals"
-for each row execute function better_supabase.bsb_deal_guard();
+
+create trigger bsb_deal_guard
+  before insert or update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.bsb_deal_guard();
 
 -- Creates a deal. attrs: name, closeOn (required), amount (minor units),
 -- currency, company { type, id }, ownerId, motion, priority, product, seats,
 -- existingAmount, valuePeriod, pipelineId, stageId, probability, forecast,
 -- nextStep, nextAt, nextKind, flags, source, note and the extra columns by
 -- name. contacts: a list of { type, id, role, primary }.
-create or replace function "better_supabase"."create_deal"(tenant uuid, attrs jsonb, contacts jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_deal" (
+  tenant   uuid,
+  attrs    jsonb,
+  contacts jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_deal uuid;
   v_seq bigint;
@@ -406,18 +521,24 @@ begin
       'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_deal);
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_deal"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_deal"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_deal"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Applies a batch of { dealId, field, value } changes, each on its own:
 -- a change that fails is rejected with its reason and the others stay.
 -- Returns { accepted: [{ dealId, field }], rejected: [{ dealId, field, hint, reason }] }.
-create or replace function "better_supabase"."update_deals"(changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_deals" (
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_change jsonb;
   v_deal uuid;
@@ -621,17 +742,23 @@ begin
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_deals"(jsonb) from public, anon;
+
 grant execute on function "better_supabase"."update_deals"(jsonb) to authenticated, service_role;
 
 -- Closes a deal as won or lost: it moves to the first success or failure
 -- stage of its pipeline, which sets its outcome.
-create or replace function "better_supabase"."close_deal"(deal uuid, outcome text, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_deal" (
+  deal    uuid,
+  outcome text,
+  reason  text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."deals";
   v_stage uuid;
@@ -664,20 +791,27 @@ begin
       'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = close_deal.deal);
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_deal"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."close_deal"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."close_deal"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Moves a deal to its pipeline's first success stage with no permission
 -- check, for the signed-in decision of a customer's own acceptance: the
 -- signatures and quotes modules call it once the customer consented. Only
 -- functions of this schema can call it. Returns null for an unknown deal
 -- and the unchanged deal when it is already won.
-create or replace function "better_supabase"."mark_deal_won"(deal uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."mark_deal_won" (
+  deal   uuid,
+  reason text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."deals";
   v_stage uuid;
@@ -706,15 +840,21 @@ begin
       'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."mark_deal_won"(uuid, text)
+  from public, anon, authenticated;
 
 -- Opens a closed deal again in stage, or its pipeline's first open stage.
-create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reopen_deal" (
+  deal  uuid,
+  stage uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."deals";
   v_stage uuid := reopen_deal.stage;
@@ -739,16 +879,21 @@ begin
       'members', coalesce((select jsonb_agg(jsonb_build_object('userId', cm."user_id", 'role', cm."role") order by cm."user_id") from "better_supabase"."deal_members" cm where cm."deal_id" = x."id"), '[]'::jsonb)) from "better_supabase"."deals" x where x."id" = reopen_deal.deal);
 end;
 $$;
+
 revoke execute on function "better_supabase"."reopen_deal"(uuid, uuid) from public, anon;
+
 grant execute on function "better_supabase"."reopen_deal"(uuid, uuid) to authenticated, service_role;
 
 -- Replaces a deal's contacts with a list of { type, id, role, primary }.
-create or replace function "better_supabase"."set_deal_contacts"(deal uuid, contacts jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_deal_contacts" (
+  deal     uuid,
+  contacts jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_deal uuid := set_deal_contacts.deal;
@@ -855,17 +1000,24 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_deal_contacts"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_deal_contacts"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_deal_contacts"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Replaces a deal's team with a list of { userId, role }. Each member
 -- watches the deal.
-create or replace function "better_supabase"."set_deal_members"(deal uuid, members jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_deal_members" (
+  deal    uuid,
+  members jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_deal uuid := set_deal_members.deal;
@@ -898,40 +1050,61 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_deal_members"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_deal_members"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_deal_members"(uuid, jsonb)
+  to authenticated, service_role;
+
 create table "better_supabase"."deal_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid not null references "better_supabase"."deals" ("id") on delete cascade,
+  "id"           uuid           primary key default gen_random_uuid(),
+  "tenant_id"    uuid           not null,
+  "parent_id"    uuid           not null references "better_supabase"."deals" ("id")
+    on delete cascade,
   "product_type" text,
-  "product_id" text,
-  "description" text not null constraint bsb_deal_lines_description_check check (length("description") >= 1 and length("description") <= 2000),
-  "quantity" numeric(18, 4) not null constraint bsb_deal_lines_quantity_check check ("quantity" > 0),
-  "unit_amount" bigint not null,
-  "discount_bps" integer not null default 0 constraint bsb_deal_lines_discount_bps_check check ("discount_bps" >= 0 and "discount_bps" <= 10000),
-  "tax_rate_bps" integer not null default 0 constraint bsb_deal_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
-  "tax_code" text,
-  "position" integer not null,
-  "created_at" timestamptz not null default now(),
+  "product_id"   text,
+  "description"  text           not null constraint bsb_deal_lines_description_check
+    check (length("description") >= 1 and length("description") <= 2000),
+  "quantity"     numeric(18, 4) not null constraint bsb_deal_lines_quantity_check
+    check ("quantity" > 0),
+  "unit_amount"  bigint         not null,
+  "discount_bps" integer        not null default 0 constraint bsb_deal_lines_discount_bps_check
+    check ("discount_bps" >= 0 and "discount_bps" <= 10000),
+  "tax_rate_bps" integer        not null default 0 constraint bsb_deal_lines_tax_rate_bps_check
+    check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 100000),
+  "tax_code"     text,
+  "position"     integer        not null,
+  "created_at"   timestamptz    not null default now(),
   constraint bsb_deal_lines_check check (("product_type" is null) = ("product_id" is null))
 );
+
 create index "deal_lines_parent_idx" on "better_supabase"."deal_lines" ("parent_id", "position");
-alter table "better_supabase"."deal_lines" enable row level security;
+
+alter table "better_supabase"."deal_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."deal_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."deal_lines" to authenticated;
+
 grant all on "better_supabase"."deal_lines" to service_role;
-create policy bsb_deal_lines_read on "better_supabase"."deal_lines" for select to authenticated
-using (exists (select 1 from "better_supabase"."deals" x where x."id" = "parent_id"));
+
+create policy bsb_deal_lines_read on "better_supabase"."deal_lines"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."deals" x where x."id" = "parent_id"));
 
 -- Writes a record's totals from its lines. A record without lines keeps
 -- zero totals.
-create or replace function "better_supabase"."set_deal_lines_recount"(parent uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_deal_lines_recount" (
+  parent uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_list bigint;
   v_discount bigint;
@@ -952,7 +1125,10 @@ begin
   where x."id" = set_deal_lines_recount.parent;
 end;
 $$;
-revoke execute on function "better_supabase"."set_deal_lines_recount"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_deal_lines_recount"(uuid)
+  from public, anon, authenticated;
 
 -- Recounts each record a statement touched once, in id order so concurrent
 -- statements lock the records in the same order. A transition table needs a
@@ -960,11 +1136,11 @@ revoke execute on function "better_supabase"."set_deal_lines_recount"(uuid) from
 -- transition tables are read through execute because plpgsql_check (db lint)
 -- doesn't know them.
 create or replace function better_supabase.bsb_deal_lines_totals()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid;
 begin
@@ -989,27 +1165,40 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.bsb_deal_lines_totals() from public, anon, authenticated;
-create trigger bsb_deal_lines_totals_insert after insert on "better_supabase"."deal_lines"
+
+create trigger bsb_deal_lines_totals_insert
+  after insert on "better_supabase"."deal_lines"
 referencing new table as new_rows
-for each statement execute function better_supabase.bsb_deal_lines_totals();
-create trigger bsb_deal_lines_totals_update after update on "better_supabase"."deal_lines"
+  for each statement
+  execute function better_supabase.bsb_deal_lines_totals();
+
+create trigger bsb_deal_lines_totals_update
+  after update on "better_supabase"."deal_lines"
 referencing old table as old_rows new table as new_rows
-for each statement execute function better_supabase.bsb_deal_lines_totals();
-create trigger bsb_deal_lines_totals_delete after delete on "better_supabase"."deal_lines"
+  for each statement
+  execute function better_supabase.bsb_deal_lines_totals();
+
+create trigger bsb_deal_lines_totals_delete
+  after delete on "better_supabase"."deal_lines"
 referencing old table as old_rows
-for each statement execute function better_supabase.bsb_deal_lines_totals();
+  for each statement
+  execute function better_supabase.bsb_deal_lines_totals();
 
 -- Replaces a record's lines with lines: a list of { description, quantity,
 -- unitAmount (minor units as text), currency, discountBps, taxRateBps,
 -- taxCode, product: { type, id } }. A line's currency must be the record's.
 -- Returns the record's totals as text, with its currency.
-create or replace function "better_supabase"."set_deal_lines"(parent uuid, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_deal_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent uuid := set_deal_lines.parent;
   v_tenant uuid;
@@ -1068,15 +1257,22 @@ begin
     from "better_supabase"."deals" x where x."id" = v_parent);
 end;
 $$;
-revoke execute on function "better_supabase"."set_deal_lines"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_deal_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_deal"(deal uuid, archived boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."set_deal_lines"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_deal_lines"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_deal" (
+  deal     uuid,
+  archived boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."deals";
   v_was timestamptz;
@@ -1101,18 +1297,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_deal"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_deal"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_deal"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Purges a deal: the hard delete of a record that has an archive. Needs
 -- deals.purge (deals.manage unless the app names a purge key), or the deal's
 -- owner. Records deal.purged.
-create or replace function "better_supabase"."purge_deal"(deal uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_deal" (
+  deal uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."deals";
 begin
@@ -1130,7 +1332,9 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_deal"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_deal"(uuid) to authenticated, service_role;
 
 -- The forecast call for one currency between since and until: won deals
@@ -1138,13 +1342,21 @@ grant execute on function "better_supabase"."purge_deal"(uuid) to authenticated,
 -- (notCalled for none), later for open deals closing after it, and each
 -- owner's split. target is the period goal in minor units; attainment is
 -- won plus commit over it. Runs as the caller, so it sums what they see.
-create or replace function "better_supabase"."deal_forecast"(tenant uuid, pipeline uuid, since date, until date, currency text, target bigint, owner uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deal_forecast" (
+  tenant   uuid,
+  pipeline uuid,
+  since    date,
+  until    date,
+  currency text,
+  target   bigint,
+  owner    uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with scoped as (
     select * from "better_supabase"."deals" x
     where x."tenant_id" = deal_forecast.tenant
@@ -1190,19 +1402,27 @@ as $$
     'owners', owners.list)
   from totals, owners;
 $$;
-revoke execute on function "better_supabase"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid) from public, anon;
-grant execute on function "better_supabase"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid)
+  to authenticated, service_role;
 
 -- The open deals of a pipeline the caller can see, with the checks a
 -- forecast review runs: days in stage and rotting, a slipped close date,
 -- no next step, and an overdue next step.
-create or replace function "better_supabase"."deal_health"(pipeline uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deal_health" (
+  pipeline uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object(
     'dealId', x."id", 'identifier', x."identifier", 'name', x."name",
@@ -1218,19 +1438,26 @@ begin
   where x."pipeline_id" = deal_health.pipeline and x."outcome" = 'open' and x."archived_at" is null);
 end;
 $$;
+
 revoke execute on function "better_supabase"."deal_health"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."deal_health"(uuid) to authenticated, service_role;
 
 -- The open and closed deals that name a record as their company or as one of
 -- their contacts, newest first (ADR 0822). It runs as the caller, so the
 -- deals the caller can't read stay out, as on the table.
-create or replace function "better_supabase"."list_deals_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_deals_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.item order by z.created desc, z.id desc), '[]'::jsonb)
   from (
     select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -1246,8 +1473,14 @@ as $$
     limit least(greatest(coalesce(list_deals_for_subject.page_size, 50), 1), 200)
   ) z;
 $$;
-revoke execute on function "better_supabase"."list_deals_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_deals_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_deals_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
 
 -- The organization's open and closed deals as a keyset page, newest first
 -- (ADR 1077). It runs as the caller, so the deals the caller can't read stay
@@ -1257,13 +1490,16 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_deals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_deals.filters, '{}'::jsonb);
@@ -1828,18 +2064,22 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_deals"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_deals"(uuid, jsonb) to authenticated, service_role;
 
 -- One deal by id, or a not-found error when it is missing or the caller can't
 -- read it.
-create or replace function "better_supabase"."get_deal"(deal uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_deal" (
+  deal uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
 begin
@@ -1852,20 +2092,24 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_deal"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_deal"(uuid) to authenticated, service_role;
 
 -- A pipeline's board in one call: every stage with its deals ordered by
 -- rank, the count and the total per currency, and the forecast weighted by
 -- the deal's probability (or its stage's). Runs as the caller, so it holds
 -- the deals they can see.
-create or replace function "better_supabase"."deal_board"(pipeline uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deal_board" (
+  pipeline uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return (with cards as (
     select x."stage_id" as stage_id,
@@ -1911,7 +2155,9 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."deal_board"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."deal_board"(uuid) to authenticated, service_role;
 
 -- item.data is { name, closeOn?, amount? (minor units), currency?, status?
@@ -1920,12 +2166,16 @@ grant execute on function "better_supabase"."deal_board"(uuid) to authenticated,
 -- stageId?, companyId?, personId? }, and the pipeline, stage, company and
 -- person refs name imported records. closeOn defaults to the close date, then
 -- today, with the warning IMPORT_CLOSE_DATE_DEFAULT.
-create or replace function "better_supabase"."import_deal"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_deal" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_deal.item ->> 'tenant')::uuid;
   v_data jsonb := import_deal.item -> 'data';
@@ -2180,288 +2430,527 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', (select x."updated_at" from "better_supabase"."deals" x where x."id" = v_id), 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_deal"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_deal"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."deal_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deal_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."deals" x
   where x."id" = better_supabase.try_column_type(deal_updated_at.subject_id, (null::"better_supabase"."deals")."id")
 $$;
-revoke execute on function "better_supabase"."deal_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deal_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."deal_updated_at"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."deals" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."deals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."deals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."deals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."deals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."deals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."deals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."deals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."deal_contacts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."deal_contacts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."deals" x where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
-    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read')))
-    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
-    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read')))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
-    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read')))
-    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read')))
-    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read')))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
-    when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    when 'task' then exists (select 1 from "public"."tasks" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
-    else coalesce("better_supabase"."can_subject"("better_supabase"."deal_contacts"."contact_type", "better_supabase"."deal_contacts"."contact_id", 'read'), false)
+    or (exists (select 1 from "better_supabase"."deals" x
+      where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
+    when 'deal' then exists (select 1 from "better_supabase"."deals" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('deals.read')))
+    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('ledger.read')))
+    when 'product' then exists (select 1 from "better_supabase"."products" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'order' then exists (select 1 from "better_supabase"."orders" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('orders.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'case' then exists (select 1 from "better_supabase"."cases" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('cases.read')))
+    when 'form' then exists (select 1 from "better_supabase"."forms" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('forms.read')))
+    when 'document' then exists (select 1 from "better_supabase"."documents" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id") and
+      "better_supabase"."deal_contacts"."tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('documents.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id") and
+      ("better_supabase"."deal_contacts"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('customers.read'))) or
+      "better_supabase"."is_subject_member"('customer',
+      "better_supabase"."deal_contacts"."contact_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" =
+      "better_supabase"."deal_contacts"."tenant_id" and
+      (("better_supabase"."deal_contacts"."tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('drive.read'))) and
+      coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or
+      "better_supabase"."is_subject_member"('drive_node',
+      "better_supabase"."deal_contacts"."contact_id")))
+    when 'organization' then exists (select 1 from "public"."organizations" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" =
+      "better_supabase"."deal_contacts"."tenant_id")
+    when 'change_request' then exists (select 1 from "public"."change_requests" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    when 'project' then exists (select 1 from "public"."projects" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    when 'task' then exists (select 1 from "public"."tasks" s
+      where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id"
+      = "better_supabase"."deal_contacts"."tenant_id")
+    else
+      coalesce("better_supabase"."can_subject"("better_supabase"."deal_contacts"."contact_type",
+      "better_supabase"."deal_contacts"."contact_id", 'read'), false)
   end)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."deal_contacts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."deal_contacts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."deal_contacts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."deal_contacts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."deal_contacts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."deal_contacts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."deal_members" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."deal_members"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('deals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."deal_members" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."deal_members"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."deal_members" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."deal_members"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."deal_members" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."deal_members"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."deal_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."deal_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."deals" x where x."id" = "parent_id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."deal_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."deal_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."deal_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."deal_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("tenant_id");
+
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
+
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."deals"
+create trigger bsb_updated_at
+  before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_deal_index"
   after insert or delete on "better_supabase"."deals"
-  for each row execute function "better_supabase"."search_index_row"('deal', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('deal', 'id');
+
 create trigger "bsb_search_deal_index_u"
-  after update of "id", "tenant_id", "name", "identifier", "note", "archived_at" on "better_supabase"."deals"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."identifier" is distinct from new."identifier" or old."note" is distinct from new."note" or old."archived_at" is distinct from new."archived_at")
+  after update of "id",
+    "tenant_id", "name", "identifier", "note", "archived_at" on "better_supabase"."deals"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."identifier" is distinct from new."identifier" or
+    old."note" is distinct from new."note" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('deal', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.deals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deal","event_prefix":"deal","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.deals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deal","event_prefix":"deal","archive_column":"archived_at"}');
 
 -- blocks.deals.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_deal"(tenant uuid, attrs jsonb, contacts jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_deal"($1, $2, $3) $$;
+create or replace function "api"."create_deal" (
+  tenant   uuid,
+  attrs    jsonb,
+  contacts jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_deal"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_deal"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."create_deal"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_deals"(changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_deals"($1) $$;
+create or replace function "api"."update_deals" (
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_deals"($1) $$;
+
 revoke execute on function "api"."update_deals"(jsonb) from public, anon;
+
 grant execute on function "api"."update_deals"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."close_deal"(deal uuid, outcome text, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_deal"($1, $2, $3) $$;
+create or replace function "api"."close_deal" (
+  deal    uuid,
+  outcome text,
+  reason  text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_deal"($1, $2, $3) $$;
+
 revoke execute on function "api"."close_deal"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."close_deal"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."reopen_deal"(deal uuid, stage uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reopen_deal"($1, $2) $$;
+create or replace function "api"."reopen_deal" (
+  deal  uuid,
+  stage uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reopen_deal"($1, $2) $$;
+
 revoke execute on function "api"."reopen_deal"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."reopen_deal"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."set_deal_contacts"(deal uuid, contacts jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_deal_contacts"($1, $2) $$;
+create or replace function "api"."set_deal_contacts" (
+  deal     uuid,
+  contacts jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_deal_contacts"($1, $2) $$;
+
 revoke execute on function "api"."set_deal_contacts"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_deal_contacts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_deal_members"(deal uuid, members jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_deal_members"($1, $2) $$;
+create or replace function "api"."set_deal_members" (
+  deal    uuid,
+  members jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_deal_members"($1, $2) $$;
+
 revoke execute on function "api"."set_deal_members"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_deal_members"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_deal_lines"(parent uuid, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_deal_lines"($1, $2) $$;
+create or replace function "api"."set_deal_lines" (
+  parent uuid,
+  lines  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_deal_lines"($1, $2) $$;
+
 revoke execute on function "api"."set_deal_lines"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."set_deal_lines"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_deal"(deal uuid, archived boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_deal"($1, $2) $$;
+create or replace function "api"."archive_deal" (
+  deal     uuid,
+  archived boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_deal"($1, $2) $$;
+
 revoke execute on function "api"."archive_deal"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_deal"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."purge_deal"(deal uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_deal"($1) $$;
+create or replace function "api"."purge_deal" (
+  deal uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_deal"($1) $$;
+
 revoke execute on function "api"."purge_deal"(uuid) from public, anon;
+
 grant execute on function "api"."purge_deal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."deal_forecast"(tenant uuid, pipeline uuid, since date, until date, currency text, target bigint, owner uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deal_forecast"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid) from public, anon;
-grant execute on function "api"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid) to authenticated, service_role;
+create or replace function "api"."deal_forecast" (
+  tenant   uuid,
+  pipeline uuid,
+  since    date,
+  until    date,
+  currency text,
+  target   bigint,
+  owner    uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deal_forecast"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."deal_health"(pipeline uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deal_health"($1) $$;
+revoke execute
+  on function "api"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."deal_forecast"(uuid, uuid, date, date, text, bigint, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."deal_health" (
+  pipeline uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deal_health"($1) $$;
+
 revoke execute on function "api"."deal_health"(uuid) from public, anon;
+
 grant execute on function "api"."deal_health"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_deals_for_subject"(tenant uuid, subject_type text, subject_id text, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_deals_for_subject"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_deals_for_subject"(uuid, text, text, integer) from public, anon;
-grant execute on function "api"."list_deals_for_subject"(uuid, text, text, integer) to authenticated, service_role;
+create or replace function "api"."list_deals_for_subject" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  page_size    integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_deals_for_subject"($1, $2, $3, $4) $$;
 
-create or replace function "api"."page_deals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_deals"($1, $2) $$;
+revoke execute
+  on function "api"."list_deals_for_subject"(uuid, text, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_deals_for_subject"(uuid, text, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_deals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_deals"($1, $2) $$;
+
 revoke execute on function "api"."page_deals"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_deals"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_deal"(deal uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_deal"($1) $$;
+create or replace function "api"."get_deal" (
+  deal uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_deal"($1) $$;
+
 revoke execute on function "api"."get_deal"(uuid) from public, anon;
+
 grant execute on function "api"."get_deal"(uuid) to authenticated, service_role;
 
-create or replace function "api"."deal_board"(pipeline uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deal_board"($1) $$;
+create or replace function "api"."deal_board" (
+  pipeline uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deal_board"($1) $$;
+
 revoke execute on function "api"."deal_board"(uuid) from public, anon;
+
 grant execute on function "api"."deal_board"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_deal"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_deal"($1, $2, $3) $$;
+create or replace function "api"."import_deal" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_deal"($1, $2, $3) $$;
+
 revoke execute on function "api"."import_deal"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."import_deal"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."deal_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deal_updated_at"($1) $$;
+create or replace function "api"."deal_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deal_updated_at"($1) $$;
+
 revoke execute on function "api"."deal_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."deal_updated_at"(text) to service_role;

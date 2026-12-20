@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:d297f5b9da0abf532032700f12523a633c223376d53bc161a304e970202f2ebc
+-- @bsb-hash sha256:17236bc27fc3cd684d72f9f7fbd10517668c31b6556e2ee47dfeeba550417927
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,17 +11,23 @@ create extension if not exists pgcrypto with schema extensions;
 -- at most one draft that the editor saves, at most one published version
 -- that runs start from, and archived ones.
 create table "better_supabase"."workflow_definitions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "slug" text not null constraint bsb_workflow_definitions_slug_check check ("slug" ~ '^[a-z0-9][a-z0-9-]{0,99}$'),
-  "name" text not null constraint bsb_workflow_definitions_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_workflow_definitions_description_check check (length("description") <= 2000),
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid,
+  "slug"        text        not null constraint bsb_workflow_definitions_slug_check
+    check ("slug" ~ '^[a-z0-9][a-z0-9-]{0,99}$'),
+  "name"        text        not null constraint bsb_workflow_definitions_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_workflow_definitions_description_check
+    check (length("description") <= 2000),
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   constraint workflow_definitions_tenant_slug_key unique nulls not distinct ("tenant_id", "slug")
 );
-create index workflow_definitions_created_by_idx on "better_supabase"."workflow_definitions" ("created_by");
+
+create index workflow_definitions_created_by_idx
+  on "better_supabase"."workflow_definitions" ("created_by");
+
 -- subject_types: the record types a run of the definition may belong to.
 -- scope: a system definition has no tenant, every member with
 -- workflow.read reads it, only the service role saves and publishes it, and
@@ -29,102 +35,193 @@ create index workflow_definitions_created_by_idx on "better_supabase"."workflow_
 -- forked_from: the definition and version a fork copied.
 -- restricted: running or editing it also needs a workflow_definition_grants
 -- row (or workflow.admin).
-alter table "better_supabase"."workflow_definitions" add column "subject_types" text[] not null default '{}';
-alter table "better_supabase"."workflow_definitions" add column "scope" text not null default 'tenant'
+alter table "better_supabase"."workflow_definitions"
+  add column "subject_types" text[] not null default '{}';
+
+alter table "better_supabase"."workflow_definitions"
+  add column "scope" text not null default 'tenant'
   constraint bsb_workflow_definitions_scope_check check ("scope" in ('tenant', 'system'));
-alter table "better_supabase"."workflow_definitions" add column "forked_from" uuid references "better_supabase"."workflow_definitions" ("id") on delete set null;
-alter table "better_supabase"."workflow_definitions" add column "forked_from_version" integer constraint bsb_workflow_definitions_forked_from_version_check check ("forked_from_version" > 0);
-alter table "better_supabase"."workflow_definitions" add column "restricted" boolean not null default false;
-alter table "better_supabase"."workflow_definitions" add column "purpose" text not null default 'automation'
+
+alter table "better_supabase"."workflow_definitions"
+  add column "forked_from" uuid references "better_supabase"."workflow_definitions" ("id") on delete
+    set null;
+
+alter table "better_supabase"."workflow_definitions"
+  add column "forked_from_version" integer
+    constraint bsb_workflow_definitions_forked_from_version_check check ("forked_from_version" > 0);
+
+alter table "better_supabase"."workflow_definitions"
+  add column "restricted" boolean not null default false;
+
+alter table "better_supabase"."workflow_definitions"
+  add column "purpose" text not null default 'automation'
   constraint bsb_workflow_definitions_purpose_check check ("purpose" in ('automation', 'lifecycle'));
-alter table "better_supabase"."workflow_definitions" add column "is_default" boolean not null default false;
-alter table "better_supabase"."workflow_definitions" add constraint bsb_workflow_definitions_system_check
+
+alter table "better_supabase"."workflow_definitions"
+  add column "is_default" boolean not null default false;
+
+alter table "better_supabase"."workflow_definitions"
+  add constraint bsb_workflow_definitions_system_check
   check ("scope" = 'tenant' or "tenant_id" is null);
-alter table "better_supabase"."workflow_definitions" add constraint bsb_workflow_definitions_subject_types_check
+
+alter table "better_supabase"."workflow_definitions"
+  add constraint bsb_workflow_definitions_subject_types_check
   check (cardinality("subject_types") <= 50 and array_position("subject_types", null) is null);
-create index workflow_definitions_forked_from_idx on "better_supabase"."workflow_definitions" ("forked_from") where "forked_from" is not null;
-alter table "better_supabase"."workflow_definitions" enable row level security;
+
+create index workflow_definitions_forked_from_idx
+  on "better_supabase"."workflow_definitions" ("forked_from")
+  where "forked_from" is not null;
+
+alter table "better_supabase"."workflow_definitions"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_definitions" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_definitions" to authenticated;
+
 grant all on "better_supabase"."workflow_definitions" to service_role;
+
 create policy bsb_workflow_definitions_read on "better_supabase"."workflow_definitions"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or
+    ("scope" = 'system' and exists (select
+    better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- The tenants that opted out of a definition, usually a system one: its
 -- triggers and starts skip them (WORKFLOW_OPTED_OUT).
 create table "better_supabase"."workflow_opt_outs" (
-  "tenant_id" uuid not null,
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"     uuid        not null,
+  "definition_id" uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "created_by"    uuid        references auth.users (id) on delete set null,
+  "created_at"    timestamptz not null default now(),
   primary key ("tenant_id", "definition_id")
 );
-create index workflow_opt_outs_definition_idx on "better_supabase"."workflow_opt_outs" ("definition_id");
-create index workflow_opt_outs_created_by_idx on "better_supabase"."workflow_opt_outs" ("created_by");
-alter table "better_supabase"."workflow_opt_outs" enable row level security;
+
+create index workflow_opt_outs_definition_idx
+  on "better_supabase"."workflow_opt_outs" ("definition_id");
+
+create index workflow_opt_outs_created_by_idx
+  on "better_supabase"."workflow_opt_outs" ("created_by");
+
+alter table "better_supabase"."workflow_opt_outs"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_opt_outs" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_opt_outs" to authenticated;
+
 grant all on "better_supabase"."workflow_opt_outs" to service_role;
+
 create policy bsb_workflow_opt_outs_read on "better_supabase"."workflow_opt_outs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- Who may run or edit a restricted definition: a user, a team or an
 -- organization role. An edit grant also runs it.
 create table "better_supabase"."workflow_definition_grants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "principal_kind" text not null constraint bsb_workflow_definition_grants_principal_kind_check check ("principal_kind" in ('user', 'team', 'role')),
-  "principal_id" text not null constraint bsb_workflow_definition_grants_principal_id_check check (length("principal_id") >= 1 and length("principal_id") <= 200),
-  "action" text not null constraint bsb_workflow_definition_grants_action_check check ("action" in ('run', 'edit')),
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  constraint workflow_definition_grants_key unique ("definition_id", "principal_kind", "principal_id", "action")
+  "id"             uuid        primary key default gen_random_uuid(),
+  "definition_id"  uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "principal_kind" text        not null
+    constraint bsb_workflow_definition_grants_principal_kind_check
+    check ("principal_kind" in ('user', 'team', 'role')),
+  "principal_id"   text        not null constraint bsb_workflow_definition_grants_principal_id_check
+    check (length("principal_id") >= 1 and length("principal_id") <= 200),
+  "action"         text        not null constraint bsb_workflow_definition_grants_action_check
+    check ("action" in ('run', 'edit')),
+  "created_by"     uuid        references auth.users (id) on delete set null,
+  "created_at"     timestamptz not null default now(),
+  constraint workflow_definition_grants_key unique
+    ("definition_id", "principal_kind", "principal_id", "action")
 );
-create index workflow_definition_grants_principal_idx on "better_supabase"."workflow_definition_grants" ("principal_kind", "principal_id");
-create index workflow_definition_grants_created_by_idx on "better_supabase"."workflow_definition_grants" ("created_by");
-alter table "better_supabase"."workflow_definition_grants" enable row level security;
+
+create index workflow_definition_grants_principal_idx
+  on "better_supabase"."workflow_definition_grants" ("principal_kind", "principal_id");
+
+create index workflow_definition_grants_created_by_idx
+  on "better_supabase"."workflow_definition_grants" ("created_by");
+
+alter table "better_supabase"."workflow_definition_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_definition_grants" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_definition_grants" to authenticated;
+
 grant all on "better_supabase"."workflow_definition_grants" to service_role;
+
 create policy bsb_workflow_definition_grants_read on "better_supabase"."workflow_definition_grants"
-  for select to authenticated
+  for select
+  to authenticated
   using ("definition_id" in (select x."id" from "better_supabase"."workflow_definitions" x));
 
 create table "better_supabase"."workflow_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "version" integer not null constraint bsb_workflow_versions_version_check check ("version" > 0),
-  "graph" jsonb not null default '{"nodes": [], "edges": []}'::jsonb,
-  "compiled" jsonb,
-  "status" text not null default 'draft' constraint bsb_workflow_versions_status_check check ("status" in ('draft', 'published', 'archived')),
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  "published_at" timestamptz,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "definition_id" uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "version"       integer     not null constraint bsb_workflow_versions_version_check
+    check ("version" > 0),
+  "graph"         jsonb       not null default '{"nodes": [], "edges": []}'::jsonb,
+  "compiled"      jsonb,
+  "status"        text        not null default 'draft' constraint bsb_workflow_versions_status_check
+    check ("status" in ('draft', 'published', 'archived')),
+  "created_by"    uuid        references auth.users (id) on delete set null,
+  "created_at"    timestamptz not null default now(),
+  "published_at"  timestamptz,
   constraint workflow_versions_definition_version_key unique ("definition_id", "version")
 );
+
 -- Who published a version and with which rights: its steps run as that
 -- user, narrowed to permissions, or as the app's service principal when an
 -- organization owns it (published by the service role). A deleted user
 -- leaves published_by null with owner_kind 'user', so the steps fail.
-alter table "better_supabase"."workflow_versions" add column "published_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."workflow_versions" add column "owner_kind" text constraint bsb_workflow_versions_owner_kind_check check ("owner_kind" in ('user', 'organization'));
-alter table "better_supabase"."workflow_versions" add column "permissions" text[] not null default '{}';
+alter table "better_supabase"."workflow_versions"
+  add column "published_by" uuid references auth.users (id) on delete set null;
+
+alter table "better_supabase"."workflow_versions"
+  add column "owner_kind" text constraint bsb_workflow_versions_owner_kind_check
+    check ("owner_kind" in ('user', 'organization'));
+
+alter table "better_supabase"."workflow_versions"
+  add column "permissions" text[] not null default '{}';
+
 -- input_schema: the JSON Schema of the input a run of the version takes, as
 -- the editor saved it; callers such as template attachments check against it.
-alter table "better_supabase"."workflow_versions" add column "input_schema" jsonb
-  constraint bsb_workflow_versions_input_schema_check check ("input_schema" is null or jsonb_typeof("input_schema") = 'object');
-create index workflow_versions_published_by_idx on "better_supabase"."workflow_versions" ("published_by");
-create unique index workflow_versions_one_draft_idx on "better_supabase"."workflow_versions" ("definition_id") where "status" = 'draft';
-create unique index workflow_versions_one_published_idx on "better_supabase"."workflow_versions" ("definition_id") where "status" = 'published';
-create index workflow_versions_created_by_idx on "better_supabase"."workflow_versions" ("created_by");
-alter table "better_supabase"."workflow_versions" enable row level security;
+alter table "better_supabase"."workflow_versions"
+  add column "input_schema" jsonb
+  constraint bsb_workflow_versions_input_schema_check
+    check ("input_schema" is null or jsonb_typeof("input_schema") = 'object');
+
+create index workflow_versions_published_by_idx
+  on "better_supabase"."workflow_versions" ("published_by");
+
+create unique index workflow_versions_one_draft_idx
+  on "better_supabase"."workflow_versions" ("definition_id")
+  where "status" = 'draft';
+
+create unique index workflow_versions_one_published_idx
+  on "better_supabase"."workflow_versions" ("definition_id")
+  where "status" = 'published';
+
+create index workflow_versions_created_by_idx
+  on "better_supabase"."workflow_versions" ("created_by");
+
+alter table "better_supabase"."workflow_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_versions" to authenticated;
+
 grant all on "better_supabase"."workflow_versions" to service_role;
+
 create policy bsb_workflow_versions_read on "better_supabase"."workflow_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("definition_id" in (select x."id" from "better_supabase"."workflow_definitions" x));
 
 -- How runs of a definition start. A webhook trigger's token is stored as its
@@ -132,158 +229,241 @@ create policy bsb_workflow_versions_read on "better_supabase"."workflow_versions
 -- schedule, form and chat triggers keep their settings
 -- in config for the app to bind.
 create table "better_supabase"."workflow_triggers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "kind" text not null constraint bsb_workflow_triggers_kind_check check ("kind" in ('manual', 'webhook', 'schedule', 'form', 'chat', 'event')),
-  "config" jsonb not null default '{}'::jsonb,
-  "enabled" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "definition_id" uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "kind"          text        not null constraint bsb_workflow_triggers_kind_check
+    check ("kind" in ('manual', 'webhook', 'schedule', 'form', 'chat', 'event')),
+  "config"        jsonb       not null default '{}'::jsonb,
+  "enabled"       boolean     not null default true,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now()
 );
-create index workflow_triggers_definition_idx on "better_supabase"."workflow_triggers" ("definition_id");
-create index workflow_triggers_event_type_idx on "better_supabase"."workflow_triggers" (("config" ->> 'type'))
+
+create index workflow_triggers_definition_idx
+  on "better_supabase"."workflow_triggers" ("definition_id");
+
+create index workflow_triggers_event_type_idx
+  on "better_supabase"."workflow_triggers" (("config" ->> 'type'))
   where "kind" = 'event' and "enabled";
-alter table "better_supabase"."workflow_triggers" enable row level security;
+
+alter table "better_supabase"."workflow_triggers"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_triggers" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_triggers" to authenticated;
+
 grant all on "better_supabase"."workflow_triggers" to service_role;
+
 create policy bsb_workflow_triggers_read on "better_supabase"."workflow_triggers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("definition_id" in (select x."id" from "better_supabase"."workflow_definitions" x));
 
 create table "better_supabase"."workflow_webhook_tokens" (
-  "token_hash" bytea primary key,
-  "trigger_id" uuid not null unique references "better_supabase"."workflow_triggers" ("id") on delete cascade,
+  "token_hash" bytea       primary key,
+  "trigger_id" uuid        not null unique references "better_supabase"."workflow_triggers" ("id")
+    on delete cascade,
   "created_at" timestamptz not null default now()
 );
-alter table "better_supabase"."workflow_webhook_tokens" enable row level security;
+
+alter table "better_supabase"."workflow_webhook_tokens"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_webhook_tokens" from public, anon, authenticated;
+
 grant all on "better_supabase"."workflow_webhook_tokens" to service_role;
 
 -- Credentials the steps of a tenant's workflows use. A row names the secret
 -- with a credential_ref that a CredentialProvider resolves; it never holds
 -- the secret, so graphs and run state never see a token.
 create table "better_supabase"."workflow_credentials" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "kind" text not null constraint bsb_workflow_credentials_kind_check check (length("kind") >= 1 and length("kind") <= 100),
-  "name" text not null constraint bsb_workflow_credentials_name_check check (length("name") >= 1 and length("name") <= 200),
-  "credential_ref" jsonb not null constraint bsb_workflow_credentials_credential_ref_check check (jsonb_typeof("credential_ref" -> 'provider') = 'string'),
-  "scopes" text[] not null default '{}',
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid,
+  "kind"           text        not null constraint bsb_workflow_credentials_kind_check
+    check (length("kind") >= 1 and length("kind") <= 100),
+  "name"           text        not null constraint bsb_workflow_credentials_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "credential_ref" jsonb       not null constraint bsb_workflow_credentials_credential_ref_check
+    check (jsonb_typeof("credential_ref" -> 'provider') = 'string'),
+  "scopes"         text[]      not null default '{}',
+  "created_by"     uuid        references auth.users (id) on delete set null,
+  "created_at"     timestamptz not null default now(),
   constraint workflow_credentials_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
-create index workflow_credentials_created_by_idx on "better_supabase"."workflow_credentials" ("created_by");
-alter table "better_supabase"."workflow_credentials" enable row level security;
+
+create index workflow_credentials_created_by_idx
+  on "better_supabase"."workflow_credentials" ("created_by");
+
+alter table "better_supabase"."workflow_credentials"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_credentials" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_credentials" to authenticated;
+
 grant all on "better_supabase"."workflow_credentials" to service_role;
+
 create policy bsb_workflow_credentials_read on "better_supabase"."workflow_credentials"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- The steps the deployment provides, synced from code: the palette of the
 -- builder and the names a published graph may use.
 create table "better_supabase"."workflow_step_templates" (
-  "name" text primary key constraint bsb_workflow_step_templates_name_check check ("name" ~ '^[A-Za-z][A-Za-z0-9_.-]{0,99}$'),
-  "title" text not null constraint bsb_workflow_step_templates_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text,
-  "input_schema" jsonb not null default '{}'::jsonb,
-  "output_schema" jsonb not null default '{}'::jsonb,
+  "name"            text        primary key constraint bsb_workflow_step_templates_name_check
+    check ("name" ~ '^[A-Za-z][A-Za-z0-9_.-]{0,99}$'),
+  "title"           text        not null constraint bsb_workflow_step_templates_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"     text,
+  "input_schema"    jsonb       not null default '{}'::jsonb,
+  "output_schema"   jsonb       not null default '{}'::jsonb,
   "credential_kind" text,
-  "updated_at" timestamptz not null default now()
+  "updated_at"      timestamptz not null default now()
 );
-alter table "better_supabase"."workflow_step_templates" add column "operation" text
-  constraint bsb_workflow_step_templates_operation_check check (length("operation") >= 1 and length("operation") <= 200);
-alter table "better_supabase"."workflow_step_templates" enable row level security;
+
+alter table "better_supabase"."workflow_step_templates"
+  add column "operation" text
+  constraint bsb_workflow_step_templates_operation_check
+    check (length("operation") >= 1 and length("operation") <= 200);
+
+alter table "better_supabase"."workflow_step_templates"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_step_templates" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_step_templates" to authenticated;
+
 grant all on "better_supabase"."workflow_step_templates" to service_role;
+
 create policy bsb_workflow_step_templates_read on "better_supabase"."workflow_step_templates"
-  for select to authenticated
+  for select
+  to authenticated
   using (true);
 
 -- The app's own node kinds (defineNodeKind), synced from code. branches:
 -- whether the kind's edges take a true or false branch.
 create table "better_supabase"."workflow_node_kinds" (
-  "kind" text primary key constraint bsb_workflow_node_kinds_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,62}$' and "kind" not in ('trigger', 'step', 'sleep', 'approval', 'condition')),
-  "title" text not null constraint bsb_workflow_node_kinds_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text,
-  "branches" boolean not null default false,
-  "config_schema" jsonb not null default '{}'::jsonb,
-  "updated_at" timestamptz not null default now()
+  "kind"          text        primary key constraint bsb_workflow_node_kinds_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_.-]{0,62}$' and "kind"
+    not in ('trigger', 'step', 'sleep', 'approval', 'condition')),
+  "title"         text        not null constraint bsb_workflow_node_kinds_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"   text,
+  "branches"      boolean     not null default false,
+  "config_schema" jsonb       not null default '{}'::jsonb,
+  "updated_at"    timestamptz not null default now()
 );
-alter table "better_supabase"."workflow_node_kinds" enable row level security;
+
+alter table "better_supabase"."workflow_node_kinds"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_node_kinds" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_node_kinds" to authenticated;
+
 grant all on "better_supabase"."workflow_node_kinds" to service_role;
+
 create policy bsb_workflow_node_kinds_read on "better_supabase"."workflow_node_kinds"
-  for select to authenticated
+  for select
+  to authenticated
   using (true);
 
 -- The status of each node of a run, by node id, written by the engine.
 create table "better_supabase"."workflow_node_runs" (
-  "run_id" uuid not null references "better_supabase"."workflow_runs" ("id") on delete cascade,
-  "node_id" text not null constraint bsb_workflow_node_runs_node_id_check check (length("node_id") >= 1 and length("node_id") <= 100),
-  "status" text not null constraint bsb_workflow_node_runs_status_check check ("status" in ('running', 'waiting', 'completed', 'failed', 'skipped')),
-  "attempts" integer not null default 0,
-  "input" jsonb,
-  "output" jsonb,
-  "error" text,
+  "run_id"     uuid        not null references "better_supabase"."workflow_runs" ("id")
+    on delete cascade,
+  "node_id"    text        not null constraint bsb_workflow_node_runs_node_id_check
+    check (length("node_id") >= 1 and length("node_id") <= 100),
+  "status"     text        not null constraint bsb_workflow_node_runs_status_check
+    check ("status" in ('running', 'waiting', 'completed', 'failed', 'skipped')),
+  "attempts"   integer     not null default 0,
+  "input"      jsonb,
+  "output"     jsonb,
+  "error"      text,
   "started_at" timestamptz,
-  "ended_at" timestamptz,
+  "ended_at"   timestamptz,
   primary key ("run_id", "node_id")
 );
-alter table "better_supabase"."workflow_node_runs" enable row level security;
+
+alter table "better_supabase"."workflow_node_runs"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_node_runs" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_node_runs" to authenticated;
+
 grant all on "better_supabase"."workflow_node_runs" to service_role;
+
 create policy bsb_workflow_node_runs_read on "better_supabase"."workflow_node_runs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("run_id" in (select x."id" from "better_supabase"."workflow_runs" x));
 
 -- Alerts on a definition's runs: failed fires when a run fails, slow when a
 -- run is still unfinished after threshold (check_workflow_alerts). Each
 -- fires once per run and writes a workflow_alert.triggered outbox event.
 create table "better_supabase"."workflow_alerts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "definition_id" uuid not null references "better_supabase"."workflow_definitions" ("id") on delete cascade,
-  "on_event" text not null constraint bsb_workflow_alerts_on_event_check check ("on_event" in ('failed', 'slow')),
-  "threshold" interval,
-  "channel" jsonb not null default '{}'::jsonb,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_workflow_alerts_threshold_check check ("on_event" <> 'slow' or "threshold" > interval '0')
+  "id"            uuid        primary key default gen_random_uuid(),
+  "definition_id" uuid        not null references "better_supabase"."workflow_definitions" ("id")
+    on delete cascade,
+  "on_event"      text        not null constraint bsb_workflow_alerts_on_event_check
+    check ("on_event" in ('failed', 'slow')),
+  "threshold"     interval,
+  "channel"       jsonb       not null default '{}'::jsonb,
+  "created_by"    uuid        references auth.users (id) on delete set null,
+  "created_at"    timestamptz not null default now(),
+  constraint bsb_workflow_alerts_threshold_check
+    check ("on_event" <> 'slow' or "threshold" > interval '0')
 );
+
 create index workflow_alerts_definition_idx on "better_supabase"."workflow_alerts" ("definition_id");
+
 create index workflow_alerts_created_by_idx on "better_supabase"."workflow_alerts" ("created_by");
-alter table "better_supabase"."workflow_alerts" enable row level security;
+
+alter table "better_supabase"."workflow_alerts"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_alerts" from public, anon, authenticated;
+
 grant select on "better_supabase"."workflow_alerts" to authenticated;
+
 grant all on "better_supabase"."workflow_alerts" to service_role;
+
 create policy bsb_workflow_alerts_read on "better_supabase"."workflow_alerts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("definition_id" in (select x."id" from "better_supabase"."workflow_definitions" x));
 
 create table "better_supabase"."workflow_alert_fires" (
-  "alert_id" uuid not null references "better_supabase"."workflow_alerts" ("id") on delete cascade,
-  "run_id" uuid not null references "better_supabase"."workflow_runs" ("id") on delete cascade,
+  "alert_id" uuid        not null references "better_supabase"."workflow_alerts" ("id")
+    on delete cascade,
+  "run_id"   uuid        not null references "better_supabase"."workflow_runs" ("id")
+    on delete cascade,
   "fired_at" timestamptz not null default now(),
   primary key ("alert_id", "run_id")
 );
+
 create index workflow_alert_fires_run_idx on "better_supabase"."workflow_alert_fires" ("run_id");
-alter table "better_supabase"."workflow_alert_fires" enable row level security;
+
+alter table "better_supabase"."workflow_alert_fires"
+  enable row level security;
+
 revoke all on "better_supabase"."workflow_alert_fires" from public, anon, authenticated;
+
 grant all on "better_supabase"."workflow_alert_fires" to service_role;
 
 -- Replaces the node kind registry with kinds, keyed by kind ({ kind: {
 -- title, description, branches, configSchema } }); returns how many there are.
-create or replace function "better_supabase"."sync_workflow_node_kinds"(kinds jsonb)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_workflow_node_kinds" (
+  kinds jsonb
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -308,15 +488,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."sync_workflow_node_kinds"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sync_workflow_node_kinds"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sync_workflow_node_kinds"(jsonb) to service_role;
 
 create or replace function "better_supabase"."workflow_node_kinds_list"()
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'kind', x."kind",
     'title', x."title",
@@ -326,19 +510,25 @@ as $$
     'updatedAt', x."updated_at"
   ) order by x."kind"), '[]'::jsonb) from "better_supabase"."workflow_node_kinds" x;
 $$;
+
 revoke execute on function "better_supabase"."workflow_node_kinds_list"() from public, anon;
-grant execute on function "better_supabase"."workflow_node_kinds_list"() to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_node_kinds_list"()
+  to authenticated, service_role;
 
 -- Problems that keep a graph from being published, as messages; empty when
 -- it may be. A node's kind is built in or in the node kind registry, step
 -- names are in the step library, and only a branching kind's edges take a
 -- branch.
-create or replace function "better_supabase"."validate_workflow_graph"(graph jsonb)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."validate_workflow_graph" (
+  graph jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_errors text[] := '{}';
   v_nodes jsonb := coalesce(graph -> 'nodes', 'null'::jsonb);
@@ -391,8 +581,12 @@ begin
   return to_jsonb(v_errors);
 end;
 $$;
+
 revoke execute on function "better_supabase"."validate_workflow_graph"(jsonb) from public, anon;
-grant execute on function "better_supabase"."validate_workflow_graph"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."validate_workflow_graph"(jsonb)
+  to authenticated, service_role;
 
 -- Creates a definition, or renames the one with the same tenant and slug:
 -- the service role or workflow.edit in tenant (and an edit grant on a
@@ -403,20 +597,20 @@ grant execute on function "better_supabase"."validate_workflow_graph"(jsonb) to 
 
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."upsert_workflow_definition"(
-  tenant uuid,
-  slug text,
-  name text,
-  description text default null,
-  subject_types text[] default null,
-  scope text default null,
-  restricted boolean default null
+create or replace function "better_supabase"."upsert_workflow_definition" (
+  tenant        uuid,
+  slug          text,
+  name          text,
+  description   text    default null,
+  subject_types text[]  default null,
+  scope         text    default null,
+  restricted    boolean default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_definitions"%rowtype;
@@ -495,8 +689,16 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean) from public, anon;
-grant execute on function "better_supabase"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean)
+  to authenticated, service_role;
 
 -- The definitions the caller may read, by name, each with the number of its
 -- published version and whether it has a draft. With tenant, the tenant's
@@ -505,12 +707,15 @@ grant execute on function "better_supabase"."upsert_workflow_definition"(uuid, t
 -- source's published version) and behind (whether that is newer than the
 -- version it copied).
 
-create or replace function "better_supabase"."workflow_definitions_list"(tenant uuid default null, subject_type text default null)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_definitions_list" (
+  tenant       uuid default null,
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(
     jsonb_build_object(
     'id', x."id",
@@ -546,8 +751,14 @@ as $$
     and (workflow_definitions_list.subject_type is null
       or workflow_definitions_list.subject_type = any (x."subject_types"));
 $$;
-revoke execute on function "better_supabase"."workflow_definitions_list"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."workflow_definitions_list"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."workflow_definitions_list"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_definitions_list"(uuid, text)
+  to authenticated, service_role;
 
 -- The definitions the caller may read as a keyset page (ADR 1077), by name.
 -- filters is { state (published, draft or new; a value or a list), search
@@ -555,12 +766,15 @@ grant execute on function "better_supabase"."workflow_definitions_list"(uuid, te
 -- (state), count, limit, after, paged, total, totalCap }. With
 -- tenant, the tenant's definitions and the system ones, as
 -- workflow_definitions_list returns them.
-create or replace function "better_supabase"."page_workflow_definitions"(tenant uuid default null, filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_workflow_definitions" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_workflow_definitions.filters, '{}'::jsonb);
@@ -965,15 +1179,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_workflow_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_workflow_definitions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_definition_get"(definition uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."page_workflow_definitions"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_workflow_definitions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_definition_get" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -992,17 +1214,23 @@ as $$
     'updatedAt', x."updated_at"
   ) from "better_supabase"."workflow_definitions" x where x."id" = workflow_definition_get.definition;
 $$;
+
 revoke execute on function "better_supabase"."workflow_definition_get"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_definition_get"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_definition_get"(uuid)
+  to authenticated, service_role;
 
 -- Deletes a definition with its versions, triggers and alerts: the service
 -- role or workflow.admin in its tenant. Its runs stay.
-create or replace function "better_supabase"."delete_workflow_definition"(definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_workflow_definition" (
+  definition uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1013,20 +1241,28 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_workflow_definition"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_workflow_definition"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_workflow_definition"(uuid)
+  to authenticated, service_role;
 
 -- Saves graph as the definition's draft: updates the draft, or opens one
 -- numbered after the last version. workflow.edit in its tenant, and an edit
 -- grant on a restricted definition. A null input_schema keeps the draft's
 -- current one.
 
-create or replace function "better_supabase"."upsert_workflow_draft"(definition uuid, graph jsonb, input_schema jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_workflow_draft" (
+  definition   uuid,
+  graph        jsonb,
+  input_schema jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1095,19 +1331,27 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_workflow_draft"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_workflow_draft"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_workflow_draft"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_workflow_draft"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- The permissions the step nodes of graph need, sorted and distinct: the
 -- provider's workflow.node.<step> operation, else the operation the library
 -- step names (the provider's key for it, else the name itself), else
 -- workflow.run. Trigger, sleep, approval and condition nodes need none.
-create or replace function "better_supabase"."workflow_graph_permissions"(graph jsonb)
-returns text[]
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_graph_permissions" (
+  graph jsonb
+)
+  returns text[]
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(array_agg(distinct x.p order by x.p), '{}'::text[])
   from (
     select coalesce(
@@ -1123,8 +1367,12 @@ as $$
     where n.value ->> 'kind' = 'step'
   ) x;
 $$;
+
 revoke execute on function "better_supabase"."workflow_graph_permissions"(jsonb) from public, anon;
-grant execute on function "better_supabase"."workflow_graph_permissions"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_graph_permissions"(jsonb)
+  to authenticated, service_role;
 
 -- Whom the steps of a published or archived version run as (service role;
 -- call it for every step). A user-owned version needs its publisher to
@@ -1136,12 +1384,15 @@ grant execute on function "better_supabase"."workflow_graph_permissions"(jsonb) 
 -- tenant its run belongs to; a tenant definition ignores tenant. The
 -- trigger that started the run never changes the answer.
 
-create or replace function "better_supabase"."workflow_run_principal"(version uuid, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_run_principal" (
+  version uuid,
+  tenant  uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_versions"%rowtype;
@@ -1197,7 +1448,11 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_run_principal"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_run_principal"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_run_principal"(uuid, uuid) to service_role;
 
 -- Publishes a version: workflow.publish in its tenant (and an edit grant on
@@ -1207,12 +1462,15 @@ grant execute on function "better_supabase"."workflow_run_principal"(uuid, uuid)
 -- service role publishes for the organization. The version published
 -- before is archived. Only the service role may store the engine's
 -- compiled form, also on a version that is already published.
-create or replace function "better_supabase"."publish_workflow_version"(version uuid, compiled jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_workflow_version" (
+  version  uuid,
+  compiled jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_versions"%rowtype;
@@ -1325,16 +1583,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."publish_workflow_version"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."publish_workflow_version"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."publish_workflow_version"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_workflow_version"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A definition's versions, newest first, without their graphs.
-create or replace function "better_supabase"."workflow_versions_list"(definition uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_versions_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -1349,15 +1615,21 @@ as $$
   ) order by x."version" desc), '[]'::jsonb)
   from "better_supabase"."workflow_versions" x where x."definition_id" = workflow_versions_list.definition;
 $$;
-revoke execute on function "better_supabase"."workflow_versions_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_versions_list"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_version_get"(version uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."workflow_versions_list"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_versions_list"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_version_get" (
+  version uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -1374,25 +1646,31 @@ as $$
     'inputSchema', x."input_schema"
   ) from "better_supabase"."workflow_versions" x where x."id" = workflow_version_get.version;
 $$;
-revoke execute on function "better_supabase"."workflow_version_get"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_version_get"(uuid) to authenticated, service_role;
 
-create index workflow_definitions_default_idx on "better_supabase"."workflow_definitions" ("tenant_id", "purpose") where "is_default";
+revoke execute on function "better_supabase"."workflow_version_get"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_version_get"(uuid)
+  to authenticated, service_role;
+
+create index workflow_definitions_default_idx
+  on "better_supabase"."workflow_definitions" ("tenant_id", "purpose")
+  where "is_default";
 
 -- Sets what a definition is for and whether it is its tenant's default
 -- (workflow.admin, or the service role for a system one). Only a lifecycle
 -- definition is a default; marking one clears the default from the other
 -- lifecycle definitions of its tenant that share a subject type.
-create or replace function "better_supabase"."set_workflow_definition_purpose"(
+create or replace function "better_supabase"."set_workflow_definition_purpose" (
   definition uuid,
-  purpose text,
+  purpose    text,
   is_default boolean default false
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_definitions"%rowtype;
@@ -1448,23 +1726,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."set_workflow_definition_purpose"(uuid, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_workflow_definition_purpose"(uuid, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_workflow_definition_purpose"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_workflow_definition_purpose"(uuid, text, boolean)
+  to authenticated, service_role;
 
 -- The default definition for purpose in tenant and its published version:
 -- the tenant's own default first, then a system default the tenant didn't
 -- opt out of. subject_type, when given, picks a default that names it. Null
 -- when none is published or the caller may not read it.
-create or replace function "better_supabase"."resolve_workflow_definition"(
-  tenant uuid,
-  purpose text default 'lifecycle',
+create or replace function "better_supabase"."resolve_workflow_definition" (
+  tenant       uuid,
+  purpose      text default 'lifecycle',
   subject_type text default null
 )
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object('definition', jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -1503,8 +1787,14 @@ as $$
   order by (x."tenant_id" is null), x."updated_at" desc
   limit 1;
 $$;
-revoke execute on function "better_supabase"."resolve_workflow_definition"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."resolve_workflow_definition"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."resolve_workflow_definition"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."resolve_workflow_definition"(uuid, text, text)
+  to authenticated, service_role;
 
 -- What a run of definition starts from: the tenant it runs in and the
 -- published version. workflow.run in that tenant (and a run grant on a
@@ -1512,13 +1802,16 @@ grant execute on function "better_supabase"."resolve_workflow_definition"(uuid, 
 -- tenant, which it needs; a tenant that opted out of the definition gets
 -- WORKFLOW_OPTED_OUT.
 
-create or replace function "better_supabase"."workflow_start_target"(definition uuid, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_start_target" (
+  definition uuid,
+  tenant     uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_def "better_supabase"."workflow_definitions"%rowtype;
@@ -1589,24 +1882,28 @@ begin
   ), 'tenant', v_tenant);
 end;
 $$;
+
 revoke execute on function "better_supabase"."workflow_start_target"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_start_target"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_start_target"(uuid, uuid)
+  to authenticated, service_role;
 
 -- workflow_start_target for a run that belongs to a record: the definition
 -- must list subject_type in subject_types, and the caller must be able to read the record (can_subject). Security invoker, so the
 -- record check runs under the caller's RLS; returns the target with the
 -- subject.
-create or replace function "better_supabase"."workflow_subject_start_target"(
-  definition uuid,
+create or replace function "better_supabase"."workflow_subject_start_target" (
+  definition   uuid,
   subject_type text,
-  subject_id text,
-  tenant uuid default null
+  subject_id   text,
+  tenant       uuid default null
 )
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_types text[];
@@ -1628,8 +1925,14 @@ begin
     || jsonb_build_object('subject', jsonb_build_object('type', subject_type, 'id', subject_id));
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_subject_start_target"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_subject_start_target"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."workflow_subject_start_target"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_subject_start_target"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- What a test run of definition starts from: version (default its draft,
 -- else its published version), the trigger node it starts at (default the
@@ -1637,19 +1940,19 @@ grant execute on function "better_supabase"."workflow_subject_start_target"(uuid
 -- tenant (and an edit grant on a restricted definition). The run records
 -- mode test: its steps don't run, and it fires no alerts and writes no
 -- outbox events.
-create or replace function "better_supabase"."start_test_run"(
-  definition uuid,
-  version uuid default null,
-  trigger_node text default null,
-  input jsonb default null,
-  stubs jsonb default null
+create or replace function "better_supabase"."start_test_run" (
+  definition   uuid,
+  version      uuid  default null,
+  trigger_node text  default null,
+  input        jsonb default null,
+  stubs        jsonb default null
 )
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_def "better_supabase"."workflow_definitions"%rowtype;
@@ -1743,19 +2046,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."start_test_run"(uuid, uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."start_test_run"(uuid, uuid, text, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."start_test_run"(uuid, uuid, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."start_test_run"(uuid, uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Copies the published graph of source (a system definition, or one in
 -- tenant) into a new definition in tenant with slug, as its draft, and
 -- records the version it copied. workflow.edit in tenant (and an edit grant
 -- on a restricted source).
-create or replace function "better_supabase"."fork_workflow_definition"(source uuid, tenant uuid, slug text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."fork_workflow_definition" (
+  source uuid,
+  tenant uuid,
+  slug   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_src "better_supabase"."workflow_definitions"%rowtype;
@@ -1813,18 +2126,28 @@ begin
   ) || jsonb_build_object('draft', true, 'upstreamVersion', v_version."version", 'behind', false);
 end;
 $$;
-revoke execute on function "better_supabase"."fork_workflow_definition"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."fork_workflow_definition"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."fork_workflow_definition"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."fork_workflow_definition"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Opts tenant out of definition (a system definition, or one in tenant), or
 -- back in with opted_out false: workflow.admin in tenant. Returns whether
 -- the tenant is opted out.
-create or replace function "better_supabase"."set_workflow_opt_out"(tenant uuid, definition uuid, opted_out boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_workflow_opt_out" (
+  tenant     uuid,
+  definition uuid,
+  opted_out  boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1852,24 +2175,30 @@ begin
   return coalesce(opted_out, true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_workflow_opt_out"(uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_workflow_opt_out"(uuid, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_workflow_opt_out"(uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_workflow_opt_out"(uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- Grants (or with granted false, revokes) action (run or edit) on a
 -- definition to a user, a team or an organization role: workflow.admin in
 -- its tenant. Grants only matter while the definition is restricted.
-create or replace function "better_supabase"."set_workflow_definition_grant"(
-  definition uuid,
+create or replace function "better_supabase"."set_workflow_definition_grant" (
+  definition     uuid,
   principal_kind text,
-  principal_id text,
-  action text,
-  granted boolean default true
+  principal_id   text,
+  action         text,
+  granted        boolean default true
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1905,15 +2234,23 @@ begin
   return coalesce(granted, true);
 end;
 $$;
-revoke execute on function "better_supabase"."set_workflow_definition_grant"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."set_workflow_definition_grant"(uuid, text, text, text, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_definition_grants_list"(definition uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."set_workflow_definition_grant"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_workflow_definition_grant"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_definition_grants_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -1925,22 +2262,28 @@ as $$
   ) order by x."created_at"), '[]'::jsonb)
   from "better_supabase"."workflow_definition_grants" x where x."definition_id" = workflow_definition_grants_list.definition;
 $$;
-revoke execute on function "better_supabase"."workflow_definition_grants_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_definition_grants_list"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."workflow_definition_grants_list"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_definition_grants_list"(uuid)
+  to authenticated, service_role;
 
 -- Creates or updates a trigger: workflow.edit in the definition's tenant.
-create or replace function "better_supabase"."upsert_workflow_trigger"(
+create or replace function "better_supabase"."upsert_workflow_trigger" (
   definition uuid,
-  kind text,
-  config jsonb default '{}'::jsonb,
-  enabled boolean default true,
-  trigger uuid default null
+  kind       text,
+  config     jsonb   default '{}'::jsonb,
+  enabled    boolean default true,
+  trigger    uuid    default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -1999,15 +2342,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_triggers_list"(definition uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_triggers_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -2019,15 +2370,21 @@ as $$
   ) order by x."created_at"), '[]'::jsonb)
   from "better_supabase"."workflow_triggers" x where x."definition_id" = workflow_triggers_list.definition;
 $$;
-revoke execute on function "better_supabase"."workflow_triggers_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_triggers_list"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_workflow_trigger"(trigger uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."workflow_triggers_list"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_triggers_list"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_workflow_trigger" (
+  trigger uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2051,17 +2408,23 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_workflow_trigger"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_workflow_trigger"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_workflow_trigger"(uuid)
+  to authenticated, service_role;
 
 -- Issues a new token for a webhook trigger and returns it; only its SHA-256
 -- is kept, so the old token stops working. workflow.edit in its tenant.
-create or replace function "better_supabase"."rotate_workflow_webhook_token"(trigger uuid)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rotate_workflow_webhook_token" (
+  trigger uuid
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -2103,17 +2466,23 @@ begin
   return v_token;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rotate_workflow_webhook_token"(uuid) from public, anon;
-grant execute on function "better_supabase"."rotate_workflow_webhook_token"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rotate_workflow_webhook_token"(uuid)
+  to authenticated, service_role;
 
 -- The enabled webhook trigger a token belongs to, with its definition and
 -- tenant (service role; the webhook route calls it).
-create or replace function "better_supabase"."workflow_webhook_target"(token text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_webhook_target" (
+  token text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object('trigger', jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -2129,19 +2498,26 @@ as $$
   where k."token_hash" = extensions.digest(workflow_webhook_target.token, 'sha256')
     and x."enabled";
 $$;
-revoke execute on function "better_supabase"."workflow_webhook_target"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_webhook_target"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_webhook_target"(text) to service_role;
 
 -- The enabled event triggers that listen for a block event type: the ones
 -- whose config.event is the type, or a prefix.* pattern that covers it. A
 -- tenant narrows them to its definitions; system definitions (no tenant)
 -- always match. Service role; the event subscriber calls it.
-create or replace function "better_supabase"."workflow_event_targets"(event text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_event_targets" (
+  event  text,
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('trigger', jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -2164,22 +2540,26 @@ as $$
     )
     and (workflow_event_targets.tenant is null or y."tenant_id" is null or y."tenant_id" = workflow_event_targets.tenant);
 $$;
-revoke execute on function "better_supabase"."workflow_event_targets"(text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_event_targets"(text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_event_targets"(text, uuid) to service_role;
 
 -- Creates or replaces a credential reference: workflow.admin in tenant.
-create or replace function "better_supabase"."upsert_workflow_credential"(
+create or replace function "better_supabase"."upsert_workflow_credential" (
   tenant uuid,
-  kind text,
-  name text,
-  ref jsonb,
+  kind   text,
+  name   text,
+  ref    jsonb,
   scopes text[] default '{}'
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_credentials"%rowtype;
@@ -2214,15 +2594,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_workflow_credential"(uuid, text, text, jsonb, text[]) from public, anon;
-grant execute on function "better_supabase"."upsert_workflow_credential"(uuid, text, text, jsonb, text[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_credentials_list"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_workflow_credential"(uuid, text, text, jsonb, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_workflow_credential"(uuid, text, text, jsonb, text[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_credentials_list" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -2236,16 +2624,22 @@ as $$
   from "better_supabase"."workflow_credentials" x
   where workflow_credentials_list.tenant is null or x."tenant_id" = workflow_credentials_list.tenant;
 $$;
+
 revoke execute on function "better_supabase"."workflow_credentials_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_credentials_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_credentials_list"(uuid)
+  to authenticated, service_role;
 
 -- One credential row with its reference (service role; steps resolve it).
-create or replace function "better_supabase"."workflow_credential_get"(credential uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_credential_get" (
+  credential uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'tenant', x."tenant_id",
@@ -2257,17 +2651,23 @@ as $$
     'createdAt', x."created_at"
   ) from "better_supabase"."workflow_credentials" x where x."id" = workflow_credential_get.credential;
 $$;
-revoke execute on function "better_supabase"."workflow_credential_get"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_credential_get"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_credential_get"(uuid) to service_role;
 
 -- Deletes a credential row and returns it, so the caller can revoke the
 -- secret it names: workflow.admin in its tenant.
-create or replace function "better_supabase"."delete_workflow_credential"(credential uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_workflow_credential" (
+  credential uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."workflow_credentials"%rowtype;
@@ -2293,18 +2693,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_workflow_credential"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_workflow_credential"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_workflow_credential"(uuid)
+  to authenticated, service_role;
 
 -- Replaces the step library with steps, keyed by name ({ name: { title,
 -- description, inputSchema, outputSchema, credentialKind, operation } });
 -- returns how
 -- many there are.
-create or replace function "better_supabase"."sync_workflow_steps"(steps jsonb)
-returns integer
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_workflow_steps" (
+  steps jsonb
+)
+  returns integer
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -2329,15 +2735,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."sync_workflow_steps"(jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sync_workflow_steps"(jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sync_workflow_steps"(jsonb) to service_role;
 
 create or replace function "better_supabase"."workflow_steps_list"()
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', x."name",
     'title', x."title",
@@ -2349,27 +2759,29 @@ as $$
     'updatedAt', x."updated_at"
   ) order by x."name"), '[]'::jsonb) from "better_supabase"."workflow_step_templates" x;
 $$;
+
 revoke execute on function "better_supabase"."workflow_steps_list"() from public, anon;
+
 grant execute on function "better_supabase"."workflow_steps_list"() to authenticated, service_role;
 
 -- Records a node's status for a run (by its id or its engine's id) and
 -- pings the run's topic. attempt raises attempts; started_at keeps the
 -- first start and ended_at is set by completed, failed and skipped. input
 -- is the step's input; a later call without one keeps it.
-create or replace function "better_supabase"."record_workflow_node_run"(
-  run text,
-  node text,
-  status text,
+create or replace function "better_supabase"."record_workflow_node_run" (
+  run     text,
+  node    text,
+  status  text,
   attempt integer default null,
-  output jsonb default null,
-  error text default null,
-  input jsonb default null
+  output  jsonb   default null,
+  error   text    default null,
+  input   jsonb   default null
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_run uuid;
@@ -2398,16 +2810,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb)
+  to service_role;
 
 -- The node statuses of a run the caller may read.
-create or replace function "better_supabase"."workflow_node_runs_list"(run text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_node_runs_list" (
+  run text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'run', x."run_id",
     'node', x."node_id",
@@ -2423,23 +2845,27 @@ as $$
   join "better_supabase"."workflow_runs" y on y."id" = x."run_id"
   where y."id"::text = workflow_node_runs_list.run or y."external_id" = workflow_node_runs_list.run;
 $$;
+
 revoke execute on function "better_supabase"."workflow_node_runs_list"(text) from public, anon;
-grant execute on function "better_supabase"."workflow_node_runs_list"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."workflow_node_runs_list"(text)
+  to authenticated, service_role;
 
 -- Creates or updates an alert: workflow.admin in the definition's tenant.
 -- threshold (slow alerts) is how long a run may stay unfinished.
-create or replace function "better_supabase"."upsert_workflow_alert"(
+create or replace function "better_supabase"."upsert_workflow_alert" (
   definition uuid,
-  on_event text,
-  channel jsonb default '{}'::jsonb,
-  threshold interval default null,
-  alert uuid default null
+  on_event   text,
+  channel    jsonb    default '{}'::jsonb,
+  threshold  interval default null,
+  alert      uuid     default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_tenant uuid;
@@ -2481,15 +2907,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."workflow_alerts_list"(definition uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."workflow_alerts_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'definition', x."definition_id",
@@ -2501,15 +2935,21 @@ as $$
   ) order by x."created_at"), '[]'::jsonb)
   from "better_supabase"."workflow_alerts" x where x."definition_id" = workflow_alerts_list.definition;
 $$;
-revoke execute on function "better_supabase"."workflow_alerts_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."workflow_alerts_list"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_workflow_alert"(alert uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."workflow_alerts_list"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."workflow_alerts_list"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_workflow_alert" (
+  alert uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2522,17 +2962,21 @@ begin
   return found;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_workflow_alert"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_workflow_alert"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_workflow_alert"(uuid)
+  to authenticated, service_role;
 
 -- Fires the failed alerts of a run's definition (the bsb.definition
 -- attribute) when a live run fails; test runs fire none.
 create or replace function "better_supabase"."workflow_runs_alert"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run "better_supabase"."workflow_runs"%rowtype := new;
   v_alert "better_supabase"."workflow_alerts"%rowtype;
@@ -2555,19 +2999,27 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_alert"() from public, anon, authenticated;
-create trigger "bsb_workflow_runs_alert" after insert or update of "status" on "better_supabase"."workflow_runs"
-  for each row execute function "better_supabase"."workflow_runs_alert"();
+
+revoke execute
+  on function "better_supabase"."workflow_runs_alert"()
+  from public, anon, authenticated;
+
+create trigger "bsb_workflow_runs_alert"
+  after insert or update of "status" on "better_supabase"."workflow_runs"
+  for each row
+  execute function "better_supabase"."workflow_runs_alert"();
 
 -- Fires the slow alerts whose runs are still unfinished after their
 -- threshold, at most batch per call; returns how many fired. Call it from
 -- a cron route or a job.
-create or replace function "better_supabase"."check_workflow_alerts"(batch integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_workflow_alerts" (
+  batch integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_pair record;
   v_alert "better_supabase"."workflow_alerts"%rowtype;
@@ -2596,468 +3048,791 @@ begin
   return v_fired;
 end;
 $$;
-revoke execute on function "better_supabase"."check_workflow_alerts"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."check_workflow_alerts"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."check_workflow_alerts"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."workflow_definitions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."workflow_definitions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or
+      ("scope" = 'system' and exists (select
+      better_supabase.tenant_ids_with('workflow_editor.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."workflow_definitions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."workflow_definitions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."workflow_definitions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."workflow_definitions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."workflow_definitions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."workflow_opt_outs" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."workflow_opt_outs" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."workflow_opt_outs" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."workflow_opt_outs" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."workflow_credentials" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."workflow_credentials" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."workflow_credentials" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."workflow_definitions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."workflow_definitions"
+create policy bsb_tenant_scope_select on "better_supabase"."workflow_opt_outs"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."workflow_opt_outs"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."workflow_opt_outs"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."workflow_opt_outs"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."workflow_credentials"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."workflow_credentials"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."workflow_credentials"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."workflow_definitions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."workflow_triggers"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."workflow_triggers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."workflow_step_templates"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."workflow_step_templates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."workflow_node_kinds"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."workflow_node_kinds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.workflow_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"workflow_definition","event_prefix":"workflow_definition"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.workflow_definitions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"workflow_definition","event_prefix":"workflow_definition"}');
 
 -- blocks.workflow-editor.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."sync_workflow_node_kinds"(kinds jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sync_workflow_node_kinds"($1) $$;
+create or replace function "api"."sync_workflow_node_kinds" (
+  kinds jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sync_workflow_node_kinds"($1) $$;
+
 revoke execute on function "api"."sync_workflow_node_kinds"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."sync_workflow_node_kinds"(jsonb) to service_role;
 
 create or replace function "api"."workflow_node_kinds_list"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_node_kinds_list"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_node_kinds_list"() $$;
+
 revoke execute on function "api"."workflow_node_kinds_list"() from public, anon;
+
 grant execute on function "api"."workflow_node_kinds_list"() to authenticated, service_role;
 
-create or replace function "api"."validate_workflow_graph"(graph jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."validate_workflow_graph"($1) $$;
+create or replace function "api"."validate_workflow_graph" (
+  graph jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."validate_workflow_graph"($1) $$;
+
 revoke execute on function "api"."validate_workflow_graph"(jsonb) from public, anon;
+
 grant execute on function "api"."validate_workflow_graph"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_workflow_definition"(tenant uuid, slug text, name text, description text default null, subject_types text[] default null, scope text default null, restricted boolean default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_workflow_definition"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean) from public, anon;
-grant execute on function "api"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean) to authenticated, service_role;
+create or replace function "api"."upsert_workflow_definition" (
+  tenant        uuid,
+  slug          text,
+  name          text,
+  description   text    default null,
+  subject_types text[]  default null,
+  scope         text    default null,
+  restricted    boolean default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_workflow_definition"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."workflow_definitions_list"(tenant uuid default null, subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_definitions_list"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_workflow_definition"(uuid, text, text, text, text[], text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_definitions_list" (
+  tenant       uuid default null,
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_definitions_list"($1, $2) $$;
+
 revoke execute on function "api"."workflow_definitions_list"(uuid, text) from public, anon;
-grant execute on function "api"."workflow_definitions_list"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_workflow_definitions"(tenant uuid default null, filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_workflow_definitions"($1, $2) $$;
+grant execute
+  on function "api"."workflow_definitions_list"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."page_workflow_definitions" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_workflow_definitions"($1, $2) $$;
+
 revoke execute on function "api"."page_workflow_definitions"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_workflow_definitions"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."workflow_definition_get"(definition uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_definition_get"($1) $$;
+grant execute
+  on function "api"."page_workflow_definitions"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_definition_get" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_definition_get"($1) $$;
+
 revoke execute on function "api"."workflow_definition_get"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_definition_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_workflow_definition"(definition uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_workflow_definition"($1) $$;
+create or replace function "api"."delete_workflow_definition" (
+  definition uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_workflow_definition"($1) $$;
+
 revoke execute on function "api"."delete_workflow_definition"(uuid) from public, anon;
+
 grant execute on function "api"."delete_workflow_definition"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_workflow_draft"(definition uuid, graph jsonb, input_schema jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_workflow_draft"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_workflow_draft"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."upsert_workflow_draft"(uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_workflow_draft" (
+  definition   uuid,
+  graph        jsonb,
+  input_schema jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_workflow_draft"($1, $2, $3) $$;
 
-create or replace function "api"."workflow_graph_permissions"(graph jsonb)
-returns text[]
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_graph_permissions"($1) $$;
+revoke execute on function "api"."upsert_workflow_draft"(uuid, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_workflow_draft"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_graph_permissions" (
+  graph jsonb
+)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_graph_permissions"($1) $$;
+
 revoke execute on function "api"."workflow_graph_permissions"(jsonb) from public, anon;
+
 grant execute on function "api"."workflow_graph_permissions"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."workflow_run_principal"(version uuid, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_run_principal"($1, $2) $$;
-revoke execute on function "api"."workflow_run_principal"(uuid, uuid) from public, anon, authenticated;
+create or replace function "api"."workflow_run_principal" (
+  version uuid,
+  tenant  uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_run_principal"($1, $2) $$;
+
+revoke execute
+  on function "api"."workflow_run_principal"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."workflow_run_principal"(uuid, uuid) to service_role;
 
-create or replace function "api"."publish_workflow_version"(version uuid, compiled jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_workflow_version"($1, $2) $$;
-revoke execute on function "api"."publish_workflow_version"(uuid, jsonb) from public, anon;
-grant execute on function "api"."publish_workflow_version"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."publish_workflow_version" (
+  version  uuid,
+  compiled jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_workflow_version"($1, $2) $$;
 
-create or replace function "api"."workflow_versions_list"(definition uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_versions_list"($1) $$;
+revoke execute on function "api"."publish_workflow_version"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."publish_workflow_version"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_versions_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_versions_list"($1) $$;
+
 revoke execute on function "api"."workflow_versions_list"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_versions_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."workflow_version_get"(version uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_version_get"($1) $$;
+create or replace function "api"."workflow_version_get" (
+  version uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_version_get"($1) $$;
+
 revoke execute on function "api"."workflow_version_get"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_version_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_workflow_definition_purpose"(definition uuid, purpose text, is_default boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_workflow_definition_purpose"($1, $2, $3) $$;
-revoke execute on function "api"."set_workflow_definition_purpose"(uuid, text, boolean) from public, anon;
-grant execute on function "api"."set_workflow_definition_purpose"(uuid, text, boolean) to authenticated, service_role;
+create or replace function "api"."set_workflow_definition_purpose" (
+  definition uuid,
+  purpose    text,
+  is_default boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_workflow_definition_purpose"($1, $2, $3) $$;
 
-create or replace function "api"."resolve_workflow_definition"(tenant uuid, purpose text default 'lifecycle', subject_type text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_workflow_definition"($1, $2, $3) $$;
+revoke execute
+  on function "api"."set_workflow_definition_purpose"(uuid, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."set_workflow_definition_purpose"(uuid, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."resolve_workflow_definition" (
+  tenant       uuid,
+  purpose      text default 'lifecycle',
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_workflow_definition"($1, $2, $3) $$;
+
 revoke execute on function "api"."resolve_workflow_definition"(uuid, text, text) from public, anon;
-grant execute on function "api"."resolve_workflow_definition"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."workflow_start_target"(definition uuid, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_start_target"($1, $2) $$;
+grant execute
+  on function "api"."resolve_workflow_definition"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_start_target" (
+  definition uuid,
+  tenant     uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_start_target"($1, $2) $$;
+
 revoke execute on function "api"."workflow_start_target"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."workflow_start_target"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."workflow_subject_start_target"(definition uuid, subject_type text, subject_id text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_subject_start_target"($1, $2, $3, $4) $$;
-revoke execute on function "api"."workflow_subject_start_target"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."workflow_subject_start_target"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."workflow_subject_start_target" (
+  definition   uuid,
+  subject_type text,
+  subject_id   text,
+  tenant       uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_subject_start_target"($1, $2, $3, $4) $$;
 
-create or replace function "api"."start_test_run"(definition uuid, version uuid default null, trigger_node text default null, input jsonb default null, stubs jsonb default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_test_run"($1, $2, $3, $4, $5) $$;
+revoke execute
+  on function "api"."workflow_subject_start_target"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."workflow_subject_start_target"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."start_test_run" (
+  definition   uuid,
+  version      uuid  default null,
+  trigger_node text  default null,
+  input        jsonb default null,
+  stubs        jsonb default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_test_run"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."start_test_run"(uuid, uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."start_test_run"(uuid, uuid, text, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."fork_workflow_definition"(source uuid, tenant uuid, slug text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."fork_workflow_definition"($1, $2, $3) $$;
+grant execute
+  on function "api"."start_test_run"(uuid, uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."fork_workflow_definition" (
+  source uuid,
+  tenant uuid,
+  slug   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."fork_workflow_definition"($1, $2, $3) $$;
+
 revoke execute on function "api"."fork_workflow_definition"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."fork_workflow_definition"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."set_workflow_opt_out"(tenant uuid, definition uuid, opted_out boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_workflow_opt_out"($1, $2, $3) $$;
+grant execute
+  on function "api"."fork_workflow_definition"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."set_workflow_opt_out" (
+  tenant     uuid,
+  definition uuid,
+  opted_out  boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_workflow_opt_out"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_workflow_opt_out"(uuid, uuid, boolean) from public, anon;
-grant execute on function "api"."set_workflow_opt_out"(uuid, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."set_workflow_definition_grant"(definition uuid, principal_kind text, principal_id text, action text, granted boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_workflow_definition_grant"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."set_workflow_definition_grant"(uuid, text, text, text, boolean) from public, anon;
-grant execute on function "api"."set_workflow_definition_grant"(uuid, text, text, text, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."set_workflow_opt_out"(uuid, uuid, boolean)
+  to authenticated, service_role;
 
-create or replace function "api"."workflow_definition_grants_list"(definition uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_definition_grants_list"($1) $$;
+create or replace function "api"."set_workflow_definition_grant" (
+  definition     uuid,
+  principal_kind text,
+  principal_id   text,
+  action         text,
+  granted        boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_workflow_definition_grant"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."set_workflow_definition_grant"(uuid, text, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."set_workflow_definition_grant"(uuid, text, text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_definition_grants_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_definition_grants_list"($1) $$;
+
 revoke execute on function "api"."workflow_definition_grants_list"(uuid) from public, anon;
-grant execute on function "api"."workflow_definition_grants_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_workflow_trigger"(definition uuid, kind text, config jsonb default '{}'::jsonb, enabled boolean default true, trigger uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_workflow_trigger"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."workflow_definition_grants_list"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."workflow_triggers_list"(definition uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_triggers_list"($1) $$;
+create or replace function "api"."upsert_workflow_trigger" (
+  definition uuid,
+  kind       text,
+  config     jsonb   default '{}'::jsonb,
+  enabled    boolean default true,
+  trigger    uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_workflow_trigger"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_workflow_trigger"(uuid, text, jsonb, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_triggers_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_triggers_list"($1) $$;
+
 revoke execute on function "api"."workflow_triggers_list"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_triggers_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_workflow_trigger"(trigger uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_workflow_trigger"($1) $$;
+create or replace function "api"."delete_workflow_trigger" (
+  trigger uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_workflow_trigger"($1) $$;
+
 revoke execute on function "api"."delete_workflow_trigger"(uuid) from public, anon;
+
 grant execute on function "api"."delete_workflow_trigger"(uuid) to authenticated, service_role;
 
-create or replace function "api"."rotate_workflow_webhook_token"(trigger uuid)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rotate_workflow_webhook_token"($1) $$;
+create or replace function "api"."rotate_workflow_webhook_token" (
+  trigger uuid
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rotate_workflow_webhook_token"($1) $$;
+
 revoke execute on function "api"."rotate_workflow_webhook_token"(uuid) from public, anon;
+
 grant execute on function "api"."rotate_workflow_webhook_token"(uuid) to authenticated, service_role;
 
-create or replace function "api"."workflow_webhook_target"(token text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_webhook_target"($1) $$;
+create or replace function "api"."workflow_webhook_target" (
+  token text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_webhook_target"($1) $$;
+
 revoke execute on function "api"."workflow_webhook_target"(text) from public, anon, authenticated;
+
 grant execute on function "api"."workflow_webhook_target"(text) to service_role;
 
-create or replace function "api"."workflow_event_targets"(event text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_event_targets"($1, $2) $$;
-revoke execute on function "api"."workflow_event_targets"(text, uuid) from public, anon, authenticated;
+create or replace function "api"."workflow_event_targets" (
+  event  text,
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_event_targets"($1, $2) $$;
+
+revoke execute
+  on function "api"."workflow_event_targets"(text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."workflow_event_targets"(text, uuid) to service_role;
 
-create or replace function "api"."upsert_workflow_credential"(tenant uuid, kind text, name text, ref jsonb, scopes text[] default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_workflow_credential"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_workflow_credential"(uuid, text, text, jsonb, text[]) from public, anon;
-grant execute on function "api"."upsert_workflow_credential"(uuid, text, text, jsonb, text[]) to authenticated, service_role;
+create or replace function "api"."upsert_workflow_credential" (
+  tenant uuid,
+  kind   text,
+  name   text,
+  ref    jsonb,
+  scopes text[] default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_workflow_credential"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."workflow_credentials_list"(tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_credentials_list"($1) $$;
+revoke execute
+  on function "api"."upsert_workflow_credential"(uuid, text, text, jsonb, text[])
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_workflow_credential"(uuid, text, text, jsonb, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_credentials_list" (
+  tenant uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_credentials_list"($1) $$;
+
 revoke execute on function "api"."workflow_credentials_list"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_credentials_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."workflow_credential_get"(credential uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_credential_get"($1) $$;
+create or replace function "api"."workflow_credential_get" (
+  credential uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_credential_get"($1) $$;
+
 revoke execute on function "api"."workflow_credential_get"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."workflow_credential_get"(uuid) to service_role;
 
-create or replace function "api"."delete_workflow_credential"(credential uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_workflow_credential"($1) $$;
+create or replace function "api"."delete_workflow_credential" (
+  credential uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_workflow_credential"($1) $$;
+
 revoke execute on function "api"."delete_workflow_credential"(uuid) from public, anon;
+
 grant execute on function "api"."delete_workflow_credential"(uuid) to authenticated, service_role;
 
-create or replace function "api"."sync_workflow_steps"(steps jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sync_workflow_steps"($1) $$;
+create or replace function "api"."sync_workflow_steps" (
+  steps jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sync_workflow_steps"($1) $$;
+
 revoke execute on function "api"."sync_workflow_steps"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."sync_workflow_steps"(jsonb) to service_role;
 
 create or replace function "api"."workflow_steps_list"()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_steps_list"() $$;
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_steps_list"() $$;
+
 revoke execute on function "api"."workflow_steps_list"() from public, anon;
+
 grant execute on function "api"."workflow_steps_list"() to authenticated, service_role;
 
-create or replace function "api"."record_workflow_node_run"(run text, node text, status text, attempt integer default null, output jsonb default null, error text default null, input jsonb default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_workflow_node_run"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "api"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb) to service_role;
+create or replace function "api"."record_workflow_node_run" (
+  run     text,
+  node    text,
+  status  text,
+  attempt integer default null,
+  output  jsonb   default null,
+  error   text    default null,
+  input   jsonb   default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_workflow_node_run"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."workflow_node_runs_list"(run text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_node_runs_list"($1) $$;
+revoke execute
+  on function "api"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_workflow_node_run"(text, text, text, integer, jsonb, text, jsonb)
+  to service_role;
+
+create or replace function "api"."workflow_node_runs_list" (
+  run text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_node_runs_list"($1) $$;
+
 revoke execute on function "api"."workflow_node_runs_list"(text) from public, anon;
+
 grant execute on function "api"."workflow_node_runs_list"(text) to authenticated, service_role;
 
-create or replace function "api"."upsert_workflow_alert"(definition uuid, on_event text, channel jsonb default '{}'::jsonb, threshold interval default null, alert uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_workflow_alert"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid) from public, anon;
-grant execute on function "api"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_workflow_alert" (
+  definition uuid,
+  on_event   text,
+  channel    jsonb    default '{}'::jsonb,
+  threshold  interval default null,
+  alert      uuid     default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_workflow_alert"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."workflow_alerts_list"(definition uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."workflow_alerts_list"($1) $$;
+revoke execute
+  on function "api"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_workflow_alert"(uuid, text, jsonb, interval, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."workflow_alerts_list" (
+  definition uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."workflow_alerts_list"($1) $$;
+
 revoke execute on function "api"."workflow_alerts_list"(uuid) from public, anon;
+
 grant execute on function "api"."workflow_alerts_list"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_workflow_alert"(alert uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_workflow_alert"($1) $$;
+create or replace function "api"."delete_workflow_alert" (
+  alert uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_workflow_alert"($1) $$;
+
 revoke execute on function "api"."delete_workflow_alert"(uuid) from public, anon;
+
 grant execute on function "api"."delete_workflow_alert"(uuid) to authenticated, service_role;
 
-create or replace function "api"."check_workflow_alerts"(batch integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_workflow_alerts"($1) $$;
+create or replace function "api"."check_workflow_alerts" (
+  batch integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_workflow_alerts"($1) $$;
+
 revoke execute on function "api"."check_workflow_alerts"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."check_workflow_alerts"(integer) to service_role;

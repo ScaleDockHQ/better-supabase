@@ -1,6 +1,6 @@
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:6bde12e28dea1ec2395fa023c8588baa61da850a6d7c706df64a2f2e9e3d0141
+-- @bsb-hash sha256:8cf0498090858ea99fc812e27c1162348a0a1a2e6a6acf9376398da70ab76f16
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,100 +10,170 @@
 -- with their expiry.
 
 create table "better_supabase"."qualification_types" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_qualification_types_key_check check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
-  "name" text not null constraint bsb_qualification_types_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_qualification_types_description_check check ("description" is null or length("description") <= 4000),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "key"               text        not null constraint bsb_qualification_types_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
+  "name"              text        not null constraint bsb_qualification_types_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"       text        constraint bsb_qualification_types_description_check
+    check ("description" is null or length("description") <= 4000),
   -- The holders the type applies to: member, company or asset.
-  "holder_types" text[] not null constraint bsb_qualification_types_holder_types_check check (cardinality("holder_types") > 0),
+  "holder_types" text[] not null constraint bsb_qualification_types_holder_types_check
+    check (cardinality("holder_types") > 0),
   -- A holding expires this many months after it is granted; null never expires.
-  "valid_for_months" integer constraint bsb_qualification_types_valid_for_months_check check ("valid_for_months" is null or "valid_for_months" >= 1 and "valid_for_months" <= 240),
-  "evidence_required" boolean not null default false,
-  "course_id" uuid references "better_supabase"."courses" ("id") on delete set null,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "valid_for_months" integer constraint bsb_qualification_types_valid_for_months_check
+    check ("valid_for_months" is null or "valid_for_months" >= 1 and "valid_for_months" <= 240),
+  "evidence_required" boolean     not null default false,
+  "course_id"         uuid        references "better_supabase"."courses" ("id") on delete set null,
+  "archived_at"       timestamptz,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-create index "qualification_types_course_idx" on "better_supabase"."qualification_types" ("course_id") where "course_id" is not null;
-alter table "better_supabase"."qualification_types" enable row level security;
+
+create index "qualification_types_course_idx"
+  on "better_supabase"."qualification_types" ("course_id")
+  where "course_id" is not null;
+
+alter table "better_supabase"."qualification_types"
+  enable row level security;
+
 revoke all on "better_supabase"."qualification_types" from public, anon, authenticated;
+
 grant select on "better_supabase"."qualification_types" to authenticated;
+
 grant all on "better_supabase"."qualification_types" to service_role;
+
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or
+    "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualification_requirements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "type_id" uuid not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "type_id"      uuid        not null,
   -- Who must hold the type: a role, a team, a job title, an asset kind, a
   -- segment of companies, or one holder.
-  "target_type" text not null constraint bsb_qualification_requirements_target_type_check check ("target_type" in ('role', 'team', 'job_title', 'asset_kind', 'segment', 'holder')),
-  "target_value" text not null constraint bsb_qualification_requirements_target_value_check check (length("target_value") >= 1 and length("target_value") <= 200),
-  "created_at" timestamptz not null default now(),
+  "target_type" text not null constraint bsb_qualification_requirements_target_type_check
+    check ("target_type" in ('role', 'team', 'job_title', 'asset_kind', 'segment', 'holder')),
+  "target_value" text        not null constraint bsb_qualification_requirements_target_value_check
+    check (length("target_value") >= 1 and length("target_value") <= 200),
+  "created_at"   timestamptz not null default now(),
   unique ("type_id", "target_type", "target_value"),
-  foreign key ("tenant_id", "type_id") references "better_supabase"."qualification_types" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "type_id")
+    references "better_supabase"."qualification_types" ("tenant_id", "id") on delete cascade
 );
-create index "qualification_requirements_tenant_idx" on "better_supabase"."qualification_requirements" ("tenant_id", "type_id");
-alter table "better_supabase"."qualification_requirements" enable row level security;
+
+create index "qualification_requirements_tenant_idx"
+  on "better_supabase"."qualification_requirements" ("tenant_id", "type_id");
+
+alter table "better_supabase"."qualification_requirements"
+  enable row level security;
+
 revoke all on "better_supabase"."qualification_requirements" from public, anon, authenticated;
+
 grant select on "better_supabase"."qualification_requirements" to authenticated;
+
 grant all on "better_supabase"."qualification_requirements" to service_role;
+
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or
+    "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualifications" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "type_id" uuid not null,
-  "holder_type" text not null constraint bsb_qualifications_holder_type_check check ("holder_type" in ('member', 'company', 'asset')),
-  "holder_id" text not null constraint bsb_qualifications_holder_id_check check (length("holder_id") >= 1 and length("holder_id") <= 200),
-  "granted_on" date not null,
-  "expires_on" date,
-  "revoked_at" timestamptz,
-  "revoke_reason" text constraint bsb_qualifications_revoke_reason_check check ("revoke_reason" is null or length("revoke_reason") <= 2000),
-  "evidence_attachment_id" uuid references "better_supabase"."attachments" ("id") on delete set null,
-  "evidence_note" text constraint bsb_qualifications_evidence_note_check check ("evidence_note" is null or length("evidence_note") <= 4000),
-  "source" text not null default 'manual' constraint bsb_qualifications_source_check check ("source" in ('manual', 'course', 'import')),
+  "id"                     uuid        primary key default gen_random_uuid(),
+  "tenant_id"              uuid        not null,
+  "type_id"                uuid        not null,
+  "holder_type"            text        not null constraint bsb_qualifications_holder_type_check
+    check ("holder_type" in ('member', 'company', 'asset')),
+  "holder_id"              text        not null constraint bsb_qualifications_holder_id_check
+    check (length("holder_id") >= 1 and length("holder_id") <= 200),
+  "granted_on"             date        not null,
+  "expires_on"             date,
+  "revoked_at"             timestamptz,
+  "revoke_reason"          text        constraint bsb_qualifications_revoke_reason_check
+    check ("revoke_reason" is null or length("revoke_reason") <= 2000),
+  "evidence_attachment_id" uuid        references "better_supabase"."attachments" ("id") on delete
+    set null,
+  "evidence_note"          text        constraint bsb_qualifications_evidence_note_check
+    check ("evidence_note" is null or length("evidence_note") <= 4000),
+  "source"                 text        not null default 'manual'
+    constraint bsb_qualifications_source_check check ("source" in ('manual', 'course', 'import')),
   -- The record behind a course or import holding, such as the certificate id.
   "source_id" text,
-  "granted_by" uuid,
+  "granted_by"             uuid,
   -- The status notify_expiring_qualifications last reported, so each one
   -- notifies once.
-  "notified_status" text constraint bsb_qualifications_notified_status_check check ("notified_status" is null or "notified_status" in ('expiring', 'expired')),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "notified_status" text constraint bsb_qualifications_notified_status_check
+    check ("notified_status" is null or "notified_status" in ('expiring', 'expired')),
+  "created_at"             timestamptz not null default now(),
+  "updated_at"             timestamptz not null default now(),
   constraint bsb_qualifications_check check ("expires_on" is null or "expires_on" >= "granted_on"),
-  foreign key ("tenant_id", "type_id") references "better_supabase"."qualification_types" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "type_id")
+    references "better_supabase"."qualification_types" ("tenant_id", "id") on delete cascade
 );
-create index "qualifications_holder_idx" on "better_supabase"."qualifications" ("tenant_id", "holder_type", "holder_id");
-create index "qualifications_type_idx" on "better_supabase"."qualifications" ("tenant_id", "type_id");
-create index "qualifications_expiry_idx" on "better_supabase"."qualifications" ("type_id", "expires_on");
-create index "qualifications_source_idx" on "better_supabase"."qualifications" ("source", "source_id") where "source_id" is not null;
-create index "qualifications_evidence_idx" on "better_supabase"."qualifications" ("evidence_attachment_id") where "evidence_attachment_id" is not null;
-alter table "better_supabase"."qualifications" enable row level security;
+
+create index "qualifications_holder_idx"
+  on "better_supabase"."qualifications" ("tenant_id", "holder_type", "holder_id");
+
+create index "qualifications_type_idx"
+  on "better_supabase"."qualifications" ("tenant_id", "type_id");
+
+create index "qualifications_expiry_idx"
+  on "better_supabase"."qualifications" ("type_id", "expires_on");
+
+create index "qualifications_source_idx"
+  on "better_supabase"."qualifications" ("source", "source_id")
+  where "source_id" is not null;
+
+create index "qualifications_evidence_idx"
+  on "better_supabase"."qualifications" ("evidence_attachment_id")
+  where "evidence_attachment_id" is not null;
+
+alter table "better_supabase"."qualifications"
+  enable row level security;
+
 revoke all on "better_supabase"."qualifications" from public, anon, authenticated;
+
 grant select on "better_supabase"."qualifications" to authenticated;
+
 grant all on "better_supabase"."qualifications" to service_role;
+
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
-  for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
+  for select
+  to authenticated
+  using
+    (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" =
+    any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
 -- sets how long a holding lasts (null: it never expires); course_id grants
 -- the type when a member earns that course's certificate.
-create or replace function "better_supabase"."upsert_qualification_type"(tenant uuid, key text, name text, holder_types text[], valid_for_months integer default null, evidence_required boolean default false, course_id uuid default null, description text default null, type_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_qualification_type" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  holder_types      text[],
+  valid_for_months  integer default null,
+  evidence_required boolean default false,
+  course_id         uuid    default null,
+  description       text    default null,
+  type_id           uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."qualification_types"%rowtype;
@@ -213,17 +283,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'holderTypes', to_jsonb(v_row."holder_types"), 'validForMonths', v_row."valid_for_months", 'evidenceRequired', v_row."evidence_required", 'courseId', v_row."course_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid,
+    text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid,
+    text, uuid)
+  to authenticated, service_role;
 
 -- Archives a type: it takes no new holdings and leaves the gap report, and
 -- its holdings stay.
-create or replace function "better_supabase"."archive_qualification_type"(type_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."qualification_types"%rowtype;
@@ -260,17 +342,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'holderTypes', to_jsonb(v_row."holder_types"), 'validForMonths', v_row."valid_for_months", 'evidenceRequired', v_row."evidence_required", 'courseId', v_row."course_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_qualification_type"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_qualification_type"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_qualification_type"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived type: it takes new holdings and joins the gap report
 -- again.
-create or replace function "better_supabase"."restore_qualification_type"(type_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."qualification_types"%rowtype;
@@ -307,35 +395,51 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'holderTypes', to_jsonb(v_row."holder_types"), 'validForMonths', v_row."valid_for_months", 'evidenceRequired', v_row."evidence_required", 'courseId', v_row."course_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."restore_qualification_type"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_qualification_type"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_qualification_types"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."restore_qualification_type"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."restore_qualification_type"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_qualification_types" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'description', x."description", 'holderTypes', to_jsonb(x."holder_types"), 'validForMonths', x."valid_for_months", 'evidenceRequired', x."evidence_required", 'courseId', x."course_id", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name", x."key"), '[]'::jsonb)
   from "better_supabase"."qualification_types" x
   where x."tenant_id" = list_qualification_types.tenant
     and (coalesce(list_qualification_types.include_archived, false) or x."archived_at" is null)
 $$;
-revoke execute on function "better_supabase"."list_qualification_types"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_qualification_types"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_qualification_types"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_qualification_types"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The organization's qualification types as a keyset page, by name (ADR 1077).
 -- Row security decides what the caller sees. filters is { state (active,
 -- archived), expiry (never, expires), search, sort (name, key), direction,
 -- facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_qualification_types"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_qualification_types" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_qualification_types.filters, '{}'::jsonb);
@@ -541,18 +645,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_qualification_types"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_qualification_types"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_qualification_types"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_qualification_types"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One qualification type by id, or QUALIFICATION_TYPE_NOT_FOUND when it does
 -- not exist or row security hides it.
-create or replace function "better_supabase"."get_qualification_type"(type_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."qualification_types"%rowtype;
 begin
@@ -563,18 +675,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'description', v_row."description", 'holderTypes', to_jsonb(v_row."holder_types"), 'validForMonths', v_row."valid_for_months", 'evidenceRequired', v_row."evidence_required", 'courseId', v_row."course_id", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_qualification_type"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_qualification_type"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_qualification_type"(uuid)
+  to authenticated, service_role;
 
 -- Says who must hold a type: target_type role (a membership role), team (a
 -- team id), job_title (an employee job title, any case), asset_kind (an
 -- asset kind), segment (a segment of companies) or holder (one holder id).
-create or replace function "better_supabase"."create_qualification_requirement"(type_id uuid, target_type text, target_value text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_qualification_requirement" (
+  type_id      uuid,
+  target_type  text,
+  target_value text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_type "better_supabase"."qualification_types"%rowtype;
@@ -639,15 +759,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."type_id", 'targetType', v_row."target_type", 'targetValue', v_row."target_value", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_qualification_requirement"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_qualification_requirement"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_qualification_requirement"(requirement_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_qualification_requirement"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_qualification_requirement"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_qualification_requirement" (
+  requirement_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."qualification_requirements"%rowtype;
@@ -669,33 +797,55 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."type_id", 'targetType', v_row."target_type", 'targetValue', v_row."target_value", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."delete_qualification_requirement"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_qualification_requirement"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_qualification_requirements"(type_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."delete_qualification_requirement"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_qualification_requirement"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_qualification_requirements" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'qualificationTypeId', x."type_id", 'targetType', x."target_type", 'targetValue', x."target_value", 'createdAt', x."created_at") order by x."target_type", x."target_value"), '[]'::jsonb)
   from "better_supabase"."qualification_requirements" x
   where x."type_id" = list_qualification_requirements.type_id
 $$;
-revoke execute on function "better_supabase"."list_qualification_requirements"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_qualification_requirements"(uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_qualification_requirements"(uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_qualification_requirements"(uuid)
+  to authenticated, service_role;
 
 -- Grants a qualification to a holder (a member's user id, a company id or
 -- an asset id). The holding expires valid_for_months after granted_on;
 -- earlier holdings of the same type stay as history.
 
-create or replace function "better_supabase"."grant_qualification"(tenant uuid, type_key text, holder_type text, holder_id text, granted_on date default current_date, evidence_attachment_id uuid default null, evidence_note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_qualification" (
+  tenant                 uuid,
+  type_key               text,
+  holder_type            text,
+  holder_id              text,
+  granted_on             date default current_date,
+  evidence_attachment_id uuid default null,
+  evidence_note          text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_type "better_supabase"."qualification_types"%rowtype;
@@ -774,16 +924,25 @@ begin
   end, 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."grant_qualification"(uuid, text, text, text, date, uuid, text) from public, anon;
-grant execute on function "better_supabase"."grant_qualification"(uuid, text, text, text, date, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."grant_qualification"(uuid, text, text, text, date, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."grant_qualification"(uuid, text, text, text, date, uuid, text)
+  to authenticated, service_role;
 
 -- Revokes a holding. Revoking one already revoked changes nothing.
-create or replace function "better_supabase"."revoke_qualification"(qualification_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_qualification" (
+  qualification_id uuid,
+  reason           text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."qualifications"%rowtype;
@@ -843,18 +1002,25 @@ begin
   end, 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."revoke_qualification"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."revoke_qualification"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."revoke_qualification"(uuid, text)
+  to authenticated, service_role;
 
 -- The holdings of one holder the caller may read, newest first, with each
 -- one's status: valid, expiring, expired or revoked.
-create or replace function "better_supabase"."qualifications_of"(holder_type text, holder_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."qualifications_of" (
+  holder_type text,
+  holder_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'qualificationTypeId', x."type_id", 'typeKey', y."key", 'typeName', y."name", 'holderType', x."holder_type", 'holderId', x."holder_id", 'grantedOn', x."granted_on", 'expiresOn', x."expires_on", 'revokedAt', x."revoked_at", 'revokeReason', x."revoke_reason", 'evidenceAttachmentId', x."evidence_attachment_id", 'evidenceNote', x."evidence_note", 'source', x."source", 'sourceId', x."source_id", 'grantedBy', x."granted_by", 'status', case
     when x."revoked_at" is not null then 'revoked'
     when x."expires_on" is not null and x."expires_on" < current_date then 'expired'
@@ -865,20 +1031,28 @@ as $$
   join "better_supabase"."qualification_types" y on y."id" = x."type_id"
   where x."holder_type" = qualifications_of.holder_type and x."holder_id" = qualifications_of.holder_id
 $$;
+
 revoke execute on function "better_supabase"."qualifications_of"(text, text) from public, anon;
-grant execute on function "better_supabase"."qualifications_of"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."qualifications_of"(text, text)
+  to authenticated, service_role;
 
 -- The gaps of one holder type: each (holder, type) a requirement asks for
 -- and the holder doesn't hold validly, as missing, expired or expiring.
 -- filters takes typeKey, teamId (members of a team), status and holderId.
 -- Members may read their own gaps (holderId is their user id).
-create or replace function "better_supabase"."qualification_gaps"(tenant uuid, holder_type text default 'member', filters jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."qualification_gaps" (
+  tenant      uuid,
+  holder_type text  default 'member',
+  filters     jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_filters jsonb := coalesce(qualification_gaps.filters, '{}'::jsonb);
@@ -948,18 +1122,29 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."qualification_gaps"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."qualification_gaps"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."qualification_gaps"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."qualification_gaps"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The ids of the holders of one type that hold it validly on on_date, for
 -- shift planning and party roles. Members of the organization may call it.
-create or replace function "better_supabase"."qualified_holders"(tenant uuid, type_key text, holder_type text default 'member', on_date date default current_date)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."qualified_holders" (
+  tenant      uuid,
+  type_key    text,
+  holder_type text default 'member',
+  on_date     date default current_date
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_on date := coalesce(qualified_holders.on_date, current_date);
@@ -986,18 +1171,24 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."qualified_holders"(uuid, text, text, date) from public, anon;
-grant execute on function "better_supabase"."qualified_holders"(uuid, text, text, date) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."qualified_holders"(uuid, text, text, date)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."qualified_holders"(uuid, text, text, date)
+  to authenticated, service_role;
 
 -- Reports each holding that entered the renewal window (30 days) or
 -- expired without a newer holding of the type, once per holding and status.
 -- Returns how many it reported. Run it daily from a job.
 create or replace function "better_supabase"."notify_expiring_qualifications"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."qualifications"%rowtype;
   v_type "better_supabase"."qualification_types"%rowtype;
@@ -1048,18 +1239,22 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_expiring_qualifications"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_expiring_qualifications"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_expiring_qualifications"() to service_role;
 
 -- Grants each type that names the course when a member earns its
 -- certificate (source course, expiring with the type or the certificate),
 -- and revokes those holdings when the certificate is revoked.
 create or replace function "better_supabase"."qualification_course_certificate"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type "better_supabase"."qualification_types"%rowtype;
   v_row "better_supabase"."qualifications"%rowtype;
@@ -1115,224 +1310,414 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."qualification_course_certificate"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."qualification_course_certificate"()
+  from public, anon, authenticated;
+
 create trigger "bsb_qualification_course_certificate"
-after insert or update of "revoked_at" on "better_supabase"."course_certificates"
-for each row execute function "better_supabase"."qualification_course_certificate"();
+  after insert or update of "revoked_at" on "better_supabase"."course_certificates"
+  for each row
+  execute function "better_supabase"."qualification_course_certificate"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."qualification_types"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or
+      "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."qualification_types"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."qualification_types"
+create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or
+      "tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."qualifications"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" =
+      any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."qualifications"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."qualifications"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."qualifications"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."qualification_types"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."qualifications"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."qualifications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_qualification_type_index"
   after insert or delete on "better_supabase"."qualification_types"
-  for each row execute function "better_supabase"."search_index_row"('qualification_type', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('qualification_type', 'id');
+
 create trigger "bsb_search_qualification_type_index_u"
   after update of "id", "tenant_id", "name", "key" on "better_supabase"."qualification_types"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."key" is distinct from new."key")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."key" is distinct from new."key")
   execute function "better_supabase"."search_index_row"('qualification_type', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualifications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification","event_prefix":"qualification"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualification_types deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_type","event_prefix":"qualification_type","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualification_requirements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_requirement","event_prefix":"qualification_requirement"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.qualifications deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification","event_prefix":"qualification"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.qualification_types deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_type","event_prefix":"qualification_type","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.qualification_requirements deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification_requirement","event_prefix":"qualification_requirement"}');
 
 -- blocks.qualifications.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_qualification_type"(tenant uuid, key text, name text, holder_types text[], valid_for_months integer default null, evidence_required boolean default false, course_id uuid default null, description text default null, type_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_qualification_type"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid) from public, anon;
-grant execute on function "api"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_qualification_type" (
+  tenant            uuid,
+  key               text,
+  name              text,
+  holder_types      text[],
+  valid_for_months  integer default null,
+  evidence_required boolean default false,
+  course_id         uuid    default null,
+  description       text    default null,
+  type_id           uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_qualification_type"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."archive_qualification_type"(type_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_qualification_type"($1) $$;
+revoke execute
+  on function
+    "api"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_qualification_type"(uuid, text, text, text[], integer, boolean, uuid, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_qualification_type"($1) $$;
+
 revoke execute on function "api"."archive_qualification_type"(uuid) from public, anon;
+
 grant execute on function "api"."archive_qualification_type"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_qualification_type"(type_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_qualification_type"($1) $$;
+create or replace function "api"."restore_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_qualification_type"($1) $$;
+
 revoke execute on function "api"."restore_qualification_type"(uuid) from public, anon;
+
 grant execute on function "api"."restore_qualification_type"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_qualification_types"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_qualification_types"($1, $2) $$;
+create or replace function "api"."list_qualification_types" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_qualification_types"($1, $2) $$;
+
 revoke execute on function "api"."list_qualification_types"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_qualification_types"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_qualification_types"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_qualification_types"($1, $2) $$;
+grant execute
+  on function "api"."list_qualification_types"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_qualification_types" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_qualification_types"($1, $2) $$;
+
 revoke execute on function "api"."page_qualification_types"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_qualification_types"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_qualification_type"(type_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_qualification_type"($1) $$;
+grant execute
+  on function "api"."page_qualification_types"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_qualification_type" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_qualification_type"($1) $$;
+
 revoke execute on function "api"."get_qualification_type"(uuid) from public, anon;
+
 grant execute on function "api"."get_qualification_type"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_qualification_requirement"(type_id uuid, target_type text, target_value text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_qualification_requirement"($1, $2, $3) $$;
-revoke execute on function "api"."create_qualification_requirement"(uuid, text, text) from public, anon;
-grant execute on function "api"."create_qualification_requirement"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."create_qualification_requirement" (
+  type_id      uuid,
+  target_type  text,
+  target_value text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_qualification_requirement"($1, $2, $3) $$;
 
-create or replace function "api"."delete_qualification_requirement"(requirement_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_qualification_requirement"($1) $$;
+revoke execute
+  on function "api"."create_qualification_requirement"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_qualification_requirement"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_qualification_requirement" (
+  requirement_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_qualification_requirement"($1) $$;
+
 revoke execute on function "api"."delete_qualification_requirement"(uuid) from public, anon;
-grant execute on function "api"."delete_qualification_requirement"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_qualification_requirements"(type_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_qualification_requirements"($1) $$;
+grant execute
+  on function "api"."delete_qualification_requirement"(uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_qualification_requirements" (
+  type_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_qualification_requirements"($1) $$;
+
 revoke execute on function "api"."list_qualification_requirements"(uuid) from public, anon;
-grant execute on function "api"."list_qualification_requirements"(uuid) to authenticated, service_role;
 
-create or replace function "api"."grant_qualification"(tenant uuid, type_key text, holder_type text, holder_id text, granted_on date default current_date, evidence_attachment_id uuid default null, evidence_note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."grant_qualification"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."grant_qualification"(uuid, text, text, text, date, uuid, text) from public, anon;
-grant execute on function "api"."grant_qualification"(uuid, text, text, text, date, uuid, text) to authenticated, service_role;
+grant execute
+  on function "api"."list_qualification_requirements"(uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."revoke_qualification"(qualification_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."revoke_qualification"($1, $2) $$;
+create or replace function "api"."grant_qualification" (
+  tenant                 uuid,
+  type_key               text,
+  holder_type            text,
+  holder_id              text,
+  granted_on             date default current_date,
+  evidence_attachment_id uuid default null,
+  evidence_note          text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."grant_qualification"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."grant_qualification"(uuid, text, text, text, date, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."grant_qualification"(uuid, text, text, text, date, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."revoke_qualification" (
+  qualification_id uuid,
+  reason           text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."revoke_qualification"($1, $2) $$;
+
 revoke execute on function "api"."revoke_qualification"(uuid, text) from public, anon;
+
 grant execute on function "api"."revoke_qualification"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."qualifications_of"(holder_type text, holder_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."qualifications_of"($1, $2) $$;
+create or replace function "api"."qualifications_of" (
+  holder_type text,
+  holder_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."qualifications_of"($1, $2) $$;
+
 revoke execute on function "api"."qualifications_of"(text, text) from public, anon;
+
 grant execute on function "api"."qualifications_of"(text, text) to authenticated, service_role;
 
-create or replace function "api"."qualification_gaps"(tenant uuid, holder_type text default 'member', filters jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."qualification_gaps"($1, $2, $3) $$;
-revoke execute on function "api"."qualification_gaps"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."qualification_gaps"(uuid, text, jsonb) to authenticated, service_role;
+create or replace function "api"."qualification_gaps" (
+  tenant      uuid,
+  holder_type text  default 'member',
+  filters     jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."qualification_gaps"($1, $2, $3) $$;
 
-create or replace function "api"."qualified_holders"(tenant uuid, type_key text, holder_type text default 'member', on_date date default current_date)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."qualified_holders"($1, $2, $3, $4) $$;
+revoke execute on function "api"."qualification_gaps"(uuid, text, jsonb) from public, anon;
+
+grant execute
+  on function "api"."qualification_gaps"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."qualified_holders" (
+  tenant      uuid,
+  type_key    text,
+  holder_type text default 'member',
+  on_date     date default current_date
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."qualified_holders"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."qualified_holders"(uuid, text, text, date) from public, anon;
-grant execute on function "api"."qualified_holders"(uuid, text, text, date) to authenticated, service_role;
+
+grant execute
+  on function "api"."qualified_holders"(uuid, text, text, date)
+  to authenticated, service_role;
 
 create or replace function "api"."notify_expiring_qualifications"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_expiring_qualifications"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_expiring_qualifications"() $$;
+
 revoke execute on function "api"."notify_expiring_qualifications"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_expiring_qualifications"() to service_role;

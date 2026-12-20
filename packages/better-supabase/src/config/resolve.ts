@@ -598,6 +598,9 @@ export function resolveConfig(
       ...(config.sql?.workflow === undefined
         ? {}
         : { workflow: config.sql.workflow }),
+      ...(config.sql?.layout === undefined
+        ? {}
+        : { layout: config.sql.layout }),
       dir: config.sql?.dir ?? CONFIG_DEFAULTS.sql.dir,
       prefix: config.sql?.prefix ?? CONFIG_DEFAULTS.sql.prefix,
       testsDir: config.sql?.testsDir ?? CONFIG_DEFAULTS.sql.testsDir,

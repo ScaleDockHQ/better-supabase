@@ -1,18 +1,21 @@
 -- better-supabase module: rank
 -- @bsb-block rank@1 managed
--- @bsb-hash sha256:458dcba8f2a00260b2e6567533d2dadc25704ab7ebf228fcaafcb03cdfd1a00f
+-- @bsb-hash sha256:af18cbc0277322e2d5ca1b6fc6c77fb7647a32129906219bbbcbdcbed1143b1c
 -- Fractional rank keys: rank_between, move() for every config.recordTypes entry with a rank column (through the caller's policies and any state-machine trigger), and a rebalance job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- Fractional rank keys (ADR 0021). Keys are base-62 text compared with
 -- collate "C"; the steps match rankBetween in better-supabase/blocks/rank.
-create or replace function "better_supabase"."rank_between"(previous text, next text)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_between" (
+  previous text,
+  next     text
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_alphabet constant text := '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
   v_low text := coalesce(rank_between.previous, '');
@@ -53,16 +56,23 @@ begin
   end loop;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_between"(text, text) from public, anon;
-grant execute on function "better_supabase"."rank_between"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_between"(text, text)
+  to authenticated, service_role;
 
 -- Key number nth of total, spread evenly at one width (rankKeys).
-create or replace function "better_supabase"."rank_key"(nth bigint, total bigint)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_key" (
+  nth   bigint,
+  total bigint
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_alphabet constant text := '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
   v_width integer := 1;
@@ -83,19 +93,29 @@ begin
   return rtrim(v_key, '0');
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_key"(bigint, bigint) from public, anon;
-grant execute on function "better_supabase"."rank_key"(bigint, bigint) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rank_key"(bigint, bigint)
+  to authenticated, service_role;
 
 -- Moves a subject between two neighbours (either may be null for an end),
 -- into to_group when given. It runs as the caller: the table's policies
 -- decide what it can read and update, and a state-machine trigger on the
 -- group column checks the stage change. Returns the new key.
-create or replace function "better_supabase"."move"(subject_type text, subject_id text, previous_id text, next_id text, to_group text)
-returns text
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."move" (
+  subject_type text,
+  subject_id   text,
+  previous_id  text,
+  next_id      text,
+  to_group     text
+)
+  returns text
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_tenant text;
   v_group text;
@@ -313,17 +333,25 @@ begin
   return v_key;
 end;
 $$;
+
 revoke execute on function "better_supabase"."move"(text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."move"(text, text, text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."move"(text, text, text, text, text)
+  to authenticated, service_role;
 
 -- Rewrites every key of a tenant's rows (in rank_group, or every group) to
 -- short, evenly spaced keys in the same order. Returns the rows rewritten.
-create or replace function "better_supabase"."rebalance_ranks"(subject_type text, tenant text, rank_group text)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rebalance_ranks" (
+  subject_type text,
+  tenant       text,
+  rank_group   text
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer := 0;
 begin
@@ -399,47 +427,78 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."rebalance_ranks"(text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."rebalance_ranks"(text, text, text) to service_role;
 
 -- blocks.rank.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."rank_between"(previous text, next text)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_between"($1, $2) $$;
+create or replace function "api"."rank_between" (
+  previous text,
+  next     text
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_between"($1, $2) $$;
+
 revoke execute on function "api"."rank_between"(text, text) from public, anon;
+
 grant execute on function "api"."rank_between"(text, text) to authenticated, service_role;
 
-create or replace function "api"."rank_key"(nth bigint, total bigint)
-returns text
-language sql
-immutable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_key"($1, $2) $$;
+create or replace function "api"."rank_key" (
+  nth   bigint,
+  total bigint
+)
+  returns text
+  language sql
+  immutable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_key"($1, $2) $$;
+
 revoke execute on function "api"."rank_key"(bigint, bigint) from public, anon;
+
 grant execute on function "api"."rank_key"(bigint, bigint) to authenticated, service_role;
 
-create or replace function "api"."move"(subject_type text, subject_id text, previous_id text, next_id text, to_group text)
-returns text
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."move"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."move" (
+  subject_type text,
+  subject_id   text,
+  previous_id  text,
+  next_id      text,
+  to_group     text
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."move"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."move"(text, text, text, text, text) from public, anon;
+
 grant execute on function "api"."move"(text, text, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."rebalance_ranks"(subject_type text, tenant text, rank_group text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rebalance_ranks"($1, $2, $3) $$;
-revoke execute on function "api"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
+create or replace function "api"."rebalance_ranks" (
+  subject_type text,
+  tenant       text,
+  rank_group   text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rebalance_ranks"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."rebalance_ranks"(text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."rebalance_ranks"(text, text, text) to service_role;

@@ -629,12 +629,15 @@ export async function runDbDiff(
   }
 
   for (const warning of warnings) {
+    const state =
+      warning.routineState === undefined ? "" : ` (${warning.routineState})`;
+
     const loc =
       warning.file === undefined
         ? ""
         : `${warning.file}${warning.line === undefined ? "" : `:${String(warning.line)}`}: `;
 
-    deps.log(`[${warning.code}] ${loc}${warning.message}`);
+    deps.log(`[${warning.code}${state}] ${loc}${warning.message}`);
   }
 
   for (const item of skipped) {
@@ -650,6 +653,7 @@ export async function runDbDiff(
     changes: sql !== "",
     issues: result.issues,
     warnings,
+    diagnostics: result.diagnostics,
     skipped,
     schemaDml,
     segmentProblems,

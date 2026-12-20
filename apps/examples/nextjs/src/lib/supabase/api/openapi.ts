@@ -36,8 +36,13 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
             "name": "sort",
             "in": "query",
             "description": "`key` or `key:asc|desc`, comma separated. Keys: createdAt, endsOn, startsOn, title.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -60,53 +65,71 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
             "name": "status",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "ownerId",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "counterpartyType",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "counterpartyId",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "renewingBefore",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "One page.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page"
-                }
-              }
-            }
+            "$ref": "#/components/responses/ContractsListResponse"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -137,15 +160,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         },
         "responses": {
           "200": {
-            "description": "The new record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A contract."
-                }
-              }
-            }
+            "$ref": "#/components/responses/ContractsCreateResponse"
           },
           "400": {
             "$ref": "#/components/responses/Problem400"
@@ -184,15 +199,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         "summary": "Get a contract",
         "responses": {
           "200": {
-            "description": "The record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A contract."
-                }
-              }
-            }
+            "$ref": "#/components/responses/ContractsGetResponse"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -223,15 +230,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         },
         "responses": {
           "200": {
-            "description": "The changed record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A contract."
-                }
-              }
-            }
+            "$ref": "#/components/responses/ContractsUpdateResponse"
           },
           "400": {
             "$ref": "#/components/responses/Problem400"
@@ -277,8 +276,13 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
             "name": "sort",
             "in": "query",
             "description": "`key` or `key:asc|desc`, comma separated. Keys: startedAt, severity.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -301,37 +305,45 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
             "name": "status",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "severity",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
             "name": "componentId",
             "in": "query",
             "description": "Any of these values, comma separated.",
+            "style": "form",
+            "explode": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "One page.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page"
-                }
-              }
-            }
+            "$ref": "#/components/responses/IncidentsListResponse"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -362,15 +374,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         },
         "responses": {
           "200": {
-            "description": "The new record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A incident."
-                }
-              }
-            }
+            "$ref": "#/components/responses/IncidentsCreateResponse"
           },
           "400": {
             "$ref": "#/components/responses/Problem400"
@@ -409,15 +413,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         "summary": "Get a incident",
         "responses": {
           "200": {
-            "description": "The record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A incident."
-                }
-              }
-            }
+            "$ref": "#/components/responses/IncidentsGetResponse"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -448,15 +444,7 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         },
         "responses": {
           "200": {
-            "description": "The changed record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "A incident."
-                }
-              }
-            }
+            "$ref": "#/components/responses/IncidentsUpdateResponse"
           },
           "400": {
             "$ref": "#/components/responses/Problem400"
@@ -536,30 +524,26 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
                 "message"
               ]
             }
+          },
+          "errors": {
+            "type": "array",
+            "description": "The same findings, each with the JSON Pointer of the value at fault.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "detail": {
+                  "type": "string"
+                },
+                "pointer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "detail"
+              ]
+            }
           }
         }
-      },
-      "Page": {
-        "type": "object",
-        "description": "One keyset page (ADR 0749).",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page."
-          }
-        },
-        "required": [
-          "items"
-        ]
       },
       "ContractsInput": {
         "title": "ContractInput",
@@ -700,6 +684,173 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
         },
         "additionalProperties": false
       },
+      "ContractsItem": {
+        "title": "Contract",
+        "description": "Public contract payload.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "counterparty": {
+            "title": "RecordRef",
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "additionalProperties": false,
+            "description": "The counterparty, a registered subject: `{ type, id }`."
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "in_review",
+              "out_for_signature",
+              "active",
+              "expired",
+              "terminated"
+            ]
+          },
+          "value": {
+            "title": "Money",
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string",
+                "pattern": "^-?\\d+$",
+                "description": "The amount in minor units."
+              },
+              "currency": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              }
+            },
+            "required": [
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "autoRenew": {
+            "type": "boolean"
+          },
+          "renewalMonths": {
+            "type": "integer"
+          },
+          "noticeDays": {
+            "type": "integer"
+          },
+          "noticeDeadline": {
+            "type": "string",
+            "format": "date"
+          },
+          "renewedCount": {
+            "type": "integer"
+          },
+          "signatureRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminationReason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fields": {
+            "description": "The extra columns, keyed by database name."
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "title",
+          "status",
+          "autoRenew",
+          "renewalMonths",
+          "noticeDays",
+          "renewedCount",
+          "createdAt",
+          "updatedAt",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "ContractsPage": {
+        "type": "object",
+        "description": "One keyset page of contracts (ADR 0749).",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractsItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page."
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "IncidentsInput": {
         "title": "IncidentInput",
         "type": "object",
@@ -781,6 +932,296 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
           }
         },
         "additionalProperties": false
+      },
+      "IncidentsItem": {
+        "title": "Incident",
+        "description": "Public incident payload.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "sev1",
+              "sev2",
+              "sev3",
+              "sev4"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "investigating",
+              "identified",
+              "monitoring",
+              "resolved"
+            ]
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "commanderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "title": "IncidentImpact",
+              "type": "object",
+              "properties": {
+                "componentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "impact": {
+                  "type": "string",
+                  "enum": [
+                    "maintenance",
+                    "degraded",
+                    "partial_outage",
+                    "major_outage"
+                  ]
+                }
+              },
+              "required": [
+                "componentId",
+                "name",
+                "impact"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "fields": {
+            "description": "The extra columns, keyed by database name."
+          },
+          "updates": {
+            "type": "array",
+            "items": {
+              "title": "IncidentUpdate",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "incidentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "investigating",
+                    "identified",
+                    "monitoring",
+                    "resolved"
+                  ]
+                },
+                "body": {
+                  "type": "string"
+                },
+                "public": {
+                  "type": "boolean"
+                },
+                "authorId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "incidentId",
+                "status",
+                "body",
+                "public",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "postmortem": {
+            "title": "Postmortem",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "incidentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "impact": {
+                "type": "string"
+              },
+              "rootCause": {
+                "type": "string"
+              },
+              "resolution": {
+                "type": "string"
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "title": "PostmortemAction",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "postmortemId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "taskId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "dueAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "closedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "postmortemId",
+                    "taskId",
+                    "title",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "published"
+                ]
+              },
+              "publishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "authorId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "incidentId",
+              "actions",
+              "status",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "organizationId",
+          "title",
+          "severity",
+          "status",
+          "public",
+          "startedAt",
+          "createdAt",
+          "updatedAt",
+          "impacts",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "IncidentsPage": {
+        "type": "object",
+        "description": "One keyset page of incidents (ADR 0749).",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentsItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page."
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     },
     "responses": {
@@ -850,6 +1291,86 @@ export const entityApiDocument: Readonly<Record<string, unknown>> = {
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "ContractsListResponse": {
+        "description": "One page.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ContractsPage"
+            }
+          }
+        }
+      },
+      "ContractsCreateResponse": {
+        "description": "The new record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ContractsItem"
+            }
+          }
+        }
+      },
+      "ContractsGetResponse": {
+        "description": "The record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ContractsItem"
+            }
+          }
+        }
+      },
+      "ContractsUpdateResponse": {
+        "description": "The changed record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ContractsItem"
+            }
+          }
+        }
+      },
+      "IncidentsListResponse": {
+        "description": "One page.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncidentsPage"
+            }
+          }
+        }
+      },
+      "IncidentsCreateResponse": {
+        "description": "The new record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncidentsItem"
+            }
+          }
+        }
+      },
+      "IncidentsGetResponse": {
+        "description": "The record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncidentsItem"
+            }
+          }
+        }
+      },
+      "IncidentsUpdateResponse": {
+        "description": "The changed record.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/IncidentsItem"
             }
           }
         }

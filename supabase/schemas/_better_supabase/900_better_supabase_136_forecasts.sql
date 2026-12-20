@@ -1,6 +1,6 @@
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:7bf55da3a1b762dba4ca7e290b0540857882ecc6452ac79a1a09cf285c2f0a4c
+-- @bsb-hash sha256:4497a60b6f1529771147ec12bba5a51d3b7b33553f62cc39b6b6aeacf42420f4
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,62 +8,97 @@
 -- Forecasts: snapshots of the forecast call over time, with the deals each
 -- one counted, and what changed between two of them.
 create table "better_supabase"."forecast_snapshots" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "pipeline_id" uuid references "better_supabase"."pipelines" ("id") on delete cascade,
-  "period_start" date not null,
-  "period_end" date not null,
-  "currency" text not null constraint bsb_forecast_snapshots_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "target" bigint constraint bsb_forecast_snapshots_target_check check ("target" >= 0),
-  "totals" jsonb not null constraint bsb_forecast_snapshots_totals_check check (jsonb_typeof("totals") = 'object'),
-  "deal_count" integer not null default 0,
-  "taken_by" uuid references auth.users (id) on delete set null,
-  "taken_at" timestamptz not null default clock_timestamp(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "pipeline_id"  uuid        references "better_supabase"."pipelines" ("id") on delete cascade,
+  "period_start" date        not null,
+  "period_end"   date        not null,
+  "currency"     text        not null constraint bsb_forecast_snapshots_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "target"       bigint      constraint bsb_forecast_snapshots_target_check check ("target" >= 0),
+  "totals"       jsonb       not null constraint bsb_forecast_snapshots_totals_check
+    check (jsonb_typeof("totals") = 'object'),
+  "deal_count"   integer     not null default 0,
+  "taken_by"     uuid        references auth.users (id) on delete set null,
+  "taken_at"     timestamptz not null default clock_timestamp(),
   constraint bsb_forecast_snapshots_check check ("period_end" >= "period_start")
 );
-create index forecast_snapshots_period_idx on "better_supabase"."forecast_snapshots" ("tenant_id", "period_start", "period_end", "taken_at" desc);
-create index forecast_snapshots_pipeline_idx on "better_supabase"."forecast_snapshots" ("pipeline_id") where "pipeline_id" is not null;
-create index forecast_snapshots_taken_by_idx on "better_supabase"."forecast_snapshots" ("taken_by") where "taken_by" is not null;
-alter table "better_supabase"."forecast_snapshots" enable row level security;
+
+create index forecast_snapshots_period_idx
+  on "better_supabase"."forecast_snapshots"
+  ("tenant_id", "period_start", "period_end", "taken_at" desc);
+
+create index forecast_snapshots_pipeline_idx
+  on "better_supabase"."forecast_snapshots" ("pipeline_id")
+  where "pipeline_id" is not null;
+
+create index forecast_snapshots_taken_by_idx on "better_supabase"."forecast_snapshots" ("taken_by")
+  where "taken_by" is not null;
+
+alter table "better_supabase"."forecast_snapshots"
+  enable row level security;
+
 revoke all on "better_supabase"."forecast_snapshots" from public, anon, authenticated;
+
 grant select on "better_supabase"."forecast_snapshots" to authenticated;
+
 grant all on "better_supabase"."forecast_snapshots" to service_role;
+
 create table "better_supabase"."forecast_snapshot_deals" (
-  "snapshot_id" uuid not null references "better_supabase"."forecast_snapshots" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "deal_id" uuid not null,
-  "name" text not null,
-  "owner_id" uuid,
-  "stage_id" uuid,
+  "snapshot_id"       uuid        not null references "better_supabase"."forecast_snapshots" ("id")
+    on delete cascade,
+  "tenant_id"         uuid        not null,
+  "deal_id"           uuid        not null,
+  "name"              text        not null,
+  "owner_id"          uuid,
+  "stage_id"          uuid,
   "forecast_category" text,
-  "outcome" text not null,
-  "amount" bigint not null,
+  "outcome"           text        not null,
+  "amount"            bigint      not null,
   "expected_close_on" date,
-  "closed_at" timestamptz,
+  "closed_at"         timestamptz,
   primary key ("snapshot_id", "deal_id")
 );
-create index forecast_snapshot_deals_deal_idx on "better_supabase"."forecast_snapshot_deals" ("tenant_id", "deal_id");
-alter table "better_supabase"."forecast_snapshot_deals" enable row level security;
+
+create index forecast_snapshot_deals_deal_idx
+  on "better_supabase"."forecast_snapshot_deals" ("tenant_id", "deal_id");
+
+alter table "better_supabase"."forecast_snapshot_deals"
+  enable row level security;
+
 revoke all on "better_supabase"."forecast_snapshot_deals" from public, anon, authenticated;
+
 grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
+
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
+
 create policy bsb_forecast_snapshots_read on "better_supabase"."forecast_snapshots"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
+
 create policy bsb_forecast_snapshot_deals_read on "better_supabase"."forecast_snapshot_deals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
 -- they count (open deals closing in the period, deals closed in it). Needs
 -- forecasts.snapshot. Returns the snapshot without its deals.
-create or replace function "better_supabase"."take_forecast_snapshot"(tenant uuid, pipeline uuid, since date, until date, currency text, target bigint default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."take_forecast_snapshot" (
+  tenant   uuid,
+  pipeline uuid,
+  since    date,
+  until    date,
+  currency text,
+  target   bigint default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."forecast_snapshots";
   v_currency text := upper(take_forecast_snapshot.currency);
@@ -114,20 +149,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'pipelineId', v_row."pipeline_id", 'since', v_row."period_start", 'until', v_row."period_end", 'currency', v_row."currency", 'target', v_row."target"::text, 'totals', v_row."totals", 'dealCount', v_row."deal_count", 'takenBy', v_row."taken_by", 'takenAt', v_row."taken_at");
 end;
 $$;
-revoke execute on function "better_supabase"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint) from public, anon;
-grant execute on function "better_supabase"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint)
+  to authenticated, service_role;
 
 -- The organization's snapshots as a keyset page, newest first (ADR 1077).
 -- Needs forecasts.read. filters is { pipelineId, currency, since, until (each a
 -- value or a list), sort (takenAt, since, dealCount), direction, facet, count,
 -- limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_forecast_snapshots"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_forecast_snapshots" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_forecast_snapshots.filters, '{}'::jsonb);
@@ -387,18 +431,30 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_forecast_snapshots"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_forecast_snapshots"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_forecast_snapshots"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_forecast_snapshots"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The organization's snapshots, newest first, optionally of one pipeline and
 -- of the period between since and until. Needs forecasts.read.
-create or replace function "better_supabase"."forecast_snapshots"(tenant uuid, pipeline uuid default null, since date default null, until date default null, max_count integer default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."forecast_snapshots" (
+  tenant    uuid,
+  pipeline  uuid    default null,
+  since     date    default null,
+  until     date    default null,
+  max_count integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.item order by z.taken_at desc, z.id), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'pipelineId', x."pipeline_id", 'since', x."period_start", 'until', x."period_end", 'currency', x."currency", 'target', x."target"::text, 'totals', x."totals", 'dealCount', x."deal_count", 'takenBy', x."taken_by", 'takenAt', x."taken_at") as item, x."taken_at" as taken_at, x."id" as id
@@ -412,17 +468,25 @@ as $$
     limit least(greatest(coalesce(forecast_snapshots.max_count, 50), 1), 200)
   ) z
 $$;
-revoke execute on function "better_supabase"."forecast_snapshots"(uuid, uuid, date, date, integer) from public, anon;
-grant execute on function "better_supabase"."forecast_snapshots"(uuid, uuid, date, date, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."forecast_snapshots"(uuid, uuid, date, date, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."forecast_snapshots"(uuid, uuid, date, date, integer)
+  to authenticated, service_role;
 
 -- One snapshot with its deals, the largest amount first.
-create or replace function "better_supabase"."forecast_snapshot"(snapshot uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."forecast_snapshot" (
+  snapshot uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."forecast_snapshots";
 begin
@@ -436,19 +500,24 @@ begin
   ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."forecast_snapshot"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."forecast_snapshot"(uuid) to authenticated, service_role;
 
 -- What changed between two snapshots of one organization and currency: each
 -- deal that was added, removed, won, lost or changed its amount, forecast
 -- category, stage, owner or close date, with its values in both.
-create or replace function "better_supabase"."forecast_changes"(from_snapshot uuid, to_snapshot uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."forecast_changes" (
+  from_snapshot uuid,
+  to_snapshot   uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from "better_supabase"."forecast_snapshots";
   v_to "better_supabase"."forecast_snapshots";
@@ -491,97 +560,174 @@ begin
     ));
 end;
 $$;
+
 revoke execute on function "better_supabase"."forecast_changes"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."forecast_changes"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.forecast_snapshots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"forecast_snapshot","event_prefix":"forecast_snapshot"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.forecast_snapshots deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"forecast_snapshot","event_prefix":"forecast_snapshot"}');
 
 -- blocks.forecasts.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."take_forecast_snapshot"(tenant uuid, pipeline uuid, since date, until date, currency text, target bigint default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."take_forecast_snapshot"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint) from public, anon;
-grant execute on function "api"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint) to authenticated, service_role;
+create or replace function "api"."take_forecast_snapshot" (
+  tenant   uuid,
+  pipeline uuid,
+  since    date,
+  until    date,
+  currency text,
+  target   bigint default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."take_forecast_snapshot"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."page_forecast_snapshots"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_forecast_snapshots"($1, $2) $$;
+revoke execute
+  on function "api"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint)
+  from public, anon;
+
+grant execute
+  on function "api"."take_forecast_snapshot"(uuid, uuid, date, date, text, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."page_forecast_snapshots" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_forecast_snapshots"($1, $2) $$;
+
 revoke execute on function "api"."page_forecast_snapshots"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_forecast_snapshots"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."forecast_snapshots"(tenant uuid, pipeline uuid default null, since date default null, until date default null, max_count integer default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."forecast_snapshots"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."forecast_snapshots"(uuid, uuid, date, date, integer) from public, anon;
-grant execute on function "api"."forecast_snapshots"(uuid, uuid, date, date, integer) to authenticated, service_role;
+grant execute
+  on function "api"."page_forecast_snapshots"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."forecast_snapshot"(snapshot uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."forecast_snapshot"($1) $$;
+create or replace function "api"."forecast_snapshots" (
+  tenant    uuid,
+  pipeline  uuid    default null,
+  since     date    default null,
+  until     date    default null,
+  max_count integer default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."forecast_snapshots"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."forecast_snapshots"(uuid, uuid, date, date, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."forecast_snapshots"(uuid, uuid, date, date, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."forecast_snapshot" (
+  snapshot uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."forecast_snapshot"($1) $$;
+
 revoke execute on function "api"."forecast_snapshot"(uuid) from public, anon;
+
 grant execute on function "api"."forecast_snapshot"(uuid) to authenticated, service_role;
 
-create or replace function "api"."forecast_changes"(from_snapshot uuid, to_snapshot uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."forecast_changes"($1, $2) $$;
+create or replace function "api"."forecast_changes" (
+  from_snapshot uuid,
+  to_snapshot   uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."forecast_changes"($1, $2) $$;
+
 revoke execute on function "api"."forecast_changes"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."forecast_changes"(uuid, uuid) to authenticated, service_role;

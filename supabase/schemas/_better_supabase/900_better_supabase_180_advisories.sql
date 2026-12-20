@@ -1,6 +1,6 @@
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:8ed91888d626da7524474bf6eb51c0b2c39011207d92ec5824e757bbf1f9eca5
+-- @bsb-hash sha256:86b267278c19fb6c5297f5f0d250d69507790cba97a739c3cc26d597c782f621
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,229 +10,353 @@
 -- catalog, OpenVEX statements per version and CSAF 2.0 advisories.
 
 create table "better_supabase"."advisory_products" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
   -- Names the product in OpenVEX and CSAF documents.
-  "key" text not null constraint bsb_advisory_products_key_check check ("key" ~ '^[a-z0-9][a-z0-9._-]{0,62}$'),
-  "name" text not null constraint bsb_advisory_products_name_check check (length("name") >= 1 and length("name") <= 200),
-  "vendor" text constraint bsb_advisory_products_vendor_check check ("vendor" is null or length("vendor") <= 200),
-  "description" text constraint bsb_advisory_products_description_check check ("description" is null or length("description") <= 5000),
+  "key" text not null constraint bsb_advisory_products_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9._-]{0,62}$'),
+  "name"        text        not null constraint bsb_advisory_products_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "vendor"      text        constraint bsb_advisory_products_vendor_check
+    check ("vendor" is null or length("vendor") <= 200),
+  "description" text        constraint bsb_advisory_products_description_check
+    check ("description" is null or length("description") <= 5000),
   -- The OpenVEX document version: one more each time a statement changes.
-  "vex_version" integer not null default 0 constraint bsb_advisory_products_vex_version_check check ("vex_version" >= 0),
+  "vex_version" integer not null default 0 constraint bsb_advisory_products_vex_version_check
+    check ("vex_version" >= 0),
   "archived_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now()
 );
-create unique index "advisory_products_key_idx" on "better_supabase"."advisory_products" ("tenant_id", "key");
-alter table "better_supabase"."advisory_products" enable row level security;
+
+create unique index "advisory_products_key_idx"
+  on "better_supabase"."advisory_products" ("tenant_id", "key");
+
+alter table "better_supabase"."advisory_products"
+  enable row level security;
+
 revoke all on "better_supabase"."advisory_products" from public, anon, authenticated;
+
 grant select on "better_supabase"."advisory_products" to authenticated;
+
 grant all on "better_supabase"."advisory_products" to service_role;
+
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_product_versions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "product_id" uuid not null,
-  "version" text not null constraint bsb_advisory_product_versions_version_check check (length("version") >= 1 and length("version") <= 100),
-  "released_at" timestamptz,
-  "end_of_support_at" timestamptz,
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
+  "product_id"           uuid        not null,
+  "version"              text        not null constraint bsb_advisory_product_versions_version_check
+    check (length("version") >= 1 and length("version") <= 100),
+  "released_at"          timestamptz,
+  "end_of_support_at"    timestamptz,
   -- The BOM the components came from: its serial (a CycloneDX urn:uuid or
   -- an SPDX id) and its format version.
   "sbom_serial" text,
-  "sbom_spec" text,
-  "sbom_component_count" integer not null default 0,
-  "sbom_imported_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "sbom_spec"            text,
+  "sbom_component_count" integer     not null default 0,
+  "sbom_imported_at"     timestamptz,
+  "created_at"           timestamptz not null default now()
 );
-create unique index "advisory_product_versions_product_idx" on "better_supabase"."advisory_product_versions" ("tenant_id", "product_id", "version");
-alter table "better_supabase"."advisory_product_versions" enable row level security;
+
+create unique index "advisory_product_versions_product_idx"
+  on "better_supabase"."advisory_product_versions" ("tenant_id", "product_id", "version");
+
+alter table "better_supabase"."advisory_product_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."advisory_product_versions" from public, anon, authenticated;
+
 grant select on "better_supabase"."advisory_product_versions" to authenticated;
+
 grant all on "better_supabase"."advisory_product_versions" to service_role;
+
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."sbom_components" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "version_id" uuid not null,
-  "bom_ref" text,
-  "component_type" text not null default 'library',
-  "name" text not null constraint bsb_sbom_components_name_check check (length("name") >= 1 and length("name") <= 500),
+  "id"                uuid   primary key default gen_random_uuid(),
+  "tenant_id"         uuid   not null,
+  "version_id"        uuid   not null,
+  "bom_ref"           text,
+  "component_type"    text   not null default 'library',
+  "name"              text   not null constraint bsb_sbom_components_name_check
+    check (length("name") >= 1 and length("name") <= 500),
   "component_version" text,
-  "purl" text,
+  "purl"              text,
   -- The purl without version, qualifiers and subpath, which vulnerabilities match on.
   "package_purl" text,
-  "cpe" text,
-  "supplier" text,
-  "licenses" text[] not null default '{}',
-  "hashes" jsonb not null default '[]'
+  "cpe"               text,
+  "supplier"          text,
+  "licenses"          text[] not null default '{}',
+  "hashes"            jsonb  not null default '[]'
 );
-create index "sbom_components_version_idx" on "better_supabase"."sbom_components" ("tenant_id", "version_id");
-create index "sbom_components_package_idx" on "better_supabase"."sbom_components" ("tenant_id", "package_purl") where "package_purl" is not null;
-alter table "better_supabase"."sbom_components" enable row level security;
+
+create index "sbom_components_version_idx"
+  on "better_supabase"."sbom_components" ("tenant_id", "version_id");
+
+create index "sbom_components_package_idx"
+  on "better_supabase"."sbom_components" ("tenant_id", "package_purl")
+  where "package_purl" is not null;
+
+alter table "better_supabase"."sbom_components"
+  enable row level security;
+
 revoke all on "better_supabase"."sbom_components" from public, anon, authenticated;
+
 grant select on "better_supabase"."sbom_components" to authenticated;
+
 grant all on "better_supabase"."sbom_components" to service_role;
+
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vulnerabilities" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "vuln_id" text not null constraint bsb_vulnerabilities_vuln_id_check check ("vuln_id" ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'),
-  "aliases" text[] not null default '{}',
-  "summary" text constraint bsb_vulnerabilities_summary_check check ("summary" is null or length("summary") <= 1000),
-  "details" text constraint bsb_vulnerabilities_details_check check ("details" is null or length("details") <= 20000),
-  "cvss_vector" text constraint bsb_vulnerabilities_cvss_vector_check check ("cvss_vector" is null or length("cvss_vector") <= 300),
-  "cvss_version" text constraint bsb_vulnerabilities_cvss_version_check check ("cvss_version" is null or "cvss_version" in ('3.0', '3.1', '4.0')),
-  "cvss_score" numeric(3, 1) constraint bsb_vulnerabilities_cvss_score_check check ("cvss_score" is null or "cvss_score" >= 0 and "cvss_score" <= 10),
-  "severity" text constraint bsb_vulnerabilities_severity_check check ("severity" is null or "severity" in ('none', 'low', 'medium', 'high', 'critical')),
-  "epss_score" numeric(6, 5) constraint bsb_vulnerabilities_epss_score_check check ("epss_score" is null or "epss_score" >= 0 and "epss_score" <= 1),
-  "epss_percentile" numeric(6, 5) constraint bsb_vulnerabilities_epss_percentile_check check ("epss_percentile" is null or "epss_percentile" >= 0 and "epss_percentile" <= 1),
-  "epss_date" date,
-  "kev" boolean not null default false,
-  "kev_added_on" date,
-  "kev_due_on" date,
-  "kev_ransomware" boolean not null default false,
+  "id"              uuid          primary key default gen_random_uuid(),
+  "tenant_id"       uuid          not null,
+  "vuln_id"         text          not null constraint bsb_vulnerabilities_vuln_id_check
+    check ("vuln_id" ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$'),
+  "aliases"         text[]        not null default '{}',
+  "summary"         text          constraint bsb_vulnerabilities_summary_check
+    check ("summary" is null or length("summary") <= 1000),
+  "details"         text          constraint bsb_vulnerabilities_details_check
+    check ("details" is null or length("details") <= 20000),
+  "cvss_vector"     text          constraint bsb_vulnerabilities_cvss_vector_check
+    check ("cvss_vector" is null or length("cvss_vector") <= 300),
+  "cvss_version"    text          constraint bsb_vulnerabilities_cvss_version_check
+    check ("cvss_version" is null or "cvss_version" in ('3.0', '3.1', '4.0')),
+  "cvss_score"      numeric(3, 1) constraint bsb_vulnerabilities_cvss_score_check
+    check ("cvss_score" is null or "cvss_score" >= 0 and "cvss_score" <= 10),
+  "severity"        text          constraint bsb_vulnerabilities_severity_check
+    check ("severity" is null or "severity" in ('none', 'low', 'medium', 'high', 'critical')),
+  "epss_score"      numeric(6, 5) constraint bsb_vulnerabilities_epss_score_check
+    check ("epss_score" is null or "epss_score" >= 0 and "epss_score" <= 1),
+  "epss_percentile" numeric(6, 5) constraint bsb_vulnerabilities_epss_percentile_check
+    check ("epss_percentile" is null or "epss_percentile" >= 0 and "epss_percentile" <= 1),
+  "epss_date"       date,
+  "kev"             boolean       not null default false,
+  "kev_added_on"    date,
+  "kev_due_on"      date,
+  "kev_ransomware"  boolean       not null default false,
   -- Package URLs without a version, from OSV; exposure matches components on them.
   "affected_purls" text[] not null default '{}',
-  "reference_links" jsonb not null default '[]',
-  "published_at" timestamptz,
-  "modified_at" timestamptz,
-  "enriched_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "reference_links" jsonb         not null default '[]',
+  "published_at"    timestamptz,
+  "modified_at"     timestamptz,
+  "enriched_at"     timestamptz,
+  "created_at"      timestamptz   not null default now(),
+  "updated_at"      timestamptz   not null default now()
 );
-create unique index "vulnerabilities_vuln_idx" on "better_supabase"."vulnerabilities" ("tenant_id", "vuln_id");
-create index "vulnerabilities_purls_idx" on "better_supabase"."vulnerabilities" using gin ("affected_purls");
-create index "vulnerabilities_due_idx" on "better_supabase"."vulnerabilities" ("enriched_at" nulls first);
-alter table "better_supabase"."vulnerabilities" enable row level security;
+
+create unique index "vulnerabilities_vuln_idx"
+  on "better_supabase"."vulnerabilities" ("tenant_id", "vuln_id");
+
+create index "vulnerabilities_purls_idx" on "better_supabase"."vulnerabilities"
+  using gin ("affected_purls");
+
+create index "vulnerabilities_due_idx"
+  on "better_supabase"."vulnerabilities" ("enriched_at" nulls first);
+
+alter table "better_supabase"."vulnerabilities"
+  enable row level security;
+
 revoke all on "better_supabase"."vulnerabilities" from public, anon, authenticated;
+
 grant select on "better_supabase"."vulnerabilities" to authenticated;
+
 grant all on "better_supabase"."vulnerabilities" to service_role;
+
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vex_statements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "product_id" uuid not null,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "product_id"       uuid        not null,
   -- Null: the statement covers every version of the product.
   "version_id" uuid,
-  "vulnerability_id" uuid not null,
-  "status" text not null constraint bsb_vex_statements_status_check check ("status" in ('not_affected', 'affected', 'fixed', 'under_investigation')),
-  "justification" text constraint bsb_vex_statements_justification_check check ("justification" is null or "justification" in ('component_not_present', 'vulnerable_code_not_present', 'vulnerable_code_not_in_execute_path', 'vulnerable_code_cannot_be_controlled_by_adversary', 'inline_mitigations_already_exist')),
-  "impact_statement" text constraint bsb_vex_statements_impact_statement_check check ("impact_statement" is null or length("impact_statement") <= 5000),
-  "action_statement" text constraint bsb_vex_statements_action_statement_check check ("action_statement" is null or length("action_statement") <= 5000),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "vulnerability_id" uuid        not null,
+  "status"           text        not null constraint bsb_vex_statements_status_check
+    check ("status" in ('not_affected', 'affected', 'fixed', 'under_investigation')),
+  "justification"    text        constraint bsb_vex_statements_justification_check
+    check
+    ("justification" is null or "justification" in ('component_not_present',
+    'vulnerable_code_not_present',
+    'vulnerable_code_not_in_execute_path',
+    'vulnerable_code_cannot_be_controlled_by_adversary', 'inline_mitigations_already_exist')),
+  "impact_statement" text        constraint bsb_vex_statements_impact_statement_check
+    check ("impact_statement" is null or length("impact_statement") <= 5000),
+  "action_statement" text        constraint bsb_vex_statements_action_statement_check
+    check ("action_statement" is null or length("action_statement") <= 5000),
+  "created_by"       uuid,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now()
 );
-create unique index "vex_statements_scope_idx" on "better_supabase"."vex_statements" ("tenant_id", "product_id", "vulnerability_id", coalesce("version_id", '00000000-0000-0000-0000-000000000000'::uuid));
-alter table "better_supabase"."vex_statements" enable row level security;
+
+create unique index "vex_statements_scope_idx"
+  on "better_supabase"."vex_statements"
+  ("tenant_id", "product_id", "vulnerability_id", coalesce("version_id",
+  '00000000-0000-0000-0000-000000000000'::uuid));
+
+alter table "better_supabase"."vex_statements"
+  enable row level security;
+
 revoke all on "better_supabase"."vex_statements" from public, anon, authenticated;
+
 grant select on "better_supabase"."vex_statements" to authenticated;
+
 grant all on "better_supabase"."vex_statements" to service_role;
+
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisories" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
   -- The CSAF tracking id, such as ACME-SA-2026-001.
-  "tracking_id" text not null constraint bsb_advisories_tracking_id_check check ("tracking_id" ~ '^[A-Za-z0-9][A-Za-z0-9._-]{2,99}$'),
-  "title" text not null constraint bsb_advisories_title_check check (length("title") >= 1 and length("title") <= 300),
-  "summary" text constraint bsb_advisories_summary_check check ("summary" is null or length("summary") <= 10000),
-  "product_id" uuid not null,
-  "severity" text constraint bsb_advisories_severity_check check ("severity" is null or "severity" in ('none', 'low', 'medium', 'high', 'critical')),
-  "status" text not null default 'draft' constraint bsb_advisories_status_check check ("status" in ('draft', 'interim', 'final')),
+  "tracking_id" text not null constraint bsb_advisories_tracking_id_check
+    check ("tracking_id" ~ '^[A-Za-z0-9][A-Za-z0-9._-]{2,99}$'),
+  "title"              text        not null constraint bsb_advisories_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "summary"            text        constraint bsb_advisories_summary_check
+    check ("summary" is null or length("summary") <= 10000),
+  "product_id"         uuid        not null,
+  "severity"           text        constraint bsb_advisories_severity_check
+    check ("severity" is null or "severity" in ('none', 'low', 'medium', 'high', 'critical')),
+  "status"             text        not null default 'draft' constraint bsb_advisories_status_check
+    check ("status" in ('draft', 'interim', 'final')),
   -- The CSAF document version: 0 for a draft, then one more per publication.
-  "revision" integer not null default 0 constraint bsb_advisories_revision_check check ("revision" >= 0),
+  "revision" integer not null default 0 constraint bsb_advisories_revision_check
+    check ("revision" >= 0),
   "initial_release_at" timestamptz,
   "current_release_at" timestamptz,
   -- [{ number, date, summary }], one entry per publication.
-  "revision_history" jsonb not null default '[]' constraint bsb_advisories_revision_history_check check (jsonb_typeof("revision_history") = 'array'),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "revision_history" jsonb not null default '[]' constraint bsb_advisories_revision_history_check
+    check (jsonb_typeof("revision_history") = 'array'),
+  "created_by"         uuid,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now()
 );
-create unique index "advisories_tracking_idx" on "better_supabase"."advisories" ("tenant_id", "tracking_id");
-create index "advisories_status_idx" on "better_supabase"."advisories" ("tenant_id", "status", "created_at" desc);
-alter table "better_supabase"."advisories" enable row level security;
+
+create unique index "advisories_tracking_idx"
+  on "better_supabase"."advisories" ("tenant_id", "tracking_id");
+
+create index "advisories_status_idx"
+  on "better_supabase"."advisories" ("tenant_id", "status", "created_at" desc);
+
+alter table "better_supabase"."advisories"
+  enable row level security;
+
 revoke all on "better_supabase"."advisories" from public, anon, authenticated;
+
 grant select on "better_supabase"."advisories" to authenticated;
+
 grant all on "better_supabase"."advisories" to service_role;
+
 create policy bsb_advisories_read on "better_supabase"."advisories"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_vulnerabilities" (
-  "tenant_id" uuid not null,
-  "advisory_id" uuid not null,
-  "vulnerability_id" uuid not null,
-  "created_at" timestamptz not null default now(),
+  "tenant_id"        uuid        not null,
+  "advisory_id"      uuid        not null,
+  "vulnerability_id" uuid        not null,
+  "created_at"       timestamptz not null default now(),
   primary key ("advisory_id", "vulnerability_id")
 );
-create index "advisory_vulnerabilities_vuln_idx" on "better_supabase"."advisory_vulnerabilities" ("tenant_id", "vulnerability_id");
-alter table "better_supabase"."advisory_vulnerabilities" enable row level security;
+
+create index "advisory_vulnerabilities_vuln_idx"
+  on "better_supabase"."advisory_vulnerabilities" ("tenant_id", "vulnerability_id");
+
+alter table "better_supabase"."advisory_vulnerabilities"
+  enable row level security;
+
 revoke all on "better_supabase"."advisory_vulnerabilities" from public, anon, authenticated;
+
 grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
+
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
+
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- One immutable snapshot of the CSAF document per publication: the public
 -- handler serves these, so a later edit of the draft never changes what was
 -- published. A new publication adds a revision.
 create table "better_supabase"."advisory_revisions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "advisory_id" uuid not null,
-  "revision" integer not null constraint bsb_advisory_revisions_revision_check check ("revision" >= 1),
-  "document" jsonb not null constraint bsb_advisory_revisions_document_check check (jsonb_typeof("document") = 'object'),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "advisory_id"  uuid        not null,
+  "revision"     integer     not null constraint bsb_advisory_revisions_revision_check
+    check ("revision" >= 1),
+  "document"     jsonb       not null constraint bsb_advisory_revisions_document_check
+    check (jsonb_typeof("document") = 'object'),
   "published_by" uuid,
   "published_at" timestamptz not null default now(),
   unique ("advisory_id", "revision")
 );
-create index "advisory_revisions_tenant_idx" on "better_supabase"."advisory_revisions" ("tenant_id", "advisory_id", "revision" desc);
-alter table "better_supabase"."advisory_revisions" enable row level security;
+
+create index "advisory_revisions_tenant_idx"
+  on "better_supabase"."advisory_revisions" ("tenant_id", "advisory_id", "revision" desc);
+
+alter table "better_supabase"."advisory_revisions"
+  enable row level security;
+
 revoke all on "better_supabase"."advisory_revisions" from public, anon, authenticated;
+
 grant select on "better_supabase"."advisory_revisions" to authenticated;
+
 grant all on "better_supabase"."advisory_revisions" to service_role;
+
 create policy bsb_advisory_revisions_read on "better_supabase"."advisory_revisions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
+
 create or replace function "better_supabase"."keep_advisory_revision"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   raise exception 'a published revision can''t change; publish a new one' using errcode = '55000', hint = 'ADVISORY_REVISION_IMMUTABLE';
 end;
 $$;
-revoke execute on function "better_supabase"."keep_advisory_revision"() from public, anon, authenticated;
-create trigger "bsb_advisory_revision_immutable" before update on "better_supabase"."advisory_revisions"
-  for each row execute function "better_supabase"."keep_advisory_revision"();
 
+revoke execute
+  on function "better_supabase"."keep_advisory_revision"()
+  from public, anon, authenticated;
+
+create trigger "bsb_advisory_revision_immutable"
+  before update on "better_supabase"."advisory_revisions"
+  for each row
+  execute function "better_supabase"."keep_advisory_revision"();
 
 -- The organization's products, the newest first.
-create or replace function "better_supabase"."list_advisory_products"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_advisory_products" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_advisory_products.tenant is not null and coalesce(better_supabase.can('tenant', list_advisory_products.tenant, 'advisories.read'), false))) then
@@ -244,18 +368,30 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_advisory_products"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_advisory_products"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_advisory_products"(uuid)
+  to authenticated, service_role;
 
 -- Creates a product or, with product_id, changes one. The key is lowercase
 -- letters, digits, dots, dashes and underscores; it names the product in OpenVEX
 -- and CSAF documents. archived true takes the product off the lists.
-create or replace function "better_supabase"."upsert_advisory_product"(tenant uuid, key text, name text, vendor text default null, description text default null, archived boolean default null, product_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_advisory_product" (
+  tenant      uuid,
+  key         text,
+  name        text,
+  vendor      text    default null,
+  description text    default null,
+  archived    boolean default null,
+  product_id  uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisory_products";
@@ -329,16 +465,30 @@ exception when unique_violation then
   raise exception 'another product of this organization has this key' using errcode = '22023', hint = 'ADVISORY_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid)
+  to authenticated, service_role;
 
 -- Adds a version to a product. Versions are free text, such as 2.4.1.
-create or replace function "better_supabase"."create_product_version"(tenant uuid, product_id uuid, version text, released_at timestamptz default null, end_of_support_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_product_version" (
+  tenant            uuid,
+  product_id        uuid,
+  version           text,
+  released_at       timestamptz default null,
+  end_of_support_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisory_product_versions";
@@ -377,16 +527,25 @@ exception when unique_violation then
   raise exception 'this product already has this version' using errcode = '22023', hint = 'ADVISORY_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz)
+  to authenticated, service_role;
 
 -- The versions of a product, the newest first.
-create or replace function "better_supabase"."list_product_versions"(tenant uuid, product_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_product_versions" (
+  tenant     uuid,
+  product_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_product_versions.tenant is not null and coalesce(better_supabase.can('tenant', list_product_versions.tenant, 'advisories.read'), false))) then
@@ -399,20 +558,30 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_product_versions"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_product_versions"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_product_versions"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Replaces the components of a version with a parsed SBOM. components
 -- is [{ bomRef, type, name, version, purl, cpe, supplier, licenses, hashes }];
 -- the TypeScript client parses the document, this function validates and stores
 -- the result. package_purl is the purl without version, qualifiers and subpath,
 -- the key vulnerabilities match on.
-create or replace function "better_supabase"."import_sbom"(tenant uuid, version_id uuid, components jsonb, serial_number text default null, spec_version text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_sbom" (
+  tenant        uuid,
+  version_id    uuid,
+  components    jsonb,
+  serial_number text  default null,
+  spec_version  text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisory_product_versions";
@@ -475,16 +644,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'productId', v_row."product_id", 'version', v_row."version", 'releasedAt', v_row."released_at", 'endOfSupportAt', v_row."end_of_support_at", 'sbomSerial', v_row."sbom_serial", 'sbomSpec', v_row."sbom_spec", 'sbomComponents', v_row."sbom_component_count", 'sbomImportedAt', v_row."sbom_imported_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."import_sbom"(uuid, uuid, jsonb, text, text) from public, anon;
-grant execute on function "better_supabase"."import_sbom"(uuid, uuid, jsonb, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."import_sbom"(uuid, uuid, jsonb, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."import_sbom"(uuid, uuid, jsonb, text, text)
+  to authenticated, service_role;
 
 -- The components of a version by name.
-create or replace function "better_supabase"."list_sbom_components"(tenant uuid, version_id uuid, max_count integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sbom_components" (
+  tenant     uuid,
+  version_id uuid,
+  max_count  integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_sbom_components.tenant is not null and coalesce(better_supabase.can('tenant', list_sbom_components.tenant, 'advisories.read'), false))) then
@@ -501,18 +680,34 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_sbom_components"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_sbom_components"(uuid, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_sbom_components"(uuid, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_sbom_components"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Registers a vulnerability the organization tracks, or changes what a person
 -- entered. A null argument keeps the stored value. cvss_version is 3.0, 3.1 or
 -- 4.0; the TypeScript client parses the vector and passes the version and score.
-create or replace function "better_supabase"."upsert_vulnerability"(tenant uuid, vuln_id text, summary text default null, details text default null, aliases text[] default null, cvss_vector text default null, cvss_version text default null, cvss_score numeric default null, affected_purls text[] default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_vulnerability" (
+  tenant         uuid,
+  vuln_id        text,
+  summary        text    default null,
+  details        text    default null,
+  aliases        text[]  default null,
+  cvss_vector    text    default null,
+  cvss_version   text    default null,
+  cvss_score     numeric default null,
+  affected_purls text[]  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."vulnerabilities";
@@ -574,8 +769,18 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'vulnId', v_row."vuln_id", 'aliases', to_jsonb(v_row."aliases"), 'summary', v_row."summary", 'details', v_row."details", 'cvssVector', v_row."cvss_vector", 'cvssVersion', v_row."cvss_version", 'cvssScore', v_row."cvss_score", 'severity', v_row."severity", 'epssScore', v_row."epss_score", 'epssPercentile', v_row."epss_percentile", 'epssDate', v_row."epss_date", 'kev', v_row."kev", 'kevAddedOn', v_row."kev_added_on", 'kevDueOn', v_row."kev_due_on", 'kevRansomware', v_row."kev_ransomware", 'affectedPurls', to_jsonb(v_row."affected_purls"), 'references', v_row."reference_links", 'publishedAt', v_row."published_at", 'modifiedAt', v_row."modified_at", 'enrichedAt', v_row."enriched_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[]) from public, anon;
-grant execute on function "better_supabase"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[]) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric,
+    text[])
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric,
+    text[])
+  to authenticated, service_role;
 
 -- Stores what the vulnerability feed found for a tracked vulnerability: OSV
 -- fields, the EPSS score and the CISA KEV entry. enrichment is { summary,
@@ -583,12 +788,16 @@ grant execute on function "better_supabase"."upsert_vulnerability"(uuid, text, t
 -- publishedAt, modifiedAt, epss: { score, percentile, date }, kev: { addedOn,
 -- dueOn, ransomware }, references }. A summary or details a person wrote stay;
 -- every other key replaces the stored value when it is present.
-create or replace function "better_supabase"."record_vulnerability_enrichment"(tenant uuid, vuln_id text, enrichment jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_vulnerability_enrichment" (
+  tenant     uuid,
+  vuln_id    text,
+  enrichment jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."vulnerabilities";
@@ -656,18 +865,28 @@ exception when invalid_text_representation or invalid_datetime_format or datetim
   raise exception 'enrichment holds a number or date that doesn''t parse' using errcode = '22023', hint = 'ADVISORY_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."record_vulnerability_enrichment"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_vulnerability_enrichment"(uuid, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_vulnerability_enrichment"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_vulnerability_enrichment"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- The vulnerabilities to enrich next, never enriched first: { organizationId,
 -- vulnId } rows for a cron. The service role may pass a null tenant to cover
 -- every organization. stale_after defaults to one day.
-create or replace function "better_supabase"."vulnerabilities_due"(tenant uuid default null, max_count integer default null, stale_after interval default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."vulnerabilities_due" (
+  tenant      uuid     default null,
+  max_count   integer  default null,
+  stale_after interval default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (vulnerabilities_due.tenant is not null and coalesce(better_supabase.can('tenant', vulnerabilities_due.tenant, 'advisories.write'), false))) then
@@ -685,17 +904,27 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."vulnerabilities_due"(uuid, integer, interval) from public, anon;
-grant execute on function "better_supabase"."vulnerabilities_due"(uuid, integer, interval) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."vulnerabilities_due"(uuid, integer, interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."vulnerabilities_due"(uuid, integer, interval)
+  to authenticated, service_role;
 
 -- The tracked vulnerabilities: exploited ones first, then the likeliest to be
 -- exploited (EPSS), then the highest CVSS score.
-create or replace function "better_supabase"."list_vulnerabilities"(tenant uuid, kev_only boolean default false, max_count integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_vulnerabilities" (
+  tenant    uuid,
+  kev_only  boolean default false,
+  max_count integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vulnerabilities.tenant is not null and coalesce(better_supabase.can('tenant', list_vulnerabilities.tenant, 'advisories.read'), false))) then
@@ -713,19 +942,28 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_vulnerabilities"(uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_vulnerabilities"(uuid, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_vulnerabilities"(uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_vulnerabilities"(uuid, boolean, integer)
+  to authenticated, service_role;
 
 -- The tracked vulnerabilities that match components of a version by package,
 -- with the product's VEX status for each. A version without its own statement
 -- falls back to the statement for every version. Matching is by package, not by
 -- affected version range, so each row is a candidate to triage.
-create or replace function "better_supabase"."version_exposure"(tenant uuid, version_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."version_exposure" (
+  tenant     uuid,
+  version_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (version_exposure.tenant is not null and coalesce(better_supabase.can('tenant', version_exposure.tenant, 'advisories.read'), false))) then
@@ -762,19 +1000,32 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."version_exposure"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."version_exposure"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."version_exposure"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Sets the product's statement for a vulnerability, for one version or, with a
 -- null version_id, for every version. not_affected needs a justification; the
 -- other statuses take none. affected needs an action_statement, as OpenVEX
 -- requires. A change raises the product's OpenVEX document version.
-create or replace function "better_supabase"."upsert_vex_statement"(tenant uuid, product_id uuid, vulnerability_id uuid, status text, version_id uuid default null, justification text default null, impact_statement text default null, action_statement text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_vex_statement" (
+  tenant           uuid,
+  product_id       uuid,
+  vulnerability_id uuid,
+  status           text,
+  version_id       uuid default null,
+  justification    text default null,
+  impact_statement text default null,
+  action_statement text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."vex_statements";
@@ -862,17 +1113,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'productId', v_row."product_id", 'versionId', v_row."version_id", 'version', v_label, 'vulnerabilityId', v_row."vulnerability_id", 'vulnId', v_vuln, 'status', v_row."status", 'justification', v_row."justification", 'impactStatement', v_row."impact_statement", 'actionStatement', v_row."action_statement", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The product's statements, with the vulnerability id and version they name.
 -- With version_id: the ones for that version and for every version.
-create or replace function "better_supabase"."list_vex_statements"(tenant uuid, product_id uuid, version_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_vex_statements" (
+  tenant     uuid,
+  product_id uuid,
+  version_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_vex_statements.tenant is not null and coalesce(better_supabase.can('tenant', list_vex_statements.tenant, 'advisories.read'), false))) then
@@ -888,18 +1151,33 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_vex_statements"(uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."list_vex_statements"(uuid, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_vex_statements"(uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_vex_statements"(uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- Creates a draft advisory about a product and the vulnerabilities it covers,
 -- or, with advisory_id, changes one. The tracking id (the CSAF tracking.id,
 -- such as ACME-SA-2026-001) can't change after the first publication.
-create or replace function "better_supabase"."upsert_advisory"(tenant uuid, tracking_id text, title text, summary text, product_id uuid, vulnerability_ids uuid[], severity text default null, advisory_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_advisory" (
+  tenant            uuid,
+  tracking_id       text,
+  title             text,
+  summary           text,
+  product_id        uuid,
+  vulnerability_ids uuid[],
+  severity          text   default null,
+  advisory_id       uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisories";
@@ -990,20 +1268,31 @@ exception when unique_violation then
   raise exception 'another advisory of this organization has this tracking id' using errcode = '22023', hint = 'ADVISORY_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid)
+  to authenticated, service_role;
 
 -- Publishes an advisory as interim or final, or publishes a new revision of one
 -- already published. The CSAF document version and revision history advance on
 -- every call, and the document as published is kept as an immutable revision
 -- that get_published_advisory serves. A final advisory can't go back to
 -- interim. Needs advisories.publish.
-create or replace function "better_supabase"."publish_advisory"(tenant uuid, advisory_id uuid, status text default 'final', note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_advisory" (
+  tenant      uuid,
+  advisory_id uuid,
+  status      text default 'final',
+  note        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisories";
@@ -1085,16 +1374,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'summary', v_row."summary", 'productId', v_row."product_id", 'severity', v_row."severity", 'status', v_row."status", 'revision', v_row."revision", 'initialReleaseAt', v_row."initial_release_at", 'currentReleaseAt', v_row."current_release_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."publish_advisory"(uuid, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."publish_advisory"(uuid, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."publish_advisory"(uuid, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_advisory"(uuid, uuid, text, text)
+  to authenticated, service_role;
 
 -- The organization's advisories, the newest first, optionally of one status.
-create or replace function "better_supabase"."list_advisories"(tenant uuid, status text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_advisories" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_advisories.tenant is not null and coalesce(better_supabase.can('tenant', list_advisories.tenant, 'advisories.read'), false))) then
@@ -1108,16 +1406,23 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_advisories"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_advisories"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_advisories"(uuid, text)
+  to authenticated, service_role;
 
 -- One advisory with the ids of the vulnerabilities it covers.
-create or replace function "better_supabase"."get_advisory"(tenant uuid, advisory_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_advisory" (
+  tenant      uuid,
+  advisory_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisories";
@@ -1135,8 +1440,12 @@ begin
     'vulnerabilityIds', coalesce((select jsonb_agg(k."vulnerability_id") from "better_supabase"."advisory_vulnerabilities" k where k."tenant_id" = v_row."tenant_id" and k."advisory_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_advisory"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."get_advisory"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_advisory"(uuid, uuid)
+  to authenticated, service_role;
 
 -- A published advisory as it was published: the snapshot of its latest
 -- revision, or of revision when given, with everything a CSAF document needs.
@@ -1144,12 +1453,16 @@ grant execute on function "better_supabase"."get_advisory"(uuid, uuid) to authen
 -- before revisions were kept is read live until its next publication. Service
 -- role only, for the public /.well-known/csaf handler.
 
-create or replace function "better_supabase"."get_published_advisory"(tenant uuid, tracking_id text, revision integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_published_advisory" (
+  tenant      uuid,
+  tracking_id text,
+  revision    integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisories";
@@ -1196,17 +1509,25 @@ begin
       where k."advisory_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."get_published_advisory"(uuid, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."get_published_advisory"(uuid, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."get_published_advisory"(uuid, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."get_published_advisory"(uuid, text, integer)
+  to service_role;
 
 -- The published advisories for the CSAF index, the newest release first, as
 -- their latest revision has them.
-create or replace function "better_supabase"."list_published_advisories"(tenant uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_published_advisories" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   return coalesce((
@@ -1226,17 +1547,24 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_published_advisories"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."list_published_advisories"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."list_published_advisories"(uuid) to service_role;
 
 -- The organization's advisories as a keyset page, newest first (ADR 1077). filters is { status, severity, productId (each a value or a list), search (title, tracking id, summary), sort (createdAt, trackingId, title), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_advisories"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_advisories" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_advisories.filters, '{}'::jsonb);
@@ -1498,17 +1826,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_advisories"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_advisories"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_advisories"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The tracked vulnerabilities as a keyset page, by id (ADR 1077). filters is { severity (a value or a list), kev (true keeps exploited ones), search (id, summary), sort (vulnId, cvssScore, epssScore), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_vulnerabilities"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_vulnerabilities" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_vulnerabilities.filters, '{}'::jsonb);
@@ -1759,376 +2094,751 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_vulnerabilities"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."advisory_products"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."advisory_products"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."advisory_revisions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."advisory_revisions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."advisory_revisions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."advisory_revisions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."advisory_products"
+create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."sbom_components"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."sbom_components"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."vex_statements"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."vex_statements"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."advisories"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."advisories"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."advisories"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."advisories"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."advisory_revisions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."advisory_revisions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."advisory_revisions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."advisory_revisions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."advisory_products"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."vulnerabilities"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."vulnerabilities"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."vex_statements"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."vex_statements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."advisories"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_advisory_index"
   after insert or delete on "better_supabase"."advisories"
-  for each row execute function "better_supabase"."search_index_row"('advisory', 'id');
-create trigger "bsb_search_advisory_index_u"
-  after update of "id", "tenant_id", "title", "tracking_id", "summary" on "better_supabase"."advisories"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."tracking_id" is distinct from new."tracking_id" or old."summary" is distinct from new."summary")
+  for each row
   execute function "better_supabase"."search_index_row"('advisory', 'id');
+
+create trigger "bsb_search_advisory_index_u"
+  after update of "id",
+    "tenant_id", "title", "tracking_id", "summary" on "better_supabase"."advisories"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."tracking_id" is distinct from new."tracking_id"
+    or old."summary" is distinct from new."summary")
+  execute function "better_supabase"."search_index_row"('advisory', 'id');
+
 create trigger "bsb_search_advisory_product_index"
   after insert or delete on "better_supabase"."advisory_products"
-  for each row execute function "better_supabase"."search_index_row"('advisory_product', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('advisory_product', 'id');
+
 create trigger "bsb_search_advisory_product_index_u"
   after update of "id", "tenant_id", "name", "archived_at" on "better_supabase"."advisory_products"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('advisory_product', 'id');
+
 create trigger "bsb_search_vulnerability_index"
   after insert or delete on "better_supabase"."vulnerabilities"
-  for each row execute function "better_supabase"."search_index_row"('vulnerability', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('vulnerability', 'id');
+
 create trigger "bsb_search_vulnerability_index_u"
   after update of "id", "tenant_id", "vuln_id", "summary" on "better_supabase"."vulnerabilities"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."vuln_id" is distinct from new."vuln_id" or old."summary" is distinct from new."summary")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."vuln_id" is distinct from new."vuln_id" or old."summary" is distinct from new."summary")
   execute function "better_supabase"."search_index_row"('vulnerability', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory","event_prefix":"advisory"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_product","event_prefix":"advisory_product","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_product_versions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_product_version","event_prefix":"advisory_product_version"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.sbom_components deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sbom_component","event_prefix":"sbom_component"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vulnerability","event_prefix":"vulnerability"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.vex_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vex_statement","event_prefix":"vex_statement"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_vulnerability","event_prefix":"advisory_vulnerability"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_revisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_revision","event_prefix":"advisory_revision"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.advisories deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory","event_prefix":"advisory"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.advisory_products deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_product","event_prefix":"advisory_product","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.advisory_product_versions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_product_version","event_prefix":"advisory_product_version"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.sbom_components deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sbom_component","event_prefix":"sbom_component"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.vulnerabilities deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vulnerability","event_prefix":"vulnerability"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.vex_statements deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vex_statement","event_prefix":"vex_statement"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.advisory_vulnerabilities deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_vulnerability","event_prefix":"advisory_vulnerability"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.advisory_revisions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_revision","event_prefix":"advisory_revision"}');
 
 -- blocks.advisories.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."list_advisory_products"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_advisory_products"($1) $$;
+create or replace function "api"."list_advisory_products" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_advisory_products"($1) $$;
+
 revoke execute on function "api"."list_advisory_products"(uuid) from public, anon;
+
 grant execute on function "api"."list_advisory_products"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_advisory_product"(tenant uuid, key text, name text, vendor text default null, description text default null, archived boolean default null, product_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_advisory_product"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_advisory_product" (
+  tenant      uuid,
+  key         text,
+  name        text,
+  vendor      text    default null,
+  description text    default null,
+  archived    boolean default null,
+  product_id  uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_advisory_product"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."create_product_version"(tenant uuid, product_id uuid, version text, released_at timestamptz default null, end_of_support_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_product_version"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz) from public, anon;
-grant execute on function "api"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz) to authenticated, service_role;
+revoke execute
+  on function "api"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid)
+  from public, anon;
 
-create or replace function "api"."list_product_versions"(tenant uuid, product_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_product_versions"($1, $2) $$;
+grant execute
+  on function "api"."upsert_advisory_product"(uuid, text, text, text, text, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."create_product_version" (
+  tenant            uuid,
+  product_id        uuid,
+  version           text,
+  released_at       timestamptz default null,
+  end_of_support_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_product_version"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."create_product_version"(uuid, uuid, text, timestamptz, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."list_product_versions" (
+  tenant     uuid,
+  product_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_product_versions"($1, $2) $$;
+
 revoke execute on function "api"."list_product_versions"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."list_product_versions"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."import_sbom"(tenant uuid, version_id uuid, components jsonb, serial_number text default null, spec_version text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_sbom"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."import_sbom" (
+  tenant        uuid,
+  version_id    uuid,
+  components    jsonb,
+  serial_number text  default null,
+  spec_version  text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_sbom"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."import_sbom"(uuid, uuid, jsonb, text, text) from public, anon;
-grant execute on function "api"."import_sbom"(uuid, uuid, jsonb, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_sbom_components"(tenant uuid, version_id uuid, max_count integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_sbom_components"($1, $2, $3) $$;
+grant execute
+  on function "api"."import_sbom"(uuid, uuid, jsonb, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_sbom_components" (
+  tenant     uuid,
+  version_id uuid,
+  max_count  integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_sbom_components"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_sbom_components"(uuid, uuid, integer) from public, anon;
-grant execute on function "api"."list_sbom_components"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."upsert_vulnerability"(tenant uuid, vuln_id text, summary text default null, details text default null, aliases text[] default null, cvss_vector text default null, cvss_version text default null, cvss_score numeric default null, affected_purls text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_vulnerability"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[]) from public, anon;
-grant execute on function "api"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[]) to authenticated, service_role;
+grant execute
+  on function "api"."list_sbom_components"(uuid, uuid, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."record_vulnerability_enrichment"(tenant uuid, vuln_id text, enrichment jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_vulnerability_enrichment"($1, $2, $3) $$;
-revoke execute on function "api"."record_vulnerability_enrichment"(uuid, text, jsonb) from public, anon;
-grant execute on function "api"."record_vulnerability_enrichment"(uuid, text, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_vulnerability" (
+  tenant         uuid,
+  vuln_id        text,
+  summary        text    default null,
+  details        text    default null,
+  aliases        text[]  default null,
+  cvss_vector    text    default null,
+  cvss_version   text    default null,
+  cvss_score     numeric default null,
+  affected_purls text[]  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_vulnerability"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."vulnerabilities_due"(tenant uuid default null, max_count integer default null, stale_after interval default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."vulnerabilities_due"($1, $2, $3) $$;
+revoke execute
+  on function
+    "api"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[])
+  from public, anon;
+
+grant execute
+  on function
+    "api"."upsert_vulnerability"(uuid, text, text, text, text[], text, text, numeric, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."record_vulnerability_enrichment" (
+  tenant     uuid,
+  vuln_id    text,
+  enrichment jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_vulnerability_enrichment"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_vulnerability_enrichment"(uuid, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."record_vulnerability_enrichment"(uuid, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."vulnerabilities_due" (
+  tenant      uuid     default null,
+  max_count   integer  default null,
+  stale_after interval default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."vulnerabilities_due"($1, $2, $3) $$;
+
 revoke execute on function "api"."vulnerabilities_due"(uuid, integer, interval) from public, anon;
-grant execute on function "api"."vulnerabilities_due"(uuid, integer, interval) to authenticated, service_role;
 
-create or replace function "api"."list_vulnerabilities"(tenant uuid, kev_only boolean default false, max_count integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_vulnerabilities"($1, $2, $3) $$;
+grant execute
+  on function "api"."vulnerabilities_due"(uuid, integer, interval)
+  to authenticated, service_role;
+
+create or replace function "api"."list_vulnerabilities" (
+  tenant    uuid,
+  kev_only  boolean default false,
+  max_count integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_vulnerabilities"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_vulnerabilities"(uuid, boolean, integer) from public, anon;
-grant execute on function "api"."list_vulnerabilities"(uuid, boolean, integer) to authenticated, service_role;
 
-create or replace function "api"."version_exposure"(tenant uuid, version_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."version_exposure"($1, $2) $$;
+grant execute
+  on function "api"."list_vulnerabilities"(uuid, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."version_exposure" (
+  tenant     uuid,
+  version_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."version_exposure"($1, $2) $$;
+
 revoke execute on function "api"."version_exposure"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."version_exposure"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_vex_statement"(tenant uuid, product_id uuid, vulnerability_id uuid, status text, version_id uuid default null, justification text default null, impact_statement text default null, action_statement text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_vex_statement"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text) from public, anon;
-grant execute on function "api"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_vex_statement" (
+  tenant           uuid,
+  product_id       uuid,
+  vulnerability_id uuid,
+  status           text,
+  version_id       uuid default null,
+  justification    text default null,
+  impact_statement text default null,
+  action_statement text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_vex_statement"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."list_vex_statements"(tenant uuid, product_id uuid, version_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_vex_statements"($1, $2, $3) $$;
+revoke execute
+  on function "api"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_vex_statement"(uuid, uuid, uuid, text, uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_vex_statements" (
+  tenant     uuid,
+  product_id uuid,
+  version_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_vex_statements"($1, $2, $3) $$;
+
 revoke execute on function "api"."list_vex_statements"(uuid, uuid, uuid) from public, anon;
-grant execute on function "api"."list_vex_statements"(uuid, uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_advisory"(tenant uuid, tracking_id text, title text, summary text, product_id uuid, vulnerability_ids uuid[], severity text default null, advisory_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_advisory"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid) from public, anon;
-grant execute on function "api"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."list_vex_statements"(uuid, uuid, uuid)
+  to authenticated, service_role;
 
-create or replace function "api"."publish_advisory"(tenant uuid, advisory_id uuid, status text default 'final', note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_advisory"($1, $2, $3, $4) $$;
+create or replace function "api"."upsert_advisory" (
+  tenant            uuid,
+  tracking_id       text,
+  title             text,
+  summary           text,
+  product_id        uuid,
+  vulnerability_ids uuid[],
+  severity          text   default null,
+  advisory_id       uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_advisory"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_advisory"(uuid, text, text, text, uuid, uuid[], text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."publish_advisory" (
+  tenant      uuid,
+  advisory_id uuid,
+  status      text default 'final',
+  note        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_advisory"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."publish_advisory"(uuid, uuid, text, text) from public, anon;
-grant execute on function "api"."publish_advisory"(uuid, uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_advisories"(tenant uuid, status text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_advisories"($1, $2) $$;
+grant execute
+  on function "api"."publish_advisory"(uuid, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_advisories" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_advisories"($1, $2) $$;
+
 revoke execute on function "api"."list_advisories"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_advisories"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."get_advisory"(tenant uuid, advisory_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_advisory"($1, $2) $$;
+create or replace function "api"."get_advisory" (
+  tenant      uuid,
+  advisory_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_advisory"($1, $2) $$;
+
 revoke execute on function "api"."get_advisory"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."get_advisory"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_published_advisory"(tenant uuid, tracking_id text, revision integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_published_advisory"($1, $2, $3) $$;
-revoke execute on function "api"."get_published_advisory"(uuid, text, integer) from public, anon, authenticated;
+create or replace function "api"."get_published_advisory" (
+  tenant      uuid,
+  tracking_id text,
+  revision    integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_published_advisory"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."get_published_advisory"(uuid, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."get_published_advisory"(uuid, text, integer) to service_role;
 
-create or replace function "api"."list_published_advisories"(tenant uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_published_advisories"($1) $$;
+create or replace function "api"."list_published_advisories" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_published_advisories"($1) $$;
+
 revoke execute on function "api"."list_published_advisories"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."list_published_advisories"(uuid) to service_role;
 
-create or replace function "api"."page_advisories"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_advisories"($1, $2) $$;
+create or replace function "api"."page_advisories" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_advisories"($1, $2) $$;
+
 revoke execute on function "api"."page_advisories"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_advisories"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_vulnerabilities"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_vulnerabilities"($1, $2) $$;
+create or replace function "api"."page_vulnerabilities" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_vulnerabilities"($1, $2) $$;
+
 revoke execute on function "api"."page_vulnerabilities"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_vulnerabilities"(uuid, jsonb) to authenticated, service_role;

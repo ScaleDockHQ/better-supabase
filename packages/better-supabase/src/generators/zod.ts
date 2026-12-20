@@ -205,18 +205,26 @@ function field(
     return `  ${propertyKey(plan.name)}: ${specExpr(fieldSpec(plan, docs), flavor)},`;
   }
 
+  const effectiveBounds =
+    plan.column.array && plan.column.elementBounds !== undefined
+      ? { ...docs, ...plan.column.elementBounds }
+      : docs;
+
   const expr =
     imported ??
     (plan.customJson
       ? `z.custom<NonNullable<RowOf<'${table}'>['${plan.name}']>>((value) => value !== undefined)`
       : plan.column.storage === undefined
-        ? `${scalar(plan.scalar)}${bounds(docs, flavor)}`
+        ? `${scalar(plan.scalar)}${bounds(effectiveBounds, flavor)}`
         : `(z.string() as unknown as ${typeName(flavor)}<${rowType(table, plan)}>)`);
 
   return `  ${propertyKey(plan.name)}: ${wrap(
     expr,
     {
       array: plan.column.array === true,
+      ...(plan.column.elementNotNull === undefined
+        ? {}
+        : { elementNotNull: plan.column.elementNotNull }),
       nullable: plan.nullable,
       optional: plan.optional,
       ...docs,
@@ -228,7 +236,15 @@ function field(
 /** `expr` as an array, nullable, documented and optional, as `spec` says. */
 function wrap(expr: string, spec: FieldOptions, flavor: ZodFlavor): string {
   const mini = flavor === "mini";
-  let out = spec.array ? `z.array(${expr})` : expr;
+
+  const item =
+    spec.array && spec.elementNotNull === false
+      ? mini
+        ? `z.nullable(${expr})`
+        : `${expr}.nullable()`
+      : expr;
+
+  let out = spec.array ? `z.array(${item})` : expr;
 
   if (spec.nullable) {
     out = mini ? `z.nullable(${out})` : `${out}.nullable()`;
@@ -257,10 +273,15 @@ function specExpr(spec: FieldSpec, flavor: ZodFlavor): string {
     return wrap(`z.object({ ${entries} })`, spec, flavor);
   }
 
+  const specBounds =
+    spec.array && spec.elementBounds !== undefined
+      ? { ...spec, ...spec.elementBounds }
+      : spec;
+
   return wrap(
     spec.kind === "custom"
       ? "z.unknown()"
-      : `${scalar(spec)}${bounds(spec, flavor)}`,
+      : `${scalar(spec)}${bounds(specBounds, flavor)}`,
     spec,
     flavor,
   );

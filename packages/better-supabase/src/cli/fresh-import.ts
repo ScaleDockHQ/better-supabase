@@ -6,6 +6,8 @@ import { env } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RUN = "better-supabase-run";
+const NATIVE_IMPORT_SPECIFIER = "better-supabase:native-import";
+const NATIVE_IMPORT_URL = "file:///better-supabase-native-import.cjs";
 
 function canonicalPath(path: string): string {
   const abs = resolve(path);
@@ -141,6 +143,10 @@ function ensureHooks(): void {
 
   registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === NATIVE_IMPORT_SPECIFIER) {
+        return { url: NATIVE_IMPORT_URL, shortCircuit: true };
+      }
+
       const parent = context.parentURL;
       const overlay = stagedStorage.getStore();
 
@@ -188,6 +194,14 @@ function ensureHooks(): void {
       return { ...resolved, url: url.href };
     },
     load(url, context, next) {
+      if (url === NATIVE_IMPORT_URL) {
+        return {
+          format: "commonjs",
+          source: "module.exports = (u) => import(u);",
+          shortCircuit: true,
+        };
+      }
+
       const overlay = stagedStorage.getStore();
 
       if (overlay !== undefined && url.startsWith("file:")) {
@@ -247,6 +261,18 @@ export function getStagedFile(path: string): string | undefined {
   return files.get(resolve(path)) ?? files.get(canonicalPath(path));
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function unwrapNamespace(
+  mod: Record<string, unknown>,
+): Record<string, unknown> {
+  const cjs = mod["module.exports"];
+
+  return isRecord(cjs) ? { ...cjs, ...mod } : mod;
+}
+
 /**
  * Imports a project module and the project files it imports as they are on disk
  * (or in the active `withStagedFiles` overlay), so watch loops and staged
@@ -259,17 +285,22 @@ export async function importFresh(
   runs += 1;
   const target = canonicalPath(path);
 
-  // Vitest rewrites literal import() to Vite's module runner, which bypasses
-  // Node's registerHooks. Fall back to native createRequire(esm) when a staged
-  // overlay is active under Vitest so registerHooks still serves staged files.
-  if (env["VITEST"] !== undefined && stagedStorage.getStore() !== undefined) {
-    // SAFETY: a loaded ES/CJS module namespace is a record of its exports.
-    return nativeRequire(target) as Record<string, unknown>;
-  }
-
   const url = pathToFileURL(target);
   url.searchParams.set(RUN, String(runs));
 
+  // Vitest rewrites literal import() to Vite's module runner, which bypasses
+  // Node's registerHooks. Route through Node's own dynamic import() via a
+  // virtual CJS helper served by registerHooks so both cache-busting query
+  // params and staged overlays work under Vitest.
+  if (env["VITEST"] !== undefined && stagedStorage.getStore() !== undefined) {
+    // SAFETY: the virtual module exports `(url: string) => Promise<Record<string, unknown>>`.
+    const nativeImport = nativeRequire(NATIVE_IMPORT_SPECIFIER) as (
+      href: string,
+    ) => Promise<Record<string, unknown>>;
+
+    return unwrapNamespace(await nativeImport(url.href));
+  }
+
   // SAFETY: an ES module namespace is an object of its exports.
-  return (await import(url.href)) as Record<string, unknown>;
+  return unwrapNamespace((await import(url.href)) as Record<string, unknown>);
 }

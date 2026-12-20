@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { UnsupportedPostgresVersionError } from "../../../src/cli/schema-reader/index.ts";
 import {
   extractOpaqueBodies,
   formatRenderedSql,
@@ -86,6 +87,24 @@ describe("CLI SQL safe formatter", () => {
         ],
       }),
     ).rejects.toBeInstanceOf(SqlFormatVerificationError);
+  });
+
+  it("defaults missing postgresMajor to 17, accepts 15/16/17, and rejects unsupported majors", async () => {
+    const sql = 'create table "public"."items" ("id" uuid primary key);';
+
+    await expect(formatRenderedSql(sql)).resolves.toContain('"items"');
+
+    for (const major of [15, 16, 17]) {
+      await expect(
+        formatRenderedSql(sql, { postgresMajor: major }),
+      ).resolves.toContain('"items"');
+    }
+
+    for (const unsupported of [14, 18]) {
+      await expect(
+        formatRenderedSql(sql, { postgresMajor: unsupported }),
+      ).rejects.toBeInstanceOf(UnsupportedPostgresVersionError);
+    }
   });
 });
 

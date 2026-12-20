@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:57795ec848e2c11028e2fbba76418a656289ceb93672e2361ecc29c61f8b0b7a
+-- @bsb-hash sha256:c02ff3dcbe2af98509c70b60df467bc2fee677abd29b9ed79b14a0063974db8d
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,138 +12,200 @@
 -- on, or the numbering block's format. awarded_quote_id and purchase_order_id
 -- are set when the request is awarded.
 create table "better_supabase"."rfqs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" text not null,
-  "sequence" bigint not null,
-  "title" text not null constraint bsb_rfqs_title_check check (length("title") >= 1 and length("title") <= 200),
-  "status" text not null default 'draft' constraint bsb_rfqs_status_check check ("status" in ('draft', 'open', 'closed', 'awarded', 'cancelled')),
-  "currency" text not null constraint bsb_rfqs_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "due_at" timestamptz,
-  "notes" text constraint bsb_rfqs_notes_check check ("notes" is null or length("notes") <= 4000),
-  "awarded_quote_id" uuid,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "number"            text        not null,
+  "sequence"          bigint      not null,
+  "title"             text        not null constraint bsb_rfqs_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "status"            text        not null default 'draft' constraint bsb_rfqs_status_check
+    check ("status" in ('draft', 'open', 'closed', 'awarded', 'cancelled')),
+  "currency"          text        not null constraint bsb_rfqs_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "due_at"            timestamptz,
+  "notes"             text        constraint bsb_rfqs_notes_check
+    check ("notes" is null or length("notes") <= 4000),
+  "awarded_quote_id"  uuid,
   "purchase_order_id" uuid,
-  "cancel_reason" text constraint bsb_rfqs_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 500),
-  "opened_at" timestamptz,
-  "closed_at" timestamptz,
-  "awarded_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "cancel_reason"     text        constraint bsb_rfqs_cancel_reason_check
+    check ("cancel_reason" is null or length("cancel_reason") <= 500),
+  "opened_at"         timestamptz,
+  "closed_at"         timestamptz,
+  "awarded_at"        timestamptz,
+  "created_by"        uuid,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
   unique ("tenant_id", "sequence")
 );
+
 create index "rfqs_list_idx" on "better_supabase"."rfqs" ("tenant_id", "sequence" desc, "id");
+
 create index "rfqs_status_idx" on "better_supabase"."rfqs" ("tenant_id", "status");
-alter table "better_supabase"."rfqs" enable row level security;
+
+alter table "better_supabase"."rfqs"
+  enable row level security;
+
 revoke all on "better_supabase"."rfqs" from public, anon, authenticated;
+
 grant select on "better_supabase"."rfqs" to authenticated;
+
 grant all on "better_supabase"."rfqs" to service_role;
+
 create policy bsb_rfqs_read on "better_supabase"."rfqs"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- What is requested: a description, optionally a product variant of the
 -- inventory block (needed to award into a purchase order), and a quantity.
 create table "better_supabase"."rfq_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "rfq_id" uuid not null references "better_supabase"."rfqs" ("id") on delete cascade,
-  "ordinal" integer not null constraint bsb_rfq_lines_ordinal_check check ("ordinal" > 0),
-  "description" text not null constraint bsb_rfq_lines_description_check check (length("description") >= 1 and length("description") <= 500),
-  "variant_id" uuid,
-  "quantity" numeric not null constraint bsb_rfq_lines_quantity_check check ("quantity" > 0),
-  "unit" text constraint bsb_rfq_lines_unit_check check ("unit" is null or length("unit") <= 40),
+  "id"          uuid    primary key default gen_random_uuid(),
+  "tenant_id"   uuid    not null,
+  "rfq_id"      uuid    not null references "better_supabase"."rfqs" ("id") on delete cascade,
+  "ordinal"     integer not null constraint bsb_rfq_lines_ordinal_check check ("ordinal" > 0),
+  "description" text    not null constraint bsb_rfq_lines_description_check
+    check (length("description") >= 1 and length("description") <= 500),
+  "variant_id"  uuid,
+  "quantity"    numeric not null constraint bsb_rfq_lines_quantity_check check ("quantity" > 0),
+  "unit"        text    constraint bsb_rfq_lines_unit_check
+    check ("unit" is null or length("unit") <= 40),
   unique ("rfq_id", "ordinal")
 );
-alter table "better_supabase"."rfq_lines" enable row level security;
+
+alter table "better_supabase"."rfq_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."rfq_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."rfq_lines" to authenticated;
+
 grant all on "better_supabase"."rfq_lines" to service_role;
+
 create policy bsb_rfq_lines_read on "better_supabase"."rfq_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- A supplier invited to quote. supplier_type and supplier_id name a contacts
 -- party (or another config.recordTypes record without the contacts block).
 create table "better_supabase"."rfq_suppliers" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "rfq_id" uuid not null references "better_supabase"."rfqs" ("id") on delete cascade,
-  "supplier_type" text not null constraint bsb_rfq_suppliers_supplier_type_check check (length("supplier_type") >= 1 and length("supplier_type") <= 100),
-  "supplier_id" text not null constraint bsb_rfq_suppliers_supplier_id_check check (length("supplier_id") >= 1 and length("supplier_id") <= 200),
-  "status" text not null default 'invited' constraint bsb_rfq_suppliers_status_check check ("status" in ('invited', 'declined', 'quoted')),
-  "invited_at" timestamptz not null default now(),
-  "responded_at" timestamptz,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "rfq_id"        uuid        not null references "better_supabase"."rfqs" ("id") on delete cascade,
+  "supplier_type" text        not null constraint bsb_rfq_suppliers_supplier_type_check
+    check (length("supplier_type") >= 1 and length("supplier_type") <= 100),
+  "supplier_id"   text        not null constraint bsb_rfq_suppliers_supplier_id_check
+    check (length("supplier_id") >= 1 and length("supplier_id") <= 200),
+  "status"        text        not null default 'invited' constraint bsb_rfq_suppliers_status_check
+    check ("status" in ('invited', 'declined', 'quoted')),
+  "invited_at"    timestamptz not null default now(),
+  "responded_at"  timestamptz,
   unique ("rfq_id", "supplier_type", "supplier_id")
 );
-alter table "better_supabase"."rfq_suppliers" enable row level security;
+
+alter table "better_supabase"."rfq_suppliers"
+  enable row level security;
+
 revoke all on "better_supabase"."rfq_suppliers" from public, anon, authenticated;
+
 grant select on "better_supabase"."rfq_suppliers" to authenticated;
+
 grant all on "better_supabase"."rfq_suppliers" to service_role;
+
 create policy bsb_rfq_suppliers_read on "better_supabase"."rfq_suppliers"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- A supplier's answer. One quote per invitation; recording again replaces its
 -- prices and raises the revision. total_amount is minor units of the request's
 -- currency.
 create table "better_supabase"."rfq_quotes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "rfq_id" uuid not null references "better_supabase"."rfqs" ("id") on delete cascade,
-  "invitation_id" uuid not null references "better_supabase"."rfq_suppliers" ("id") on delete cascade,
-  "status" text not null default 'submitted' constraint bsb_rfq_quotes_status_check check ("status" in ('submitted', 'withdrawn', 'awarded', 'rejected')),
-  "total_amount" bigint not null constraint bsb_rfq_quotes_total_amount_check check ("total_amount" >= 0),
-  "lead_time_days" integer constraint bsb_rfq_quotes_lead_time_days_check check ("lead_time_days" is null or "lead_time_days" >= 0),
-  "valid_until" date,
-  "notes" text constraint bsb_rfq_quotes_notes_check check ("notes" is null or length("notes") <= 4000),
-  "revision" integer not null default 1,
-  "submitted_by" uuid,
-  "submitted_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "rfq_id"         uuid        not null references "better_supabase"."rfqs" ("id")
+    on delete cascade,
+  "invitation_id"  uuid        not null references "better_supabase"."rfq_suppliers" ("id")
+    on delete cascade,
+  "status"         text        not null default 'submitted' constraint bsb_rfq_quotes_status_check
+    check ("status" in ('submitted', 'withdrawn', 'awarded', 'rejected')),
+  "total_amount"   bigint      not null constraint bsb_rfq_quotes_total_amount_check
+    check ("total_amount" >= 0),
+  "lead_time_days" integer     constraint bsb_rfq_quotes_lead_time_days_check
+    check ("lead_time_days" is null or "lead_time_days" >= 0),
+  "valid_until"    date,
+  "notes"          text        constraint bsb_rfq_quotes_notes_check
+    check ("notes" is null or length("notes") <= 4000),
+  "revision"       integer     not null default 1,
+  "submitted_by"   uuid,
+  "submitted_at"   timestamptz not null default now(),
+  "updated_at"     timestamptz not null default now(),
   unique ("rfq_id", "invitation_id")
 );
+
 create index "rfq_quotes_invitation_idx" on "better_supabase"."rfq_quotes" ("invitation_id");
-alter table "better_supabase"."rfq_quotes" enable row level security;
+
+alter table "better_supabase"."rfq_quotes"
+  enable row level security;
+
 revoke all on "better_supabase"."rfq_quotes" from public, anon, authenticated;
+
 grant select on "better_supabase"."rfq_quotes" to authenticated;
+
 grant all on "better_supabase"."rfq_quotes" to service_role;
+
 create policy bsb_rfq_quotes_read on "better_supabase"."rfq_quotes"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- The unit price of one requested line in a quote, in minor units. A quote
 -- need not price every line, but only a complete quote can be awarded.
 create table "better_supabase"."rfq_quote_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "quote_id" uuid not null references "better_supabase"."rfq_quotes" ("id") on delete cascade,
-  "line_id" uuid not null references "better_supabase"."rfq_lines" ("id") on delete cascade,
-  "unit_amount" bigint not null constraint bsb_rfq_quote_lines_unit_amount_check check ("unit_amount" >= 0),
-  "lead_time_days" integer constraint bsb_rfq_quote_lines_lead_time_days_check check ("lead_time_days" is null or "lead_time_days" >= 0),
+  "id"             uuid    primary key default gen_random_uuid(),
+  "tenant_id"      uuid    not null,
+  "quote_id"       uuid    not null references "better_supabase"."rfq_quotes" ("id")
+    on delete cascade,
+  "line_id"        uuid    not null references "better_supabase"."rfq_lines" ("id")
+    on delete cascade,
+  "unit_amount"    bigint  not null constraint bsb_rfq_quote_lines_unit_amount_check
+    check ("unit_amount" >= 0),
+  "lead_time_days" integer constraint bsb_rfq_quote_lines_lead_time_days_check
+    check ("lead_time_days" is null or "lead_time_days" >= 0),
   unique ("quote_id", "line_id")
 );
-create index "rfq_quote_lines_line_idx" on "better_supabase"."rfq_quote_lines" ("line_id");
-alter table "better_supabase"."rfq_quote_lines" enable row level security;
-revoke all on "better_supabase"."rfq_quote_lines" from public, anon, authenticated;
-grant select on "better_supabase"."rfq_quote_lines" to authenticated;
-grant all on "better_supabase"."rfq_quote_lines" to service_role;
-create policy bsb_rfq_quote_lines_read on "better_supabase"."rfq_quote_lines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
+create index "rfq_quote_lines_line_idx" on "better_supabase"."rfq_quote_lines" ("line_id");
+
+alter table "better_supabase"."rfq_quote_lines"
+  enable row level security;
+
+revoke all on "better_supabase"."rfq_quote_lines" from public, anon, authenticated;
+
+grant select on "better_supabase"."rfq_quote_lines" to authenticated;
+
+grant all on "better_supabase"."rfq_quote_lines" to service_role;
+
+create policy bsb_rfq_quote_lines_read on "better_supabase"."rfq_quote_lines"
+  for select
+  to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- Creates a draft request for quotation and numbers it (RFQ-1, or the
 -- numbering block's format for rfq). input is { title, currency, dueAt, notes };
 -- currency is an ISO 4217 code. lines is [{ description, variantId, quantity,
 -- unit }]; a variantId (inventory) is only needed to award into a purchase
 -- order. Needs rfqs.write.
-create or replace function "better_supabase"."create_rfq"(tenant uuid, input jsonb, lines jsonb default '[]')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_rfq" (
+  tenant uuid,
+  input  jsonb,
+  lines  jsonb default '[]'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -235,17 +297,25 @@ begin
       ), '[]'::jsonb)) order by y."submitted_at", y."id") from "better_supabase"."rfq_quotes" y where y."rfq_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_rfq"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_rfq"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_rfq"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Changes a draft: input is the same object as create_rfq (omitted keys stay),
 -- lines replaces every line when given. Needs rfqs.write.
-create or replace function "better_supabase"."update_rfq"(rfq_id uuid, input jsonb, lines jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_rfq" (
+  rfq_id uuid,
+  input  jsonb,
+  lines  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -312,18 +382,24 @@ begin
       ), '[]'::jsonb)) order by y."submitted_at", y."id") from "better_supabase"."rfq_quotes" y where y."rfq_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_rfq"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_rfq"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_rfq"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- One request with its lines, invited suppliers and quotes (each with its
 -- prices).
-create or replace function "better_supabase"."get_rfq"(rfq_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -340,18 +416,23 @@ begin
       ), '[]'::jsonb)) order by y."submitted_at", y."id") from "better_supabase"."rfq_quotes" y where y."rfq_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_rfq"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_rfq"(uuid) to authenticated, service_role;
 
 -- Requests, newest first. filters is { status (a value or a list of them), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_rfqs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_rfqs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_rfqs.filters, '{}'::jsonb);
@@ -551,18 +632,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_rfqs"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."list_rfqs"(uuid, jsonb) to authenticated, service_role;
 
 -- Invites a supplier to quote on a draft or open request. With the contacts
 -- block the supplier must be a company or person that holds the supplier role
 -- and is not blocked. Needs rfqs.write.
-create or replace function "better_supabase"."invite_rfq_supplier"(rfq_id uuid, supplier_type text, supplier_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invite_rfq_supplier" (
+  rfq_id        uuid,
+  supplier_type text,
+  supplier_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -599,16 +686,24 @@ begin
   return jsonb_build_object('id', v_invitation."id", 'rfqId', v_invitation."rfq_id", 'supplierType', v_invitation."supplier_type", 'supplierId', v_invitation."supplier_id", 'status', v_invitation."status", 'invitedAt', v_invitation."invited_at", 'respondedAt', v_invitation."responded_at");
 end;
 $$;
-revoke execute on function "better_supabase"."invite_rfq_supplier"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."invite_rfq_supplier"(uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."invite_rfq_supplier"(uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."invite_rfq_supplier"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Records that an invited supplier will not quote. Needs rfqs.write.
-create or replace function "better_supabase"."decline_rfq_supplier"(invitation_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decline_rfq_supplier" (
+  invitation_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_invitation "better_supabase"."rfq_suppliers";
@@ -636,17 +731,23 @@ begin
   return jsonb_build_object('id', v_invitation."id", 'rfqId', v_invitation."rfq_id", 'supplierType', v_invitation."supplier_type", 'supplierId', v_invitation."supplier_id", 'status', v_invitation."status", 'invitedAt', v_invitation."invited_at", 'respondedAt', v_invitation."responded_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."decline_rfq_supplier"(uuid) from public, anon;
-grant execute on function "better_supabase"."decline_rfq_supplier"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."decline_rfq_supplier"(uuid)
+  to authenticated, service_role;
 
 -- Opens a draft for quotes. It needs at least one line and one invited
 -- supplier. Needs rfqs.write.
-create or replace function "better_supabase"."open_rfq"(rfq_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -684,17 +785,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'currency', v_row."currency", 'dueAt', v_row."due_at", 'notes', v_row."notes", 'awardedQuoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id", 'cancelReason', v_row."cancel_reason", 'openedAt', v_row."opened_at", 'closedAt', v_row."closed_at", 'awardedAt', v_row."awarded_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_rfq"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."open_rfq"(uuid) to authenticated, service_role;
 
 -- Stops taking quotes on an open request so the quotes can be compared and
 -- one awarded. Needs rfqs.write.
-create or replace function "better_supabase"."close_rfq"(rfq_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -728,16 +833,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'currency', v_row."currency", 'dueAt', v_row."due_at", 'notes', v_row."notes", 'awardedQuoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id", 'cancelReason', v_row."cancel_reason", 'openedAt', v_row."opened_at", 'closedAt', v_row."closed_at", 'awardedAt', v_row."awarded_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."close_rfq"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."close_rfq"(uuid) to authenticated, service_role;
 
 -- Cancels a request that is not awarded and says why. Needs rfqs.manage.
-create or replace function "better_supabase"."cancel_rfq"(rfq_id uuid, reason text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_rfq" (
+  rfq_id uuid,
+  reason text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -774,21 +884,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'currency', v_row."currency", 'dueAt', v_row."due_at", 'notes', v_row."notes", 'awardedQuoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id", 'cancelReason', v_row."cancel_reason", 'openedAt', v_row."opened_at", 'closedAt', v_row."closed_at", 'awardedAt', v_row."awarded_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_rfq"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_rfq"(uuid, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."cancel_rfq"(uuid, text) from public, anon;
+
+grant execute on function "better_supabase"."cancel_rfq"(uuid, text) to authenticated, service_role;
 
 -- Records a supplier's quote, or replaces its earlier one (the revision goes
 -- up). input is { leadTimeDays, validUntil, notes }; lines is [{ lineId,
 -- unitAmount, leadTimeDays }] with unitAmount in minor units of the request's
 -- currency. The request must be open and the supplier invited. The total is
 -- the sum of unit amount times quantity. Needs rfqs.write.
-create or replace function "better_supabase"."record_rfq_quote"(rfq_id uuid, invitation_id uuid, input jsonb, lines jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_rfq_quote" (
+  rfq_id        uuid,
+  invitation_id uuid,
+  input         jsonb,
+  lines         jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -896,17 +1012,25 @@ begin
   ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."record_rfq_quote"(uuid, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_rfq_quote"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_rfq_quote"(uuid, uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_rfq_quote"(uuid, uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Withdraws a submitted quote of an open request; the supplier can quote
 -- again. Needs rfqs.write.
-create or replace function "better_supabase"."withdraw_rfq_quote"(quote_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."withdraw_rfq_quote" (
+  quote_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_quote "better_supabase"."rfq_quotes";
@@ -943,21 +1067,27 @@ begin
   return jsonb_build_object('id', v_quote."id", 'rfqId', v_quote."rfq_id", 'invitationId', v_quote."invitation_id", 'status', v_quote."status", 'currency', (select x."currency" from "better_supabase"."rfqs" x where x."id" = v_quote."rfq_id"), 'total', v_quote."total_amount"::text, 'leadTimeDays', v_quote."lead_time_days", 'validUntil', v_quote."valid_until", 'notes', v_quote."notes", 'revision', v_quote."revision", 'submittedBy', v_quote."submitted_by", 'submittedAt', v_quote."submitted_at", 'updatedAt', v_quote."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."withdraw_rfq_quote"(uuid) from public, anon;
-grant execute on function "better_supabase"."withdraw_rfq_quote"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."withdraw_rfq_quote"(uuid)
+  to authenticated, service_role;
 
 -- The quotes side by side. lines has one entry per requested line with every
 -- live quote's unit price and line total (lowest marks the best price); quotes
 -- has one entry per live quote with its total, whether it prices every line
 -- (complete) and whether it is the lowest complete total. Amounts are minor
 -- units as text.
-create or replace function "better_supabase"."compare_rfq"(rfq_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."compare_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -1010,7 +1140,9 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."compare_rfq"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."compare_rfq"(uuid) to authenticated, service_role;
 
 -- Awards a closed or open request to one complete quote: the quote becomes
@@ -1020,12 +1152,16 @@ grant execute on function "better_supabase"."compare_rfq"(uuid) to authenticated
 -- then needs a variantId. Needs rfqs.manage and, for the purchase order, the
 -- inventory purchase permission.
 -- @bsb-human-only
-create or replace function "better_supabase"."award_rfq"(rfq_id uuid, quote_id uuid, location uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."award_rfq" (
+  rfq_id   uuid,
+  quote_id uuid,
+  location uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."rfqs";
@@ -1114,17 +1250,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'currency', v_row."currency", 'dueAt', v_row."due_at", 'notes', v_row."notes", 'awardedQuoteId', v_row."awarded_quote_id", 'purchaseOrderId', v_row."purchase_order_id", 'cancelReason', v_row."cancel_reason", 'openedAt', v_row."opened_at", 'closedAt', v_row."closed_at", 'awardedAt', v_row."awarded_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."award_rfq"(uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."award_rfq"(uuid, uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."award_rfq"(uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- The rfq status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_rfq_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1158,20 +1298,28 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_rfq_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_status_guard" after update on "better_supabase"."rfqs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_rfq_status"();
-create trigger "bsb_rfq_status_insert_guard" after insert on "better_supabase"."rfqs"
-for each row when (new."status"::text in ('awarded'))
-execute function "better_supabase"."guard_rfq_status"();
+
+create trigger "bsb_rfq_status_guard"
+  after update on "better_supabase"."rfqs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_rfq_status"();
+
+create trigger "bsb_rfq_status_insert_guard"
+  after insert on "better_supabase"."rfqs"
+  for each row
+  when (new."status"::text in ('awarded'))
+  execute function "better_supabase"."guard_rfq_status"();
+
 -- Records each rfq status change. An import records none.
 create or replace function "better_supabase"."record_rfq_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1185,19 +1333,23 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_rfq_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_status_record" after update on "better_supabase"."rfqs"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_rfq_status"();
+
+create trigger "bsb_rfq_status_record"
+  after update on "better_supabase"."rfqs"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_rfq_status"();
 
 -- The rfq_quote status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_rfq_quote_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1231,20 +1383,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_rfq_quote_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_quote_status_guard" after update on "better_supabase"."rfq_quotes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_rfq_quote_status"();
-create trigger "bsb_rfq_quote_status_insert_guard" after insert on "better_supabase"."rfq_quotes"
-for each row when (new."status"::text in ('awarded', 'rejected'))
-execute function "better_supabase"."guard_rfq_quote_status"();
+
+revoke execute
+  on function "better_supabase"."guard_rfq_quote_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_rfq_quote_status_guard"
+  after update on "better_supabase"."rfq_quotes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_rfq_quote_status"();
+
+create trigger "bsb_rfq_quote_status_insert_guard"
+  after insert on "better_supabase"."rfq_quotes"
+  for each row
+  when (new."status"::text in ('awarded', 'rejected'))
+  execute function "better_supabase"."guard_rfq_quote_status"();
+
 -- Records each rfq_quote status change. An import records none.
 create or replace function "better_supabase"."record_rfq_quote_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1258,19 +1420,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_rfq_quote_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_quote_status_record" after update on "better_supabase"."rfq_quotes"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_rfq_quote_status"();
+
+revoke execute
+  on function "better_supabase"."record_rfq_quote_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_rfq_quote_status_record"
+  after update on "better_supabase"."rfq_quotes"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_rfq_quote_status"();
 
 -- The rfq_supplier status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_rfq_supplier_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -1292,17 +1460,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_rfq_supplier_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_supplier_status_guard" after update on "better_supabase"."rfq_suppliers"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_rfq_supplier_status"();
+
+revoke execute
+  on function "better_supabase"."guard_rfq_supplier_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_rfq_supplier_status_guard"
+  after update on "better_supabase"."rfq_suppliers"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_rfq_supplier_status"();
+
 -- Records each rfq_supplier status change. An import records none.
 create or replace function "better_supabase"."record_rfq_supplier_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -1316,243 +1491,429 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_rfq_supplier_status"() from public, anon, authenticated;
-create trigger "bsb_rfq_supplier_status_record" after update on "better_supabase"."rfq_suppliers"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_rfq_supplier_status"();
+
+revoke execute
+  on function "better_supabase"."record_rfq_supplier_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_rfq_supplier_status_record"
+  after update on "better_supabase"."rfq_suppliers"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_rfq_supplier_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."rfqs" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."rfqs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rfqs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rfqs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rfqs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rfqs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rfqs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rfqs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rfq_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."rfq_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rfq_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rfq_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rfq_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rfq_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rfq_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rfq_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rfq_suppliers" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."rfq_suppliers"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rfq_suppliers" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rfq_suppliers"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rfq_suppliers" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rfq_suppliers"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rfq_suppliers" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rfq_suppliers"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rfq_quotes" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."rfq_quotes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quotes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quotes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rfq_quotes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rfq_quotes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quotes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quotes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."rfq_quote_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."rfq_quote_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quote_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quote_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."rfq_quote_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."rfq_quote_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "rfq_lines_tenant_idx" on "better_supabase"."rfq_lines" ("tenant_id");
+
 create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("tenant_id");
+
 create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("tenant_id");
+
 create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."rfqs"
+create trigger bsb_updated_at
+  before update on "better_supabase"."rfqs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."rfq_quotes"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."rfq_quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_rfq_index"
   after insert or delete on "better_supabase"."rfqs"
-  for each row execute function "better_supabase"."search_index_row"('rfq', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('rfq', 'id');
+
 create trigger "bsb_search_rfq_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."rfqs"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('rfq', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfqs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq","event_prefix":"rfq"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_line","event_prefix":"rfq_line"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_suppliers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_supplier","event_prefix":"rfq_supplier"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote","event_prefix":"rfq_quote"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quote_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote_line","event_prefix":"rfq_quote_line"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rfqs deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq","event_prefix":"rfq"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rfq_lines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_line","event_prefix":"rfq_line"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rfq_suppliers deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_supplier","event_prefix":"rfq_supplier"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rfq_quotes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote","event_prefix":"rfq_quote"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.rfq_quote_lines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote_line","event_prefix":"rfq_quote_line"}');
 
 -- blocks.rfqs.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_rfq"(tenant uuid, input jsonb, lines jsonb default '[]')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_rfq"($1, $2, $3) $$;
+create or replace function "api"."create_rfq" (
+  tenant uuid,
+  input  jsonb,
+  lines  jsonb default '[]'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_rfq"($1, $2, $3) $$;
+
 revoke execute on function "api"."create_rfq"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."create_rfq"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_rfq"(rfq_id uuid, input jsonb, lines jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_rfq"($1, $2, $3) $$;
+create or replace function "api"."update_rfq" (
+  rfq_id uuid,
+  input  jsonb,
+  lines  jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_rfq"($1, $2, $3) $$;
+
 revoke execute on function "api"."update_rfq"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."update_rfq"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_rfq"(rfq_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_rfq"($1) $$;
+create or replace function "api"."get_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_rfq"($1) $$;
+
 revoke execute on function "api"."get_rfq"(uuid) from public, anon;
+
 grant execute on function "api"."get_rfq"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_rfqs"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_rfqs"($1, $2) $$;
+create or replace function "api"."list_rfqs" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_rfqs"($1, $2) $$;
+
 revoke execute on function "api"."list_rfqs"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_rfqs"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."invite_rfq_supplier"(rfq_id uuid, supplier_type text, supplier_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invite_rfq_supplier"($1, $2, $3) $$;
-revoke execute on function "api"."invite_rfq_supplier"(uuid, text, text) from public, anon;
-grant execute on function "api"."invite_rfq_supplier"(uuid, text, text) to authenticated, service_role;
+create or replace function "api"."invite_rfq_supplier" (
+  rfq_id        uuid,
+  supplier_type text,
+  supplier_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invite_rfq_supplier"($1, $2, $3) $$;
 
-create or replace function "api"."decline_rfq_supplier"(invitation_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decline_rfq_supplier"($1) $$;
+revoke execute on function "api"."invite_rfq_supplier"(uuid, text, text) from public, anon;
+
+grant execute
+  on function "api"."invite_rfq_supplier"(uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."decline_rfq_supplier" (
+  invitation_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decline_rfq_supplier"($1) $$;
+
 revoke execute on function "api"."decline_rfq_supplier"(uuid) from public, anon;
+
 grant execute on function "api"."decline_rfq_supplier"(uuid) to authenticated, service_role;
 
-create or replace function "api"."open_rfq"(rfq_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."open_rfq"($1) $$;
+create or replace function "api"."open_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."open_rfq"($1) $$;
+
 revoke execute on function "api"."open_rfq"(uuid) from public, anon;
+
 grant execute on function "api"."open_rfq"(uuid) to authenticated, service_role;
 
-create or replace function "api"."close_rfq"(rfq_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."close_rfq"($1) $$;
+create or replace function "api"."close_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."close_rfq"($1) $$;
+
 revoke execute on function "api"."close_rfq"(uuid) from public, anon;
+
 grant execute on function "api"."close_rfq"(uuid) to authenticated, service_role;
 
-create or replace function "api"."cancel_rfq"(rfq_id uuid, reason text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_rfq"($1, $2) $$;
+create or replace function "api"."cancel_rfq" (
+  rfq_id uuid,
+  reason text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_rfq"($1, $2) $$;
+
 revoke execute on function "api"."cancel_rfq"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_rfq"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_rfq_quote"(rfq_id uuid, invitation_id uuid, input jsonb, lines jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_rfq_quote"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_rfq_quote"(uuid, uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."record_rfq_quote"(uuid, uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."record_rfq_quote" (
+  rfq_id        uuid,
+  invitation_id uuid,
+  input         jsonb,
+  lines         jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_rfq_quote"($1, $2, $3, $4) $$;
 
-create or replace function "api"."withdraw_rfq_quote"(quote_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."withdraw_rfq_quote"($1) $$;
+revoke execute on function "api"."record_rfq_quote"(uuid, uuid, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."record_rfq_quote"(uuid, uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."withdraw_rfq_quote" (
+  quote_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."withdraw_rfq_quote"($1) $$;
+
 revoke execute on function "api"."withdraw_rfq_quote"(uuid) from public, anon;
+
 grant execute on function "api"."withdraw_rfq_quote"(uuid) to authenticated, service_role;
 
-create or replace function "api"."compare_rfq"(rfq_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."compare_rfq"($1) $$;
+create or replace function "api"."compare_rfq" (
+  rfq_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."compare_rfq"($1) $$;
+
 revoke execute on function "api"."compare_rfq"(uuid) from public, anon;
+
 grant execute on function "api"."compare_rfq"(uuid) to authenticated, service_role;
 
-create or replace function "api"."award_rfq"(rfq_id uuid, quote_id uuid, location uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."award_rfq"($1, $2, $3) $$;
+create or replace function "api"."award_rfq" (
+  rfq_id   uuid,
+  quote_id uuid,
+  location uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."award_rfq"($1, $2, $3) $$;
+
 revoke execute on function "api"."award_rfq"(uuid, uuid, uuid) from public, anon;
+
 grant execute on function "api"."award_rfq"(uuid, uuid, uuid) to authenticated, service_role;

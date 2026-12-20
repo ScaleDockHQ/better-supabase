@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { LiteConnection } from "../../src/lite/runtime.ts";
+import type { LiteApp, LiteConnection } from "../../src/lite/runtime.ts";
 
-import { migrateLite } from "../../src/lite/runtime.ts";
+import {
+  attachLiteStorageAdapter,
+  createMemoryStorageAdapter,
+  migrateLite,
+} from "../../src/lite/runtime.ts";
 
 function connection(pglite: boolean): {
   readonly sent: string[];
@@ -64,5 +68,117 @@ describe("migrateLite", () => {
     await migrateLite(other.connection, [" "]);
 
     expect(other.sent).toHaveLength(1);
+  });
+
+  it("omits the storage shim when storageEnabled is true", async () => {
+    const { sent, connection: lite } = connection(true);
+
+    await migrateLite(
+      lite,
+      ["create policy q on storage.objects using (true);"],
+      { storageEnabled: true },
+    );
+
+    expect(sent[0]).not.toContain("create table if not exists storage.objects");
+  });
+});
+
+describe("createMemoryStorageAdapter", () => {
+  it("supports upload, head, get, copy, delete, deleteObjects, and privateAssetUrl", async () => {
+    const adapter = createMemoryStorageAdapter();
+
+    const app: LiteApp = {
+      init: () => Promise.resolve(),
+      fetch: () => Promise.resolve(new Response()),
+    };
+
+    attachLiteStorageAdapter(app, adapter);
+
+    expect(Object.getOwnPropertyDescriptor(app, "_storageAdapter")?.value).toBe(
+      adapter,
+    );
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([104, 105]));
+        controller.close();
+      },
+    });
+
+    const m1 = await adapter.uploadObject(
+      "b",
+      "a.bin",
+      undefined,
+      stream,
+      "",
+      "",
+    );
+
+    expect(m1).toMatchObject({
+      mimetype: "application/octet-stream",
+      cacheControl: "no-cache",
+      size: 2,
+    });
+
+    await adapter.uploadObject(
+      "b",
+      "b.txt",
+      "v1",
+      new Blob(["hello"]),
+      "text/plain",
+      "max-age=60",
+    );
+    await adapter.uploadObject(
+      "b",
+      "c.bin",
+      undefined,
+      new Uint8Array([1, 2, 3]),
+      "application/octet-stream",
+      "no-store",
+    );
+
+    expect((await adapter.headObject("b", "b.txt", "v1")).size).toBe(5);
+    expect((await adapter.headObject("b", "b.txt", "v-miss")).size).toBe(5);
+    expect(
+      (await adapter.getObject("b", "c.bin", undefined)).httpStatusCode,
+    ).toBe(200);
+    await expect(adapter.headObject("b", "missing", undefined)).rejects.toThrow(
+      "Object not found",
+    );
+    await expect(adapter.getObject("b", "missing", undefined)).rejects.toThrow(
+      "Object not found",
+    );
+
+    const copied = await adapter.copyObject(
+      "b",
+      "b.txt",
+      "v1",
+      "b",
+      "copy.txt",
+      "v2",
+    );
+
+    expect(copied.httpStatusCode).toBe(200);
+    expect((await adapter.headObject("b", "copy.txt", "v2")).size).toBe(5);
+    await expect(
+      adapter.copyObject("b", "missing", undefined, "b", "x", undefined),
+    ).rejects.toThrow("Object not found");
+
+    await adapter.deleteObject("b", "b.txt", "v1");
+
+    await expect(adapter.headObject("b", "b.txt", "v1")).rejects.toThrow(
+      "Object not found",
+    );
+
+    await adapter.deleteObjects("b", ["copy.txt", "a.bin"]);
+
+    await expect(adapter.headObject("b", "copy.txt", "v2")).rejects.toThrow(
+      "Object not found",
+    );
+    expect((await adapter.headObject("b", "c.bin", undefined)).size).toBe(3);
+
+    expect(await adapter.privateAssetUrl("b", "c.bin", undefined)).toBe(
+      "memory://b/c.bin",
+    );
   });
 });

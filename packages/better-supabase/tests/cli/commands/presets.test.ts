@@ -599,14 +599,17 @@ describe("init --preset", () => {
     );
 
     expect(config).toContain(
-      "  preset: 'minimal',\n  gen: { casing: 'snake', file: 'lib/supabase/generated.ts' },",
+      "  preset: 'minimal',\n  gen: { casing: 'snake', file: 'lib/supabase/generated.ts' },\n  database: { sql: { layout: 'structured' } },",
     );
     expect(await readFile(join(dir, "lib/blocks.ts"), "utf-8")).toContain(
       "profiles: profilesBlock,",
     );
     expect(
       existsSync(
-        join(dir, "supabase/schemas/900_better_supabase_022_profiles.sql"),
+        join(
+          dir,
+          "supabase/schemas/profiles/better_supabase/tables/profiles.sql",
+        ),
       ),
     ).toBe(true);
   });

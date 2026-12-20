@@ -358,4 +358,89 @@ describe("tableSchema() JSON Schema", () => {
       meta: {},
     });
   });
+
+  it("rewrites OpenAPI 3.0 arrays, examples, exclusive bounds and checks async nested & array element constraints", async () => {
+    const schema = tableSchema<{
+      scores: (number | null)[];
+      strictTags: string[];
+      asyncVal: string;
+    }>({
+      fields: {
+        scores: {
+          kind: "number",
+          array: true,
+          elementNotNull: false,
+          elementBounds: { exclusiveMinimum: 0, exclusiveMaximum: 100 },
+        },
+        strictTags: {
+          kind: "string",
+          array: true,
+          elementNotNull: true,
+          elementBounds: { minLength: 2 },
+        },
+        asyncVal: {
+          kind: "json",
+          schema: {
+            "~standard": {
+              version: 1,
+              vendor: "async-test",
+              validate: async (value) =>
+                typeof value === "string"
+                  ? { value }
+                  : { issues: [{ message: "Must be string" }] },
+              jsonSchema: {
+                input: () => ({
+                  type: "number",
+                  exclusiveMinimum: 1,
+                  exclusiveMaximum: 10,
+                  examples: [5],
+                }),
+                output: () => ({
+                  type: "array",
+                  items: { type: "string", examples: [] },
+                }),
+              },
+            } as StandardSchemaV1.Props,
+          },
+        },
+      },
+    });
+
+    const oaIn = schema["~standard"].jsonSchema.input({
+      target: "openapi-3.0",
+    })["properties"] as Record<string, Record<string, unknown>>;
+
+    expect(oaIn["asyncVal"]).toMatchObject({
+      minimum: 1,
+      exclusiveMinimum: true,
+      maximum: 10,
+      exclusiveMaximum: true,
+      example: 5,
+    });
+
+    const oaOut = schema["~standard"].jsonSchema.output({
+      target: "openapi-3.0",
+    })["properties"] as Record<string, Record<string, unknown>>;
+
+    expect(oaOut["asyncVal"]).toEqual({
+      type: "array",
+      items: { type: "string" },
+    });
+
+    const ok = await schema["~standard"].validate({
+      scores: [null, 50],
+      strictTags: ["ab"],
+      asyncVal: "ok",
+    });
+
+    expect("value" in ok).toBe(true);
+
+    const bad = await schema["~standard"].validate({
+      scores: [0, 100],
+      strictTags: ["a"],
+      asyncVal: 42,
+    });
+
+    expect("issues" in bad ? bad.issues?.length : 0).toBe(4);
+  });
 });

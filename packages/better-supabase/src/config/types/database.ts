@@ -40,6 +40,9 @@ export interface BucketConfig {
  */
 export type SqlWorkflow = "pg-delta" | "migra" | "migrations";
 
+/** The schema file layout style for declarative SQL output. */
+export type SqlFileLayout = "flat" | "structured";
+
 /** `sql.assumed`: what the schema files leave to something else. */
 export interface AssumedConfig {
   readonly schemas?: readonly string[];
@@ -53,6 +56,13 @@ export interface SqlConfig {
    * off or the project keeps migra's declarative schemas.
    */
   readonly workflow?: SqlWorkflow;
+  /**
+   * Declarative schema file layout for pg-delta projects: `flat` (one numbered
+   * file per block) or `structured` (one folder per block split by schema and
+   * object kind). Ignored under the `migrations` workflow, which always writes
+   * ordered migration files.
+   */
+  readonly layout?: SqlFileLayout;
   /** Directory declarative schema files are written to. */
   readonly dir?: string;
   /**
@@ -123,6 +133,8 @@ export interface SqlConfig {
 export interface ResolvedSqlConfig {
   /** Unset when the config leaves it to `supabase/config.toml`. */
   readonly workflow?: SqlWorkflow;
+  /** Unset keeps `flat` for existing projects until converted. */
+  readonly layout?: SqlFileLayout;
   readonly dir: string;
   readonly prefix: string;
   readonly testsDir: string;

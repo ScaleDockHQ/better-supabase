@@ -1,6 +1,6 @@
 -- better-supabase module: sequences
 -- @bsb-block sequences@3 managed
--- @bsb-hash sha256:cb4817f48fd3ad879a234ea7fd14e3112a25e0382458a550163e6eba4d942fe4
+-- @bsb-hash sha256:ea33c72058a529d9a93e0b8979e57800f3b92e4efc2721af061795227ea5bdbc
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,12 +9,16 @@
 -- sequence runs as the enrollment program sequence:<id>, whose steps are the
 -- sequence's steps; a reply ends a recipient's run.
 create table "better_supabase"."sequences" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_sequences_key_check check ("key" ~ '^[a-z][a-z0-9-]{0,62}$'),
-  "name" text not null constraint bsb_sequences_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_sequences_description_check check ("description" is null or length("description") <= 2000),
-  "status" text not null default 'draft' constraint bsb_sequences_status_check check ("status" in ('draft', 'active', 'paused', 'archived')),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "key"         text        not null constraint bsb_sequences_key_check
+    check ("key" ~ '^[a-z][a-z0-9-]{0,62}$'),
+  "name"        text        not null constraint bsb_sequences_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description" text        constraint bsb_sequences_description_check
+    check ("description" is null or length("description") <= 2000),
+  "status"      text        not null default 'draft' constraint bsb_sequences_status_check
+    check ("status" in ('draft', 'active', 'paused', 'archived')),
   -- An inbound message on the thread, or from the recipient's address, ends
   -- the recipient's run.
   "exit_on_reply" boolean not null default true,
@@ -22,50 +26,103 @@ create table "better_supabase"."sequences" (
   "mail_account_id" uuid references "better_supabase"."mail_accounts" ("id") on delete set null,
   -- The steps in order: [{ id, kind: email | task | wait, ... }]. Each is a
   -- step of the enrollment program sequence:<id>.
-  "steps" jsonb not null default '[]' constraint bsb_sequences_steps_check check (jsonb_typeof("steps") = 'array'),
-  "version" integer not null default 1 constraint bsb_sequences_version_check check ("version" >= 1),
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "steps" jsonb not null default '[]' constraint bsb_sequences_steps_check
+    check (jsonb_typeof("steps") = 'array'),
+  "version"     integer     not null default 1 constraint bsb_sequences_version_check
+    check ("version" >= 1),
+  "created_by"  uuid,
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   constraint "sequences_key_key" unique ("tenant_id", "key")
 );
-create index "sequences_account_idx" on "better_supabase"."sequences" ("mail_account_id") where "mail_account_id" is not null;
+
+create index "sequences_account_idx" on "better_supabase"."sequences" ("mail_account_id")
+  where "mail_account_id" is not null;
 
 -- A recipient's run is their enrollment in the program sequence:<id>: these
 -- columns say who it goes to and how sending went, and the open step row is
 -- the step that runs next, due when it runs.
-alter table "better_supabase"."enrollments" add column "sequence_id" uuid references "better_supabase"."sequences" ("id") on delete cascade;
-alter table "better_supabase"."enrollments" add column "sequence_address" text constraint bsb_enrollments_sequence_address_check check ("sequence_address" is null or (length("sequence_address") <= 320 and "sequence_address" ~ '^[^@[:space:]]+@[^@[:space:]]+$'));
-alter table "better_supabase"."enrollments" add column "sequence_name" text constraint bsb_enrollments_sequence_name_check check ("sequence_name" is null or length("sequence_name") <= 200);
-alter table "better_supabase"."enrollments" add column "sequence_mail_account_id" uuid references "better_supabase"."mail_accounts" ("id") on delete set null;
-alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id" uuid references "better_supabase"."mail_threads" ("id") on delete set null;
-alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
-alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
-alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
-alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
-  check ("sequence_address" = lower("sequence_address"));
-create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
-create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
-create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
-create index "enrollments_sequence_thread_idx" on "better_supabase"."enrollments" ("sequence_mail_thread_id") where "sequence_mail_thread_id" is not null;
-create index "enrollment_steps_open_due_idx" on "better_supabase"."enrollment_steps" ("due_at") where "completed_at" is null;
+alter table "better_supabase"."enrollments"
+  add column "sequence_id" uuid references "better_supabase"."sequences" ("id") on delete cascade;
 
-alter table "better_supabase"."sequences" enable row level security;
+alter table "better_supabase"."enrollments"
+  add column "sequence_address" text constraint bsb_enrollments_sequence_address_check
+    check
+    ("sequence_address" is null or (length("sequence_address") <= 320 and "sequence_address" ~
+    '^[^@[:space:]]+@[^@[:space:]]+$'));
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_name" text constraint bsb_enrollments_sequence_name_check
+    check ("sequence_name" is null or length("sequence_name") <= 200);
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_mail_account_id" uuid references "better_supabase"."mail_accounts" ("id")
+    on delete set null;
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_mail_thread_id" uuid references "better_supabase"."mail_threads" ("id")
+    on delete set null;
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_attempts" integer not null default 0
+    constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check
+    check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
+
+alter table "better_supabase"."enrollments"
+  add column "sequence_variables" jsonb not null default '{}'
+    constraint bsb_enrollments_sequence_variables_check
+    check (jsonb_typeof("sequence_variables") = 'object');
+
+alter table "better_supabase"."enrollments"
+  add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
+
+create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status")
+  where "sequence_id" is not null;
+
+create index "enrollments_sequence_address_idx"
+  on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address"))
+  where "sequence_id" is not null and "status" = 'active';
+
+create index "enrollments_sequence_account_idx"
+  on "better_supabase"."enrollments" ("sequence_mail_account_id")
+  where "sequence_mail_account_id" is not null;
+
+create index "enrollments_sequence_thread_idx"
+  on "better_supabase"."enrollments" ("sequence_mail_thread_id")
+  where "sequence_mail_thread_id" is not null;
+
+create index "enrollment_steps_open_due_idx" on "better_supabase"."enrollment_steps" ("due_at")
+  where "completed_at" is null;
+
+alter table "better_supabase"."sequences"
+  enable row level security;
+
 revoke all on "better_supabase"."sequences" from public, anon, authenticated;
+
 grant select on "better_supabase"."sequences" to authenticated;
+
 grant all on "better_supabase"."sequences" to service_role;
+
 create policy bsb_sequences_read on "better_supabase"."sequences"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
-create or replace function "better_supabase"."sequence_steps_check"(steps jsonb, mail boolean)
-returns void
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_steps_check" (
+  steps jsonb,
+  mail  boolean
+)
+  returns void
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_step jsonb;
@@ -137,16 +194,21 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_steps_check"(jsonb, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_steps_check"(jsonb, boolean)
+  from public, anon, authenticated;
 
 -- A recipient in a sequence with their completed steps.
-create or replace function "better_supabase"."sequence_member_json"(enrollment_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_member_json" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'sequenceId', x."sequence_id",
     'subjectType', x."subject_type", 'subjectId', x."subject_id", 'address', x."sequence_address", 'name', x."sequence_name",
     'accountId', x."sequence_mail_account_id", 'threadId', x."sequence_mail_thread_id", 'step', o."step", 'nextRunAt', o."due_at",
@@ -159,18 +221,23 @@ as $$
   left join "better_supabase"."enrollment_steps" o on o."enrollment_id" = x."id" and o."completed_at" is null
   where x."id" = sequence_member_json.enrollment_id and x."sequence_id" is not null;
 $$;
-revoke execute on function "better_supabase"."sequence_member_json"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_member_json"(uuid)
+  from public, anon, authenticated;
 
 -- Moves a recipient to their first step not done: its open step row is due
 -- once a wait step's minutes pass, the others right away. A recipient already
 -- on that step keeps their schedule. A run that ended, or has every step
 -- done, keeps no open step.
-create or replace function "better_supabase"."sequence_place"(enrollment_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_place" (
+  enrollment_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -213,46 +280,61 @@ begin
   where x."id" = v_row."id";
 end;
 $$;
+
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
 -- Ends a recipient's run (reason: replied, manual, failed, archived,
 -- unsubscribed or bounced) by cancelling their enrollment; the completed
 -- steps stay. A manual exit is audited.
-create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_exit" (
+  enrollment_id uuid,
+  reason        text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform "better_supabase"."enrollment_cancel"(sequence_exit.enrollment_id, sequence_exit.reason,
     case when sequence_exit.reason = 'manual' then auth.uid() end);
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_exit"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_exit"(uuid, text)
+  from public, anon, authenticated;
 
 -- Marks the recipient's current step done and moves them on.
-create or replace function "better_supabase"."sequence_step_done"(enrollment_id uuid, step text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_step_done" (
+  enrollment_id uuid,
+  step          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform "better_supabase"."enrollment_mark"(sequence_step_done.enrollment_id, sequence_step_done.step, true, null);
   perform "better_supabase"."sequence_place"(sequence_step_done.enrollment_id);
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_step_done"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_step_done"(uuid, text)
+  from public, anon, authenticated;
 
 -- Gives every running recipient of a sequence its current steps and moves
 -- them to their first step not done.
-create or replace function "better_supabase"."sequence_resync"(sequence_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_resync" (
+  sequence_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_sequence "better_supabase"."sequences";
@@ -270,18 +352,24 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_resync"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_resync"(uuid)
+  from public, anon, authenticated;
 
 -- Creates or changes a sequence. sequence is { id?, key, name,
 -- description, status, exitOnReply, accountId, steps }; keys left out keep
 -- their value. Changing the steps raises the version and moves running
 -- recipients onto the new steps. Archiving ends every run.
-create or replace function "better_supabase"."upsert_sequence"(tenant uuid, sequence jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_sequence" (
+  tenant   uuid,
+  sequence jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -425,18 +513,25 @@ begin
     from "better_supabase"."enrollments" m where m."sequence_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."upsert_sequence"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_sequence"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_sequence"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An organization's sequences with their recipient counts, by name. status
 -- filters; without it archived sequences stay out.
-create or replace function "better_supabase"."list_sequences"(tenant uuid, status text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sequences" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_sequences.tenant is not null and coalesce(better_supabase.can('tenant', list_sequences.tenant, 'sequences.read'), false))) then
@@ -453,19 +548,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_sequences"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."list_sequences"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_sequences"(uuid, text)
+  to authenticated, service_role;
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_sequences" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
@@ -681,17 +783,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_sequences"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_sequences"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_sequences"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One sequence with its recipient counts.
-create or replace function "better_supabase"."get_sequence"(sequence_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_sequence" (
+  sequence_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."sequences";
@@ -706,17 +814,21 @@ begin
     from "better_supabase"."enrollments" m where m."sequence_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_sequence"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_sequence"(uuid) to authenticated, service_role;
 
 -- Deletes a sequence with its enrollments; false when there was none or the
 -- caller can't read it.
-create or replace function "better_supabase"."delete_sequence"(sequence_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_sequence" (
+  sequence_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."sequences";
@@ -747,19 +859,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_sequence"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_sequence"(uuid) to authenticated, service_role;
 
 -- Enrolls a record (subject_type, subject_id) in an active sequence. attrs
 -- is { address, name, accountId, variables }: a person's email and name fill
 -- address and name when left out, and the mailbox defaults to the
 -- sequence's, then the caller's. A finished or exited run starts over.
-create or replace function "better_supabase"."enroll_in_sequence"(sequence_id uuid, subject_type text, subject_id text, attrs jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."enroll_in_sequence" (
+  sequence_id  uuid,
+  subject_type text,
+  subject_id   text,
+  attrs        jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_sequence "better_supabase"."sequences";
@@ -880,16 +999,25 @@ begin
   return "better_supabase"."sequence_member_json"(v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."enroll_in_sequence"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."enroll_in_sequence"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."enroll_in_sequence"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."enroll_in_sequence"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Pauses, resumes or exits a recipient's run (action: pause, resume, exit).
-create or replace function "better_supabase"."change_sequence_enrollment"(enrollment_id uuid, action text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."change_sequence_enrollment" (
+  enrollment_id uuid,
+  action        text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -927,20 +1055,29 @@ begin
   return "better_supabase"."sequence_member_json"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."change_sequence_enrollment"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."change_sequence_enrollment"(uuid, text)
+  to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
 -- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
 -- before and beforeId are the enrolledAt (when the run started) and id of the
 -- previous page's last recipient.
-create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sequence_enrollments" (
+  tenant uuid,
+  filter jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filter jsonb := coalesce(list_sequence_enrollments.filter, '{}'::jsonb);
@@ -969,17 +1106,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_sequence_enrollments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_sequence_enrollments.filters, '{}'::jsonb);
@@ -1153,17 +1299,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_sequence_enrollments"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_sequence_enrollments"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_sequence_enrollments"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One sequence recipient, or a not-found error.
-create or replace function "better_supabase"."get_sequence_enrollment"(enrollment_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_sequence_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments"%rowtype;
@@ -1180,8 +1334,12 @@ begin
   return "better_supabase"."sequence_member_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_sequence_enrollment"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_sequence_enrollment"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_sequence_enrollment"(uuid)
+  to authenticated, service_role;
 
 -- Runs the steps that are due, oldest first: wait steps finish, task steps
 -- create a work item for whoever enrolled the recipient, and email steps
@@ -1189,12 +1347,14 @@ grant execute on function "better_supabase"."get_sequence_enrollment"(uuid) to a
 -- sequence_step_sent or sequence_step_failed with each result. Returns
 -- { ran, emails: [{ enrollmentId, sequenceId, organizationId, accountId,
 -- threadId, to, step, variables, attempt, subjectType, subjectId }] }.
-create or replace function "better_supabase"."run_due_sequences"(max_count integer default 50)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_due_sequences" (
+  max_count integer default 50
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_due uuid;
@@ -1276,18 +1436,26 @@ begin
   return jsonb_build_object('ran', v_ran, 'emails', v_emails);
 end;
 $$;
-revoke execute on function "better_supabase"."run_due_sequences"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_due_sequences"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_due_sequences"(integer) to service_role;
 
 -- Records that a claimed email step went out as message_id (a mail-sync
 -- message, or null): later emails reply on its thread. A stale result, for
 -- a run that moved on, changes nothing.
-create or replace function "better_supabase"."sequence_step_sent"(enrollment_id uuid, step text, message_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_step_sent" (
+  enrollment_id uuid,
+  step          text,
+  message_id    uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -1317,18 +1485,26 @@ begin
   return "better_supabase"."sequence_member_json"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_step_sent"(uuid, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_step_sent"(uuid, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sequence_step_sent"(uuid, text, uuid) to service_role;
 
 -- Records that a claimed email step failed to send: it runs again after
 -- 15 minutes times the attempts, and the run exits as failed after
 -- 3 attempts.
-create or replace function "better_supabase"."sequence_step_failed"(enrollment_id uuid, step text, error text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sequence_step_failed" (
+  enrollment_id uuid,
+  step          text,
+  error         text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."enrollments";
@@ -1361,17 +1537,21 @@ begin
   return "better_supabase"."sequence_member_json"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_step_failed"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_step_failed"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sequence_step_failed"(uuid, text, text) to service_role;
 
 -- An inbound message on a recipient's thread, or from their address, ends
 -- their run in every sequence that exits on reply.
 create or replace function "better_supabase"."sequence_mail_replied"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run uuid;
 begin
@@ -1388,20 +1568,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_mail_replied"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_mail_replied"()
+  from public, anon, authenticated;
+
 create trigger "bsb_replied"
   after insert on "better_supabase"."mail_messages"
-  for each row when (new."direction" = 'inbound')
+  for each row
+  when (new."direction" = 'inbound')
   execute function "better_supabase"."sequence_mail_replied"();
 
 -- A suppressed address (a one-click unsubscribe, a bounce or a complaint)
 -- ends every active run that mails it: unsubscribed, or bounced for a bounce.
 create or replace function "better_supabase"."sequence_address_suppressed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_run uuid;
 begin
@@ -1416,162 +1601,264 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."sequence_address_suppressed"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sequence_address_suppressed"()
+  from public, anon, authenticated;
+
 create trigger "bsb_suppressed"
   after insert on "better_supabase"."notification_suppressions"
-  for each row when (new."channel" = 'email')
+  for each row
+  when (new."channel" = 'email')
   execute function "better_supabase"."sequence_address_suppressed"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."sequences" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."sequences"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."sequences" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."sequences"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."sequences" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."sequences"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."sequences"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."sequences"
+create trigger bsb_updated_at
+  before update on "better_supabase"."sequences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.sequences deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.sequences deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
 
 -- blocks.sequences.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_sequence"(tenant uuid, sequence jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_sequence"($1, $2) $$;
+create or replace function "api"."upsert_sequence" (
+  tenant   uuid,
+  sequence jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_sequence"($1, $2) $$;
+
 revoke execute on function "api"."upsert_sequence"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."upsert_sequence"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_sequences"(tenant uuid, status text default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_sequences"($1, $2) $$;
+create or replace function "api"."list_sequences" (
+  tenant uuid,
+  status text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_sequences"($1, $2) $$;
+
 revoke execute on function "api"."list_sequences"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_sequences"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_sequences"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_sequences"($1, $2) $$;
+create or replace function "api"."page_sequences" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_sequences"($1, $2) $$;
+
 revoke execute on function "api"."page_sequences"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_sequences"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_sequence"(sequence_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_sequence"($1) $$;
+create or replace function "api"."get_sequence" (
+  sequence_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_sequence"($1) $$;
+
 revoke execute on function "api"."get_sequence"(uuid) from public, anon;
+
 grant execute on function "api"."get_sequence"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_sequence"(sequence_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_sequence"($1) $$;
+create or replace function "api"."delete_sequence" (
+  sequence_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_sequence"($1) $$;
+
 revoke execute on function "api"."delete_sequence"(uuid) from public, anon;
+
 grant execute on function "api"."delete_sequence"(uuid) to authenticated, service_role;
 
-create or replace function "api"."enroll_in_sequence"(sequence_id uuid, subject_type text, subject_id text, attrs jsonb default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."enroll_in_sequence"($1, $2, $3, $4) $$;
+create or replace function "api"."enroll_in_sequence" (
+  sequence_id  uuid,
+  subject_type text,
+  subject_id   text,
+  attrs        jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."enroll_in_sequence"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."enroll_in_sequence"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."enroll_in_sequence"(uuid, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."change_sequence_enrollment"(enrollment_id uuid, action text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."change_sequence_enrollment"($1, $2) $$;
+grant execute
+  on function "api"."enroll_in_sequence"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."change_sequence_enrollment" (
+  enrollment_id uuid,
+  action        text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."change_sequence_enrollment"($1, $2) $$;
+
 revoke execute on function "api"."change_sequence_enrollment"(uuid, text) from public, anon;
-grant execute on function "api"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_sequence_enrollments"($1, $2) $$;
+grant execute
+  on function "api"."change_sequence_enrollment"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_sequence_enrollments" (
+  tenant uuid,
+  filter jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_sequence_enrollments"($1, $2) $$;
+
 revoke execute on function "api"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
-grant execute on function "api"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_sequence_enrollments"($1, $2) $$;
+grant execute
+  on function "api"."list_sequence_enrollments"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."page_sequence_enrollments" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_sequence_enrollments"($1, $2) $$;
+
 revoke execute on function "api"."page_sequence_enrollments"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_sequence_enrollment"(enrollment_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_sequence_enrollment"($1) $$;
+grant execute
+  on function "api"."page_sequence_enrollments"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_sequence_enrollment" (
+  enrollment_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_sequence_enrollment"($1) $$;
+
 revoke execute on function "api"."get_sequence_enrollment"(uuid) from public, anon;
+
 grant execute on function "api"."get_sequence_enrollment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."run_due_sequences"(max_count integer default 50)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_due_sequences"($1) $$;
+create or replace function "api"."run_due_sequences" (
+  max_count integer default 50
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_due_sequences"($1) $$;
+
 revoke execute on function "api"."run_due_sequences"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."run_due_sequences"(integer) to service_role;
 
-create or replace function "api"."sequence_step_sent"(enrollment_id uuid, step text, message_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sequence_step_sent"($1, $2, $3) $$;
-revoke execute on function "api"."sequence_step_sent"(uuid, text, uuid) from public, anon, authenticated;
+create or replace function "api"."sequence_step_sent" (
+  enrollment_id uuid,
+  step          text,
+  message_id    uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sequence_step_sent"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."sequence_step_sent"(uuid, text, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."sequence_step_sent"(uuid, text, uuid) to service_role;
 
-create or replace function "api"."sequence_step_failed"(enrollment_id uuid, step text, error text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sequence_step_failed"($1, $2, $3) $$;
-revoke execute on function "api"."sequence_step_failed"(uuid, text, text) from public, anon, authenticated;
+create or replace function "api"."sequence_step_failed" (
+  enrollment_id uuid,
+  step          text,
+  error         text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sequence_step_failed"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."sequence_step_failed"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."sequence_step_failed"(uuid, text, text) to service_role;

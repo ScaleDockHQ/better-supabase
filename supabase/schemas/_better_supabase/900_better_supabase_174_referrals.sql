@@ -1,6 +1,6 @@
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
--- @bsb-hash sha256:7031ffe7260dacc3dd16082bbbacb3c2a23e68cef56e6ff682fc7373c14b3757
+-- @bsb-hash sha256:b9b69608f6e2adc24b5b094a8480aed7298e3098665ecb459f83c9a38165d90c
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,66 +9,109 @@
 -- shares it, optionally to one invitation. Rewards are bigint minor units of a
 -- ledger unit, posted once per referral.
 create table "better_supabase"."referral_codes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "code" text not null constraint bsb_referral_codes_code_check check ("code" ~ '^[A-Z0-9]{4,32}$'),
-  "referrer_id" uuid not null,
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "code"          text        not null constraint bsb_referral_codes_code_check
+    check ("code" ~ '^[A-Z0-9]{4,32}$'),
+  "referrer_id"   uuid        not null,
   -- The invitation the code was made for, so accepting it attributes the referral.
   "invitation_id" uuid,
-  "reward_amount" bigint not null default 0 constraint bsb_referral_codes_reward_amount_check check ("reward_amount" >= 0),
-  "reward_unit" text constraint bsb_referral_codes_reward_unit_check check ("reward_unit" is null or length("reward_unit") >= 1 and length("reward_unit") <= 32),
-  "max_uses" integer constraint bsb_referral_codes_max_uses_check check ("max_uses" is null or "max_uses" > 0),
-  "uses" integer not null default 0,
-  "active" boolean not null default true,
-  "expires_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "reward_amount" bigint      not null default 0 constraint bsb_referral_codes_reward_amount_check
+    check ("reward_amount" >= 0),
+  "reward_unit"   text        constraint bsb_referral_codes_reward_unit_check
+    check ("reward_unit" is null or length("reward_unit") >= 1 and length("reward_unit") <= 32),
+  "max_uses"      integer     constraint bsb_referral_codes_max_uses_check
+    check ("max_uses" is null or "max_uses" > 0),
+  "uses"          integer     not null default 0,
+  "active"        boolean     not null default true,
+  "expires_at"    timestamptz,
+  "created_at"    timestamptz not null default now(),
   unique ("tenant_id", "code"),
   unique ("tenant_id", "id"),
   constraint bsb_referral_codes_check check ("reward_amount" = 0 or "reward_unit" is not null)
 );
-create index referral_codes_referrer_idx on "better_supabase"."referral_codes" ("tenant_id", "referrer_id");
-create unique index referral_codes_invitation_key on "better_supabase"."referral_codes" ("tenant_id", "invitation_id") where "invitation_id" is not null;
-alter table "better_supabase"."referral_codes" enable row level security;
+
+create index referral_codes_referrer_idx
+  on "better_supabase"."referral_codes" ("tenant_id", "referrer_id");
+
+create unique index referral_codes_invitation_key
+  on "better_supabase"."referral_codes" ("tenant_id", "invitation_id")
+  where "invitation_id" is not null;
+
+alter table "better_supabase"."referral_codes"
+  enable row level security;
+
 revoke all on "better_supabase"."referral_codes" from public, anon, authenticated;
+
 grant select on "better_supabase"."referral_codes" to authenticated;
+
 grant all on "better_supabase"."referral_codes" to service_role;
+
 create policy bsb_referral_codes_read on "better_supabase"."referral_codes"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or
+    "referrer_id" = (select auth.uid())));
 
 create table "better_supabase"."referrals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "code_id" uuid not null,
-  "referrer_id" uuid not null,
-  "referred_id" uuid,
+  "id"                       uuid        primary key default gen_random_uuid(),
+  "tenant_id"                uuid        not null,
+  "code_id"                  uuid        not null,
+  "referrer_id"              uuid        not null,
+  "referred_id"              uuid,
   "referred_organization_id" uuid,
-  "referred_email" text constraint bsb_referrals_referred_email_check check ("referred_email" is null or length("referred_email") <= 320),
-  "status" text not null default 'attributed' constraint bsb_referrals_status_check check ("status" in ('attributed', 'qualified', 'rewarded', 'void')),
+  "referred_email"           text        constraint bsb_referrals_referred_email_check
+    check ("referred_email" is null or length("referred_email") <= 320),
+  "status"                   text        not null default 'attributed'
+    constraint bsb_referrals_status_check
+    check ("status" in ('attributed', 'qualified', 'rewarded', 'void')),
   -- The reward as the code promised it when the referral was attributed.
-  "reward_amount" bigint not null default 0 constraint bsb_referrals_reward_amount_check check ("reward_amount" >= 0),
-  "reward_unit" text,
-  "qualified_at" timestamptz,
-  "qualified_by" text,
-  "rewarded_at" timestamptz,
-  "ledger_transaction_id" uuid,
-  "voided_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_referrals_check check ("referred_id" is not null or "referred_organization_id" is not null or "referred_email" is not null),
-  foreign key ("tenant_id", "code_id") references "better_supabase"."referral_codes" ("tenant_id", "id") on delete cascade
+  "reward_amount" bigint not null default 0 constraint bsb_referrals_reward_amount_check
+    check ("reward_amount" >= 0),
+  "reward_unit"              text,
+  "qualified_at"             timestamptz,
+  "qualified_by"             text,
+  "rewarded_at"              timestamptz,
+  "ledger_transaction_id"    uuid,
+  "voided_at"                timestamptz,
+  "created_at"               timestamptz not null default now(),
+  constraint bsb_referrals_check check ("referred_id" is not null or "referred_organization_id" is
+    not null or "referred_email" is not null),
+  foreign key ("tenant_id", "code_id")
+    references "better_supabase"."referral_codes" ("tenant_id", "id") on delete cascade
 );
-create unique index referrals_user_key on "better_supabase"."referrals" ("tenant_id", "referred_id") where "referred_id" is not null;
-create unique index referrals_organization_key on "better_supabase"."referrals" ("tenant_id", "referred_organization_id") where "referred_organization_id" is not null;
+
+create unique index referrals_user_key on "better_supabase"."referrals" ("tenant_id", "referred_id")
+  where "referred_id" is not null;
+
+create unique index referrals_organization_key
+  on "better_supabase"."referrals" ("tenant_id", "referred_organization_id")
+  where "referred_organization_id" is not null;
+
 create index referrals_code_idx on "better_supabase"."referrals" ("tenant_id", "code_id");
-create index referrals_referrer_idx on "better_supabase"."referrals" ("tenant_id", "referrer_id", "created_at" desc);
-alter table "better_supabase"."referrals" enable row level security;
+
+create index referrals_referrer_idx
+  on "better_supabase"."referrals" ("tenant_id", "referrer_id", "created_at" desc);
+
+alter table "better_supabase"."referrals"
+  enable row level security;
+
 revoke all on "better_supabase"."referrals" from public, anon, authenticated;
+
 grant select on "better_supabase"."referrals" to authenticated;
+
 grant all on "better_supabase"."referrals" to service_role;
+
 create policy bsb_referrals_read on "better_supabase"."referrals"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
-alter table "better_supabase"."referrals" add constraint "bsb_referrals_referred_email_lower"
+  for select
+  to authenticated
+  using
+    (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or
+    "referrer_id" = (select auth.uid())));
+
+alter table "better_supabase"."referrals"
+  add constraint "bsb_referrals_referred_email_lower"
   check ("referred_email" = lower("referred_email"));
 
 -- Creates a referral code for a member (the caller by default). Making a code
@@ -76,12 +119,21 @@ alter table "better_supabase"."referrals" add constraint "bsb_referrals_referred
 -- is generated when omitted. The reward is paid in reward_unit on the ledger
 -- when a referral qualifies. invitation_id ties the code to an invitation, so
 -- accepting it attributes the referral.
-create or replace function "better_supabase"."create_referral_code"(tenant uuid, referrer_id uuid default null, code text default null, invitation_id uuid default null, reward_amount bigint default 0, reward_unit text default null, max_uses integer default null, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_referral_code" (
+  tenant        uuid,
+  referrer_id   uuid        default null,
+  code          text        default null,
+  invitation_id uuid        default null,
+  reward_amount bigint      default 0,
+  reward_unit   text        default null,
+  max_uses      integer     default null,
+  expires_at    timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."referral_codes";
@@ -124,18 +176,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'code', v_row."code", 'referrerId', v_row."referrer_id", 'invitationId', v_row."invitation_id", 'rewardAmount', v_row."reward_amount"::text, 'rewardUnit', v_row."reward_unit", 'maxUses', v_row."max_uses", 'uses', v_row."uses", 'active', v_row."active", 'expiresAt', v_row."expires_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer,
+    timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer,
+    timestamptz)
+  to authenticated, service_role;
 
 -- Attributes a referral without checking the caller: attribute_referral and
 -- the invitation trigger call it. Attributing a user or an organization that
 -- already has a referral returns that referral.
-create or replace function "better_supabase"."referral_attribute"(tenant uuid, code text, referred_user uuid default null, referred_org uuid default null, referred_email text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."referral_attribute" (
+  tenant         uuid,
+  code           text,
+  referred_user  uuid default null,
+  referred_org   uuid default null,
+  referred_email text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_code "better_supabase"."referral_codes";
@@ -178,18 +246,30 @@ begin
   return jsonb_build_object('id', v_ref."id", 'organizationId', v_ref."tenant_id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'referredEmail', v_ref."referred_email", 'status', v_ref."status", 'rewardAmount', v_ref."reward_amount"::text, 'rewardUnit', v_ref."reward_unit", 'qualifiedAt', v_ref."qualified_at", 'rewardedAt', v_ref."rewarded_at", 'ledgerTransactionId', v_ref."ledger_transaction_id", 'createdAt', v_ref."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."referral_attribute"(uuid, text, uuid, uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."referral_attribute"(uuid, text, uuid, uuid, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."referral_attribute"(uuid, text, uuid, uuid, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."referral_attribute"(uuid, text, uuid, uuid, text)
+  to service_role;
 
 -- Attributes the user or organization that signed up with a code. Calling it
 -- again for the same user or organization returns the first referral. Needs
 -- referrals.write.
-create or replace function "better_supabase"."attribute_referral"(tenant uuid, code text, referred_user uuid default null, referred_org uuid default null, referred_email text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attribute_referral" (
+  tenant         uuid,
+  code           text,
+  referred_user  uuid default null,
+  referred_org   uuid default null,
+  referred_email text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (attribute_referral.tenant is not null and coalesce(better_supabase.can('tenant', attribute_referral.tenant, 'referrals.write'), false))) then
     raise exception 'not allowed to attribute referrals' using errcode = '42501', hint = 'REFERRAL_FORBIDDEN';
@@ -198,8 +278,14 @@ begin
     attribute_referral.referred_org, attribute_referral.referred_email);
 end;
 $$;
-revoke execute on function "better_supabase"."attribute_referral"(uuid, text, uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."attribute_referral"(uuid, text, uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attribute_referral"(uuid, text, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attribute_referral"(uuid, text, uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Marks the referral of a user or organization as qualified after the event
 -- that earns the reward, such as its first paid invoice, and posts the reward
@@ -208,12 +294,17 @@ grant execute on function "better_supabase"."attribute_referral"(uuid, text, uui
 -- referral. source names what qualified it. Qualifying again returns the
 -- referral. Needs referrals.manage.
 -- @bsb-human-only
-create or replace function "better_supabase"."qualify_referral"(tenant uuid, referred_user uuid default null, referred_org uuid default null, source text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."qualify_referral" (
+  tenant        uuid,
+  referred_user uuid default null,
+  referred_org  uuid default null,
+  source        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_ref "better_supabase"."referrals";
@@ -274,19 +365,28 @@ begin
   return jsonb_build_object('id', v_ref."id", 'organizationId', v_ref."tenant_id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'referredEmail', v_ref."referred_email", 'status', v_ref."status", 'rewardAmount', v_ref."reward_amount"::text, 'rewardUnit', v_ref."reward_unit", 'qualifiedAt', v_ref."qualified_at", 'rewardedAt', v_ref."rewarded_at", 'ledgerTransactionId', v_ref."ledger_transaction_id", 'createdAt', v_ref."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."qualify_referral"(uuid, uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."qualify_referral"(uuid, uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."qualify_referral"(uuid, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."qualify_referral"(uuid, uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Voids a referral, for example after fraud or a refund. A reward already
 -- posted is reversed on the ledger. Voiding a void referral returns it. Needs
 -- referrals.manage.
 -- @bsb-human-only
-create or replace function "better_supabase"."void_referral"(referral_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."void_referral" (
+  referral_id uuid,
+  reason      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_ref "better_supabase"."referrals";
@@ -329,20 +429,27 @@ begin
   return jsonb_build_object('id', v_ref."id", 'organizationId', v_ref."tenant_id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'referredEmail', v_ref."referred_email", 'status', v_ref."status", 'rewardAmount', v_ref."reward_amount"::text, 'rewardUnit', v_ref."reward_unit", 'qualifiedAt', v_ref."qualified_at", 'rewardedAt', v_ref."rewarded_at", 'ledgerTransactionId', v_ref."ledger_transaction_id", 'createdAt', v_ref."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."void_referral"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."void_referral"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."void_referral"(uuid, text)
+  to authenticated, service_role;
 
 -- An organization's referrals, newest first. filters is { referrer (a value or
 -- a list), status (a value or a list), sort, direction, facet, count, limit,
 -- after, paged, total, totalCap } (ADR 0749). Needs referrals.read;
 -- without it a member sees the referrals of their own codes.
-create or replace function "better_supabase"."list_referrals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_referrals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_referrals.filters, '{}'::jsonb);
@@ -505,20 +612,27 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_referrals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_referrals"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_referrals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An organization's referral codes, newest first. filters is { referrer (a
 -- value or a list), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749). Needs referrals.read; without it a member sees
 -- their own codes.
-create or replace function "better_supabase"."list_referral_codes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_referral_codes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_referral_codes.filters, '{}'::jsonb);
@@ -674,114 +788,224 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_referral_codes"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."referral_codes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or
+      "referrer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."referral_codes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."referrals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
+    or
+      (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or
+      "referrer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."referrals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."referrals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."referrals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.referral_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral_code","event_prefix":"referral_code"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.referrals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral","event_prefix":"referral"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.referral_codes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral_code","event_prefix":"referral_code"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.referrals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral","event_prefix":"referral"}');
 
 -- blocks.referrals.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_referral_code"(tenant uuid, referrer_id uuid default null, code text default null, invitation_id uuid default null, reward_amount bigint default 0, reward_unit text default null, max_uses integer default null, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_referral_code"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz) to authenticated, service_role;
+create or replace function "api"."create_referral_code" (
+  tenant        uuid,
+  referrer_id   uuid        default null,
+  code          text        default null,
+  invitation_id uuid        default null,
+  reward_amount bigint      default 0,
+  reward_unit   text        default null,
+  max_uses      integer     default null,
+  expires_at    timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_referral_code"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."referral_attribute"(tenant uuid, code text, referred_user uuid default null, referred_org uuid default null, referred_email text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."referral_attribute"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."referral_attribute"(uuid, text, uuid, uuid, text) from public, anon, authenticated;
+revoke execute
+  on function
+    "api"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_referral_code"(uuid, uuid, text, uuid, bigint, text, integer, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."referral_attribute" (
+  tenant         uuid,
+  code           text,
+  referred_user  uuid default null,
+  referred_org   uuid default null,
+  referred_email text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."referral_attribute"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."referral_attribute"(uuid, text, uuid, uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."referral_attribute"(uuid, text, uuid, uuid, text) to service_role;
 
-create or replace function "api"."attribute_referral"(tenant uuid, code text, referred_user uuid default null, referred_org uuid default null, referred_email text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."attribute_referral"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."attribute_referral"(uuid, text, uuid, uuid, text) from public, anon;
-grant execute on function "api"."attribute_referral"(uuid, text, uuid, uuid, text) to authenticated, service_role;
+create or replace function "api"."attribute_referral" (
+  tenant         uuid,
+  code           text,
+  referred_user  uuid default null,
+  referred_org   uuid default null,
+  referred_email text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."attribute_referral"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."qualify_referral"(tenant uuid, referred_user uuid default null, referred_org uuid default null, source text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."qualify_referral"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."attribute_referral"(uuid, text, uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "api"."attribute_referral"(uuid, text, uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."qualify_referral" (
+  tenant        uuid,
+  referred_user uuid default null,
+  referred_org  uuid default null,
+  source        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."qualify_referral"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."qualify_referral"(uuid, uuid, uuid, text) from public, anon;
-grant execute on function "api"."qualify_referral"(uuid, uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."void_referral"(referral_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."void_referral"($1, $2) $$;
+grant execute
+  on function "api"."qualify_referral"(uuid, uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."void_referral" (
+  referral_id uuid,
+  reason      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."void_referral"($1, $2) $$;
+
 revoke execute on function "api"."void_referral"(uuid, text) from public, anon;
+
 grant execute on function "api"."void_referral"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_referrals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_referrals"($1, $2) $$;
+create or replace function "api"."list_referrals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_referrals"($1, $2) $$;
+
 revoke execute on function "api"."list_referrals"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_referrals"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_referral_codes"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_referral_codes"($1, $2) $$;
+create or replace function "api"."list_referral_codes" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_referral_codes"($1, $2) $$;
+
 revoke execute on function "api"."list_referral_codes"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_referral_codes"(uuid, jsonb) to authenticated, service_role;

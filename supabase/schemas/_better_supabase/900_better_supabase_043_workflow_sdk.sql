@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:cf3f3f341301a60d2317dc82e3625164632bb35b96e758c3e7e2c6a7ca549da0
+-- @bsb-hash sha256:b593c38244be53edd856af5d10336f85e64f1dfa0e810a87ec512001ec94d411
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,198 +10,226 @@
 -- the workflows module.
 create schema if not exists workflow;
 
-create type workflow.status as enum ('pending', 'running', 'completed', 'failed', 'cancelled');
+create type workflow.status as enum (
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled'
+);
 
-create type workflow.step_status as enum ('pending', 'running', 'completed', 'failed', 'cancelled');
+create type workflow.step_status as enum (
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled'
+);
 
-create type workflow.wait_status as enum ('waiting', 'completed');
+create type workflow.wait_status as enum (
+  'waiting',
+  'completed'
+);
 
 create table workflow.workflow_event_slots (
-  "run_id" character varying not null,
-  "seq_in_band" integer not null default 1,
+  "run_id"      character varying not null,
+  "seq_in_band" integer           not null default 1,
   constraint "workflow_event_slots_pkey" PRIMARY KEY (run_id)
 );
 
 create table workflow.workflow_events (
-  "id" character varying not null,
-  "type" character varying not null,
-  "correlation_id" character varying,
-  "created_at" timestamp with time zone not null default now(),
-  "run_id" character varying not null,
-  "payload" jsonb,
-  "payload_cbor" bytea,
-  "spec_version" integer,
-  "resume_id" character varying,
+  "id"                    character varying        not null,
+  "type"                  character varying        not null,
+  "correlation_id"        character varying,
+  "created_at"            timestamp with time zone not null default now(),
+  "run_id"                character varying        not null,
+  "payload"               jsonb,
+  "payload_cbor"          bytea,
+  "spec_version"          integer,
+  "resume_id"             character varying,
   "resume_payload_digest" character varying,
-  "consumed_through" integer,
+  "consumed_through"      integer,
   constraint "workflow_events_run_id_id_pk" PRIMARY KEY (run_id, id)
 );
 
-create index workflow_events_correlation_id_index ON workflow.workflow_events USING btree (correlation_id);
+create index workflow_events_correlation_id_index ON workflow.workflow_events
+  USING btree (correlation_id);
 
-create unique index workflow_events_entity_creation_unique ON workflow.workflow_events USING btree (run_id, correlation_id, type) WHERE ((type)::text = ANY ((ARRAY['step_created'::character varying, 'hook_created'::character varying, 'wait_created'::character varying, 'attr_set'::character varying])::text[]));
+create unique index workflow_events_entity_creation_unique ON workflow.workflow_events
+  USING btree (run_id, correlation_id, type)
+  WHERE
+    ((type)::text = ANY ((ARRAY['step_created'::character varying, 'hook_created'::character
+    varying, 'wait_created'::character varying, 'attr_set'::character varying])::text[]));
 
-create unique index workflow_events_hook_resume_unique ON workflow.workflow_events USING btree (run_id, resume_id) WHERE (((type)::text = 'hook_received'::text) AND (resume_id IS NOT NULL));
+create unique index workflow_events_hook_resume_unique ON workflow.workflow_events
+  USING btree (run_id, resume_id)
+  WHERE (((type)::text = 'hook_received'::text) AND (resume_id IS NOT NULL));
 
 create table workflow.workflow_hooks (
-  "run_id" character varying not null,
-  "hook_id" character varying not null,
-  "token" character varying not null,
-  "owner_id" character varying not null,
-  "project_id" character varying not null,
-  "environment" character varying not null,
-  "created_at" timestamp with time zone not null default now(),
-  "metadata" jsonb,
-  "metadata_cbor" bytea,
-  "spec_version" integer,
-  "is_webhook" boolean default true,
-  "is_system" boolean default false,
-  "resume_context" bytea,
+  "run_id"                character varying        not null,
+  "hook_id"               character varying        not null,
+  "token"                 character varying        not null,
+  "owner_id"              character varying        not null,
+  "project_id"            character varying        not null,
+  "environment"           character varying        not null,
+  "created_at"            timestamp with time zone not null default now(),
+  "metadata"              jsonb,
+  "metadata_cbor"         bytea,
+  "spec_version"          integer,
+  "is_webhook"            boolean                  default true,
+  "is_system"             boolean                  default false,
+  "resume_context"        bytea,
   "token_retention_until" timestamp with time zone,
-  "claimed_from" bytea,
-  "claims_token" boolean not null default false,
+  "claimed_from"          bytea,
+  "claims_token"          boolean                  not null default false,
   constraint "workflow_hooks_pkey" PRIMARY KEY (hook_id)
 );
 
 create index workflow_hooks_run_id_index ON workflow.workflow_hooks USING btree (run_id);
 
-create unique index workflow_hooks_token_claim_unique ON workflow.workflow_hooks USING btree (token) WHERE claims_token;
+create unique index workflow_hooks_token_claim_unique ON workflow.workflow_hooks USING btree (token)
+  WHERE claims_token;
 
 create index workflow_hooks_token_index ON workflow.workflow_hooks USING btree (token);
 
 create table workflow.workflow_invocations (
-  "sequence" bigserial,
-  "run_id" character varying not null,
-  "request_id" character varying not null,
-  "payload" bytea,
-  "fingerprint" character varying,
-  "result" bytea,
-  "created_at" timestamp with time zone not null default now(),
-  "responded_at" timestamp with time zone,
-  "expired_at" timestamp with time zone,
-  "result_version" integer not null default 0,
+  "sequence"       bigserial,
+  "run_id"         character varying        not null,
+  "request_id"     character varying        not null,
+  "payload"        bytea,
+  "fingerprint"    character varying,
+  "result"         bytea,
+  "created_at"     timestamp with time zone not null default now(),
+  "responded_at"   timestamp with time zone,
+  "expired_at"     timestamp with time zone,
+  "result_version" integer                  not null default 0,
   constraint "workflow_invocations_pkey" PRIMARY KEY (run_id, request_id)
 );
 
-create index workflow_invocations_pending ON workflow.workflow_invocations USING btree (run_id, sequence) WHERE (responded_at IS NULL);
+create index workflow_invocations_pending ON workflow.workflow_invocations
+  USING btree (run_id, sequence)
+  WHERE (responded_at IS NULL);
 
 create table workflow.workflow_job_lock_holders (
-  "worker_id" text not null,
+  "worker_id"  text                     not null,
   "renewed_at" timestamp with time zone not null default now(),
   constraint "workflow_job_lock_holders_pkey" PRIMARY KEY (worker_id)
 );
 
 create table workflow.workflow_lock_calls (
-  "run_id" character varying not null,
+  "run_id"         character varying not null,
   "correlation_id" character varying not null,
-  "scope" character varying not null,
-  "key" character varying not null,
-  "concurrency" bigint not null,
-  "lease_ttl_ms" bigint not null,
-  "closed_reason" character varying,
-  "fencing_token" bigint,
-  "closed_at_ms" bigint,
+  "scope"          character varying not null,
+  "key"            character varying not null,
+  "concurrency"    bigint            not null,
+  "lease_ttl_ms"   bigint            not null,
+  "closed_reason"  character varying,
+  "fencing_token"  bigint,
+  "closed_at_ms"   bigint,
   constraint "workflow_lock_calls_run_id_correlation_id_pk" PRIMARY KEY (run_id, correlation_id)
 );
 
 create table workflow.workflow_lock_keys (
   "scope" character varying not null,
-  "key" character varying not null,
-  "state" jsonb not null,
+  "key"   character varying not null,
+  "state" jsonb             not null,
   constraint "workflow_lock_keys_scope_key_pk" PRIMARY KEY (scope, key)
 );
 
 create table workflow.workflow_rate_limits (
-  "scope" character varying not null,
-  "key" character varying not null,
+  "scope"  character varying not null,
+  "key"    character varying not null,
   "tat_us" bigint,
   constraint "workflow_rate_limits_scope_key_pk" PRIMARY KEY (scope, key)
 );
 
 create table workflow.workflow_run_delivery_leases (
-  "run_id" character varying not null,
-  "owner_job_id" bigint not null,
-  "wake" jsonb,
-  "wake_resume" boolean not null default false,
-  "deferred" jsonb not null default '[]'::jsonb,
-  "claimed_at" timestamp with time zone not null default now(),
+  "run_id"       character varying        not null,
+  "owner_job_id" bigint                   not null,
+  "wake"         jsonb,
+  "wake_resume"  boolean                  not null default false,
+  "deferred"     jsonb                    not null default '[]'::jsonb,
+  "claimed_at"   timestamp with time zone not null default now(),
   constraint "workflow_run_delivery_leases_pkey" PRIMARY KEY (run_id)
 );
 
 create table workflow.workflow_runs (
-  "id" character varying not null,
-  "output" jsonb,
-  "deployment_id" character varying not null,
-  "status" workflow.status not null,
-  "name" character varying not null,
-  "execution_context" jsonb,
-  "input" jsonb,
-  "error" text,
-  "created_at" timestamp with time zone not null default now(),
-  "updated_at" timestamp with time zone not null default now(),
-  "completed_at" timestamp with time zone,
-  "started_at" timestamp with time zone,
-  "output_cbor" bytea,
-  "execution_context_cbor" bytea,
-  "input_cbor" bytea,
-  "expired_at" timestamp with time zone,
-  "spec_version" character varying,
-  "error_cbor" bytea,
-  "error_code" character varying,
-  "attributes" jsonb not null default '{}'::jsonb,
-  "encryption_public_key" character varying,
+  "id"                         character varying        not null,
+  "output"                     jsonb,
+  "deployment_id"              character varying        not null,
+  "status"                     workflow.status          not null,
+  "name"                       character varying        not null,
+  "execution_context"          jsonb,
+  "input"                      jsonb,
+  "error"                      text,
+  "created_at"                 timestamp with time zone not null default now(),
+  "updated_at"                 timestamp with time zone not null default now(),
+  "completed_at"               timestamp with time zone,
+  "started_at"                 timestamp with time zone,
+  "output_cbor"                bytea,
+  "execution_context_cbor"     bytea,
+  "input_cbor"                 bytea,
+  "expired_at"                 timestamp with time zone,
+  "spec_version"               character varying,
+  "error_cbor"                 bytea,
+  "error_code"                 character varying,
+  "attributes"                 jsonb                    not null default '{}'::jsonb,
+  "encryption_public_key"      character varying,
   "dynamic_workflow_code_cbor" bytea,
-  "start_hook_cbor" bytea,
-  "job_prefix" character varying,
-  "wake_pending" boolean not null default false,
-  "app_prefix" character varying,
+  "start_hook_cbor"            bytea,
+  "job_prefix"                 character varying,
+  "wake_pending"               boolean                  not null default false,
+  "app_prefix"                 character varying,
   constraint "workflow_runs_pkey" PRIMARY KEY (id)
 );
 
-create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
+create index workflow_runs_data_retention_idx ON workflow.workflow_runs USING btree (completed_at)
+  WHERE ((completed_at IS NOT NULL) AND (expired_at IS NULL));
 
 create index workflow_runs_name_index ON workflow.workflow_runs USING btree (name);
 
-create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at) WHERE (completed_at IS NOT NULL);
+create index workflow_runs_retention_idx ON workflow.workflow_runs USING btree (completed_at)
+  WHERE (completed_at IS NOT NULL);
 
 create index workflow_runs_status_index ON workflow.workflow_runs USING btree (status);
 
 create table workflow.workflow_snapshots (
-  "run_id" character varying not null,
-  "data" bytea not null,
+  "run_id"        character varying        not null,
+  "data"          bytea                    not null,
   "events_cursor" character varying,
-  "created_at" timestamp with time zone not null default now(),
+  "created_at"    timestamp with time zone not null default now(),
   constraint "workflow_snapshots_pkey" PRIMARY KEY (run_id)
 );
 
 create table workflow.workflow_start_hook_admissions (
-  "run_id" character varying not null,
-  "token" character varying not null,
-  "decision" character varying not null,
+  "run_id"             character varying        not null,
+  "token"              character varying        not null,
+  "decision"           character varying        not null,
   "conflicting_run_id" character varying,
-  "created_at" timestamp with time zone not null default now(),
+  "created_at"         timestamp with time zone not null default now(),
   constraint "workflow_start_hook_admissions_pkey" PRIMARY KEY (run_id)
 );
 
-create index workflow_start_hook_admissions_created_at_index ON workflow.workflow_start_hook_admissions USING btree (created_at);
+create index workflow_start_hook_admissions_created_at_index
+  ON workflow.workflow_start_hook_admissions USING btree (created_at);
 
 create table workflow.workflow_steps (
-  "run_id" character varying not null,
-  "step_id" character varying not null,
-  "step_name" character varying not null,
-  "status" workflow.step_status not null,
-  "input" jsonb,
-  "output" jsonb,
-  "error" text,
-  "attempt" integer not null,
-  "started_at" timestamp with time zone,
+  "run_id"       character varying        not null,
+  "step_id"      character varying        not null,
+  "step_name"    character varying        not null,
+  "status"       workflow.step_status     not null,
+  "input"        jsonb,
+  "output"       jsonb,
+  "error"        text,
+  "attempt"      integer                  not null,
+  "started_at"   timestamp with time zone,
   "completed_at" timestamp with time zone,
-  "created_at" timestamp with time zone not null default now(),
-  "updated_at" timestamp with time zone not null default now(),
-  "retry_after" timestamp with time zone,
-  "input_cbor" bytea,
-  "output_cbor" bytea,
-  "error_cbor" bytea,
+  "created_at"   timestamp with time zone not null default now(),
+  "updated_at"   timestamp with time zone not null default now(),
+  "retry_after"  timestamp with time zone,
+  "input_cbor"   bytea,
+  "output_cbor"  bytea,
+  "error_cbor"   bytea,
   "spec_version" integer,
   constraint "workflow_steps_pkey" PRIMARY KEY (step_id)
 );
@@ -211,31 +239,32 @@ create index workflow_steps_run_id_index ON workflow.workflow_steps USING btree 
 create index workflow_steps_status_index ON workflow.workflow_steps USING btree (status);
 
 create table workflow.workflow_stream_chunks (
-  "id" character varying not null,
-  "stream_id" character varying not null,
-  "data" bytea not null,
+  "id"         character varying        not null,
+  "stream_id"  character varying        not null,
+  "data"       bytea                    not null,
   "created_at" timestamp with time zone not null default now(),
-  "eof" boolean not null,
-  "run_id" character varying,
+  "eof"        boolean                  not null,
+  "run_id"     character varying,
   constraint "workflow_stream_chunks_stream_id_id_pk" PRIMARY KEY (stream_id, id)
 );
 
-create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks USING btree (run_id);
+create index workflow_stream_chunks_run_id_index ON workflow.workflow_stream_chunks
+  USING btree (run_id);
 
 create table workflow.workflow_swept_runs (
-  "run_id" character varying not null,
+  "run_id"   character varying        not null,
   "swept_at" timestamp with time zone not null default now(),
   constraint "workflow_swept_runs_pkey" PRIMARY KEY (run_id)
 );
 
 create table workflow.workflow_waits (
-  "wait_id" character varying not null,
-  "run_id" character varying not null,
-  "status" workflow.wait_status not null,
-  "resume_at" timestamp with time zone,
+  "wait_id"      character varying        not null,
+  "run_id"       character varying        not null,
+  "status"       workflow.wait_status     not null,
+  "resume_at"    timestamp with time zone,
   "completed_at" timestamp with time zone,
-  "created_at" timestamp with time zone not null default now(),
-  "updated_at" timestamp with time zone not null default now(),
+  "created_at"   timestamp with time zone not null default now(),
+  "updated_at"   timestamp with time zone not null default now(),
   "spec_version" integer,
   constraint "workflow_waits_pkey" PRIMARY KEY (wait_id)
 );
@@ -246,34 +275,39 @@ create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree 
 -- a run, so two concurrent starts with one key start one run. run_id is null
 -- while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key text primary key constraint bsb_workflow_run_keys_key_check check (length(key) >= 1 and length(key) <= 500),
-  run_id character varying,
-  claimed_at timestamptz not null default now()
+  key        text              primary key constraint bsb_workflow_run_keys_key_check
+    check (length(key) >= 1 and length(key) <= 500),
+  run_id     character varying,
+  claimed_at timestamptz       not null default now()
 );
+
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
+
 -- The purge backstops of zero-retention runs. world-postgres adds one through
 -- Graphile Worker's add_job in the transaction that finishes such a run; this
 -- World runs no Graphile Worker, so it points GRAPHILE_WORKER_SCHEMA at
 -- workflow, where add_job records the run here and workflow_purge_backstops
 -- deletes its data once due if the purge after the commit did not.
 create table workflow.workflow_purge_backstops (
-  run_id character varying primary key,
-  due_at timestamptz not null,
-  created_at timestamptz not null default now()
+  run_id     character varying primary key,
+  due_at     timestamptz       not null,
+  created_at timestamptz       not null default now()
 );
+
 create index workflow_purge_backstops_due_at_idx on workflow.workflow_purge_backstops (due_at);
-create or replace function workflow.add_job(
-  identifier text,
-  payload json default null,
-  run_at timestamptz default null,
-  max_attempts integer default null,
-  job_key text default null
+
+create or replace function workflow.add_job (
+  identifier   text,
+  payload      json        default null,
+  run_at       timestamptz default null,
+  max_attempts integer     default null,
+  job_key      text        default null
 )
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_run text := payload ->> 'runId';
 begin
@@ -286,107 +320,206 @@ begin
     on conflict (run_id) do nothing;
 end;
 $$;
-revoke execute on function workflow.add_job(text, json, timestamptz, integer, text) from public, anon, authenticated;
+
+revoke execute
+  on function workflow.add_job(text, json, timestamptz, integer, text)
+  from public, anon, authenticated;
+
 grant execute on function workflow.add_job(text, json, timestamptz, integer, text) to service_role;
+
 -- The eve projection (eve sessions copied into the blocks by syncSession).
 -- session_id is the id of the session's first run. read_cursor is the next
 -- line of the session stream to read. A session is behind while dirty_at is
 -- later than synced_at; the lease keeps two sync jobs off one session.
 create table workflow.eve_sessions (
-  session_id text primary key constraint bsb_eve_sessions_session_id_check check (length(session_id) >= 1 and length(session_id) <= 200),
-  tenant_id text,
+  session_id     text        primary key constraint bsb_eve_sessions_session_id_check
+    check (length(session_id) >= 1 and length(session_id) <= 200),
+  tenant_id      text,
   principal_kind text,
-  principal_id text,
-  eve_version text,
-  chat_id text,
-  record_type text,
-  record_id text,
-  run_id text,
-  read_cursor bigint not null default 0 constraint bsb_eve_sessions_read_cursor_check check (read_cursor >= 0),
-  status text not null default 'open' constraint bsb_eve_sessions_status_check check (status in ('open', 'ended', 'failed', 'cancelled', 'stranded')),
-  dirty_at timestamptz,
-  synced_at timestamptz,
-  lease_id text,
-  leased_at timestamptz,
-  lease_until timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  principal_id   text,
+  eve_version    text,
+  chat_id        text,
+  record_type    text,
+  record_id      text,
+  run_id         text,
+  read_cursor    bigint      not null default 0 constraint bsb_eve_sessions_read_cursor_check
+    check (read_cursor >= 0),
+  status         text        not null default 'open' constraint bsb_eve_sessions_status_check
+    check (status in ('open', 'ended', 'failed', 'cancelled', 'stranded')),
+  dirty_at       timestamptz,
+  synced_at      timestamptz,
+  lease_id       text,
+  leased_at      timestamptz,
+  lease_until    timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
 );
-create index eve_sessions_dirty_idx on workflow.eve_sessions (dirty_at) where dirty_at is not null;
-create index eve_sessions_open_idx on workflow.eve_sessions (eve_version) where status = 'open';
+
+create index eve_sessions_dirty_idx on workflow.eve_sessions (dirty_at)
+  where dirty_at is not null;
+
+create index eve_sessions_open_idx on workflow.eve_sessions (eve_version)
+  where status = 'open';
+
 create table workflow.eve_session_runs (
-  run_id text primary key,
-  session_id text not null references workflow.eve_sessions (session_id) on delete cascade,
+  run_id      text        primary key,
+  session_id  text        not null references workflow.eve_sessions (session_id) on delete cascade,
   eve_version text,
-  status text not null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  status      text        not null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
 );
+
 create index eve_session_runs_session_idx on workflow.eve_session_runs (session_id);
+
 revoke all on schema workflow from public, anon, authenticated;
+
 grant usage on schema workflow to service_role;
-alter table workflow.eve_session_runs enable row level security;
+
+alter table workflow.eve_session_runs
+  enable row level security;
+
 revoke all on workflow.eve_session_runs from public, anon, authenticated;
+
 grant all on workflow.eve_session_runs to service_role;
-alter table workflow.eve_sessions enable row level security;
+
+alter table workflow.eve_sessions
+  enable row level security;
+
 revoke all on workflow.eve_sessions from public, anon, authenticated;
+
 grant all on workflow.eve_sessions to service_role;
-alter table workflow.workflow_event_slots enable row level security;
+
+alter table workflow.workflow_event_slots
+  enable row level security;
+
 revoke all on workflow.workflow_event_slots from public, anon, authenticated;
+
 grant all on workflow.workflow_event_slots to service_role;
-alter table workflow.workflow_events enable row level security;
+
+alter table workflow.workflow_events
+  enable row level security;
+
 revoke all on workflow.workflow_events from public, anon, authenticated;
+
 grant all on workflow.workflow_events to service_role;
-alter table workflow.workflow_hooks enable row level security;
+
+alter table workflow.workflow_hooks
+  enable row level security;
+
 revoke all on workflow.workflow_hooks from public, anon, authenticated;
+
 grant all on workflow.workflow_hooks to service_role;
-alter table workflow.workflow_invocations enable row level security;
+
+alter table workflow.workflow_invocations
+  enable row level security;
+
 revoke all on workflow.workflow_invocations from public, anon, authenticated;
+
 grant all on workflow.workflow_invocations to service_role;
-alter table workflow.workflow_job_lock_holders enable row level security;
+
+alter table workflow.workflow_job_lock_holders
+  enable row level security;
+
 revoke all on workflow.workflow_job_lock_holders from public, anon, authenticated;
+
 grant all on workflow.workflow_job_lock_holders to service_role;
-alter table workflow.workflow_lock_calls enable row level security;
+
+alter table workflow.workflow_lock_calls
+  enable row level security;
+
 revoke all on workflow.workflow_lock_calls from public, anon, authenticated;
+
 grant all on workflow.workflow_lock_calls to service_role;
-alter table workflow.workflow_lock_keys enable row level security;
+
+alter table workflow.workflow_lock_keys
+  enable row level security;
+
 revoke all on workflow.workflow_lock_keys from public, anon, authenticated;
+
 grant all on workflow.workflow_lock_keys to service_role;
-alter table workflow.workflow_purge_backstops enable row level security;
+
+alter table workflow.workflow_purge_backstops
+  enable row level security;
+
 revoke all on workflow.workflow_purge_backstops from public, anon, authenticated;
+
 grant all on workflow.workflow_purge_backstops to service_role;
-alter table workflow.workflow_rate_limits enable row level security;
+
+alter table workflow.workflow_rate_limits
+  enable row level security;
+
 revoke all on workflow.workflow_rate_limits from public, anon, authenticated;
+
 grant all on workflow.workflow_rate_limits to service_role;
-alter table workflow.workflow_run_delivery_leases enable row level security;
+
+alter table workflow.workflow_run_delivery_leases
+  enable row level security;
+
 revoke all on workflow.workflow_run_delivery_leases from public, anon, authenticated;
+
 grant all on workflow.workflow_run_delivery_leases to service_role;
-alter table workflow.workflow_run_keys enable row level security;
+
+alter table workflow.workflow_run_keys
+  enable row level security;
+
 revoke all on workflow.workflow_run_keys from public, anon, authenticated;
+
 grant all on workflow.workflow_run_keys to service_role;
-alter table workflow.workflow_runs enable row level security;
+
+alter table workflow.workflow_runs
+  enable row level security;
+
 revoke all on workflow.workflow_runs from public, anon, authenticated;
+
 grant all on workflow.workflow_runs to service_role;
-alter table workflow.workflow_snapshots enable row level security;
+
+alter table workflow.workflow_snapshots
+  enable row level security;
+
 revoke all on workflow.workflow_snapshots from public, anon, authenticated;
+
 grant all on workflow.workflow_snapshots to service_role;
-alter table workflow.workflow_start_hook_admissions enable row level security;
+
+alter table workflow.workflow_start_hook_admissions
+  enable row level security;
+
 revoke all on workflow.workflow_start_hook_admissions from public, anon, authenticated;
+
 grant all on workflow.workflow_start_hook_admissions to service_role;
-alter table workflow.workflow_steps enable row level security;
+
+alter table workflow.workflow_steps
+  enable row level security;
+
 revoke all on workflow.workflow_steps from public, anon, authenticated;
+
 grant all on workflow.workflow_steps to service_role;
-alter table workflow.workflow_stream_chunks enable row level security;
+
+alter table workflow.workflow_stream_chunks
+  enable row level security;
+
 revoke all on workflow.workflow_stream_chunks from public, anon, authenticated;
+
 grant all on workflow.workflow_stream_chunks to service_role;
-alter table workflow.workflow_swept_runs enable row level security;
+
+alter table workflow.workflow_swept_runs
+  enable row level security;
+
 revoke all on workflow.workflow_swept_runs from public, anon, authenticated;
+
 grant all on workflow.workflow_swept_runs to service_role;
-alter table workflow.workflow_waits enable row level security;
+
+alter table workflow.workflow_waits
+  enable row level security;
+
 revoke all on workflow.workflow_waits from public, anon, authenticated;
+
 grant all on workflow.workflow_waits to service_role;
+
 grant usage, select on sequence workflow.workflow_invocations_sequence_seq to service_role;
-create index workflow_runs_attributes_idx on workflow.workflow_runs using gin (attributes jsonb_path_ops);
+
+create index workflow_runs_attributes_idx on workflow.workflow_runs
+  using gin (attributes jsonb_path_ops);
 
 -- Copies each World run into workflow_runs: its tenant and actor come from
 -- the bsb.tenant and bsb.actor attributes that startFor sets. A run with an
@@ -397,11 +530,11 @@ create index workflow_runs_attributes_idx on workflow.workflow_runs using gin (a
 -- (type/id), bsb.principal_kind, bsb.principal, bsb.mode and bsb.trigger_node
 -- fill the run's subject, principal, mode and trigger node.
 create or replace function "better_supabase"."workflow_sdk_mirror_run"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_actor uuid;
@@ -457,9 +590,15 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_sdk_mirror_run"() from public, anon, authenticated;
-create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, attributes, error on workflow.workflow_runs
-  for each row execute function "better_supabase"."workflow_sdk_mirror_run"();
+
+revoke execute
+  on function "better_supabase"."workflow_sdk_mirror_run"()
+  from public, anon, authenticated;
+
+create trigger "bsb_workflow_sdk_runs_mirror"
+  after insert or update of status, attributes, error on workflow.workflow_runs
+  for each row
+  execute function "better_supabase"."workflow_sdk_mirror_run"();
 
 -- pg_net delivery: posts up to batch due messages to the flow route in the
 -- Vault secret workflow_flow_url, signed with workflow_delivery_secret
@@ -468,12 +607,14 @@ create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, 
 -- whose response is lost runs again after the lease. It claims no more than
 -- pg_net sends in a second, so a claimed job never waits behind a backlog
 -- while its lease runs.
-create or replace function "better_supabase"."dispatch_workflow_deliveries"(batch integer default 20)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dispatch_workflow_deliveries" (
+  batch integer default 20
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_url text;
   v_secret text;
@@ -533,19 +674,29 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."dispatch_workflow_deliveries"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) to service_role;
 
 -- Claims a start key: claimed is true when this caller may start the run,
 -- either because the key is new or because the start that claimed it left no
 -- run for stale_after. Otherwise run_id is the run of the earlier start (null
 -- while that start is still running).
-create or replace function "better_supabase"."workflow_claim_run_key"(run_key text, stale_after interval default '5 minutes')
-returns table (claimed boolean, run_id text)
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_claim_run_key" (
+  run_key     text,
+  stale_after interval default '5 minutes'
+)
+  RETURNS TABLE (
+    claimed boolean,
+    run_id  text
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return query
@@ -560,22 +711,27 @@ end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function "better_supabase"."workflow_set_run_key"(run_key text, run text)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_set_run_key" (
+  run_key text,
+  run     text
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function "better_supabase"."workflow_release_run_key"(run_key text)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_release_run_key" (
+  run_key text
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   delete from workflow.workflow_run_keys where key = run_key and run_id is null;
 $$;
 
@@ -587,17 +743,19 @@ $$;
 -- copy in the blocks is current (the session was synced after its last change
 -- and is no longer open).
 
-create or replace function "better_supabase"."workflow_purge_runs"(
-  older_than interval default '30 days',
-  statuses text[] default array['completed', 'failed', 'cancelled'],
-  batch integer default 500,
-  skip_unprojected boolean default false
+create or replace function "better_supabase"."workflow_purge_runs" (
+  older_than       interval default '30 days',
+  statuses         text[]   default array['completed',
+  'failed',
+  'cancelled'],
+  batch            integer  default 500,
+  skip_unprojected boolean  default false
 )
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_statuses text[] := coalesce(statuses, array['completed', 'failed', 'cancelled']);
   v_ids text[];
@@ -647,12 +805,14 @@ $$;
 -- @workflow/world-postgres runs after the terminal write, in one transaction.
 -- The run row is updated first, so late step and stream writes, which lock it
 -- to read expired_at, wait for the purge. Returns how many runs it purged.
-create or replace function "better_supabase"."workflow_purge_backstops"(batch integer default 100)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."workflow_purge_backstops" (
+  batch integer default 100
+)
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_due text[];
   v_ids text[];
@@ -704,26 +864,26 @@ $$;
 
 -- The hooks of pending and running runs, newest first: what a run waits on.
 -- The token is left out; the app that created a hook knows it.
-create or replace function "better_supabase"."workflow_open_hooks"(
-  tenant text default null,
-  workflow_name text default null,
-  max integer default 50
+create or replace function "better_supabase"."workflow_open_hooks" (
+  tenant        text    default null,
+  workflow_name text    default null,
+  max           integer default 50
 )
-returns table (
-  hook_id text,
-  run_id text,
-  workflow text,
-  tenant_id text,
-  actor_id text,
-  metadata jsonb,
-  metadata_cbor bytea,
-  created_at timestamptz
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    hook_id       text,
+    run_id        text,
+    workflow      text,
+    tenant_id     text,
+    actor_id      text,
+    metadata      jsonb,
+    metadata_cbor bytea,
+    created_at    timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select h.hook_id::text, h.run_id::text, r.name::text,
     r.attributes ->> 'bsb.tenant', r.attributes ->> 'bsb.actor',
     h.metadata, h.metadata_cbor, h.created_at
@@ -736,14 +896,18 @@ as $$
   order by h.created_at desc
   limit least(greatest(coalesce(workflow_open_hooks.max, 50), 1), 500);
 $$;
+
 -- Marks a session as behind and queues its sync job. The job is debounced: a
 -- job that has not started yet absorbs later wake-ups of the same session.
-create or replace function "better_supabase"."eve_session_wake"(sid text, delay_seconds integer default 2)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."eve_session_wake" (
+  sid           text,
+  delay_seconds integer default 2
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   insert into workflow.eve_sessions as s (session_id, dirty_at) values (sid, now())
   on conflict (session_id) do update set dirty_at = now(), updated_at = now();
@@ -754,11 +918,11 @@ $$;
 -- Follows eve's runs: a run with an eve session type, or one that names its
 -- session, belongs to that session. The newest run decides the status.
 create or replace function "better_supabase"."workflow_sdk_track_eve_run"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_session text;
   v_status text;
@@ -789,17 +953,23 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_sdk_track_eve_run"() from public, anon, authenticated;
-create trigger "bsb_workflow_sdk_eve_runs" after insert or update of status on workflow.workflow_runs
-  for each row execute function "better_supabase"."workflow_sdk_track_eve_run"();
+
+revoke execute
+  on function "better_supabase"."workflow_sdk_track_eve_run"()
+  from public, anon, authenticated;
+
+create trigger "bsb_workflow_sdk_eve_runs"
+  after insert or update of status on workflow.workflow_runs
+  for each row
+  execute function "better_supabase"."workflow_sdk_track_eve_run"();
 
 -- Wakes the session of a run that wrote an event. Other runs cost one lookup.
 create or replace function "better_supabase"."workflow_sdk_wake_eve_session"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_session text;
 begin
@@ -810,31 +980,40 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_sdk_wake_eve_session"() from public, anon, authenticated;
-create trigger "bsb_workflow_sdk_eve_events" after insert on workflow.workflow_events
-  for each row execute function "better_supabase"."workflow_sdk_wake_eve_session"();
+
+revoke execute
+  on function "better_supabase"."workflow_sdk_wake_eve_session"()
+  from public, anon, authenticated;
+
+create trigger "bsb_workflow_sdk_eve_events"
+  after insert on workflow.workflow_events
+  for each row
+  execute function "better_supabase"."workflow_sdk_wake_eve_session"();
 
 -- Takes the lease on a session and returns its row, or no row while another
 -- sync job holds the lease.
-create or replace function "better_supabase"."eve_session_lease"(sid text, lease_seconds integer default 60)
-returns table (
-  session_id text,
-  tenant_id text,
-  principal_kind text,
-  principal_id text,
-  eve_version text,
-  chat_id text,
-  record_type text,
-  record_id text,
-  run_id text,
-  read_cursor bigint,
-  status text,
-  lease_id text
+create or replace function "better_supabase"."eve_session_lease" (
+  sid           text,
+  lease_seconds integer default 60
 )
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    session_id     text,
+    tenant_id      text,
+    principal_kind text,
+    principal_id   text,
+    eve_version    text,
+    chat_id        text,
+    record_type    text,
+    record_id      text,
+    run_id         text,
+    read_cursor    bigint,
+    status         text,
+    lease_id       text
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_token text := gen_random_uuid()::text;
@@ -854,23 +1033,23 @@ $$;
 
 -- Advances the cursor and stores what the job resolved, then frees the lease.
 -- synced_at is the time the lease began, so a change after that stays behind.
-create or replace function "better_supabase"."eve_session_commit"(
-  sid text,
-  token text,
-  cursor_line bigint,
-  tenant text default null,
-  principal_kind text default null,
-  principal_id text default null,
-  chat text default null,
-  record_type text default null,
-  record_id text default null,
-  session_status text default null
+create or replace function "better_supabase"."eve_session_commit" (
+  sid            text,
+  token          text,
+  cursor_line    bigint,
+  tenant         text   default null,
+  principal_kind text   default null,
+  principal_id   text   default null,
+  chat           text   default null,
+  record_type    text   default null,
+  record_id      text   default null,
+  session_status text   default null
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if session_status is not null and session_status not in ('open', 'ended', 'failed', 'cancelled', 'stranded') then
     raise exception 'eve_session_commit: unknown status %', session_status using errcode = '22023', hint = 'EVE_SESSION_STATUS';
@@ -894,12 +1073,15 @@ end;
 $$;
 
 -- Frees a lease without advancing the cursor, so the next job starts at once.
-create or replace function "better_supabase"."eve_session_release"(sid text, token text)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."eve_session_release" (
+  sid   text,
+  token text
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update workflow.eve_sessions set lease_id = null, lease_until = null, updated_at = now()
   where session_id = sid and lease_id = token
   returning true;
@@ -907,13 +1089,18 @@ $$;
 
 -- The sessions whose copy is behind, oldest first: changed since the last sync,
 -- or open and not synced for older_than.
-create or replace function "better_supabase"."eve_sessions_behind"(older_than interval default '5 minutes', max integer default 100)
-returns table (session_id text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."eve_sessions_behind" (
+  older_than interval default '5 minutes',
+  max        integer  default 100
+)
+  RETURNS TABLE (
+    session_id text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select s.session_id
   from workflow.eve_sessions s
   where (s.lease_until is null or s.lease_until < now())
@@ -926,21 +1113,25 @@ as $$
 $$;
 
 -- The open sessions that a release other than not_version started, oldest first.
-create or replace function "better_supabase"."eve_open_sessions"(not_version text default null, tenant text default null, max integer default 100)
-returns table (
-  session_id text,
-  eve_version text,
-  tenant_id text,
-  principal_id text,
-  chat_id text,
-  run_id text,
-  created_at timestamptz
+create or replace function "better_supabase"."eve_open_sessions" (
+  not_version text    default null,
+  tenant      text    default null,
+  max         integer default 100
 )
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    session_id   text,
+    eve_version  text,
+    tenant_id    text,
+    principal_id text,
+    chat_id      text,
+    run_id       text,
+    created_at   timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select s.session_id, s.eve_version, s.tenant_id, s.principal_id, s.chat_id, s.run_id, s.created_at
   from workflow.eve_sessions s
   where s.status = 'open'
@@ -951,12 +1142,15 @@ as $$
 $$;
 
 -- Sets a session's status (for instance stranded) and queues a sync.
-create or replace function "better_supabase"."eve_session_mark"(sid text, session_status text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."eve_session_mark" (
+  sid            text,
+  session_status text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if session_status not in ('open', 'ended', 'failed', 'cancelled', 'stranded') then
     raise exception 'eve_session_mark: unknown status %', session_status using errcode = '22023', hint = 'EVE_SESSION_STATUS';
@@ -969,29 +1163,91 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."workflow_claim_run_key"(text, interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_claim_run_key"(text, interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_claim_run_key"(text, interval) to service_role;
-revoke execute on function "better_supabase"."workflow_set_run_key"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_set_run_key"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_set_run_key"(text, text) to service_role;
-revoke execute on function "better_supabase"."workflow_release_run_key"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_release_run_key"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_release_run_key"(text) to service_role;
-revoke execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean) to service_role;
-revoke execute on function "better_supabase"."workflow_purge_backstops"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."workflow_purge_backstops"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."workflow_purge_backstops"(integer) to service_role;
-revoke execute on function "better_supabase"."workflow_open_hooks"(text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."workflow_open_hooks"(text, text, integer) to service_role;
-revoke execute on function "better_supabase"."eve_session_wake"(text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."workflow_open_hooks"(text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."workflow_open_hooks"(text, text, integer)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."eve_session_wake"(text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_session_wake"(text, integer) to service_role;
-revoke execute on function "better_supabase"."eve_session_lease"(text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."eve_session_lease"(text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_session_lease"(text, integer) to service_role;
-revoke execute on function "better_supabase"."eve_session_commit"(text, text, bigint, text, text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."eve_session_commit"(text, text, bigint, text, text, text, text, text, text, text) to service_role;
-revoke execute on function "better_supabase"."eve_session_release"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."eve_session_commit"(text, text, bigint, text, text, text, text, text, text,
+    text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."eve_session_commit"(text, text, bigint, text, text, text, text, text, text,
+    text)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."eve_session_release"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_session_release"(text, text) to service_role;
-revoke execute on function "better_supabase"."eve_sessions_behind"(interval, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."eve_sessions_behind"(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_sessions_behind"(interval, integer) to service_role;
-revoke execute on function "better_supabase"."eve_open_sessions"(text, text, integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."eve_open_sessions"(text, text, integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_open_sessions"(text, text, integer) to service_role;
-revoke execute on function "better_supabase"."eve_session_mark"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."eve_session_mark"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."eve_session_mark"(text, text) to service_role;

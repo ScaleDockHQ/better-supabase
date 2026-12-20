@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:568af167bb0dce6b562f2a2f267a66e791dc4f64090f2f0630c76dd5f9d24f29
+-- @bsb-hash sha256:8db1e37055c22c509223a242d5b82d8298f8048f3faa25f01ee579f1089e2fe2
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,93 +12,155 @@
 -- A category with its spend policy: limit_amount caps a report's total in
 -- the category, receipt_over needs a receipt on any line above it.
 create table "better_supabase"."expense_categories" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_expense_categories_key_check check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "name" text not null constraint bsb_expense_categories_name_check check (length("name") >= 1 and length("name") <= 200),
-  "currency" char(3) constraint bsb_expense_categories_currency_check check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
-  "limit_amount" bigint constraint bsb_expense_categories_limit_amount_check check ("limit_amount" is null or "limit_amount" > 0),
-  "receipt_over" bigint constraint bsb_expense_categories_receipt_over_check check ("receipt_over" is null or "receipt_over" >= 0),
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "key"          text        not null constraint bsb_expense_categories_key_check
+    check ("key" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "name"         text        not null constraint bsb_expense_categories_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "currency"     char(3)     constraint bsb_expense_categories_currency_check
+    check ("currency" is null or "currency" ~ '^[A-Z]{3}$'),
+  "limit_amount" bigint      constraint bsb_expense_categories_limit_amount_check
+    check ("limit_amount" is null or "limit_amount" > 0),
+  "receipt_over" bigint      constraint bsb_expense_categories_receipt_over_check
+    check ("receipt_over" is null or "receipt_over" >= 0),
+  "archived_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id"),
-  constraint bsb_expense_categories_check check (("limit_amount" is null and "receipt_over" is null) or "currency" is not null)
+  constraint bsb_expense_categories_check
+    check (("limit_amount" is null and "receipt_over" is null) or "currency" is not null)
 );
-alter table "better_supabase"."expense_categories" enable row level security;
+
+alter table "better_supabase"."expense_categories"
+  enable row level security;
+
 revoke all on "better_supabase"."expense_categories" from public, anon, authenticated;
+
 grant select on "better_supabase"."expense_categories" to authenticated;
+
 grant all on "better_supabase"."expense_categories" to service_role;
+
 create policy bsb_expense_categories_read on "better_supabase"."expense_categories"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))));
 
 create table "better_supabase"."expense_reports" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "title" text not null constraint bsb_expense_reports_title_check check (length("title") >= 1 and length("title") <= 200),
-  "currency" char(3) not null constraint bsb_expense_reports_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "note" text constraint bsb_expense_reports_note_check check ("note" is null or length("note") <= 2000),
-  "approval_id" uuid references "better_supabase"."approval_requests" ("id") on delete set null,
-  "submitted_at" timestamptz,
-  "approved_at" timestamptz,
-  "approval_transaction_id" uuid,
-  "reimbursed_at" timestamptz,
+  "id"                           uuid        primary key default gen_random_uuid(),
+  "tenant_id"                    uuid        not null,
+  "user_id"                      uuid        not null references auth.users (id) on delete cascade,
+  "title"                        text        not null constraint bsb_expense_reports_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "currency"                     char(3)     not null constraint bsb_expense_reports_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "note"                         text        constraint bsb_expense_reports_note_check
+    check ("note" is null or length("note") <= 2000),
+  "approval_id"                  uuid        references "better_supabase"."approval_requests" ("id")
+    on delete set null,
+  "submitted_at"                 timestamptz,
+  "approved_at"                  timestamptz,
+  "approval_transaction_id"      uuid,
+  "reimbursed_at"                timestamptz,
   "reimbursement_transaction_id" uuid,
-  "cancelled_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "cancelled_at"                 timestamptz,
+  "created_at"                   timestamptz not null default now(),
+  "updated_at"                   timestamptz not null default now()
 );
-create index "expense_reports_tenant_idx" on "better_supabase"."expense_reports" ("tenant_id", "created_at" desc, "id" desc);
-create index "expense_reports_user_idx" on "better_supabase"."expense_reports" ("user_id", "tenant_id");
-create index "expense_reports_approval_idx" on "better_supabase"."expense_reports" ("approval_id") where "approval_id" is not null;
-create index "expense_reports_approval_tx_idx" on "better_supabase"."expense_reports" ("approval_transaction_id") where "approval_transaction_id" is not null;
-create index "expense_reports_reimbursement_idx" on "better_supabase"."expense_reports" ("reimbursement_transaction_id") where "reimbursement_transaction_id" is not null;
-alter table "better_supabase"."expense_reports" enable row level security;
+
+create index "expense_reports_tenant_idx"
+  on "better_supabase"."expense_reports" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "expense_reports_user_idx"
+  on "better_supabase"."expense_reports" ("user_id", "tenant_id");
+
+create index "expense_reports_approval_idx" on "better_supabase"."expense_reports" ("approval_id")
+  where "approval_id" is not null;
+
+create index "expense_reports_approval_tx_idx"
+  on "better_supabase"."expense_reports" ("approval_transaction_id")
+  where "approval_transaction_id" is not null;
+
+create index "expense_reports_reimbursement_idx"
+  on "better_supabase"."expense_reports" ("reimbursement_transaction_id")
+  where "reimbursement_transaction_id" is not null;
+
+alter table "better_supabase"."expense_reports"
+  enable row level security;
+
 revoke all on "better_supabase"."expense_reports" from public, anon, authenticated;
+
 grant select on "better_supabase"."expense_reports" to authenticated;
+
 grant all on "better_supabase"."expense_reports" to service_role;
+
 create policy bsb_expense_reports_read on "better_supabase"."expense_reports"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('expenses.read'))));
 
 create table "better_supabase"."expense_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "report_id" uuid not null references "better_supabase"."expense_reports" ("id") on delete cascade,
-  "category_id" uuid not null,
-  "spent_on" date not null,
-  "description" text not null constraint bsb_expense_lines_description_check check (length("description") >= 1 and length("description") <= 500),
-  "merchant" text constraint bsb_expense_lines_merchant_check check ("merchant" is null or length("merchant") <= 200),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "report_id"   uuid        not null references "better_supabase"."expense_reports" ("id")
+    on delete cascade,
+  "category_id" uuid        not null,
+  "spent_on"    date        not null,
+  "description" text        not null constraint bsb_expense_lines_description_check
+    check (length("description") >= 1 and length("description") <= 500),
+  "merchant"    text        constraint bsb_expense_lines_merchant_check
+    check ("merchant" is null or length("merchant") <= 200),
   -- Minor units of the report's currency (ADR 0037).
   "amount" bigint not null constraint bsb_expense_lines_amount_check check ("amount" > 0),
-  "dimensions" jsonb not null default '{}'::jsonb constraint bsb_expense_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "category_id") references "better_supabase"."expense_categories" ("tenant_id", "id") on delete restrict
+  "dimensions"  jsonb       not null default '{}'::jsonb
+    constraint bsb_expense_lines_dimensions_check check (jsonb_typeof("dimensions") = 'object'),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
+  foreign key ("tenant_id", "category_id")
+    references "better_supabase"."expense_categories" ("tenant_id", "id") on delete restrict
 );
-create index "expense_lines_report_idx" on "better_supabase"."expense_lines" ("report_id", "spent_on");
-create index "expense_lines_category_idx" on "better_supabase"."expense_lines" ("tenant_id", "category_id");
-alter table "better_supabase"."expense_lines" enable row level security;
+
+create index "expense_lines_report_idx"
+  on "better_supabase"."expense_lines" ("report_id", "spent_on");
+
+create index "expense_lines_category_idx"
+  on "better_supabase"."expense_lines" ("tenant_id", "category_id");
+
+alter table "better_supabase"."expense_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."expense_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."expense_lines" to authenticated;
+
 grant all on "better_supabase"."expense_lines" to service_role;
+
 create policy bsb_expense_lines_read on "better_supabase"."expense_lines"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."expense_reports" p where p."id" = "report_id" and p."user_id" = (select auth.uid()))
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."expense_reports" p
+    where p."id" = "report_id" and p."user_id" = (select auth.uid()))
     or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))));
 
 -- Creates or updates the category with this key and its spend policy. fields:
 -- the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."upsert_expense_category"(tenant uuid, key text, name text, currency text default null, limit_amount bigint default null, receipt_over bigint default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_expense_category" (
+  tenant       uuid,
+  key          text,
+  name         text,
+  currency     text   default null,
+  limit_amount bigint default null,
+  receipt_over bigint default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."expense_categories"%rowtype;
@@ -136,15 +198,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'currency', v_row."currency", 'limitAmount', v_row."limit_amount"::text, 'receiptOver', v_row."receipt_over"::text, 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_expense_category"(uuid, text, text, text, bigint, bigint) from public, anon;
-grant execute on function "better_supabase"."upsert_expense_category"(uuid, text, text, text, bigint, bigint) to authenticated, service_role;
 
-create or replace function "better_supabase"."archive_expense_category"(category_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_expense_category"(uuid, text, text, text, bigint, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_expense_category"(uuid, text, text, text, bigint, bigint)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."archive_expense_category" (
+  category_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_categories"%rowtype;
 begin
@@ -174,15 +244,21 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'currency', v_row."currency", 'limitAmount', v_row."limit_amount"::text, 'receiptOver', v_row."receipt_over"::text, 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."archive_expense_category"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_expense_category"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."restore_expense_category"(category_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."archive_expense_category"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."archive_expense_category"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."restore_expense_category" (
+  category_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_categories"%rowtype;
 begin
@@ -212,16 +288,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'currency', v_row."currency", 'limitAmount', v_row."limit_amount"::text, 'receiptOver', v_row."receipt_over"::text, 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."restore_expense_category"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_expense_category"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_expense_categories"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."restore_expense_category"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."restore_expense_category"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_expense_categories" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (select better_supabase.session_active()) then
@@ -238,20 +321,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_expense_categories"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_expense_categories"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_expense_categories"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_expense_categories"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The organization's expense categories as a keyset page, by name (ADR 1077).
 -- filters is { currency (a value or a list), archived (["true"] lists the
 -- archived ones), search (name), sort (name, createdAt), direction, facet,
 -- count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_expense_categories"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_expense_categories" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_expense_categories.filters, '{}'::jsonb);
@@ -463,19 +555,27 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_expense_categories"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_expense_categories"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_expense_categories"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_expense_categories"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Whether a report is open to its owner (a draft or rejected one), locked
 -- (approved, reimbursed or cancelled) or submitted. The guards below run as
 -- the writer, who may not read the report or its approval request.
-create or replace function "better_supabase"."expense_report_state"(report_id uuid)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expense_report_state" (
+  report_id uuid
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (select better_supabase.session_active()) then
     raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
@@ -486,8 +586,12 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."expense_report_state"(uuid) from public, anon;
-grant execute on function "better_supabase"."expense_report_state"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."expense_report_state"(uuid)
+  to authenticated, service_role;
 
 -- Guards every write to an expense report (ADR 1090): clients never write its
 -- stamp columns or its owner, a status moves only along the allowed
@@ -495,10 +599,10 @@ grant execute on function "better_supabase"."expense_report_state"(uuid) to auth
 -- resubmission, and the owner and currency are frozen once approved, and for a
 -- client once submitted.
 create or replace function "better_supabase"."expense_report_guard"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_client boolean := current_user::text in ('authenticated', 'anon') and pg_trigger_depth() = 1;
   v_from text;
@@ -532,18 +636,23 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."expense_report_guard"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expense_report_guard"()
+  from public, anon, authenticated;
+
 create trigger bsb_expense_report_guard
   before insert or update on "better_supabase"."expense_reports"
-  for each row execute function "better_supabase"."expense_report_guard"();
+  for each row
+  execute function "better_supabase"."expense_report_guard"();
 
 -- Keeps the lines of a report as they were once it is approved, and a client's
 -- own writes to a submitted report's lines out.
 create or replace function "better_supabase"."expense_line_guard"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_client boolean := current_user::text in ('authenticated', 'anon');
   v_state text;
@@ -565,21 +674,26 @@ begin
   return coalesce(new, old);
 end;
 $$;
+
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
+
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row
+  execute function "better_supabase"."expense_line_guard"();
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
 -- threshold without a receipt, and a line in an archived category.
-create or replace function "better_supabase"."expense_report_violations"(report_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expense_report_violations" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(q.v order by q.ord, q.at), '[]'::jsonb)
   from (
     select 1 as ord, min(l."created_at") as at, jsonb_build_object('kind', 'limit', 'categoryId', c."id", 'category', c."name",
@@ -601,16 +715,24 @@ as $$
       group by c."id"
   ) q;
 $$;
-revoke execute on function "better_supabase"."expense_report_violations"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expense_report_violations"(uuid)
+  from public, anon, authenticated;
 
 -- Opens a draft report in one currency. fields: the extra columns to set.
 
-create or replace function "better_supabase"."create_expense_report"(tenant uuid, title text, currency text, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_expense_report" (
+  tenant   uuid,
+  title    text,
+  currency text,
+  note     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
@@ -650,15 +772,30 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."create_expense_report"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_expense_report"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."create_expense_line"(report_id uuid, category_id uuid, spent_on date, amount bigint, description text, merchant text default null, currency text default null, dimensions jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_expense_report"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_expense_report"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."create_expense_line" (
+  report_id   uuid,
+  category_id uuid,
+  spent_on    date,
+  amount      bigint,
+  description text,
+  merchant    text   default null,
+  currency    text   default null,
+  dimensions  jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
@@ -717,16 +854,33 @@ begin
   return jsonb_build_object('id', v_line."id", 'reportId', v_line."report_id", 'categoryId', v_line."category_id", 'spentOn', v_line."spent_on", 'description', v_line."description", 'merchant', v_line."merchant", 'dimensions', v_line."dimensions", 'amount', v_line."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = v_line."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = v_line."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', v_line."created_at", 'updatedAt', v_line."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Changes a line of a draft or rejected report; null keeps a value.
-create or replace function "better_supabase"."update_expense_line"(line_id uuid, category_id uuid default null, spent_on date default null, amount bigint default null, description text default null, merchant text default null, currency text default null, dimensions jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_expense_line" (
+  line_id     uuid,
+  category_id uuid   default null,
+  spent_on    date   default null,
+  amount      bigint default null,
+  description text   default null,
+  merchant    text   default null,
+  currency    text   default null,
+  dimensions  jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
@@ -791,15 +945,25 @@ begin
   return jsonb_build_object('id', v_line."id", 'reportId', v_line."report_id", 'categoryId', v_line."category_id", 'spentOn', v_line."spent_on", 'description', v_line."description", 'merchant', v_line."merchant", 'dimensions', v_line."dimensions", 'amount', v_line."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = v_line."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = v_line."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', v_line."created_at", 'updatedAt', v_line."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_expense_line"(line_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function
+    "better_supabase"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_expense_line" (
+  line_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -836,16 +1000,22 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."delete_expense_line"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_expense_line"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."check_expense_report"(report_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."delete_expense_line"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."delete_expense_line"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."check_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -864,18 +1034,24 @@ begin
   return "better_supabase"."expense_report_violations"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."check_expense_report"(uuid) from public, anon;
-grant execute on function "better_supabase"."check_expense_report"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."check_expense_report"(uuid)
+  to authenticated, service_role;
 
 -- Submits a draft or rejected report for approval. Fails with
 -- EXPENSE_POLICY_VIOLATION, listing the findings, while the report breaks
 -- the spend policy.
-create or replace function "better_supabase"."submit_expense_report"(report_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -936,18 +1112,24 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."submit_expense_report"(uuid) from public, anon;
-grant execute on function "better_supabase"."submit_expense_report"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."submit_expense_report"(uuid)
+  to authenticated, service_role;
 
 -- Books an approved report once its approval is final: each category's
 -- total on its expense account, the sum owed to the member on their payable
 -- account. Approvals calls it; it isn't granted to anyone.
-create or replace function "better_supabase"."approve_expense_report"(report_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approve_expense_report" (
+  report_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -991,17 +1173,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."approve_expense_report"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approve_expense_report"(uuid)
+  from public, anon, authenticated;
 
 -- Pays an approved report back: the member's payable account is settled
 -- from expense cash.
 -- @bsb-human-only
-create or replace function "better_supabase"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reimburse_expense_report" (
+  report_id uuid,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -1059,17 +1248,25 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."reimburse_expense_report"(uuid, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."reimburse_expense_report"(uuid, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."reimburse_expense_report"(uuid, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."reimburse_expense_report"(uuid, timestamptz, text)
+  to authenticated, service_role;
 
 -- Withdraws a report that isn't approved yet: its owner or a manager. A
 -- pending approval is cancelled with it.
-create or replace function "better_supabase"."cancel_expense_report"(report_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -1115,16 +1312,22 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_expense_report"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_expense_report"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_expense_report"(report_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."cancel_expense_report"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_expense_report"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."expense_reports"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -1144,18 +1347,28 @@ begin
       'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l."id", 'reportId', l."report_id", 'categoryId', l."category_id", 'spentOn', l."spent_on", 'description', l."description", 'merchant', l."merchant", 'dimensions', l."dimensions", 'amount', l."amount"::text, 'currency', (select rc."currency" from "better_supabase"."expense_reports" rc where rc."id" = l."report_id"), 'receipts', (select count(*) from "better_supabase"."attachments" t where t."subject_type" = 'expense_line' and t."subject_id" = l."id"::text and t."uploaded_at" is not null and t."status" <> 'infected'), 'createdAt', l."created_at", 'updatedAt', l."updated_at") order by l."spent_on", l."created_at"), '[]'::jsonb) from "better_supabase"."expense_lines" l where l."report_id" = v_row."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_expense_report"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_expense_report"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_expense_report"(uuid)
+  to authenticated, service_role;
 
 -- Reports, newest first: the caller's, or everyone's (or one member's) with
 -- expenses.read.
-create or replace function "better_supabase"."list_expense_reports"(tenant uuid, user_id uuid default null, status text default null, everyone boolean default false, page_size integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_expense_reports" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  everyone  boolean default false,
+  page_size integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_reader boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_expense_reports.tenant, 'expenses.read'), false));
@@ -1189,21 +1402,30 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_expense_reports"(uuid, uuid, text, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_expense_reports"(uuid, uuid, text, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_expense_reports"(uuid, uuid, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_expense_reports"(uuid, uuid, text, boolean, integer)
+  to authenticated, service_role;
 
 -- Reports as a keyset page, newest first: the caller's, or everyone's with
 -- expenses.read unless filters.mine is true (ADR 1077). filters is { userId,
 -- status, currency (each a value or a list), mine (["true"]), search (title),
 -- sort (createdAt, title), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_expense_reports"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_expense_reports" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_expense_reports.filters, '{}'::jsonb);
@@ -1440,18 +1662,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_expense_reports"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_expense_reports"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_expense_reports"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The entry of an approved expense report for accounting: its lines as
 -- expenses (one per set of line dimensions), owed to the member.
-create or replace function "better_supabase"."accounting_expense_report_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_expense_report_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', (v."approved_at" at time zone 'UTC')::date,
@@ -1466,17 +1694,22 @@ as $$
   from "better_supabase"."expense_reports" v
   where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."expense_reports")."id") and v."cancelled_at" is null and v."approved_at" is not null
 $$;
-revoke execute on function "better_supabase"."accounting_expense_report_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_expense_report_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of a reimbursed expense report for accounting: the payable to the
 -- member settled from the bank.
-create or replace function "better_supabase"."accounting_expense_reimbursement_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_expense_reimbursement_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', v."tenant_id",
     'entryDate', (v."reimbursed_at" at time zone 'UTC')::date,
@@ -1490,243 +1723,447 @@ as $$
   from "better_supabase"."expense_reports" v
   where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."expense_reports")."id") and v."cancelled_at" is null and v."reimbursed_at" is not null
 $$;
-revoke execute on function "better_supabase"."accounting_expense_reimbursement_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_expense_reimbursement_lines"(text)
+  from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."expense_categories" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."expense_categories"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."expense_categories" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."expense_categories"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."expense_categories" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."expense_categories"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."expense_categories" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."expense_reports" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."expense_reports" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."expense_reports" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."expense_reports" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."expense_lines" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."expense_reports" p where p."id" = "report_id" and p."user_id" = (select auth.uid()))
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."expense_lines" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."expense_lines" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."expense_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."expense_categories"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."expense_categories"
+create policy bsb_tenant_scope_select on "better_supabase"."expense_reports"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('expenses.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."expense_reports"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."expense_reports"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."expense_reports"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."expense_lines"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."expense_reports" p
+      where p."id" = "report_id" and p."user_id" = (select auth.uid()))
+    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('expenses.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."expense_lines"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."expense_lines"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."expense_lines"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."expense_categories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."expense_reports"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."expense_reports"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."expense_lines"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."expense_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_expense_report_index"
   after insert or delete on "better_supabase"."expense_reports"
-  for each row execute function "better_supabase"."search_index_row"('expense_report', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('expense_report', 'id');
+
 create trigger "bsb_search_expense_report_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."expense_reports"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('expense_report', 'id');
+
 create trigger "bsb_search_expense_line_index"
   after insert or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."search_index_row"('expense_line', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('expense_line', 'id');
+
 create trigger "bsb_search_expense_line_index_u"
   after update of "id", "tenant_id", "description" on "better_supabase"."expense_lines"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."description" is distinct from new."description")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."description" is distinct from new."description")
   execute function "better_supabase"."search_index_row"('expense_line', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_reports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_report","event_prefix":"expense_report"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_line","event_prefix":"expense_line"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_categories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_category","event_prefix":"expense_category","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.expense_reports deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_report","event_prefix":"expense_report"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.expense_lines deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_line","event_prefix":"expense_line"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.expense_categories deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_category","event_prefix":"expense_category","archive_column":"archived_at"}');
 
 -- blocks.expenses.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."upsert_expense_category"(tenant uuid, key text, name text, currency text default null, limit_amount bigint default null, receipt_over bigint default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_expense_category"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_expense_category"(uuid, text, text, text, bigint, bigint) from public, anon;
-grant execute on function "api"."upsert_expense_category"(uuid, text, text, text, bigint, bigint) to authenticated, service_role;
+create or replace function "api"."upsert_expense_category" (
+  tenant       uuid,
+  key          text,
+  name         text,
+  currency     text   default null,
+  limit_amount bigint default null,
+  receipt_over bigint default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_expense_category"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."archive_expense_category"(category_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_expense_category"($1) $$;
+revoke execute
+  on function "api"."upsert_expense_category"(uuid, text, text, text, bigint, bigint)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_expense_category"(uuid, text, text, text, bigint, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_expense_category" (
+  category_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_expense_category"($1) $$;
+
 revoke execute on function "api"."archive_expense_category"(uuid) from public, anon;
+
 grant execute on function "api"."archive_expense_category"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_expense_category"(category_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_expense_category"($1) $$;
+create or replace function "api"."restore_expense_category" (
+  category_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_expense_category"($1) $$;
+
 revoke execute on function "api"."restore_expense_category"(uuid) from public, anon;
+
 grant execute on function "api"."restore_expense_category"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_expense_categories"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_expense_categories"($1, $2) $$;
+create or replace function "api"."list_expense_categories" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_expense_categories"($1, $2) $$;
+
 revoke execute on function "api"."list_expense_categories"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_expense_categories"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_expense_categories"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_expense_categories"($1, $2) $$;
+grant execute
+  on function "api"."list_expense_categories"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_expense_categories" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_expense_categories"($1, $2) $$;
+
 revoke execute on function "api"."page_expense_categories"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_expense_categories"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."create_expense_report"(tenant uuid, title text, currency text, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_expense_report"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."page_expense_categories"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."create_expense_report" (
+  tenant   uuid,
+  title    text,
+  currency text,
+  note     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_expense_report"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."create_expense_report"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."create_expense_report"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."create_expense_line"(report_id uuid, category_id uuid, spent_on date, amount bigint, description text, merchant text default null, currency text default null, dimensions jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_expense_line"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) to authenticated, service_role;
+grant execute
+  on function "api"."create_expense_report"(uuid, text, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."update_expense_line"(line_id uuid, category_id uuid default null, spent_on date default null, amount bigint default null, description text default null, merchant text default null, currency text default null, dimensions jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_expense_line"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_expense_line" (
+  report_id   uuid,
+  category_id uuid,
+  spent_on    date,
+  amount      bigint,
+  description text,
+  merchant    text   default null,
+  currency    text   default null,
+  dimensions  jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_expense_line"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."delete_expense_line"(line_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_expense_line"($1) $$;
+revoke execute
+  on function "api"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_expense_line" (
+  line_id     uuid,
+  category_id uuid   default null,
+  spent_on    date   default null,
+  amount      bigint default null,
+  description text   default null,
+  merchant    text   default null,
+  currency    text   default null,
+  dimensions  jsonb  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_expense_line"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+
+revoke execute
+  on function "api"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."update_expense_line"(uuid, uuid, date, bigint, text, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_expense_line" (
+  line_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_expense_line"($1) $$;
+
 revoke execute on function "api"."delete_expense_line"(uuid) from public, anon;
+
 grant execute on function "api"."delete_expense_line"(uuid) to authenticated, service_role;
 
-create or replace function "api"."check_expense_report"(report_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."check_expense_report"($1) $$;
+create or replace function "api"."check_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."check_expense_report"($1) $$;
+
 revoke execute on function "api"."check_expense_report"(uuid) from public, anon;
+
 grant execute on function "api"."check_expense_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."submit_expense_report"(report_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_expense_report"($1) $$;
+create or replace function "api"."submit_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_expense_report"($1) $$;
+
 revoke execute on function "api"."submit_expense_report"(uuid) from public, anon;
+
 grant execute on function "api"."submit_expense_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."reimburse_expense_report"(report_id uuid, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reimburse_expense_report"($1, $2, $3) $$;
-revoke execute on function "api"."reimburse_expense_report"(uuid, timestamptz, text) from public, anon;
-grant execute on function "api"."reimburse_expense_report"(uuid, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."reimburse_expense_report" (
+  report_id uuid,
+  paid_at   timestamptz default null,
+  reference text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reimburse_expense_report"($1, $2, $3) $$;
 
-create or replace function "api"."cancel_expense_report"(report_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_expense_report"($1) $$;
+revoke execute
+  on function "api"."reimburse_expense_report"(uuid, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."reimburse_expense_report"(uuid, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_expense_report"($1) $$;
+
 revoke execute on function "api"."cancel_expense_report"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_expense_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_expense_report"(report_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_expense_report"($1) $$;
+create or replace function "api"."get_expense_report" (
+  report_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_expense_report"($1) $$;
+
 revoke execute on function "api"."get_expense_report"(uuid) from public, anon;
+
 grant execute on function "api"."get_expense_report"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_expense_reports"(tenant uuid, user_id uuid default null, status text default null, everyone boolean default false, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_expense_reports"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_expense_reports"(uuid, uuid, text, boolean, integer) from public, anon;
-grant execute on function "api"."list_expense_reports"(uuid, uuid, text, boolean, integer) to authenticated, service_role;
+create or replace function "api"."list_expense_reports" (
+  tenant    uuid,
+  user_id   uuid    default null,
+  status    text    default null,
+  everyone  boolean default false,
+  page_size integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_expense_reports"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."page_expense_reports"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_expense_reports"($1, $2) $$;
+revoke execute
+  on function "api"."list_expense_reports"(uuid, uuid, text, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."list_expense_reports"(uuid, uuid, text, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_expense_reports" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_expense_reports"($1, $2) $$;
+
 revoke execute on function "api"."page_expense_reports"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_expense_reports"(uuid, jsonb) to authenticated, service_role;

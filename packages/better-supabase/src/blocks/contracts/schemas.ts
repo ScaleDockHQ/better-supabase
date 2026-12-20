@@ -1,11 +1,30 @@
 import type { EntitySchema } from "../entity-schema.ts";
+import type { RecordRef } from "../shared.ts";
 import type {
+  Contract,
   ContractChanges,
   ContractInput,
   ObligationInput,
 } from "./contracts.ts";
 
 import { entitySchema, moneyField } from "../entity-schema.ts";
+
+const CONTRACT_STATUSES = [
+  "draft",
+  "in_review",
+  "out_for_signature",
+  "active",
+  "expired",
+  "terminated",
+] as const;
+
+const recordRefSchema: EntitySchema<RecordRef> = entitySchema<RecordRef>({
+  title: "RecordRef",
+  fields: {
+    type: { kind: "string", minLength: 1 },
+    id: { kind: "string", minLength: 1 },
+  },
+});
 
 const subject = {
   kind: "json",
@@ -87,5 +106,45 @@ export const obligationInputSchema: EntitySchema<ObligationInput> =
       dueOn: { kind: "plainDate", optional: true },
       ownerId: { kind: "uuid", optional: true },
       obligationId: { kind: "uuid", optional: true },
+    },
+  });
+
+/** What read and write endpoints return for a contract. */
+export const contractOutputSchema: EntitySchema<Contract> =
+  entitySchema<Contract>({
+    title: "Contract",
+    description: "Public contract payload.",
+    fields: {
+      id: { kind: "uuid" },
+      organizationId: { kind: "uuid" },
+      title: { kind: "string" },
+      description: { kind: "string", optional: true },
+      counterparty: {
+        kind: "custom",
+        schema: recordRefSchema,
+        optional: true,
+        description: "The counterparty, a registered subject: `{ type, id }`.",
+      },
+      ownerId: { kind: "uuid", optional: true },
+      status: { kind: "enum", values: CONTRACT_STATUSES },
+      value: { ...moneyField, optional: true },
+      startsOn: { kind: "plainDate", optional: true },
+      endsOn: { kind: "plainDate", optional: true },
+      autoRenew: { kind: "boolean" },
+      renewalMonths: { kind: "integer" },
+      noticeDays: { kind: "integer" },
+      noticeDeadline: { kind: "plainDate", optional: true },
+      renewedCount: { kind: "integer" },
+      signatureRequestId: { kind: "uuid", optional: true },
+      signedAt: { kind: "instant", optional: true },
+      terminatedAt: { kind: "instant", optional: true },
+      terminationReason: { kind: "string", optional: true },
+      createdBy: { kind: "uuid", optional: true },
+      createdAt: { kind: "instant" },
+      updatedAt: { kind: "instant" },
+      fields: {
+        kind: "json",
+        description: "The extra columns, keyed by database name.",
+      },
     },
   });

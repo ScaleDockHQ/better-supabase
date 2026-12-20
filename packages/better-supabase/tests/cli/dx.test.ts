@@ -800,8 +800,8 @@ export const chrome = defineReadSet(betterSupabase, 'chrome', { params: { organi
 
     const sql = await readFile(path, "utf-8");
 
-    expect(sql).toContain(
-      "create or replace function public.rs_chrome(p jsonb)",
+    expect(sql).toMatch(
+      /create or replace function public\.rs_chrome\s*\(\s*p jsonb\s*\)/,
     );
     expect(sql).toContain("((p->>'organizationId')::uuid)");
     expect((await run(["add", "--adopt", "--cwd", dir])).code).toBe(0);

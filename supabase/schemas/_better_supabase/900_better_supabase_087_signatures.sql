@@ -1,122 +1,215 @@
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:8e6ea8b201ac3c7b342cfef2e7385aedc6701ddc3756e4988b9ce273796c163e
+-- @bsb-hash sha256:1305cd359e87e48562995c78a16460ff7a3ae13085f36180c91afa35332869da
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."signature_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "version_id" uuid not null references "better_supabase"."versions" ("id") on delete restrict,
-  "content_hash" text not null,
-  "signers" uuid[] not null constraint bsb_signature_requests_signers_check check (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers", null) is null),
-  "sign_order" text not null default 'parallel' constraint bsb_signature_requests_sign_order_check check ("sign_order" in ('parallel', 'sequential')),
-  "status" text not null default 'pending',
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "subject_type"        text        not null,
+  "subject_id"          text        not null,
+  "version_id"          uuid        not null references "better_supabase"."versions" ("id")
+    on delete restrict,
+  "content_hash"        text        not null,
+  "signers"             uuid[]      not null constraint bsb_signature_requests_signers_check
+    check
+    (cardinality("signers") >= 1 and cardinality("signers") <= 20 and array_position("signers",
+    null) is null),
+  "sign_order"          text        not null default 'parallel'
+    constraint bsb_signature_requests_sign_order_check
+    check ("sign_order" in ('parallel', 'sequential')),
+  "status"              text        not null default 'pending',
   "approval_request_id" uuid,
-  "message" text constraint bsb_signature_requests_message_check check ("message" is null or length("message") <= 2000),
-  "meaning" text,
-  "requested_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "completed_at" timestamptz
+  "message"             text        constraint bsb_signature_requests_message_check
+    check ("message" is null or length("message") <= 2000),
+  "meaning"             text,
+  "requested_by"        uuid,
+  "created_at"          timestamptz not null default now(),
+  "completed_at"        timestamptz
 );
+
 -- What signing means (blocks.signatures.options.meanings), such as approved.
 
 -- Proof of consent next to the signature: the proofs every signer must give
 -- (code, idin, voicelog), how long the request waits for them after the last
 -- signature, and when that wait ends.
-alter table "better_supabase"."signature_requests" add column "verification" text[];
-alter table "better_supabase"."signature_requests" add column "verification_ttl" integer;
-alter table "better_supabase"."signature_requests" add column "verify_until" timestamptz;
-alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_status"
-  check ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled', 'expired'));
-alter table "better_supabase"."signature_requests" add constraint "bsb_signatures_verification"
+alter table "better_supabase"."signature_requests"
+  add column "verification" text[];
+
+alter table "better_supabase"."signature_requests"
+  add column "verification_ttl" integer;
+
+alter table "better_supabase"."signature_requests"
+  add column "verify_until" timestamptz;
+
+alter table "better_supabase"."signature_requests"
+  add constraint "bsb_signatures_status"
+  check
+    ("status" in ('pending', 'awaiting_verification', 'completed', 'declined', 'cancelled',
+    'expired'));
+
+alter table "better_supabase"."signature_requests"
+  add constraint "bsb_signatures_verification"
   check ("verification" is null or "verification" <@ array['code', 'idin', 'voicelog']::text[]);
-create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
-create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
-create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
-create index "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
-alter table "better_supabase"."signature_requests" enable row level security;
+
+create index "signature_requests_subject_idx"
+  on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
+
+create index "signature_requests_version_idx"
+  on "better_supabase"."signature_requests" ("version_id");
+
+create index "signature_requests_created_idx"
+  on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "signature_requests_signers_idx" on "better_supabase"."signature_requests"
+  using gin ("signers");
+
+alter table "better_supabase"."signature_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."signature_requests" from public, anon, authenticated;
+
 grant select on "better_supabase"."signature_requests" to authenticated;
+
 grant all on "better_supabase"."signature_requests" to service_role;
+
 create policy bsb_signature_requests_read on "better_supabase"."signature_requests"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or (select auth.uid()) = any ("signers"));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or (select
+    auth.uid()) = any ("signers"));
 
 create table "better_supabase"."signatures" (
-  "id" uuid primary key default gen_random_uuid(),
-  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "signer" uuid not null,
-  "method" text not null constraint bsb_signatures_method_check check ("method" in ('drawn', 'typed', 'click')),
-  "typed_name" text constraint bsb_signatures_typed_name_check check ("typed_name" is null or length("typed_name") >= 1 and length("typed_name") <= 200),
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "request_id"          uuid        not null
+    references "better_supabase"."signature_requests" ("id") on delete cascade,
+  "tenant_id"           uuid        not null,
+  "signer"              uuid        not null,
+  "method"              text        not null constraint bsb_signatures_method_check
+    check ("method" in ('drawn', 'typed', 'click')),
+  "typed_name"          text        constraint bsb_signatures_typed_name_check
+    check ("typed_name" is null or length("typed_name") >= 1 and length("typed_name") <= 200),
   "image_attachment_id" uuid,
-  "signed_hash" text not null,
-  "ip" text constraint bsb_signatures_ip_check check ("ip" is null or length("ip") <= 64),
-  "user_agent" text constraint bsb_signatures_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
-  "signed_at" timestamptz not null,
+  "signed_hash"         text        not null,
+  "ip"                  text        constraint bsb_signatures_ip_check
+    check ("ip" is null or length("ip") <= 64),
+  "user_agent"          text        constraint bsb_signatures_user_agent_check
+    check ("user_agent" is null or length("user_agent") <= 512),
+  "signed_at"           timestamptz not null,
   constraint bsb_signatures_check check ("method" <> 'typed' or "typed_name" is not null),
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+
 -- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
 -- the session's assurance level and methods when the signer signed, and the
 -- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
-alter table "better_supabase"."signatures" add column "hash_alg" text;
-alter table "better_supabase"."signatures" alter column "hash_alg" set not null;
-alter table "better_supabase"."signatures" add constraint "bsb_signatures_hash_alg"
+alter table "better_supabase"."signatures"
+  add column "hash_alg" text;
+
+alter table "better_supabase"."signatures"
+  alter column "hash_alg" set not null;
+
+alter table "better_supabase"."signatures"
+  add constraint "bsb_signatures_hash_alg"
   check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
-alter table "better_supabase"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
-alter table "better_supabase"."signatures" add column "amr" text[];
-alter table "better_supabase"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
-alter table "better_supabase"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
-alter table "better_supabase"."signatures" add column "sealed_at" timestamptz;
-alter table "better_supabase"."signatures" enable row level security;
+
+alter table "better_supabase"."signatures"
+  add column "aal" text constraint bsb_signatures_aal_check
+    check ("aal" in ('aal1', 'aal2', 'aal3'));
+
+alter table "better_supabase"."signatures"
+  add column "amr" text[];
+
+alter table "better_supabase"."signatures"
+  add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+
+alter table "better_supabase"."signatures"
+  add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check
+    check (length("timestamp_token") <= 65536);
+
+alter table "better_supabase"."signatures"
+  add column "sealed_at" timestamptz;
+
+alter table "better_supabase"."signatures"
+  enable row level security;
+
 revoke all on "better_supabase"."signatures" from public, anon, authenticated;
+
 grant select on "better_supabase"."signatures" to authenticated;
+
 grant all on "better_supabase"."signatures" to service_role;
+
 create policy bsb_signatures_read on "better_supabase"."signatures"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer"
+    = (select auth.uid()));
+
 -- What each signer proved next to the signature. A code is kept only as a
 -- salted SHA-256 hash with its expiry and attempt count, an address only as a
 -- hash, an iDIN outcome as the result the app's port returned, and a voicelog
 -- as the storage path of its recording.
 create table "better_supabase"."signature_proofs" (
-  "id" uuid primary key default gen_random_uuid(),
-  "request_id" uuid not null references "better_supabase"."signature_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "signer" uuid not null,
-  "kind" text not null constraint bsb_signature_proofs_kind_check check ("kind" in ('code', 'idin', 'voicelog')),
-  "status" text not null default 'pending' constraint bsb_signature_proofs_status_check check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
-  "channel" text constraint bsb_signature_proofs_channel_check check ("channel" in ('email', 'sms')),
+  "id"               uuid        primary key default gen_random_uuid(),
+  "request_id"       uuid        not null references "better_supabase"."signature_requests" ("id")
+    on delete cascade,
+  "tenant_id"        uuid        not null,
+  "signer"           uuid        not null,
+  "kind"             text        not null constraint bsb_signature_proofs_kind_check
+    check ("kind" in ('code', 'idin', 'voicelog')),
+  "status"           text        not null default 'pending'
+    constraint bsb_signature_proofs_status_check
+    check ("status" in ('pending', 'verified', 'failed', 'expired', 'superseded')),
+  "channel"          text        constraint bsb_signature_proofs_channel_check
+    check ("channel" in ('email', 'sms')),
   "destination_hash" text,
-  "code_hash" text,
-  "expires_at" timestamptz,
-  "attempts" integer not null default 0 constraint bsb_signature_proofs_attempts_check check ("attempts" >= 0),
-  "max_attempts" integer not null default 5 constraint bsb_signature_proofs_max_attempts_check check ("max_attempts" >= 1 and "max_attempts" <= 20),
-  "result" jsonb,
-  "path" text constraint bsb_signature_proofs_path_check check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
-  "ip" text constraint bsb_signature_proofs_ip_check check ("ip" is null or length("ip") <= 64),
-  "user_agent" text constraint bsb_signature_proofs_user_agent_check check ("user_agent" is null or length("user_agent") <= 512),
-  "verified_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is not null and "code_hash" is not null and "expires_at" is not null)),
+  "code_hash"        text,
+  "expires_at"       timestamptz,
+  "attempts"         integer     not null default 0 constraint bsb_signature_proofs_attempts_check
+    check ("attempts" >= 0),
+  "max_attempts"     integer     not null default 5
+    constraint bsb_signature_proofs_max_attempts_check
+    check ("max_attempts" >= 1 and "max_attempts" <= 20),
+  "result"           jsonb,
+  "path"             text        constraint bsb_signature_proofs_path_check
+    check ("path" is null or (length("path") <= 1024 and "path" !~ '^[a-z][a-z0-9+.-]*:')),
+  "ip"               text        constraint bsb_signature_proofs_ip_check
+    check ("ip" is null or length("ip") <= 64),
+  "user_agent"       text        constraint bsb_signature_proofs_user_agent_check
+    check ("user_agent" is null or length("user_agent") <= 512),
+  "verified_at"      timestamptz,
+  "created_at"       timestamptz not null default now(),
+  constraint bsb_signature_proofs_check check ("kind" <> 'code' or ("channel" is
+    not null and "code_hash" is not null and "expires_at" is not null)),
   constraint bsb_signature_proofs_check1 check ("kind" <> 'voicelog' or "path" is not null)
 );
-create index "signature_proofs_request_idx" on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
-create index "signature_proofs_tenant_idx" on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
-alter table "better_supabase"."signature_proofs" enable row level security;
-revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
-grant select on "better_supabase"."signature_proofs" to authenticated;
-grant all on "better_supabase"."signature_proofs" to service_role;
-create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()));
 
+create index "signature_proofs_request_idx"
+  on "better_supabase"."signature_proofs" ("request_id", "kind", "created_at" desc);
+
+create index "signature_proofs_tenant_idx"
+  on "better_supabase"."signature_proofs" ("tenant_id", "created_at" desc);
+
+alter table "better_supabase"."signature_proofs"
+  enable row level security;
+
+revoke all on "better_supabase"."signature_proofs" from public, anon, authenticated;
+
+grant select on "better_supabase"."signature_proofs" to authenticated;
+
+grant all on "better_supabase"."signature_proofs" to service_role;
+
+create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer"
+    = (select auth.uid()));
 
 -- Asks members to sign one version of a record. The version is frozen, so
 -- retention and delete_version keep it; without one, the record's columns
@@ -124,12 +217,22 @@ create policy bsb_signature_proofs_read on "better_supabase"."signature_proofs"
 -- blocks.signatures.options.meanings. fields: the extra columns
 -- (columns your schema files add) to set.
 
-create or replace function "better_supabase"."create_signature_request"(tenant uuid, subject_type text, subject_id text, signers uuid[], version_id uuid default null, sign_order text default 'parallel', approval_request_id uuid default null, message text default null, meaning text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_signature_request" (
+  tenant              uuid,
+  subject_type        text,
+  subject_id          text,
+  signers             uuid[],
+  version_id          uuid   default null,
+  sign_order          text   default 'parallel',
+  approval_request_id uuid   default null,
+  message             text   default null,
+  meaning             text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_version uuid := create_signature_request.version_id;
@@ -287,18 +390,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'contentHash', v_row."content_hash", 'signers', to_jsonb(v_row."signers"), 'order', v_row."sign_order", 'status', v_row."status", 'approvalRequestId', v_row."approval_request_id", 'message', v_row."message", 'meaning', v_row."meaning", 'requiredProofs', to_jsonb(v_row."verification"), 'verifyBy', v_row."verify_until", 'requestedBy', v_row."requested_by", 'createdAt', v_row."created_at", 'completedAt', v_row."completed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text,
+    text)
+  to authenticated, service_role;
 
 -- Recomputes the signed version's hash from its content and each signature's
 -- hash, and reports whether the record has a newer version since.
-create or replace function "better_supabase"."signature_verification"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."signature_verification" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_req_hash text;
@@ -333,15 +448,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."signature_verification"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."signature_verification"(uuid)
+  from public, anon, authenticated;
 
 -- @bsb-human-only
-create or replace function "better_supabase"."sign_signature"(request_id uuid, method text, typed_name text default null, image_attachment_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sign_signature" (
+  request_id          uuid,
+  method              text,
+  typed_name          text default null,
+  image_attachment_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -535,19 +658,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
-revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sign_signature"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."sign_signature"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
 -- over the signature's hash, once: the signer or the service role, and only
 -- while the signature has none.
 -- @bsb-human-only
-create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."seal_signature" (
+  signature_id    uuid,
+  seal            text default null,
+  timestamp_token text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."signatures"%rowtype;
@@ -575,17 +708,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."seal_signature"(uuid, text, text)
+  to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 -- @bsb-human-only
-create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decline_signature_request" (
+  request_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
   v_req "better_supabase"."signature_requests"%rowtype;
@@ -696,17 +836,25 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."decline_signature_request"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."decline_signature_request"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decline_signature_request"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decline_signature_request"(uuid, text)
+  to authenticated, service_role;
 
 -- The requester, or a holder of the manage permission, withdraws a request that
 -- waits for a signature or for a proof of consent.
-create or replace function "better_supabase"."cancel_signature_request"(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_signature_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
 begin
@@ -813,16 +961,22 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_signature_request"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_signature_request"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."cancel_signature_request"(uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."cancel_signature_request"(uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_signature_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_items jsonb;
@@ -910,20 +1064,33 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_signature_request"(uuid)
+  to authenticated, service_role;
 
 -- A record's requests, or with mine the requests the caller is asked to sign,
 -- newest first. before and before_id (the last request's createdAt and id)
 -- page back.
 
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_signature_requests" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  mine         boolean     default false,
+  page_size    integer     default 50,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -1017,21 +1184,34 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer,
+    timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer,
+    timestamptz, uuid)
+  to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
 -- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
-create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_signature_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_signature_requests.filters, '{}'::jsonb);
@@ -1906,18 +2086,26 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_signature_requests"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_signature_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Whether every signer gave every proof the request asks for. A request
 -- that asks for none is met.
-create or replace function "better_supabase"."signature_proofs_met"(request_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."signature_proofs_met" (
+  request_id uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select not exists (
     select 1
     from "better_supabase"."signature_requests" x
@@ -1931,18 +2119,23 @@ as $$
       )
   );
 $$;
-revoke execute on function "better_supabase"."signature_proofs_met"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."signature_proofs_met"(uuid)
+  from public, anon, authenticated;
 
 -- Completes a request that waits for proofs once they are all in and its wait
 -- has not ended, records signature_request.verified and signature_request.completed,
 -- and moves the deal the request is about to won. Only functions of this
 -- schema call it.
-create or replace function "better_supabase"."complete_signature_request"(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_signature_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_deal uuid;
@@ -1988,19 +2181,26 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."complete_signature_request"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."complete_signature_request"(uuid)
+  from public, anon, authenticated;
 
 -- Asks every signer of a pending request that has no signature yet for proofs
 -- of consent: kinds is a list of code (a one-time code by email or SMS), idin
 -- (an iDIN result the app's port recorded) and voicelog (a recording). After
 -- the last signature the request is awaiting_verification for ttl_seconds,
 -- then it expires. The requester, a manager or the service role may ask.
-create or replace function "better_supabase"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."require_signature_verification" (
+  request_id  uuid,
+  kinds       text[],
+  ttl_seconds integer default 86400
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
 begin
@@ -2103,18 +2303,32 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requiredProofs', to_jsonb(v_req."verification"), 'verifyBy', v_req."verify_until", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at");
 end;
 $$;
-revoke execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) from public, anon;
-grant execute on function "better_supabase"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."require_signature_verification"(uuid, text[], integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."require_signature_verification"(uuid, text[], integer)
+  to authenticated, service_role;
 
 -- Stores a one-time code the app generated and sent to the signer by email
 -- or SMS: code_hash is signature_code_hash(request, code), never the code.
 -- An earlier open code of the signer is superseded. The service role only.
-create or replace function "better_supabase"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_signature_code" (
+  request_id   uuid,
+  signer       uuid,
+  channel      text,
+  destination  text,
+  code_hash    text,
+  ttl_seconds  integer default 600,
+  max_attempts integer default 5
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_row "better_supabase"."signature_proofs"%rowtype;
@@ -2152,19 +2366,33 @@ begin
   return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer)
+  to service_role;
 
 -- The hash issue_signature_code stores: SHA-256 (hex) of the request id, a
 -- colon and the code. The salt makes one code's hash useless for another
 -- request.
-create or replace function "better_supabase"."signature_code_hash"(request_id uuid, code text)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
-revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) from public, anon, authenticated;
+create or replace function "better_supabase"."signature_code_hash" (
+  request_id uuid,
+  code       text
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$ select encode(sha256(convert_to(signature_code_hash.request_id::text || ':' || signature_code_hash.code, 'UTF8')), 'hex') $$;
+
+revoke execute
+  on function "better_supabase"."signature_code_hash"(uuid, text)
+  from public, anon, authenticated;
 
 -- A signer enters the code they were sent. A wrong code counts an attempt and
 -- the code fails at max_attempts; an expired code is closed. Returns verified,
@@ -2172,12 +2400,15 @@ revoke execute on function "better_supabase"."signature_code_hash"(uuid, text) f
 -- A wrong or expired code returns false instead of raising, so the count
 -- stays.
 -- @bsb-human-only
-create or replace function "better_supabase"."verify_signature_code"(request_id uuid, code text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_signature_code" (
+  request_id uuid,
+  code       text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
   v_req "better_supabase"."signature_requests"%rowtype;
@@ -2303,19 +2534,27 @@ begin
     'requestStatus', coalesce(v_done ->> 'status', v_req."status"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."verify_signature_code"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."verify_signature_code"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."verify_signature_code"(uuid, text)
+  to authenticated, service_role;
 
 -- Stores the outcome of an iDIN authentication the app's port ran for the
 -- signer: result is the port's answer (status success or failed, the
 -- transaction id and what the bank confirmed), kept as given. A success is a
 -- verified proof. The service role only.
-create or replace function "better_supabase"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_signature_idin" (
+  request_id uuid,
+  signer     uuid,
+  result     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_row "better_supabase"."signature_proofs"%rowtype;
@@ -2346,18 +2585,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
 end;
 $$;
-revoke execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."record_signature_idin"(uuid, uuid, jsonb)
+  to service_role;
 
 -- Attaches the recording of a spoken consent: path is the storage path of the
 -- file, never a URL. The signer or the service role may attach it, and it
 -- counts as the voicelog proof.
-create or replace function "better_supabase"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."attach_signature_voicelog" (
+  request_id uuid,
+  path       text,
+  signer     uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_me uuid := coalesce(attach_signature_voicelog.signer, auth.uid());
   v_req "better_supabase"."signature_requests"%rowtype;
@@ -2464,18 +2713,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'kind', v_row."kind", 'status', v_row."status", 'channel', v_row."channel", 'expiresAt', v_row."expires_at", 'attempts', v_row."attempts", 'maxAttempts', v_row."max_attempts", 'result', v_row."result", 'path', v_row."path", 'ip', v_row."ip", 'verifiedAt', v_row."verified_at", 'createdAt', v_row."created_at") || jsonb_build_object('requestStatus', coalesce(v_done ->> 'status', v_req."status"));
 end;
 $$;
-revoke execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
-grant execute on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."attach_signature_voicelog"(uuid, text, uuid)
+  to authenticated, service_role;
 
 -- Closes the requests that waited for proofs past their deadline, and their
 -- open proofs, and records signature_request.expired for each. Returns how many
 -- expired. The service role only, for a scheduled job.
 create or replace function "better_supabase"."expire_signature_requests"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
   v_count integer := 0;
@@ -2509,18 +2764,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_signature_requests"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_signature_requests"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_signature_requests"() to service_role;
 
 -- The proofs of a request, oldest first, for the signers and the readers who
 -- can see the request. Hashes are never returned.
-create or replace function "better_supabase"."list_signature_proofs"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_signature_proofs" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."signature_requests"%rowtype;
 begin
@@ -2602,59 +2863,104 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', q."id", 'requestId', q."request_id", 'signer', q."signer", 'kind', q."kind", 'status', q."status", 'channel', q."channel", 'expiresAt', q."expires_at", 'attempts', q."attempts", 'maxAttempts', q."max_attempts", 'result', q."result", 'path', q."path", 'ip', q."ip", 'verifiedAt', q."verified_at", 'createdAt', q."created_at") order by q."created_at") from "better_supabase"."signature_proofs" q where q."request_id" = v_req."id"), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_signature_proofs"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_signature_proofs"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_signature_proofs"(uuid)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."signature_requests" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."signature_requests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or (select auth.uid()) = any ("signers"))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or
+      (select auth.uid()) = any ("signers"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."signature_requests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_requests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."signature_requests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."signature_requests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."signature_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_requests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."signatures" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."signatures"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or
+      "signer" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."signatures" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."signatures"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."signatures"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."signatures"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."signature_proofs"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or "signer" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('signatures.read'))) or
+      "signer" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."signature_proofs"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."signature_proofs"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
@@ -2662,147 +2968,279 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.signature_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"signature_request","event_prefix":"signature_request"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.signature_requests deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"signature_request","event_prefix":"signature_request"}');
 
 -- blocks.signatures.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_signature_request"(tenant uuid, subject_type text, subject_id text, signers uuid[], version_id uuid default null, sign_order text default 'parallel', approval_request_id uuid default null, message text default null, meaning text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_signature_request"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) from public, anon;
-grant execute on function "api"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."create_signature_request" (
+  tenant              uuid,
+  subject_type        text,
+  subject_id          text,
+  signers             uuid[],
+  version_id          uuid   default null,
+  sign_order          text   default 'parallel',
+  approval_request_id uuid   default null,
+  message             text   default null,
+  meaning             text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_signature_request"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."sign_signature"(request_id uuid, method text, typed_name text default null, image_attachment_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."sign_signature"($1, $2, $3, $4) $$;
+revoke execute
+  on function
+    "api"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_signature_request"(uuid, text, text, uuid[], uuid, text, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."sign_signature" (
+  request_id          uuid,
+  method              text,
+  typed_name          text default null,
+  image_attachment_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."sign_signature"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."sign_signature"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."seal_signature"($1, $2, $3) $$;
+grant execute
+  on function "api"."sign_signature"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."seal_signature" (
+  signature_id    uuid,
+  seal            text default null,
+  timestamp_token text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."seal_signature"($1, $2, $3) $$;
+
 revoke execute on function "api"."seal_signature"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."decline_signature_request"(request_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."decline_signature_request"($1, $2) $$;
-revoke execute on function "api"."decline_signature_request"(uuid, text) from public, anon;
-grant execute on function "api"."decline_signature_request"(uuid, text) to authenticated, service_role;
+create or replace function "api"."decline_signature_request" (
+  request_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decline_signature_request"($1, $2) $$;
 
-create or replace function "api"."cancel_signature_request"(request_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_signature_request"($1) $$;
+revoke execute on function "api"."decline_signature_request"(uuid, text) from public, anon;
+
+grant execute
+  on function "api"."decline_signature_request"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."cancel_signature_request" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_signature_request"($1) $$;
+
 revoke execute on function "api"."cancel_signature_request"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_signature_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_signature_request"(request_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_signature_request"($1) $$;
+create or replace function "api"."get_signature_request" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_signature_request"($1) $$;
+
 revoke execute on function "api"."get_signature_request"(uuid) from public, anon;
+
 grant execute on function "api"."get_signature_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_signature_requests"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
-grant execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
+create or replace function "api"."list_signature_requests" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  status       text        default null,
+  mine         boolean     default false,
+  page_size    integer     default 50,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_signature_requests"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_signature_requests"($1, $2) $$;
+revoke execute
+  on function
+    "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."page_signature_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_signature_requests"($1, $2) $$;
+
 revoke execute on function "api"."page_signature_requests"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."require_signature_verification"(request_id uuid, kinds text[], ttl_seconds integer default 86400)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."require_signature_verification"($1, $2, $3) $$;
-revoke execute on function "api"."require_signature_verification"(uuid, text[], integer) from public, anon;
-grant execute on function "api"."require_signature_verification"(uuid, text[], integer) to authenticated, service_role;
+grant execute
+  on function "api"."page_signature_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
-create or replace function "api"."issue_signature_code"(request_id uuid, signer uuid, channel text, destination text, code_hash text, ttl_seconds integer default 600, max_attempts integer default 5)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."issue_signature_code"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) from public, anon, authenticated;
-grant execute on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer) to service_role;
+create or replace function "api"."require_signature_verification" (
+  request_id  uuid,
+  kinds       text[],
+  ttl_seconds integer default 86400
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."require_signature_verification"($1, $2, $3) $$;
 
-create or replace function "api"."verify_signature_code"(request_id uuid, code text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."verify_signature_code"($1, $2) $$;
+revoke execute
+  on function "api"."require_signature_verification"(uuid, text[], integer)
+  from public, anon;
+
+grant execute
+  on function "api"."require_signature_verification"(uuid, text[], integer)
+  to authenticated, service_role;
+
+create or replace function "api"."issue_signature_code" (
+  request_id   uuid,
+  signer       uuid,
+  channel      text,
+  destination  text,
+  code_hash    text,
+  ttl_seconds  integer default 600,
+  max_attempts integer default 5
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."issue_signature_code"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."issue_signature_code"(uuid, uuid, text, text, text, integer, integer)
+  to service_role;
+
+create or replace function "api"."verify_signature_code" (
+  request_id uuid,
+  code       text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."verify_signature_code"($1, $2) $$;
+
 revoke execute on function "api"."verify_signature_code"(uuid, text) from public, anon;
+
 grant execute on function "api"."verify_signature_code"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."record_signature_idin"(request_id uuid, signer uuid, result jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_signature_idin"($1, $2, $3) $$;
-revoke execute on function "api"."record_signature_idin"(uuid, uuid, jsonb) from public, anon, authenticated;
+create or replace function "api"."record_signature_idin" (
+  request_id uuid,
+  signer     uuid,
+  result     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_signature_idin"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."record_signature_idin"(uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."record_signature_idin"(uuid, uuid, jsonb) to service_role;
 
-create or replace function "api"."attach_signature_voicelog"(request_id uuid, path text, signer uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."attach_signature_voicelog"($1, $2, $3) $$;
+create or replace function "api"."attach_signature_voicelog" (
+  request_id uuid,
+  path       text,
+  signer     uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."attach_signature_voicelog"($1, $2, $3) $$;
+
 revoke execute on function "api"."attach_signature_voicelog"(uuid, text, uuid) from public, anon;
-grant execute on function "api"."attach_signature_voicelog"(uuid, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."attach_signature_voicelog"(uuid, text, uuid)
+  to authenticated, service_role;
 
 create or replace function "api"."expire_signature_requests"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_signature_requests"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_signature_requests"() $$;
+
 revoke execute on function "api"."expire_signature_requests"() from public, anon, authenticated;
+
 grant execute on function "api"."expire_signature_requests"() to service_role;
 
-create or replace function "api"."list_signature_proofs"(request_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_signature_proofs"($1) $$;
+create or replace function "api"."list_signature_proofs" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_signature_proofs"($1) $$;
+
 revoke execute on function "api"."list_signature_proofs"(uuid) from public, anon;
+
 grant execute on function "api"."list_signature_proofs"(uuid) to authenticated, service_role;

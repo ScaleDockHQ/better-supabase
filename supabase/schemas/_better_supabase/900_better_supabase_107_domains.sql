@@ -1,6 +1,6 @@
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
--- @bsb-hash sha256:7f1f067c690decd3da1b975d0f3bef4ac6e5affe5d7870b197a0f36cd94e5fe6
+-- @bsb-hash sha256:bc684da360430fc2a55efe783c9a01f07f2b7122e853f8f834109db7d26ce2c4
 -- Hostnames an organization serves its app on: custom domains verified by a DNS TXT record, subdomains of the platform domain, one primary per organization, and resolve_hostname() for the proxy.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,33 +10,51 @@
 -- blocks.domains.options.platformDomain (unset), verified when added. One organization holds
 -- each verified hostname, and each organization has at most one primary.
 create table "better_supabase"."hostnames" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "hostname" text not null constraint bsb_hostnames_hostname_check check (length("hostname") <= 253 and "hostname" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$' and "hostname" !~ '(^|[.])(?!xn)[a-z0-9]{2}--'),
-  "kind" text not null default 'custom' constraint bsb_hostnames_kind_check check ("kind" in ('custom', 'subdomain')),
-  "verification_token" text not null default encode(extensions.gen_random_bytes(32), 'hex'),
-  "verified_at" timestamptz,
-  "is_primary" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "hostname"           text        not null constraint bsb_hostnames_hostname_check
+    check
+    (length("hostname") <= 253 and "hostname" ~
+    '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$' and
+    "hostname" !~ '(^|[.])(?!xn)[a-z0-9]{2}--'),
+  "kind"               text        not null default 'custom' constraint bsb_hostnames_kind_check
+    check ("kind" in ('custom', 'subdomain')),
+  "verification_token" text        not null default encode(extensions.gen_random_bytes(32), 'hex'),
+  "verified_at"        timestamptz,
+  "is_primary"         boolean     not null default false,
+  "created_by"         uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"         timestamptz not null default now(),
   unique ("tenant_id", "hostname"),
   constraint bsb_hostnames_check check (not "is_primary" or "verified_at" is not null)
 );
-create unique index "hostnames_verified_idx" on "better_supabase"."hostnames" ("hostname") where "verified_at" is not null;
-create unique index "hostnames_primary_idx" on "better_supabase"."hostnames" ("tenant_id") where "is_primary";
-create index "hostnames_created_by_idx" on "better_supabase"."hostnames" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."hostnames" enable row level security;
+
+create unique index "hostnames_verified_idx" on "better_supabase"."hostnames" ("hostname")
+  where "verified_at" is not null;
+
+create unique index "hostnames_primary_idx" on "better_supabase"."hostnames" ("tenant_id")
+  where "is_primary";
+
+create index "hostnames_created_by_idx" on "better_supabase"."hostnames" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."hostnames"
+  enable row level security;
+
 revoke all on "better_supabase"."hostnames" from public, anon, authenticated;
+
 grant all on "better_supabase"."hostnames" to service_role;
 
 -- Adds a hostname (needs the manage permission). A custom domain comes back
 -- with the TXT record to publish; adding it again returns the same row.
-create or replace function "better_supabase"."create_hostname"(tenant uuid, hostname text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_hostname" (
+  tenant   uuid,
+  hostname text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."hostnames";
@@ -98,13 +116,16 @@ $$;
 -- role). filters is { kind, verified, sort, direction, facet, count, limit,
 -- after, paged, total, totalCap } (ADR 0749); verified takes true or
 -- false.
-create or replace function "better_supabase"."list_hostnames"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_hostnames" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_hostnames.filters, '{}'::jsonb);
@@ -304,13 +325,15 @@ end;
 $$;
 
 -- One hostname with its record, for the service role or a manager; null otherwise.
-create or replace function "better_supabase"."hostname_by_id"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hostname_by_id" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."hostnames";
 begin
@@ -324,12 +347,15 @@ $$;
 
 -- Marks a hostname verified once the app has found its TXT record (service
 -- role only). `actor`, when set, must hold the manage permission.
-create or replace function "better_supabase"."verify_hostname"(id uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_hostname" (
+  id    uuid,
+  actor uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."hostnames";
 begin
@@ -364,12 +390,14 @@ $$;
 
 -- Makes a verified hostname the organization's primary, the one other
 -- hostnames redirect to.
-create or replace function "better_supabase"."set_primary_hostname"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_primary_hostname" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."hostnames";
 begin
@@ -404,12 +432,14 @@ end;
 $$;
 
 -- Removes a hostname; false when there is none the caller manages.
-create or replace function "better_supabase"."delete_hostname"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_hostname" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."hostnames";
 begin
@@ -439,13 +469,15 @@ $$;
 -- The organization a request's hostname belongs to, for the proxy: null
 -- unless the hostname is verified. Open to anon, since the proxy runs before
 -- sign-in; it returns nothing a DNS lookup doesn't already show.
-create or replace function "better_supabase"."resolve_hostname"(hostname text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."resolve_hostname" (
+  hostname text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', x."tenant_id",
     'hostname', x."hostname",
@@ -461,86 +493,141 @@ as $$
 $$;
 
 revoke execute on function "better_supabase"."create_hostname"(uuid, text) from public, anon;
+
 revoke execute on function "better_supabase"."list_hostnames"(uuid, jsonb) from public, anon;
+
 revoke execute on function "better_supabase"."hostname_by_id"(uuid) from public, anon;
-revoke execute on function "better_supabase"."verify_hostname"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."verify_hostname"(uuid, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."set_primary_hostname"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."delete_hostname"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."resolve_hostname"(text) from public;
-grant execute on function "better_supabase"."create_hostname"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."list_hostnames"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_hostname"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_hostnames"(uuid, jsonb)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."hostname_by_id"(uuid) to authenticated, service_role;
+
 grant execute on function "better_supabase"."verify_hostname"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."set_primary_hostname"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_primary_hostname"(uuid)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."resolve_hostname"(text)
+  to anon, authenticated, service_role;
 
 -- blocks.domains.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_hostname"(tenant uuid, hostname text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_hostname"($1, $2) $$;
+create or replace function "api"."create_hostname" (
+  tenant   uuid,
+  hostname text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_hostname"($1, $2) $$;
+
 revoke execute on function "api"."create_hostname"(uuid, text) from public, anon;
+
 grant execute on function "api"."create_hostname"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_hostnames"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_hostnames"($1, $2) $$;
+create or replace function "api"."list_hostnames" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_hostnames"($1, $2) $$;
+
 revoke execute on function "api"."list_hostnames"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_hostnames"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."hostname_by_id"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hostname_by_id"($1) $$;
+create or replace function "api"."hostname_by_id" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hostname_by_id"($1) $$;
+
 revoke execute on function "api"."hostname_by_id"(uuid) from public, anon;
+
 grant execute on function "api"."hostname_by_id"(uuid) to authenticated, service_role;
 
-create or replace function "api"."verify_hostname"(id uuid, actor uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."verify_hostname"($1, $2) $$;
+create or replace function "api"."verify_hostname" (
+  id    uuid,
+  actor uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."verify_hostname"($1, $2) $$;
+
 revoke execute on function "api"."verify_hostname"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."verify_hostname"(uuid, uuid) to service_role;
 
-create or replace function "api"."set_primary_hostname"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_primary_hostname"($1) $$;
+create or replace function "api"."set_primary_hostname" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_primary_hostname"($1) $$;
+
 revoke execute on function "api"."set_primary_hostname"(uuid) from public, anon;
+
 grant execute on function "api"."set_primary_hostname"(uuid) to authenticated, service_role;
 
-create or replace function "api"."delete_hostname"(id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_hostname"($1) $$;
+create or replace function "api"."delete_hostname" (
+  id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_hostname"($1) $$;
+
 revoke execute on function "api"."delete_hostname"(uuid) from public, anon;
+
 grant execute on function "api"."delete_hostname"(uuid) to authenticated, service_role;
 
-create or replace function "api"."resolve_hostname"(hostname text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."resolve_hostname"($1) $$;
+create or replace function "api"."resolve_hostname" (
+  hostname text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."resolve_hostname"($1) $$;
+
 revoke execute on function "api"."resolve_hostname"(text) from public;
+
 grant execute on function "api"."resolve_hostname"(text) to anon, authenticated, service_role;

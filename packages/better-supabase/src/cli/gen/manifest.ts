@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 
-import type { Removal } from "../core/files.ts";
+import type { PlannedFile, Removal } from "../core/files.ts";
 
 import { blockFileState } from "../../sql/index.ts";
 import { byCodePoint } from "../compare.ts";
@@ -87,6 +87,12 @@ export interface LeftoverOptions {
    * scans only the isolated output tree.
    */
   readonly isolated?: boolean;
+  /**
+   * Whether to walk output directories on clean checkouts for unmanaged
+   * generated leftovers. Defaults to `true`; pass `false` for tasks that only
+   * remove previously manifest-tracked entries.
+   */
+  readonly scan?: boolean;
 }
 
 export const manifestPath = (root: string, path: string): string =>
@@ -220,6 +226,11 @@ function keepUnsafeRemoval(
   };
 }
 
+/** Whether a manifest entry path is a generated `read-sets` SQL block module. */
+const isReadSetsSqlModulePath = (path: string): boolean =>
+  /(?:^|\/)900_better_supabase_014_read_sets\.sql$/u.test(path) ||
+  /(?:^|\/)read-sets\/[^/]+\.sql$/u.test(path);
+
 function parseManifest(parsed: unknown): GenManifest | undefined {
   if (typeof parsed !== "object" || parsed === null || !("version" in parsed)) {
     return undefined;
@@ -248,7 +259,21 @@ function parseManifest(parsed: unknown): GenManifest | undefined {
       }
     }
 
-    return { version: MANIFEST_VERSION, entries };
+    const hasSqlEntries = entries.some((entry) => entry.task === "sql");
+
+    // Older releases recorded the `read-sets` SQL block file under `types` even
+    // when blocks (`sql`) owned it; normalize it to `sql` when `sql` entries
+    // exist so `upgrade` and `gen` share one owner without stealing standalone
+    // `types`-only read-sets.
+    const normalized = hasSqlEntries
+      ? entries.map((entry) =>
+          entry.task === "types" && isReadSetsSqlModulePath(entry.path)
+            ? { ...entry, task: "sql" }
+            : entry,
+        )
+      : entries;
+
+    return { version: MANIFEST_VERSION, entries: normalized };
   }
 
   if (
@@ -375,14 +400,20 @@ async function scanGeneratedLeftovers(
   scanRoots: readonly string[],
   excludeDirs: readonly string[],
   selectedTasks: ReadonlySet<string> | undefined,
+  unselectedPaths: ReadonlySet<string>,
 ): Promise<readonly string[]> {
+  const resolvedRoot = resolve(root);
   const rootsToWalk = new Set<string>(scanRoots.map((dir) => resolve(dir)));
 
   for (const path of current) {
     const abs = resolve(root, path);
 
     if (isInsideAny(abs, allowedRoots)) {
-      rootsToWalk.add(resolve(root, posix.dirname(path)));
+      const parent = resolve(root, posix.dirname(path));
+
+      if (parent !== resolvedRoot) {
+        rootsToWalk.add(parent);
+      }
     }
   }
 
@@ -404,7 +435,11 @@ async function scanGeneratedLeftovers(
 
       const rel = manifestPath(root, absPath);
 
-      if (current.has(rel) || isMigrationFile(rel)) {
+      if (
+        current.has(rel) ||
+        unselectedPaths.has(rel) ||
+        isMigrationFile(rel)
+      ) {
         return [];
       }
 
@@ -455,6 +490,8 @@ export async function leftoverRemovals(
       : await getManifest(root);
 
   const byPath = new Map<string, string | undefined>();
+  const ownerByPath = new Map<string, string>();
+  const unselectedPaths = new Set<string>();
   const manifestScanDirs: string[] = [];
 
   for (const entry of manifest.entries) {
@@ -462,6 +499,7 @@ export async function leftoverRemovals(
       options.selectedTasks !== undefined &&
       !options.selectedTasks.has(entry.task)
     ) {
+      unselectedPaths.add(entry.path);
       continue;
     }
 
@@ -475,23 +513,32 @@ export async function leftoverRemovals(
       continue;
     }
 
-    manifestScanDirs.push(resolve(root, posix.dirname(entry.path)));
+    const parent = resolve(root, posix.dirname(entry.path));
+
+    if (parent !== resolve(root)) {
+      manifestScanDirs.push(parent);
+    }
 
     if (existsSync(abs)) {
       byPath.set(entry.path, entry.hash);
+      ownerByPath.set(entry.path, entry.task);
     }
   }
 
   const excludeDirs = (options.excludeDirs ?? []).map((dir) => resolve(dir));
 
-  const scanned = await scanGeneratedLeftovers(
-    root,
-    current,
-    allowedRoots,
-    [...(options.scanRoots ?? []), ...manifestScanDirs],
-    excludeDirs,
-    options.selectedTasks,
-  );
+  const scanned =
+    options.scan === false
+      ? []
+      : await scanGeneratedLeftovers(
+          root,
+          current,
+          allowedRoots,
+          [...(options.scanRoots ?? []), ...manifestScanDirs],
+          excludeDirs,
+          options.selectedTasks,
+          unselectedPaths,
+        );
 
   for (const rel of scanned) {
     if (!byPath.has(rel)) {
@@ -501,10 +548,15 @@ export async function leftoverRemovals(
 
   return [...byPath.entries()]
     .toSorted(([a], [b]) => byCodePoint(a, b))
-    .map(([path, expectedHash]) => ({
-      path,
-      keep: keepUnsafeRemoval(path, expectedHash),
-    }));
+    .map(([path, expectedHash]) => {
+      const owner = ownerByPath.get(path);
+
+      return {
+        path,
+        keep: keepUnsafeRemoval(path, expectedHash),
+        ...(owner === undefined ? {} : { owner }),
+      };
+    });
 }
 
 /**
@@ -540,10 +592,30 @@ export async function leftoverFiles(
 }
 
 /**
+ * Path-to-task map for manifest entries owned by tasks outside `selectedTasks`,
+ * passed to `FilePlan.owners` so preflight catches cross-task overwrites.
+ */
+export async function unselectedOwners(
+  root: string,
+  selectedTasks: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, string>> {
+  const previous = await getManifest(root);
+  const owners = new Map<string, string>();
+
+  for (const entry of previous.entries) {
+    if (!selectedTasks.has(entry.task)) {
+      owners.set(entry.path, entry.task);
+    }
+  }
+
+  return owners;
+}
+
+/**
  * Renders the portable v2 manifest JSON, merging with previous unselected
  * owners when `selectedTasks` is given.
  */
-export async function renderManifest(
+async function renderManifest(
   root: string,
   files: readonly ManifestEntry[] | readonly string[],
   selectedTasks?: ReadonlySet<string>,
@@ -563,8 +635,29 @@ export async function renderManifest(
 }
 
 /**
+ * Builds the `PlannedFile` for `.better-supabase/gen-manifest.json` so the
+ * ownership manifest commits atomically inside the same `FilePlan` as every
+ * generated artifact and rolls back on write or removal failures.
+ */
+export async function buildManifestFile(
+  root: string,
+  files: readonly ManifestEntry[] | readonly string[],
+  selectedTasks?: ReadonlySet<string>,
+): Promise<PlannedFile> {
+  const contents = await renderManifest(root, files, selectedTasks);
+
+  return {
+    path: resolve(root, MANIFEST_FILE),
+    contents,
+    policy: "generated",
+    owner: "manifest",
+    internal: true,
+  };
+}
+
+/**
  * Writes the portable v2 manifest outside local caches, merging with previous
- * unselected owners when `selectedTasks` is given.
+ * unselected owners when `selectedTasks` is given. Surfaces write errors.
  */
 export async function writeManifest(
   root: string,

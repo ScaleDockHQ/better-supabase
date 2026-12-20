@@ -60,9 +60,11 @@ export { incidentsBlock } from "./manifest.ts";
 export {
   incidentChangesSchema,
   incidentInputSchema,
+  incidentOutputSchema,
   postmortemInputSchema,
   statusComponentInputSchema,
   statusPageInputSchema,
+  type IncidentOutput,
 } from "./schemas.ts";
 
 export { incidentsEvents } from "./events.ts";

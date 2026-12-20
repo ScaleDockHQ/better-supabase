@@ -79,7 +79,7 @@ function collectDomainConstraints(
   domainRef: { readonly schema: string; readonly name: string },
   domains: ReadonlyMap<string, ExtrasDomain>,
   types: readonly TypeEntry[],
-): { notNull: boolean; bounds?: ResolvedColumnType["bounds"] } {
+): { known: boolean; notNull: boolean; bounds?: ResolvedColumnType["bounds"] } {
   const declared = types.find(
     (entry) =>
       entry.schema === domainRef.schema && entry.name === domainRef.name,
@@ -136,7 +136,11 @@ function collectDomainConstraints(
     }
   }
 
-  return { notNull, ...(hasBounds ? { bounds: collected } : {}) };
+  return {
+    known: entries.length > 0,
+    notNull,
+    ...(hasBounds ? { bounds: collected } : {}),
+  };
 }
 
 /**
@@ -182,7 +186,7 @@ export function resolveColumnType(
   const ownConstraints =
     column.domain && isColumnDomain
       ? collectDomainConstraints(column.name, column.domain, domains, types)
-      : { notNull: false };
+      : { known: false, notNull: false, bounds: undefined };
 
   const elementConstraints =
     column.domain && isElementDomain
@@ -201,7 +205,9 @@ export function resolveColumnType(
     array,
     notNull: ownConstraints.notNull,
     ...(ownConstraints.bounds ? { bounds: ownConstraints.bounds } : {}),
-    ...(elementConstraints?.notNull ? { elementNotNull: true } : {}),
+    ...(elementConstraints?.known
+      ? { elementNotNull: elementConstraints.notNull }
+      : {}),
     ...(elementConstraints?.bounds
       ? { elementBounds: elementConstraints.bounds }
       : {}),

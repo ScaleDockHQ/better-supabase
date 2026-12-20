@@ -282,7 +282,8 @@ export const world = createSupabaseWorld({ delivery: "vercel-queue" });
   no key, because Vercel drops a send whose key it saw in the last 24 hours.
   A delay over 23 hours is split into hops: each hop is
   delivered, sees the delay that remains, and sends the message on without
-  running the flow.
+  running the flow. The 23-hour hop cap stays in place until Vercel Queue
+  delay and message retention limits are verified together on a live deployment.
 - The flow route answers Vercel's callback. A non-2xx response retries after
   the backoff, clamped to 5 to 900 seconds. The 73rd delivery is
   acknowledged and the message is dead-lettered through `onDeadLetter`, as in

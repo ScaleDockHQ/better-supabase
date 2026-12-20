@@ -1,6 +1,6 @@
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:2b29b8b4036e37cd8424ccea5ec4691c4bf1c505a75f6be1e18eda67a7ce9a31
+-- @bsb-hash sha256:3572a64f2cad95d4fcca3567435d9ce65d371858e3854ff1a201b7ebd0c6ddb6
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,92 +11,160 @@
 -- similarity. Each belongs to a user, an agent, a chat, a project, the
 -- organization or a record.
 create table "better_supabase"."memories" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "owner_id" uuid references auth.users (id) on delete cascade,
-  "scope" text not null default 'user' constraint bsb_memories_scope_check check ("scope" in ('user', 'agent', 'chat', 'project', 'organization', 'record')),
-  "agent_id" uuid,
-  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "project_id" uuid references "better_supabase"."ai_projects" ("id") on delete cascade,
-  "kind" text not null constraint bsb_memories_kind_check check ("kind" in ('core', 'archival')),
-  "path" text constraint bsb_memories_path_check check ("path" ~ '^/memories(/[A-Za-z0-9._ -]+)*$' and "path" !~ '(^|/)[.]{1,2}(/|$)'),
-  "content" text not null constraint bsb_memories_content_check check (length("content") <= 100000),
-  "version" integer not null default 1,
-  "embedding" extensions.vector(1536),
-  "embedding_model" text,
+  "id"                uuid                    primary key default gen_random_uuid(),
+  "tenant_id"         uuid                    not null,
+  "owner_id"          uuid                    references auth.users (id) on delete cascade,
+  "scope"             text                    not null default 'user'
+    constraint bsb_memories_scope_check
+    check ("scope" in ('user', 'agent', 'chat', 'project', 'organization', 'record')),
+  "agent_id"          uuid,
+  "chat_id"           uuid                    references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "project_id"        uuid                    references "better_supabase"."ai_projects" ("id")
+    on delete cascade,
+  "kind"              text                    not null constraint bsb_memories_kind_check
+    check ("kind" in ('core', 'archival')),
+  "path"              text                    constraint bsb_memories_path_check
+    check ("path" ~ '^/memories(/[A-Za-z0-9._ -]+)*$' and "path" !~ '(^|/)[.]{1,2}(/|$)'),
+  "content"           text                    not null constraint bsb_memories_content_check
+    check (length("content") <= 100000),
+  "version"           integer                 not null default 1,
+  "embedding"         extensions.vector(1536),
+  "embedding_model"   text,
   "source_message_id" text,
-  "superseded_by" uuid references "better_supabase"."memories" ("id") on delete set null,
-  "subject_type" text,
-  "subject_id" text,
-  "category" text constraint bsb_memories_category_check check ("category" ~ '^[a-z0-9][a-z0-9_-]*$'),
-  "confidence" real constraint bsb_memories_confidence_check check ("confidence" >= 0 and "confidence" <= 1),
-  "expires_at" timestamptz,
-  "archived_at" timestamptz,
-  "use_count" integer not null default 0,
-  "last_used_at" timestamptz,
-  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
-  "created_by" uuid references auth.users (id) on delete set null,
-  "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "superseded_by"     uuid                    references "better_supabase"."memories" ("id")
+    on delete set null,
+  "subject_type"      text,
+  "subject_id"        text,
+  "category"          text                    constraint bsb_memories_category_check
+    check ("category" ~ '^[a-z0-9][a-z0-9_-]*$'),
+  "confidence"        real                    constraint bsb_memories_confidence_check
+    check ("confidence" >= 0 and "confidence" <= 1),
+  "expires_at"        timestamptz,
+  "archived_at"       timestamptz,
+  "use_count"         integer                 not null default 0,
+  "last_used_at"      timestamptz,
+  "origin"            text                    not null default 'user'
+    constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by"        uuid                    references auth.users (id) on delete set null,
+  "tsv"               tsvector                generated always as
+    (to_tsvector('simple'::regconfig, "content")) stored,
+  "created_at"        timestamptz             not null default now(),
+  "updated_at"        timestamptz             not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
-  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
-  constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
-  constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is
+    not null),
+  constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is
+    not null),
+  constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is
+    not null) and ("subject_id" is null) = ("subject_type" is null))
 );
-create unique index memories_path_idx on "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "path") nulls not distinct
+
+create unique index memories_path_idx
+  on "better_supabase"."memories"
+  ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type",
+  "subject_id", "path") nulls not distinct
   where "path" is not null and "superseded_by" is null and "archived_at" is null;
-create index memories_owner_idx on "better_supabase"."memories" ("owner_id", "tenant_id") where "owner_id" is not null;
+
+create index memories_owner_idx on "better_supabase"."memories" ("owner_id", "tenant_id")
+  where "owner_id" is not null;
+
 create index memories_tenant_idx on "better_supabase"."memories" ("tenant_id", "scope");
-create index memories_chat_idx on "better_supabase"."memories" ("chat_id") where "chat_id" is not null;
-create index memories_project_idx on "better_supabase"."memories" ("project_id") where "project_id" is not null;
-create index memories_subject_idx on "better_supabase"."memories" ("subject_type", "subject_id") where "subject_id" is not null;
-create index memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
-create index memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
-create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
-create index memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
-create index memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
+
+create index memories_chat_idx on "better_supabase"."memories" ("chat_id")
+  where "chat_id" is not null;
+
+create index memories_project_idx on "better_supabase"."memories" ("project_id")
+  where "project_id" is not null;
+
+create index memories_subject_idx on "better_supabase"."memories" ("subject_type", "subject_id")
+  where "subject_id" is not null;
+
+create index memories_deleted_idx on "better_supabase"."memories" ("archived_at")
+  where "archived_at" is not null;
+
+create index memories_expires_idx on "better_supabase"."memories" ("expires_at")
+  where "expires_at" is not null;
+
+create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by")
+  where "superseded_by" is not null;
+
+create index memories_created_by_idx on "better_supabase"."memories" ("created_by")
+  where "created_by" is not null;
+
+create index memories_embedding_idx on "better_supabase"."memories"
+  using hnsw ("embedding" extensions.vector_cosine_ops);
+
 create index memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
+
 create index memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
   where "embedding" is null and "superseded_by" is null and "archived_at" is null;
-alter table "better_supabase"."memories" enable row level security;
+
+alter table "better_supabase"."memories"
+  enable row level security;
+
 revoke all on "better_supabase"."memories" from public, anon, authenticated;
+
 grant select on "better_supabase"."memories" to authenticated;
+
 grant all on "better_supabase"."memories" to service_role;
+
 create policy bsb_memories_read on "better_supabase"."memories"
-  for select to authenticated
-  using ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
+  for select
+  to authenticated
+  using
+    ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('memory.read')))) or
+    ("owner_id" is null and "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null);
 
 -- One embedding per message, so an assistant can recall earlier chats.
 -- Temporary chats get none.
 create table "better_supabase"."memory_message_embeddings" (
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
-  "message_id" text not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "embedding" extensions.vector(1536) not null,
-  "embedding_model" text not null,
-  "created_at" timestamptz not null default now(),
+  "chat_id"         uuid                    not null references "better_supabase"."ai_chats" ("id")
+    on delete cascade,
+  "message_id"      text                    not null,
+  "user_id"         uuid                    not null references auth.users (id) on delete cascade,
+  "tenant_id"       uuid                    not null,
+  "embedding"       extensions.vector(1536) not null,
+  "embedding_model" text                    not null,
+  "created_at"      timestamptz             not null default now(),
   primary key ("chat_id", "message_id")
 );
-create index "memory_message_embeddings_user_idx" on "better_supabase"."memory_message_embeddings" ("user_id", "tenant_id");
-create index "memory_message_embeddings_embedding_idx" on "better_supabase"."memory_message_embeddings" using hnsw ("embedding" extensions.vector_cosine_ops);
-alter table "better_supabase"."memory_message_embeddings" enable row level security;
+
+create index "memory_message_embeddings_user_idx"
+  on "better_supabase"."memory_message_embeddings" ("user_id", "tenant_id");
+
+create index "memory_message_embeddings_embedding_idx"
+  on "better_supabase"."memory_message_embeddings"
+  using hnsw ("embedding" extensions.vector_cosine_ops);
+
+alter table "better_supabase"."memory_message_embeddings"
+  enable row level security;
+
 revoke all on "better_supabase"."memory_message_embeddings" from public, anon, authenticated;
+
 grant select on "better_supabase"."memory_message_embeddings" to authenticated;
+
 grant all on "better_supabase"."memory_message_embeddings" to service_role;
+
 create policy bsb_memory_message_embeddings_read on "better_supabase"."memory_message_embeddings"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
 
 -- A core memory file, or the files under a directory, or null.
-create or replace function "better_supabase"."memory_view"(tenant uuid, path text default '/memories', ns jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_view" (
+  tenant uuid,
+  path   text  default '/memories',
+  ns     jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -147,19 +215,30 @@ begin
   return jsonb_build_object('type', 'directory', 'path', memory_view.path, 'entries', coalesce(v_entries, '[]'));
 end;
 $$;
+
 revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."memory_view"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
 -- file must not exist yet; another number must match its version. origin
 -- says who wrote the content (user, agent, import or system).
 
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_create" (
+  tenant           uuid,
+  path             text,
+  content          text,
+  ns               jsonb   default '{}',
+  expected_version integer default null,
+  origin           text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -230,18 +309,31 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text)
+  to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
 
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_str_replace" (
+  tenant   uuid,
+  path     text,
+  old_text text,
+  new_text text,
+  ns       jsonb default '{}',
+  origin   text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -315,17 +407,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text)
+  to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
 
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_insert" (
+  tenant      uuid,
+  path        text,
+  insert_line integer,
+  insert_text text,
+  ns          jsonb   default '{}',
+  origin      text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -394,17 +499,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text)
+  to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
-create or replace function "better_supabase"."memory_delete"(tenant uuid, path text, ns jsonb default '{}')
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_delete" (
+  tenant uuid,
+  path   text,
+  ns     jsonb default '{}'
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -452,16 +567,25 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."memory_delete"(uuid, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_delete"(uuid, text, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."memory_delete"(uuid, text, jsonb)
+  to authenticated, service_role;
 
 -- Moves a file or a directory. Fails when the target already exists.
-create or replace function "better_supabase"."memory_rename"(tenant uuid, old_path text, new_path text, ns jsonb default '{}')
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_rename" (
+  tenant   uuid,
+  old_path text,
+  new_path text,
+  ns       jsonb default '{}'
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -528,17 +652,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_rename"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_rename"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."memory_rename"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."memory_rename"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- The memories of a namespace, core files by path or archival facts newest first.
-create or replace function "better_supabase"."memory_list"(tenant uuid, ns jsonb default '{}', kind text default 'core', max_rows integer default 200)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_list" (
+  tenant   uuid,
+  ns       jsonb   default '{}',
+  kind     text    default 'core',
+  max_rows integer default 200
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -580,8 +715,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_list"(uuid, jsonb, text, integer) from public, anon;
-grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."memory_list"(uuid, jsonb, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."memory_list"(uuid, jsonb, text, integer)
+  to authenticated, service_role;
 
 -- The memories of one namespace as a keyset page (ADR 1077), archival facts
 -- newest first. ns names the namespace as memory_list does. filters is { kind
@@ -589,13 +730,17 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
 -- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
-create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_memories" (
+  tenant  uuid,
+  ns      jsonb default '{}',
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_scope text;
@@ -973,21 +1118,29 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_memories"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_memories"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_memories"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- One memory the caller can read by id, or null.
-create or replace function "better_supabase"."get_memory"(memory_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_memory" (
+  memory_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
+
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_memory"(uuid) to authenticated, service_role;
 
 -- Saves an archival fact, with its embedding when the caller has one, a
@@ -995,23 +1148,23 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 -- it expires. An embedding needs the model that made it; origin says who
 -- wrote the fact.
 
-create or replace function "better_supabase"."memory_save"(
-  tenant uuid,
-  content text,
-  ns jsonb default '{}',
-  embedding extensions.vector default null,
-  model text default null,
-  source_message_id text default null,
-  category text default null,
-  confidence real default null,
-  expires_at timestamptz default null,
-  origin text default null
+create or replace function "better_supabase"."memory_save" (
+  tenant            uuid,
+  content           text,
+  ns                jsonb             default '{}',
+  embedding         extensions.vector default null,
+  model             text              default null,
+  source_message_id text              default null,
+  category          text              default null,
+  confidence        real              default null,
+  expires_at        timestamptz       default null,
+  origin            text              default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -1076,8 +1229,18 @@ begin
   return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real,
+    timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real,
+    timestamptz, text)
+  to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
 -- and full-text search, weighed by confidence, each with its rank. A query
@@ -1089,21 +1252,21 @@ grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ext
 -- hnsw.iterative_scan, which it puts back before returning so the rest of
 -- the caller's transaction keeps its own setting.
 
-create or replace function "better_supabase"."memory_search"(
-  tenant uuid,
+create or replace function "better_supabase"."memory_search" (
+  tenant          uuid,
   query_embedding extensions.vector default null,
-  query_text text default null,
-  ns jsonb default '{}',
-  k integer default 8,
-  model text default null,
-  origins text[] default null
+  query_text      text              default null,
+  ns              jsonb             default '{}',
+  k               integer           default 8,
+  model           text              default null,
+  origins         text[]            default null
 )
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_agent uuid;
@@ -1198,19 +1361,30 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[])
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[])
+  to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
 -- successor; otherwise the memory is deleted and stays restorable until
 -- purge_memories removes it.
-create or replace function "better_supabase"."memory_forget"(memory_id uuid, superseded_by uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_forget" (
+  memory_id     uuid,
+  superseded_by uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."memories"%rowtype;
 begin
@@ -1229,17 +1403,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."memory_forget"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."memory_forget"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."memory_forget"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Restores a deleted memory, with the same rights as memory_forget. Fails
 -- when a live file already has its path.
-create or replace function "better_supabase"."memory_restore"(memory_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_restore" (
+  memory_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."memories"%rowtype;
 begin
@@ -1256,20 +1436,25 @@ exception when unique_violation then
   raise exception '% already exists', v_row."path" using errcode = '23505', hint = 'MEMORY_EXISTS';
 end;
 $$;
-revoke execute on function "better_supabase"."memory_restore"(uuid) from public, anon;
-grant execute on function "better_supabase"."memory_restore"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."memory_restore"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."memory_restore"(uuid) to authenticated, service_role;
 
 -- Removes memories deleted more than retention_days ago and expired ones, up to
 -- batch rows, in every tenant or only in tenant, and returns how many it
 -- removed.
 
-create or replace function "better_supabase"."purge_memories"(retention_days integer default 30, batch integer default 1000, tenant uuid default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_memories" (
+  retention_days integer default 30,
+  batch          integer default 1000,
+  tenant         uuid    default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -1284,35 +1469,53 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_memories"(integer, integer, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_memories"(integer, integer, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_memories"(integer, integer, uuid) to service_role;
 
 -- content_hash is the md5 of the content that was embedded: a memory edited
 -- since then keeps waiting instead of taking a vector of its old text.
 
-create or replace function "better_supabase"."set_memory_embedding"(memory_id uuid, embedding extensions.vector, model text default null, content_hash text default null)
-returns boolean
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_memory_embedding" (
+  memory_id    uuid,
+  embedding    extensions.vector,
+  model        text              default null,
+  content_hash text              default null
+)
+  returns boolean
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update "better_supabase"."memories" x set "embedding" = set_memory_embedding.embedding, "embedding_model" = set_memory_embedding.model
   where x."id" = set_memory_embedding.memory_id
     and (set_memory_embedding.content_hash is null or md5(x."content") = set_memory_embedding.content_hash)
   returning true
 $$;
-revoke execute on function "better_supabase"."set_memory_embedding"(uuid, extensions.vector, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_memory_embedding"(uuid, extensions.vector, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_memory_embedding"(uuid, extensions.vector, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_memory_embedding"(uuid, extensions.vector, text, text)
+  to service_role;
 
 -- Stores embeddings for many memories ({"items": [{"id", "hash", "embedding"}]})
 -- and returns how many it stored; one whose content no longer matches its
 -- hash keeps waiting.
-create or replace function "better_supabase"."set_memory_embeddings"(items jsonb, model text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_memory_embeddings" (
+  items jsonb,
+  model text  default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
@@ -1329,18 +1532,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."set_memory_embeddings"(jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_memory_embeddings"(jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."set_memory_embeddings"(jsonb, text) to service_role;
 
 -- Memories edited since they were embedded, for the embed worker, with the
 -- md5 of each content it passes back to set_memory_embeddings.
-create or replace function "better_supabase"."pending_memory_embeddings"(batch integer default 64)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."pending_memory_embeddings" (
+  batch integer default 64
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'content', x."content", 'hash', md5(x."content"))), '[]')
   from (
     select * from "better_supabase"."memories" y where y."embedding" is null and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now())
@@ -1348,24 +1557,28 @@ as $$
     limit least(greatest(pending_memory_embeddings.batch, 1), 2048)
   ) x
 $$;
-revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."pending_memory_embeddings"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
 -- Stores a message's embedding with the model that made it. Returns false
 -- for temporary chats.
-create or replace function "better_supabase"."set_ai_message_embedding"(
-  chat_id uuid,
+create or replace function "better_supabase"."set_ai_message_embedding" (
+  chat_id    uuid,
   message_id text,
-  user_id uuid,
-  tenant uuid,
-  embedding extensions.vector,
-  model text default null
+  user_id    uuid,
+  tenant     uuid,
+  embedding  extensions.vector,
+  model      text              default null
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if exists (select 1 from "better_supabase"."ai_chats" x where x."id" = set_ai_message_embedding.chat_id and x."is_temporary") then
@@ -1380,28 +1593,36 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text)
+  to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
 -- exclude_chat, among those embedded by the query's model. Each has its rank;
 -- only the service role also gets the cosine similarity. Volatile and
 -- restores hnsw.iterative_scan, as memory_search.
 
-create or replace function "better_supabase"."recall_ai_messages"(
-  tenant uuid,
+create or replace function "better_supabase"."recall_ai_messages" (
+  tenant          uuid,
   query_embedding extensions.vector,
-  model text,
-  k integer default 5,
-  exclude_chat uuid default null,
-  owner uuid default null
+  model           text,
+  k               integer           default 5,
+  exclude_chat    uuid              default null,
+  owner           uuid              default null
 )
-returns jsonb
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then recall_ai_messages.owner else auth.uid() end;
   v_rows jsonb;
@@ -1448,51 +1669,81 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid)
+  to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
 -- them; a write names the version it read, so a stale write fails.
 create table "better_supabase"."memory_documents" (
-  "scope_key" text not null constraint bsb_memory_documents_scope_key_check check (length("scope_key") <= 4096),
-  "path" text not null constraint bsb_memory_documents_path_check check (length("path") <= 1024),
-  "content" text not null constraint bsb_memory_documents_content_check check (length("content") <= 100000),
-  "version" bigint not null default 1,
+  "scope_key"  text        not null constraint bsb_memory_documents_scope_key_check
+    check (length("scope_key") <= 4096),
+  "path"       text        not null constraint bsb_memory_documents_path_check
+    check (length("path") <= 1024),
+  "content"    text        not null constraint bsb_memory_documents_content_check
+    check (length("content") <= 100000),
+  "version"    bigint      not null default 1,
   "expires_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   primary key ("scope_key", "path")
 );
-create index memory_documents_expires_idx on "better_supabase"."memory_documents" ("expires_at") where "expires_at" is not null;
-alter table "better_supabase"."memory_documents" enable row level security;
+
+create index memory_documents_expires_idx on "better_supabase"."memory_documents" ("expires_at")
+  where "expires_at" is not null;
+
+alter table "better_supabase"."memory_documents"
+  enable row level security;
+
 revoke all on "better_supabase"."memory_documents" from public, anon, authenticated;
+
 grant all on "better_supabase"."memory_documents" to service_role;
 
 -- A document and its version, or null.
-create or replace function "better_supabase"."memory_document_read"(scope_key text, path text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_document_read" (
+  scope_key text,
+  path      text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object('content', x."content", 'version', x."version"::text)
   from "better_supabase"."memory_documents" x
   where x."scope_key" = memory_document_read.scope_key and x."path" = memory_document_read.path
     and (x."expires_at" is null or x."expires_at" > now())
 $$;
-revoke execute on function "better_supabase"."memory_document_read"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."memory_document_read"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."memory_document_read"(text, text) to service_role;
 
 -- Writes a document when its version is still expected_version; null means
 -- it must not exist yet. Otherwise raises MEMORY_DOCUMENT_CONFLICT.
-create or replace function "better_supabase"."memory_document_write"(scope_key text, path text, content text, expected_version text default null, expires_in integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."memory_document_write" (
+  scope_key        text,
+  path             text,
+  content          text,
+  expected_version text    default null,
+  expires_in       integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."memory_documents"%rowtype;
@@ -1522,16 +1773,24 @@ begin
   return jsonb_build_object('content', v_row."content", 'version', v_row."version"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."memory_document_write"(text, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."memory_document_write"(text, text, text, text, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."memory_document_write"(text, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."memory_document_write"(text, text, text, text, integer)
+  to service_role;
 
 -- Deletes expired documents, at most batch. Returns how many.
-create or replace function "better_supabase"."purge_memory_documents"(batch integer default 1000)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_memory_documents" (
+  batch integer default 1000
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -1545,263 +1804,508 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_memory_documents"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_memory_documents"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_memory_documents"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."memories" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."memories"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read')))) or ("owner_id" is null and "tenant_id" = any(array(select better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
+    or
+      ((("owner_id" = (select auth.uid()) and "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('memory.read')))) or
+      ("owner_id" is null and "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('memory.read'))))) and "archived_at" is null)
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."memories" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."memories"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."memories" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."memories"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."memories" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."memories"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."memory_message_embeddings" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."memory_message_embeddings"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."memory_message_embeddings" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."memory_message_embeddings"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."memory_message_embeddings" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."memory_message_embeddings"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embeddings" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embeddings"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
+create index "memory_message_embeddings_tenant_idx"
+  on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."memories"
+create trigger bsb_updated_at
+  before update on "better_supabase"."memories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."memory_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.memories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"memory","event_prefix":"memory"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.memories deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"memory","event_prefix":"memory"}');
 
 -- blocks.memory.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."memory_view"(tenant uuid, path text default '/memories', ns jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_view"($1, $2, $3) $$;
+create or replace function "api"."memory_view" (
+  tenant uuid,
+  path   text  default '/memories',
+  ns     jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_view"($1, $2, $3) $$;
+
 revoke execute on function "api"."memory_view"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_create"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
-grant execute on function "api"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
+create or replace function "api"."memory_create" (
+  tenant           uuid,
+  path             text,
+  content          text,
+  ns               jsonb   default '{}',
+  expected_version integer default null,
+  origin           text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_create"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_str_replace"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
-grant execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
+revoke execute
+  on function "api"."memory_create"(uuid, text, text, jsonb, integer, text)
+  from public, anon;
 
-create or replace function "api"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_insert"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
-grant execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
+grant execute
+  on function "api"."memory_create"(uuid, text, text, jsonb, integer, text)
+  to authenticated, service_role;
 
-create or replace function "api"."memory_delete"(tenant uuid, path text, ns jsonb default '{}')
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_delete"($1, $2, $3) $$;
+create or replace function "api"."memory_str_replace" (
+  tenant   uuid,
+  path     text,
+  old_text text,
+  new_text text,
+  ns       jsonb default '{}',
+  origin   text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_str_replace"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."memory_insert" (
+  tenant      uuid,
+  path        text,
+  insert_line integer,
+  insert_text text,
+  ns          jsonb   default '{}',
+  origin      text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_insert"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."memory_delete" (
+  tenant uuid,
+  path   text,
+  ns     jsonb default '{}'
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_delete"($1, $2, $3) $$;
+
 revoke execute on function "api"."memory_delete"(uuid, text, jsonb) from public, anon;
+
 grant execute on function "api"."memory_delete"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."memory_rename"(tenant uuid, old_path text, new_path text, ns jsonb default '{}')
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_rename"($1, $2, $3, $4) $$;
+create or replace function "api"."memory_rename" (
+  tenant   uuid,
+  old_path text,
+  new_path text,
+  ns       jsonb default '{}'
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_rename"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."memory_rename"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."memory_rename"(uuid, text, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."memory_list"(tenant uuid, ns jsonb default '{}', kind text default 'core', max_rows integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_list"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."memory_rename"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."memory_list" (
+  tenant   uuid,
+  ns       jsonb   default '{}',
+  kind     text    default 'core',
+  max_rows integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_list"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."memory_list"(uuid, jsonb, text, integer) from public, anon;
-grant execute on function "api"."memory_list"(uuid, jsonb, text, integer) to authenticated, service_role;
 
-create or replace function "api"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_memories"($1, $2, $3) $$;
+grant execute
+  on function "api"."memory_list"(uuid, jsonb, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_memories" (
+  tenant  uuid,
+  ns      jsonb default '{}',
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_memories"($1, $2, $3) $$;
+
 revoke execute on function "api"."page_memories"(uuid, jsonb, jsonb) from public, anon;
+
 grant execute on function "api"."page_memories"(uuid, jsonb, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_memory"(memory_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_memory"($1) $$;
+create or replace function "api"."get_memory" (
+  memory_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_memory"($1) $$;
+
 revoke execute on function "api"."get_memory"(uuid) from public, anon;
+
 grant execute on function "api"."get_memory"(uuid) to authenticated, service_role;
 
-create or replace function "api"."memory_save"(tenant uuid, content text, ns jsonb default '{}', embedding extensions.vector default null, model text default null, source_message_id text default null, category text default null, confidence real default null, expires_at timestamptz default null, origin text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_save"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
-grant execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
+create or replace function "api"."memory_save" (
+  tenant            uuid,
+  content           text,
+  ns                jsonb             default '{}',
+  embedding         extensions.vector default null,
+  model             text              default null,
+  source_message_id text              default null,
+  category          text              default null,
+  confidence        real              default null,
+  expires_at        timestamptz       default null,
+  origin            text              default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_save"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."memory_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, ns jsonb default '{}', k integer default 8, model text default null, origins text[] default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_search"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
-grant execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
+revoke execute
+  on function
+    "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz,
+    text)
+  from public, anon;
 
-create or replace function "api"."memory_forget"(memory_id uuid, superseded_by uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_forget"($1, $2) $$;
+grant execute
+  on function
+    "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz,
+    text)
+  to authenticated, service_role;
+
+create or replace function "api"."memory_search" (
+  tenant          uuid,
+  query_embedding extensions.vector default null,
+  query_text      text              default null,
+  ns              jsonb             default '{}',
+  k               integer           default 8,
+  model           text              default null,
+  origins         text[]            default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_search"($1, $2, $3, $4, $5, $6, $7) $$;
+
+revoke execute
+  on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[])
+  from public, anon;
+
+grant execute
+  on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[])
+  to authenticated, service_role;
+
+create or replace function "api"."memory_forget" (
+  memory_id     uuid,
+  superseded_by uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_forget"($1, $2) $$;
+
 revoke execute on function "api"."memory_forget"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."memory_forget"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."memory_restore"(memory_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_restore"($1) $$;
+create or replace function "api"."memory_restore" (
+  memory_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_restore"($1) $$;
+
 revoke execute on function "api"."memory_restore"(uuid) from public, anon;
+
 grant execute on function "api"."memory_restore"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_memories"(retention_days integer default 30, batch integer default 1000, tenant uuid default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_memories"($1, $2, $3) $$;
-revoke execute on function "api"."purge_memories"(integer, integer, uuid) from public, anon, authenticated;
+create or replace function "api"."purge_memories" (
+  retention_days integer default 30,
+  batch          integer default 1000,
+  tenant         uuid    default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_memories"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."purge_memories"(integer, integer, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."purge_memories"(integer, integer, uuid) to service_role;
 
-create or replace function "api"."set_memory_embedding"(memory_id uuid, embedding extensions.vector, model text default null, content_hash text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_memory_embedding"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_memory_embedding"(uuid, extensions.vector, text, text) from public, anon, authenticated;
-grant execute on function "api"."set_memory_embedding"(uuid, extensions.vector, text, text) to service_role;
+create or replace function "api"."set_memory_embedding" (
+  memory_id    uuid,
+  embedding    extensions.vector,
+  model        text              default null,
+  content_hash text              default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_memory_embedding"($1, $2, $3, $4) $$;
 
-create or replace function "api"."set_memory_embeddings"(items jsonb, model text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_memory_embeddings"($1, $2) $$;
-revoke execute on function "api"."set_memory_embeddings"(jsonb, text) from public, anon, authenticated;
+revoke execute
+  on function "api"."set_memory_embedding"(uuid, extensions.vector, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."set_memory_embedding"(uuid, extensions.vector, text, text)
+  to service_role;
+
+create or replace function "api"."set_memory_embeddings" (
+  items jsonb,
+  model text  default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_memory_embeddings"($1, $2) $$;
+
+revoke execute
+  on function "api"."set_memory_embeddings"(jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_memory_embeddings"(jsonb, text) to service_role;
 
-create or replace function "api"."pending_memory_embeddings"(batch integer default 64)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."pending_memory_embeddings"($1) $$;
-revoke execute on function "api"."pending_memory_embeddings"(integer) from public, anon, authenticated;
+create or replace function "api"."pending_memory_embeddings" (
+  batch integer default 64
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."pending_memory_embeddings"($1) $$;
+
+revoke execute
+  on function "api"."pending_memory_embeddings"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "api"."pending_memory_embeddings"(integer) to service_role;
 
-create or replace function "api"."set_ai_message_embedding"(chat_id uuid, message_id text, user_id uuid, tenant uuid, embedding extensions.vector, model text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_ai_message_embedding"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) from public, anon, authenticated;
-grant execute on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
+create or replace function "api"."set_ai_message_embedding" (
+  chat_id    uuid,
+  message_id text,
+  user_id    uuid,
+  tenant     uuid,
+  embedding  extensions.vector,
+  model      text              default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_ai_message_embedding"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."recall_ai_messages"(tenant uuid, query_embedding extensions.vector, model text, k integer default 5, exclude_chat uuid default null, owner uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."recall_ai_messages"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
-grant execute on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
+revoke execute
+  on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text)
+  from public, anon, authenticated;
 
-create or replace function "api"."memory_document_read"(scope_key text, path text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_document_read"($1, $2) $$;
+grant execute
+  on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text)
+  to service_role;
+
+create or replace function "api"."recall_ai_messages" (
+  tenant          uuid,
+  query_embedding extensions.vector,
+  model           text,
+  k               integer           default 5,
+  exclude_chat    uuid              default null,
+  owner           uuid              default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."recall_ai_messages"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."memory_document_read" (
+  scope_key text,
+  path      text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_document_read"($1, $2) $$;
+
 revoke execute on function "api"."memory_document_read"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."memory_document_read"(text, text) to service_role;
 
-create or replace function "api"."memory_document_write"(scope_key text, path text, content text, expected_version text default null, expires_in integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."memory_document_write"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."memory_document_write"(text, text, text, text, integer) from public, anon, authenticated;
-grant execute on function "api"."memory_document_write"(text, text, text, text, integer) to service_role;
+create or replace function "api"."memory_document_write" (
+  scope_key        text,
+  path             text,
+  content          text,
+  expected_version text    default null,
+  expires_in       integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."memory_document_write"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."purge_memory_documents"(batch integer default 1000)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_memory_documents"($1) $$;
+revoke execute
+  on function "api"."memory_document_write"(text, text, text, text, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."memory_document_write"(text, text, text, text, integer)
+  to service_role;
+
+create or replace function "api"."purge_memory_documents" (
+  batch integer default 1000
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_memory_documents"($1) $$;
+
 revoke execute on function "api"."purge_memory_documents"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."purge_memory_documents"(integer) to service_role;

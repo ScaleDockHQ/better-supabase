@@ -243,6 +243,7 @@ export const errorText = (cause: unknown): string =>
 export const failedResult = (cause: unknown): CommandResult => ({
   code: 1,
   error: errorText(cause),
+  ...(cause instanceof CliError ? { errorCode: cause.code } : {}),
 });
 
 /**

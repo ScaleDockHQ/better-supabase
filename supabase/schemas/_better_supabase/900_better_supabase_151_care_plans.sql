@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:ae9bc71bb7c5d6f2f80cecdf927179b5611b4dc6964e85e0e572e9d3ce533a12
+-- @bsb-hash sha256:76ad8831998f0b21409c51ab13a90661ca17300e1e7c0ba152957c7280ca57ed
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,197 +10,313 @@
 -- through a signature, with restrictive measures started only on approval.
 
 create table "better_supabase"."care_plans" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
+  "id"                   uuid        primary key default gen_random_uuid(),
+  "tenant_id"            uuid        not null,
   -- The client the plan is for: any registered subject type.
-  "subject_type" text not null constraint bsb_care_plans_subject_type_check check (length("subject_type") >= 1 and length("subject_type") <= 63),
-  "subject_id" text not null constraint bsb_care_plans_subject_id_check check (length("subject_id") >= 1 and length("subject_id") <= 200),
-  "title" text not null constraint bsb_care_plans_title_check check (length("title") >= 1 and length("title") <= 300),
-  "status" text not null default 'draft' constraint bsb_care_plans_status_check check ("status" in ('draft', 'active', 'archived')),
+  "subject_type" text not null constraint bsb_care_plans_subject_type_check
+    check (length("subject_type") >= 1 and length("subject_type") <= 63),
+  "subject_id"           text        not null constraint bsb_care_plans_subject_id_check
+    check (length("subject_id") >= 1 and length("subject_id") <= 200),
+  "title"                text        not null constraint bsb_care_plans_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "status"               text        not null default 'draft' constraint bsb_care_plans_status_check
+    check ("status" in ('draft', 'active', 'archived')),
   -- 1 for a subject's first plan, one more for each plan after it.
-  "version" integer not null default 1 constraint bsb_care_plans_version_check check ("version" >= 1),
-  "starts_on" date,
-  "review_on" date,
-  "owner_id" uuid,
+  "version" integer not null default 1 constraint bsb_care_plans_version_check
+    check ("version" >= 1),
+  "starts_on"            date,
+  "review_on"            date,
+  "owner_id"             uuid,
   -- The signature request asking the client side to agree to the plan.
   "signature_id" uuid,
-  "agreed_at" timestamptz,
-  "published_version_id" uuid references "better_supabase"."versions" ("id") on delete set null,
-  "published_at" timestamptz,
-  "published_by" uuid,
-  "archived_at" timestamptz,
+  "agreed_at"            timestamptz,
+  "published_version_id" uuid        references "better_supabase"."versions" ("id") on delete
+    set null,
+  "published_at"         timestamptz,
+  "published_by"         uuid,
+  "archived_at"          timestamptz,
   -- The review date due_care_plan_reviews last reported, so each date reports once.
   "review_notified_for" date,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_by"           uuid,
+  "created_at"           timestamptz not null default now(),
+  "updated_at"           timestamptz not null default now(),
   unique ("tenant_id", "id"),
   constraint bsb_care_plans_check check ("status" = 'draft' or "published_at" is not null),
   constraint bsb_care_plans_check1 check ("status" <> 'archived' or "archived_at" is not null)
 );
-create unique index "care_plans_active_key" on "better_supabase"."care_plans" ("subject_type", "subject_id") where "status" = 'active';
-create index "care_plans_subject_idx" on "better_supabase"."care_plans" ("tenant_id", "subject_type", "subject_id", "version" desc);
-create index "care_plans_review_idx" on "better_supabase"."care_plans" ("review_on") where "status" = 'active';
-create index "care_plans_signature_idx" on "better_supabase"."care_plans" ("signature_id") where "signature_id" is not null;
-create index "care_plans_version_idx" on "better_supabase"."care_plans" ("published_version_id") where "published_version_id" is not null;
-alter table "better_supabase"."care_plans" enable row level security;
+
+create unique index "care_plans_active_key"
+  on "better_supabase"."care_plans" ("subject_type", "subject_id")
+  where "status" = 'active';
+
+create index "care_plans_subject_idx"
+  on "better_supabase"."care_plans" ("tenant_id", "subject_type", "subject_id", "version" desc);
+
+create index "care_plans_review_idx" on "better_supabase"."care_plans" ("review_on")
+  where "status" = 'active';
+
+create index "care_plans_signature_idx" on "better_supabase"."care_plans" ("signature_id")
+  where "signature_id" is not null;
+
+create index "care_plans_version_idx" on "better_supabase"."care_plans" ("published_version_id")
+  where "published_version_id" is not null;
+
+alter table "better_supabase"."care_plans"
+  enable row level security;
+
 revoke all on "better_supabase"."care_plans" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_plans" to authenticated;
+
 grant all on "better_supabase"."care_plans" to service_role;
+
 create policy bsb_care_plans_read on "better_supabase"."care_plans"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and
+    coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type",
+    "better_supabase"."care_plans"."subject_id"::text, 'read'), false));
 
 create table "better_supabase"."care_plan_problems" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "plan_id"     uuid        not null,
   -- One of options.codeSystems, such as icnp or snomed; the functions check it.
-  "code_system" text not null default 'custom' constraint bsb_care_plan_problems_code_system_check check (length("code_system") >= 1 and length("code_system") <= 63),
-  "code" text constraint bsb_care_plan_problems_code_check check ("code" is null or length("code") <= 100),
-  "title" text not null constraint bsb_care_plan_problems_title_check check (length("title") >= 1 and length("title") <= 300),
-  "description" text constraint bsb_care_plan_problems_description_check check ("description" is null or length("description") <= 10000),
-  "status" text not null default 'active' constraint bsb_care_plan_problems_status_check check ("status" in ('active', 'resolved')),
-  "rank" text collate "C" not null default 'V' constraint bsb_care_plan_problems_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "code_system" text not null default 'custom' constraint bsb_care_plan_problems_code_system_check
+    check (length("code_system") >= 1 and length("code_system") <= 63),
+  "code"        text        constraint bsb_care_plan_problems_code_check
+    check ("code" is null or length("code") <= 100),
+  "title"       text        not null constraint bsb_care_plan_problems_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "description" text        constraint bsb_care_plan_problems_description_check
+    check ("description" is null or length("description") <= 10000),
+  "status"      text        not null default 'active' constraint bsb_care_plan_problems_status_check
+    check ("status" in ('active', 'resolved')),
+  "rank"        text        collate "C" not null default 'V'
+    constraint bsb_care_plan_problems_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "plan_id", "id"),
-  foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id")
+    on delete cascade
 );
-create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
-create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
-alter table "better_supabase"."care_plan_problems" enable row level security;
+
+create index "care_plan_problems_plan_idx"
+  on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+
+create index "care_plan_problems_plan_lookup_idx"
+  on "better_supabase"."care_plan_problems" ("plan_id", "rank");
+
+alter table "better_supabase"."care_plan_problems"
+  enable row level security;
+
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_plan_problems" to authenticated;
+
 grant all on "better_supabase"."care_plan_problems" to service_role;
+
 create policy bsb_care_plan_problems_read on "better_supabase"."care_plan_problems"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_problems"."plan_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."care_plans" x
+    where x."id" = "better_supabase"."care_plan_problems"."plan_id"));
 
 create table "better_supabase"."care_plan_goals" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
-  "problem_id" uuid not null,
-  "title" text not null constraint bsb_care_plan_goals_title_check check (length("title") >= 1 and length("title") <= 300),
-  "target_on" date,
-  "status" text not null default 'planned' constraint bsb_care_plan_goals_status_check check ("status" in ('planned', 'in_progress', 'achieved', 'not_achieved', 'canceled')),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "plan_id"    uuid        not null,
+  "problem_id" uuid        not null,
+  "title"      text        not null constraint bsb_care_plan_goals_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "target_on"  date,
+  "status"     text        not null default 'planned' constraint bsb_care_plan_goals_status_check
+    check ("status" in ('planned', 'in_progress', 'achieved', 'not_achieved', 'canceled')),
   -- How progress is measured, such as { "kind": "score", "target": 3 }.
-  "measure" jsonb constraint bsb_care_plan_goals_measure_check check ("measure" is null or jsonb_typeof("measure") = 'object'),
-  "rank" text collate "C" not null default 'V' constraint bsb_care_plan_goals_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "measure" jsonb constraint bsb_care_plan_goals_measure_check
+    check ("measure" is null or jsonb_typeof("measure") = 'object'),
+  "rank"       text        collate "C" not null default 'V'
+    constraint bsb_care_plan_goals_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "plan_id", "id"),
-  foreign key ("tenant_id", "plan_id", "problem_id") references "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "id") on delete cascade
+  foreign key ("tenant_id", "plan_id", "problem_id")
+    references "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "id")
+    on delete cascade
 );
-create index "care_plan_goals_problem_idx" on "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "problem_id");
-alter table "better_supabase"."care_plan_goals" enable row level security;
+
+create index "care_plan_goals_problem_idx"
+  on "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "problem_id");
+
+alter table "better_supabase"."care_plan_goals"
+  enable row level security;
+
 revoke all on "better_supabase"."care_plan_goals" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_plan_goals" to authenticated;
+
 grant all on "better_supabase"."care_plan_goals" to service_role;
+
 create policy bsb_care_plan_goals_read on "better_supabase"."care_plan_goals"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_goals"."plan_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."care_plans" x
+    where x."id" = "better_supabase"."care_plan_goals"."plan_id"));
 
 create table "better_supabase"."care_plan_actions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
-  "goal_id" uuid not null,
-  "kind" text not null default 'intervention' constraint bsb_care_plan_actions_kind_check check ("kind" in ('intervention', 'appointment', 'task', 'measure')),
-  "title" text not null constraint bsb_care_plan_actions_title_check check (length("title") >= 1 and length("title") <= 300),
-  "instructions" text constraint bsb_care_plan_actions_instructions_check check ("instructions" is null or length("instructions") <= 10000),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "plan_id"      uuid        not null,
+  "goal_id"      uuid        not null,
+  "kind"         text        not null default 'intervention'
+    constraint bsb_care_plan_actions_kind_check
+    check ("kind" in ('intervention', 'appointment', 'task', 'measure')),
+  "title"        text        not null constraint bsb_care_plan_actions_title_check
+    check (length("title") >= 1 and length("title") <= 300),
+  "instructions" text        constraint bsb_care_plan_actions_instructions_check
+    check ("instructions" is null or length("instructions") <= 10000),
   -- How often, such as { "every": "P1D", "times": ["08:00", "20:00"] }.
-  "frequency" jsonb constraint bsb_care_plan_actions_frequency_check check ("frequency" is null or jsonb_typeof("frequency") = 'object'),
+  "frequency" jsonb constraint bsb_care_plan_actions_frequency_check
+    check ("frequency" is null or jsonb_typeof("frequency") = 'object'),
   -- The team role that carries the action out, such as nurse.
-  "team_role" text constraint bsb_care_plan_actions_team_role_check check ("team_role" is null or length("team_role") <= 63),
+  "team_role" text constraint bsb_care_plan_actions_team_role_check
+    check ("team_role" is null or length("team_role") <= 63),
   -- For a measure: one of options.measureKinds when it lists any.
-  "measure_kind" text constraint bsb_care_plan_actions_measure_kind_check check ("measure_kind" is null or length("measure_kind") <= 63),
+  "measure_kind" text constraint bsb_care_plan_actions_measure_kind_check
+    check ("measure_kind" is null or length("measure_kind") <= 63),
   -- The work item a task action created, with the tasks block.
   "task_id" uuid,
   -- The bookings series an appointment action placed.
   "booking_series_id" uuid,
   -- A measure always needs an approval before it starts.
   "requires_approval" boolean not null default false,
-  "approval_id" uuid,
-  "review_every" interval constraint bsb_care_plan_actions_review_every_check check ("review_every" is null or "review_every" > interval '0'),
-  "reviewed_at" timestamptz,
+  "approval_id"  uuid,
+  "review_every" interval    constraint bsb_care_plan_actions_review_every_check
+    check ("review_every" is null or "review_every" > interval '0'),
+  "reviewed_at"  timestamptz,
   -- The review moment due_care_plan_reviews last reported.
   "review_notified_at" timestamptz,
-  "starts_on" date,
-  "ends_on" date,
-  "status" text not null default 'planned' constraint bsb_care_plan_actions_status_check check ("status" in ('planned', 'active', 'ended')),
-  "started_at" timestamptz,
-  "ended_at" timestamptz,
-  "end_reason" text constraint bsb_care_plan_actions_end_reason_check check ("end_reason" is null or length("end_reason") <= 2000),
-  "rank" text collate "C" not null default 'V' constraint bsb_care_plan_actions_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "starts_on"    date,
+  "ends_on"      date,
+  "status"       text        not null default 'planned'
+    constraint bsb_care_plan_actions_status_check
+    check ("status" in ('planned', 'active', 'ended')),
+  "started_at"   timestamptz,
+  "ended_at"     timestamptz,
+  "end_reason"   text        constraint bsb_care_plan_actions_end_reason_check
+    check ("end_reason" is null or length("end_reason") <= 2000),
+  "rank"         text        collate "C" not null default 'V'
+    constraint bsb_care_plan_actions_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_care_plan_actions_check check ("kind" <> 'measure' or "requires_approval"),
-  constraint bsb_care_plan_actions_check1 check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
-  foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
+  constraint bsb_care_plan_actions_check1
+    check ("ends_on" is null or "starts_on" is null or "ends_on" >= "starts_on"),
+  foreign key ("tenant_id", "plan_id", "goal_id")
+    references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
-create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
-create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
-create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
-create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
-create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;
-alter table "better_supabase"."care_plan_actions" enable row level security;
+
+create index "care_plan_actions_goal_idx"
+  on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+
+create index "care_plan_actions_plan_idx"
+  on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
+
+create index "care_plan_actions_measure_idx"
+  on "better_supabase"."care_plan_actions" ("tenant_id", "status")
+  where "kind" = 'measure';
+
+create index "care_plan_actions_approval_idx"
+  on "better_supabase"."care_plan_actions" ("approval_id")
+  where "approval_id" is not null;
+
+create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status")
+  where "review_every" is not null;
+
+alter table "better_supabase"."care_plan_actions"
+  enable row level security;
+
 revoke all on "better_supabase"."care_plan_actions" from public, anon, authenticated;
+
 grant select on "better_supabase"."care_plan_actions" to authenticated;
+
 grant all on "better_supabase"."care_plan_actions" to service_role;
+
 create policy bsb_care_plan_actions_read on "better_supabase"."care_plan_actions"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_actions"."plan_id"));
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."care_plans" x
+    where x."id" = "better_supabase"."care_plan_actions"."plan_id"));
 
 create table "better_supabase"."care_plan_evaluations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "plan_id" uuid not null,
-  "goal_id" uuid not null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "plan_id"      uuid        not null,
+  "goal_id"      uuid        not null,
   "evaluated_at" timestamptz not null default now(),
   -- The goal's status the evaluation found.
-  "status" text not null constraint bsb_care_plan_evaluations_status_check check ("status" in ('planned', 'in_progress', 'achieved', 'not_achieved', 'canceled')),
-  "outcome" text constraint bsb_care_plan_evaluations_outcome_check check ("outcome" is null or length("outcome") <= 10000),
+  "status" text not null constraint bsb_care_plan_evaluations_status_check
+    check ("status" in ('planned', 'in_progress', 'achieved', 'not_achieved', 'canceled')),
+  "outcome"      text        constraint bsb_care_plan_evaluations_outcome_check
+    check ("outcome" is null or length("outcome") <= 10000),
   -- The forms submission that recorded the evaluation, if one did.
   "submission_id" uuid,
-  "author_id" uuid,
-  foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
+  "author_id"    uuid,
+  foreign key ("tenant_id", "plan_id", "goal_id")
+    references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
-create index "care_plan_evaluations_goal_idx" on "better_supabase"."care_plan_evaluations" ("tenant_id", "plan_id", "goal_id", "evaluated_at" desc);
-alter table "better_supabase"."care_plan_evaluations" enable row level security;
-revoke all on "better_supabase"."care_plan_evaluations" from public, anon, authenticated;
-grant select on "better_supabase"."care_plan_evaluations" to authenticated;
-grant all on "better_supabase"."care_plan_evaluations" to service_role;
-create policy bsb_care_plan_evaluations_read on "better_supabase"."care_plan_evaluations"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_evaluations"."plan_id"));
 
+create index "care_plan_evaluations_goal_idx"
+  on "better_supabase"."care_plan_evaluations"
+  ("tenant_id", "plan_id", "goal_id", "evaluated_at" desc);
+
+alter table "better_supabase"."care_plan_evaluations"
+  enable row level security;
+
+revoke all on "better_supabase"."care_plan_evaluations" from public, anon, authenticated;
+
+grant select on "better_supabase"."care_plan_evaluations" to authenticated;
+
+grant all on "better_supabase"."care_plan_evaluations" to service_role;
+
+create policy bsb_care_plan_evaluations_read on "better_supabase"."care_plan_evaluations"
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."care_plans" x
+    where x."id" = "better_supabase"."care_plan_evaluations"."plan_id"));
 
 -- A plan with its problems, goals, actions and evaluations. The other
 -- functions call it after their checks; it is not an entry point.
-create or replace function "better_supabase"."care_plan_json"(plan_id uuid)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plan_json" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'title', x."title", 'status', x."status", 'version', x."version", 'startsOn', x."starts_on", 'reviewOn', x."review_on", 'ownerId', x."owner_id", 'signatureRequestId', x."signature_id", 'agreedAt', x."agreed_at", 'publishedVersionId', x."published_version_id", 'publishedAt', x."published_at", 'publishedBy', x."published_by", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('problems', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'planId', y."plan_id", 'codeSystem', y."code_system", 'code', y."code", 'title', y."title", 'description', y."description", 'status', y."status", 'rank', y."rank", 'createdAt', y."created_at", 'updatedAt', y."updated_at") || jsonb_build_object('goals', coalesce((select jsonb_agg(jsonb_build_object('id', z."id", 'planId', z."plan_id", 'problemId', z."problem_id", 'title', z."title", 'targetOn', z."target_on", 'status', z."status", 'measure', z."measure", 'rank', z."rank", 'createdAt', z."created_at", 'updatedAt', z."updated_at") || jsonb_build_object('actions', coalesce((select jsonb_agg(jsonb_build_object('id', w."id", 'planId', w."plan_id", 'goalId', w."goal_id", 'kind', w."kind", 'title', w."title", 'instructions', w."instructions", 'frequency', w."frequency", 'teamRole', w."team_role", 'measureKind', w."measure_kind", 'taskId', w."task_id", 'bookingSeriesId', w."booking_series_id", 'requiresApproval', w."requires_approval", 'approvalId', w."approval_id", 'reviewEvery', case when w."review_every" is null then null else format('P%sY%sM%sDT%sH%sM%sS', extract(year from w."review_every")::int, extract(month from w."review_every")::int, extract(day from w."review_every")::int, extract(hour from w."review_every")::int, extract(minute from w."review_every")::int, trim_scale(extract(second from w."review_every"))) end, 'reviewedAt', w."reviewed_at", 'startsOn', w."starts_on", 'endsOn', w."ends_on", 'status', w."status", 'startedAt', w."started_at", 'endedAt', w."ended_at", 'endReason', w."end_reason", 'rank', w."rank", 'createdAt', w."created_at", 'updatedAt', w."updated_at") order by w."rank", w."created_at") from "better_supabase"."care_plan_actions" w where w."tenant_id" = z."tenant_id" and w."plan_id" = z."plan_id" and w."goal_id" = z."id"), '[]'::jsonb)) order by z."rank", z."created_at") from "better_supabase"."care_plan_goals" z where z."tenant_id" = y."tenant_id" and z."plan_id" = y."plan_id" and z."problem_id" = y."id"), '[]'::jsonb)) order by y."rank", y."created_at") from "better_supabase"."care_plan_problems" y where y."tenant_id" = x."tenant_id" and y."plan_id" = x."id"), '[]'::jsonb), 'evaluations', coalesce((select jsonb_agg(jsonb_build_object('id', v."id", 'planId', v."plan_id", 'goalId', v."goal_id", 'evaluatedAt', v."evaluated_at", 'status', v."status", 'outcome', v."outcome", 'submissionId', v."submission_id", 'authorId', v."author_id") order by v."evaluated_at" desc) from "better_supabase"."care_plan_evaluations" v where v."tenant_id" = x."tenant_id" and v."plan_id" = x."id"), '[]'::jsonb))
   from "better_supabase"."care_plans" x where x."id" = care_plan_json.plan_id
 $$;
+
 revoke execute on function "better_supabase"."care_plan_json"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."care_plan_json"(uuid) to service_role;
 
 -- A draft plan for a client the caller can read: input is { subjectType,
 -- subjectId, title, startsOn, reviewOn, ownerId, copyFromPlanId, fields }.
 -- Its version is one more than the client's last plan. copyFromPlanId copies
 -- the problems, goals and actions of an earlier plan of the same client.
-create or replace function "better_supabase"."create_care_plan"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_care_plan" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plans";
@@ -312,16 +428,23 @@ begin
   return "better_supabase"."care_plan_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_care_plan"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_care_plan"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_care_plan"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a draft or active plan's title, dates, owner or extra fields.
-create or replace function "better_supabase"."update_care_plan"(plan_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_care_plan" (
+  plan_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -385,18 +508,25 @@ begin
   return "better_supabase"."care_plan_json"(v_plan."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_care_plan"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_care_plan"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_care_plan"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A problem on a draft plan: input is { codeSystem, code, title,
 -- description, rank }. codeSystem is one of options.codeSystems (the first
 -- when left out); new problems go last unless rank says where.
-create or replace function "better_supabase"."create_care_plan_problem"(plan_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_care_plan_problem" (
+  plan_id uuid,
+  input   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -462,18 +592,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'codeSystem', v_row."code_system", 'code', v_row."code", 'title', v_row."title", 'description', v_row."description", 'status', v_row."status", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_care_plan_problem"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_care_plan_problem"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_care_plan_problem"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_care_plan_problem"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a problem. On a draft plan every key of { codeSystem, code, title,
 -- description, status, rank } changes; once the plan is active, only status
 -- (active or resolved), which needs the evaluate permission.
-create or replace function "better_supabase"."update_care_plan_problem"(problem_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_care_plan_problem" (
+  problem_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -546,17 +685,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'codeSystem', v_row."code_system", 'code', v_row."code", 'title', v_row."title", 'description', v_row."description", 'status', v_row."status", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."update_care_plan_problem"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_care_plan_problem"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_care_plan_problem"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_care_plan_problem"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A goal for a problem on a draft plan: input is { title, targetOn,
 -- measure, rank }. It starts planned.
-create or replace function "better_supabase"."create_care_plan_goal"(problem_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_care_plan_goal" (
+  problem_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -619,18 +767,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'problemId', v_row."problem_id", 'title', v_row."title", 'targetOn', v_row."target_on", 'status', v_row."status", 'measure', v_row."measure", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_care_plan_goal"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_care_plan_goal"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_care_plan_goal"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes a goal. On a draft plan every key of { title, targetOn, measure,
 -- status, rank } changes; once the plan is active, only status, which needs
 -- the evaluate permission. A new status records care_plan_goal.status_changed.
-create or replace function "better_supabase"."update_care_plan_goal"(goal_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_care_plan_goal" (
+  goal_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -709,19 +864,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'problemId', v_row."problem_id", 'title', v_row."title", 'targetOn', v_row."target_on", 'status', v_row."status", 'measure', v_row."measure", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_care_plan_goal"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_care_plan_goal"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_care_plan_goal"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An action toward a goal on a draft plan: input is { kind, title,
 -- instructions, frequency, teamRole, measureKind, bookingSeriesId,
 -- requiresApproval, reviewEvery, startsOn, endsOn, rank }. A measure always
 -- requires an approval before it starts.
-create or replace function "better_supabase"."create_care_plan_action"(goal_id uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_care_plan_action" (
+  goal_id uuid,
+  input   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -811,18 +973,27 @@ exception when check_violation then
   raise exception 'reviewEvery must be a positive interval' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."create_care_plan_action"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_care_plan_action"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_care_plan_action"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_care_plan_action"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Changes an action. On a draft plan every input key of create_care_plan_action
 -- changes; once the plan is active, only how it runs: bookingSeriesId,
 -- endsOn, frequency, instructions, reviewEvery and teamRole.
-create or replace function "better_supabase"."update_care_plan_action"(action_id uuid, changes jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_care_plan_action" (
+  action_id uuid,
+  changes   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -916,18 +1087,26 @@ exception when check_violation then
   raise exception 'reviewEvery must be a positive interval' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."update_care_plan_action"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_care_plan_action"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_care_plan_action"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_care_plan_action"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- A plan with its problems, goals, actions and evaluations, for a caller
 -- who reads plans and the client, or a guest with options.guestRead.
-create or replace function "better_supabase"."get_care_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."care_plans";
 begin
@@ -938,36 +1117,46 @@ begin
   return "better_supabase"."care_plan_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_care_plan"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_care_plan"(uuid) to authenticated, service_role;
 
 -- Many plans, each with its problems, goals, actions and evaluations, in the
 -- order requested. A plan that is missing or that the caller cannot read has
 -- no entry.
-create or replace function "better_supabase"."get_care_plans"(plan_ids uuid[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_care_plans" (
+  plan_ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg("better_supabase"."care_plan_json"(x."id") order by array_position(get_care_plans.plan_ids, x."id")), '[]'::jsonb)
   from "better_supabase"."care_plans" x
   where x."id" = any (get_care_plans.plan_ids)
     and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
 $$;
+
 revoke execute on function "better_supabase"."get_care_plans"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."get_care_plans"(uuid[]) to authenticated, service_role;
 
 -- A client's plans the caller reads, the newest version first, without
 -- their problems. include_archived adds the archived ones.
-create or replace function "better_supabase"."list_care_plans"(subject_type text, subject_id text, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_care_plans" (
+  subject_type     text,
+  subject_id       text,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'title', x."title", 'status', x."status", 'version', x."version", 'startsOn', x."starts_on", 'reviewOn', x."review_on", 'ownerId', x."owner_id", 'signatureRequestId', x."signature_id", 'agreedAt', x."agreed_at", 'publishedVersionId', x."published_version_id", 'publishedAt', x."published_at", 'publishedBy', x."published_by", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."version" desc), '[]'::jsonb)
   from "better_supabase"."care_plans" x
   where x."subject_type" = list_care_plans.subject_type
@@ -975,21 +1164,29 @@ as $$
     and (list_care_plans.include_archived or x."status" <> 'archived')
     and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
 $$;
-revoke execute on function "better_supabase"."list_care_plans"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."list_care_plans"(text, text, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_care_plans"(text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_care_plans"(text, text, boolean)
+  to authenticated, service_role;
 
 -- The care plans the caller reads as a keyset page, newest first (ADR 1077).
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_care_plans" (
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_care_plans.filters, '{}'::jsonb);
@@ -1351,18 +1548,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_care_plans"(jsonb) from public, anon;
-grant execute on function "better_supabase"."page_care_plans"(jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."page_care_plans"(jsonb) from public, anon;
+
+grant execute on function "better_supabase"."page_care_plans"(jsonb) to authenticated, service_role;
 
 -- Asks approvals to start a measure, under the organization's policy for
 -- care_plan_action start or the default one: a holder of the manage permission.
-create or replace function "better_supabase"."care_plan_action_request_approval"(action_id uuid)
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plan_action_request_approval" (
+  action_id uuid
+)
+  returns uuid
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."care_plan_actions";
   v_payload jsonb;
@@ -1380,17 +1580,25 @@ begin
   return (v_approval ->> 'id')::uuid;
 end;
 $$;
-revoke execute on function "better_supabase"."care_plan_action_request_approval"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."care_plan_action_request_approval"(uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."care_plan_action_request_approval"(uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."care_plan_action_request_approval"(uuid)
+  to service_role;
 
 -- Starts a planned action of an active plan: a task action creates its work
 -- item (tasks block). The other functions call it after their checks.
-create or replace function "better_supabase"."care_plan_action_start"(action_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plan_action_start" (
+  action_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
@@ -1422,16 +1630,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."care_plan_action_start"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."care_plan_action_start"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."care_plan_action_start"(uuid) to service_role;
 
 -- Ends an action that hasn't ended. The other functions call it after their checks.
-create or replace function "better_supabase"."care_plan_action_end"(action_id uuid, reason text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plan_action_end" (
+  action_id uuid,
+  reason    text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."care_plan_actions";
   v_plan "better_supabase"."care_plans";
@@ -1456,17 +1671,23 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."care_plan_action_end"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."care_plan_action_end"(uuid, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."care_plan_action_end"(uuid, text) to service_role;
 
 -- Starts a measure once its approval is final. Approvals calls it; it isn't
 -- granted to anyone.
-create or replace function "better_supabase"."care_plan_action_approved"(action_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plan_action_approved" (
+  action_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from "better_supabase"."care_plan_actions" w join "better_supabase"."care_plans" x on x."id" = w."plan_id"
@@ -1476,16 +1697,21 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."care_plan_action_approved"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."care_plan_action_approved"(uuid)
+  from public, anon, authenticated;
 
 -- Starts a planned action of an active plan. An action that requires an
 -- approval starts once approved; without an open or granted approval, this asks for one and returns the action still planned.
-create or replace function "better_supabase"."start_care_plan_action"(action_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."start_care_plan_action" (
+  action_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plan_actions";
@@ -1529,16 +1755,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'goalId', v_row."goal_id", 'kind', v_row."kind", 'title', v_row."title", 'instructions', v_row."instructions", 'frequency', v_row."frequency", 'teamRole', v_row."team_role", 'measureKind', v_row."measure_kind", 'taskId', v_row."task_id", 'bookingSeriesId', v_row."booking_series_id", 'requiresApproval', v_row."requires_approval", 'approvalId', v_row."approval_id", 'reviewEvery', case when v_row."review_every" is null then null else format('P%sY%sM%sDT%sH%sM%sS', extract(year from v_row."review_every")::int, extract(month from v_row."review_every")::int, extract(day from v_row."review_every")::int, extract(hour from v_row."review_every")::int, extract(minute from v_row."review_every")::int, trim_scale(extract(second from v_row."review_every"))) end, 'reviewedAt', v_row."reviewed_at", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'endReason', v_row."end_reason", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."start_care_plan_action"(uuid) from public, anon;
-grant execute on function "better_supabase"."start_care_plan_action"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."start_care_plan_action"(uuid)
+  to authenticated, service_role;
 
 -- Ends an action of a draft or active plan, with an optional reason.
-create or replace function "better_supabase"."end_care_plan_action"(action_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."end_care_plan_action" (
+  action_id uuid,
+  reason    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plan_actions";
@@ -1572,18 +1805,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'goalId', v_row."goal_id", 'kind', v_row."kind", 'title', v_row."title", 'instructions', v_row."instructions", 'frequency', v_row."frequency", 'teamRole', v_row."team_role", 'measureKind', v_row."measure_kind", 'taskId', v_row."task_id", 'bookingSeriesId', v_row."booking_series_id", 'requiresApproval', v_row."requires_approval", 'approvalId', v_row."approval_id", 'reviewEvery', case when v_row."review_every" is null then null else format('P%sY%sM%sDT%sH%sM%sS', extract(year from v_row."review_every")::int, extract(month from v_row."review_every")::int, extract(day from v_row."review_every")::int, extract(hour from v_row."review_every")::int, extract(minute from v_row."review_every")::int, trim_scale(extract(second from v_row."review_every"))) end, 'reviewedAt', v_row."reviewed_at", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'endReason', v_row."end_reason", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."end_care_plan_action"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."end_care_plan_action"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."end_care_plan_action"(uuid, text)
+  to authenticated, service_role;
 
 -- Records that an active action was reviewed, which restarts its
 -- reviewEvery clock.
 -- @bsb-human-only
-create or replace function "better_supabase"."review_care_plan_action"(action_id uuid, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."review_care_plan_action" (
+  action_id uuid,
+  note      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plan_actions";
@@ -1632,19 +1872,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'goalId', v_row."goal_id", 'kind', v_row."kind", 'title', v_row."title", 'instructions', v_row."instructions", 'frequency', v_row."frequency", 'teamRole', v_row."team_role", 'measureKind', v_row."measure_kind", 'taskId', v_row."task_id", 'bookingSeriesId', v_row."booking_series_id", 'requiresApproval', v_row."requires_approval", 'approvalId', v_row."approval_id", 'reviewEvery', case when v_row."review_every" is null then null else format('P%sY%sM%sDT%sH%sM%sS', extract(year from v_row."review_every")::int, extract(month from v_row."review_every")::int, extract(day from v_row."review_every")::int, extract(hour from v_row."review_every")::int, extract(minute from v_row."review_every")::int, trim_scale(extract(second from v_row."review_every"))) end, 'reviewedAt', v_row."reviewed_at", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'startedAt', v_row."started_at", 'endedAt', v_row."ended_at", 'endReason', v_row."end_reason", 'rank', v_row."rank", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."review_care_plan_action"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."review_care_plan_action"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."review_care_plan_action"(uuid, text)
+  to authenticated, service_role;
 
 -- Makes a draft plan the client's active plan: the plan in force before it
 -- is archived and its actions end, the plan is snapshotted as a version
 -- (versions block), and its actions start. An action that requires an
 -- approval waits for it (approvals block).
-create or replace function "better_supabase"."publish_care_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plans";
@@ -1749,16 +1995,20 @@ begin
   return "better_supabase"."care_plan_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."publish_care_plan"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."publish_care_plan"(uuid) to authenticated, service_role;
 
 -- Archives a draft or active plan; its actions that haven't ended end.
-create or replace function "better_supabase"."archive_care_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plans";
@@ -1806,17 +2056,21 @@ begin
   return "better_supabase"."care_plan_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_care_plan"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."archive_care_plan"(uuid) to authenticated, service_role;
 
 -- Restores an archived plan as a draft (ADR 1040). Its actions stay ended,
 -- so publishing it again starts nothing until actions are added.
-create or replace function "better_supabase"."restore_care_plan"(plan_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."care_plans";
@@ -1857,18 +2111,25 @@ begin
   return "better_supabase"."care_plan_json"(v_row."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_care_plan"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_care_plan"(uuid) to authenticated, service_role;
 
 -- Records an evaluation of a goal on an active plan: the status found, an
 -- outcome and the forms submission it came from, if any. A status the goal
 -- doesn't have yet becomes the goal's status.
-create or replace function "better_supabase"."record_care_plan_evaluation"(goal_id uuid, status text, outcome text default null, submission_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_care_plan_evaluation" (
+  goal_id       uuid,
+  status        text,
+  outcome       text default null,
+  submission_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -1953,19 +2214,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'planId', v_row."plan_id", 'goalId', v_row."goal_id", 'evaluatedAt', v_row."evaluated_at", 'status', v_row."status", 'outcome', v_row."outcome", 'submissionId', v_row."submission_id", 'authorId', v_row."author_id");
 end;
 $$;
-revoke execute on function "better_supabase"."record_care_plan_evaluation"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."record_care_plan_evaluation"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_care_plan_evaluation"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_care_plan_evaluation"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- The organization's restrictive measures with their plan and client, for a
 -- register: active_only keeps the ones in force, the others add planned and
 -- ended ones. Only plans the caller reads count.
-create or replace function "better_supabase"."list_care_plan_measures"(tenant uuid, active_only boolean default true)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_care_plan_measures" (
+  tenant      uuid,
+  active_only boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', w."id", 'planId', w."plan_id", 'goalId', w."goal_id", 'kind', w."kind", 'title', w."title", 'instructions', w."instructions", 'frequency', w."frequency", 'teamRole', w."team_role", 'measureKind', w."measure_kind", 'taskId', w."task_id", 'bookingSeriesId', w."booking_series_id", 'requiresApproval', w."requires_approval", 'approvalId', w."approval_id", 'reviewEvery', case when w."review_every" is null then null else format('P%sY%sM%sDT%sH%sM%sS', extract(year from w."review_every")::int, extract(month from w."review_every")::int, extract(day from w."review_every")::int, extract(hour from w."review_every")::int, extract(minute from w."review_every")::int, trim_scale(extract(second from w."review_every"))) end, 'reviewedAt', w."reviewed_at", 'startsOn', w."starts_on", 'endsOn', w."ends_on", 'status', w."status", 'startedAt', w."started_at", 'endedAt', w."ended_at", 'endReason', w."end_reason", 'rank', w."rank", 'createdAt', w."created_at", 'updatedAt', w."updated_at") || jsonb_build_object('planTitle', x."title", 'planStatus', x."status", 'subjectType', x."subject_type", 'subjectId', x."subject_id")
     order by w."started_at" desc nulls last, w."created_at" desc), '[]'::jsonb)
   from "better_supabase"."care_plan_actions" w
@@ -1976,19 +2246,29 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_plan_measures.tenant is not null and coalesce(better_supabase.can('tenant', list_care_plan_measures.tenant, 'care_plans.read'), false)))
     and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
 $$;
-revoke execute on function "better_supabase"."list_care_plan_measures"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_care_plan_measures"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_care_plan_measures"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_care_plan_measures"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Asks members who speak for the client (the client, a representative) to
 -- agree to an active plan: a signature request with meaning agreed on the
 -- published version. The caller also needs the signatures request
 -- permission. Completing it records care_plan.agreed.
-create or replace function "better_supabase"."request_care_plan_agreement"(plan_id uuid, signers uuid[], message text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_care_plan_agreement" (
+  plan_id uuid,
+  signers uuid[],
+  message text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_plan "better_supabase"."care_plans";
@@ -2035,16 +2315,22 @@ begin
   return "better_supabase"."care_plan_json"(v_plan."id");
 end;
 $$;
-revoke execute on function "better_supabase"."request_care_plan_agreement"(uuid, uuid[], text) from public, anon;
-grant execute on function "better_supabase"."request_care_plan_agreement"(uuid, uuid[], text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."request_care_plan_agreement"(uuid, uuid[], text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_care_plan_agreement"(uuid, uuid[], text)
+  to authenticated, service_role;
 
 -- A completed agreement request marks its plan agreed.
 create or replace function "better_supabase"."care_plan_signature_settled"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."care_plans";
 begin
@@ -2068,9 +2354,15 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."care_plan_signature_settled"() from public, anon, authenticated;
-create trigger "bsb_care_plans_signature_settled" after update of "status" on "better_supabase"."signature_requests"
-  for each row when (old."status" <> 'completed' and new."status" = 'completed')
+
+revoke execute
+  on function "better_supabase"."care_plan_signature_settled"()
+  from public, anon, authenticated;
+
+create trigger "bsb_care_plans_signature_settled"
+  after update of "status" on "better_supabase"."signature_requests"
+  for each row
+  when (old."status" <> 'completed' and new."status" = 'completed')
   execute function "better_supabase"."care_plan_signature_settled"();
 
 -- Reports each active plan whose review date has come, once per date, and
@@ -2078,11 +2370,11 @@ create trigger "bsb_care_plans_signature_settled" after update of "status" on "b
 -- once per lapse: a review_date_reached event and, with notifications, a notification
 -- to the plan's owner. Run it daily from a job (the care-plans.reviews timer).
 create or replace function "better_supabase"."due_care_plan_reviews"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_plan "better_supabase"."care_plans"%rowtype;
   v_row "better_supabase"."care_plan_actions"%rowtype;
@@ -2173,17 +2465,25 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."due_care_plan_reviews"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."due_care_plan_reviews"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."due_care_plan_reviews"() to service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."care_plans_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."care_plans_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2197,360 +2497,625 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."care_plans_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."care_plans_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."care_plans_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."care_plans_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."care_plans"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_plans"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_plans" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_plans"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_plans" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."care_plan_problems" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_problems"."plan_id"))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_problems" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_plan_problems" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_problems" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."care_plan_goals" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_goals"."plan_id"))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_goals" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_plan_goals" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_goals" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."care_plan_actions" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_actions"."plan_id"))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_actions" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_plan_actions" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_actions" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."care_plan_evaluations" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."care_plans" x where x."id" = "better_supabase"."care_plan_evaluations"."plan_id"))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_evaluations" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."care_plan_evaluations" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_plans"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+create policy bsb_tenant_scope_select on "better_supabase"."care_plan_problems"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."care_plans" x
+      where x."id" = "better_supabase"."care_plan_problems"."plan_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_problems"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_plan_problems"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_problems"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."care_plan_goals"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."care_plans" x
+      where x."id" = "better_supabase"."care_plan_goals"."plan_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_goals"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_plan_goals"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_goals"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."care_plan_actions"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."care_plans" x
+      where x."id" = "better_supabase"."care_plan_actions"."plan_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_actions"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_plan_actions"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_actions"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."care_plan_evaluations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."care_plans" x
+      where x."id" = "better_supabase"."care_plan_evaluations"."plan_id"))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."care_plan_evaluations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."care_plan_evaluations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluations"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_plans"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_plan_problems"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_plan_goals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."care_plan_actions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_care_plan_index"
   after insert or delete on "better_supabase"."care_plans"
-  for each row execute function "better_supabase"."search_index_row"('care_plan', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('care_plan', 'id');
+
 create trigger "bsb_search_care_plan_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."care_plans"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('care_plan', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan","event_prefix":"care_plan","archive_column":"archived_at"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_problems deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_problem","event_prefix":"care_plan_problem"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_goals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_goal","event_prefix":"care_plan_goal"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_actions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_action","event_prefix":"care_plan_action"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_evaluations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_evaluation","event_prefix":"care_plan_evaluation"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_plans deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan","event_prefix":"care_plan","archive_column":"archived_at"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_plan_problems deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_problem","event_prefix":"care_plan_problem"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_plan_goals deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_goal","event_prefix":"care_plan_goal"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_plan_actions deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_action","event_prefix":"care_plan_action"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.care_plan_evaluations deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_evaluation","event_prefix":"care_plan_evaluation"}');
 
 -- blocks.care-plans.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."care_plan_json"(plan_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."care_plan_json"($1) $$;
+create or replace function "api"."care_plan_json" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."care_plan_json"($1) $$;
+
 revoke execute on function "api"."care_plan_json"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."care_plan_json"(uuid) to service_role;
 
-create or replace function "api"."create_care_plan"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_care_plan"($1, $2) $$;
+create or replace function "api"."create_care_plan" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_care_plan"($1, $2) $$;
+
 revoke execute on function "api"."create_care_plan"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_care_plan"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_care_plan"(plan_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_care_plan"($1, $2) $$;
+create or replace function "api"."update_care_plan" (
+  plan_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_care_plan"($1, $2) $$;
+
 revoke execute on function "api"."update_care_plan"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_care_plan"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."create_care_plan_problem"(plan_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_care_plan_problem"($1, $2) $$;
+create or replace function "api"."create_care_plan_problem" (
+  plan_id uuid,
+  input   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_care_plan_problem"($1, $2) $$;
+
 revoke execute on function "api"."create_care_plan_problem"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_care_plan_problem"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_care_plan_problem"(problem_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_care_plan_problem"($1, $2) $$;
+grant execute
+  on function "api"."create_care_plan_problem"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_care_plan_problem" (
+  problem_id uuid,
+  changes    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_care_plan_problem"($1, $2) $$;
+
 revoke execute on function "api"."update_care_plan_problem"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_care_plan_problem"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."create_care_plan_goal"(problem_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_care_plan_goal"($1, $2) $$;
+grant execute
+  on function "api"."update_care_plan_problem"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."create_care_plan_goal" (
+  problem_id uuid,
+  input      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_care_plan_goal"($1, $2) $$;
+
 revoke execute on function "api"."create_care_plan_goal"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."create_care_plan_goal"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_care_plan_goal"(goal_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_care_plan_goal"($1, $2) $$;
+create or replace function "api"."update_care_plan_goal" (
+  goal_id uuid,
+  changes jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_care_plan_goal"($1, $2) $$;
+
 revoke execute on function "api"."update_care_plan_goal"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_care_plan_goal"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."create_care_plan_action"(goal_id uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_care_plan_action"($1, $2) $$;
+create or replace function "api"."create_care_plan_action" (
+  goal_id uuid,
+  input   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_care_plan_action"($1, $2) $$;
+
 revoke execute on function "api"."create_care_plan_action"(uuid, jsonb) from public, anon;
-grant execute on function "api"."create_care_plan_action"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."update_care_plan_action"(action_id uuid, changes jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_care_plan_action"($1, $2) $$;
+grant execute
+  on function "api"."create_care_plan_action"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_care_plan_action" (
+  action_id uuid,
+  changes   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_care_plan_action"($1, $2) $$;
+
 revoke execute on function "api"."update_care_plan_action"(uuid, jsonb) from public, anon;
-grant execute on function "api"."update_care_plan_action"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_care_plan"(plan_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_care_plan"($1) $$;
+grant execute
+  on function "api"."update_care_plan_action"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_care_plan"($1) $$;
+
 revoke execute on function "api"."get_care_plan"(uuid) from public, anon;
+
 grant execute on function "api"."get_care_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_care_plans"(plan_ids uuid[])
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_care_plans"($1) $$;
+create or replace function "api"."get_care_plans" (
+  plan_ids uuid[]
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_care_plans"($1) $$;
+
 revoke execute on function "api"."get_care_plans"(uuid[]) from public, anon;
+
 grant execute on function "api"."get_care_plans"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."list_care_plans"(subject_type text, subject_id text, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_care_plans"($1, $2, $3) $$;
-revoke execute on function "api"."list_care_plans"(text, text, boolean) from public, anon;
-grant execute on function "api"."list_care_plans"(text, text, boolean) to authenticated, service_role;
+create or replace function "api"."list_care_plans" (
+  subject_type     text,
+  subject_id       text,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_care_plans"($1, $2, $3) $$;
 
-create or replace function "api"."page_care_plans"(filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_care_plans"($1) $$;
+revoke execute on function "api"."list_care_plans"(text, text, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_care_plans"(text, text, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_care_plans" (
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_care_plans"($1) $$;
+
 revoke execute on function "api"."page_care_plans"(jsonb) from public, anon;
+
 grant execute on function "api"."page_care_plans"(jsonb) to authenticated, service_role;
 
-create or replace function "api"."care_plan_action_request_approval"(action_id uuid)
-returns uuid
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."care_plan_action_request_approval"($1) $$;
-revoke execute on function "api"."care_plan_action_request_approval"(uuid) from public, anon, authenticated;
+create or replace function "api"."care_plan_action_request_approval" (
+  action_id uuid
+)
+  returns uuid
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."care_plan_action_request_approval"($1) $$;
+
+revoke execute
+  on function "api"."care_plan_action_request_approval"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."care_plan_action_request_approval"(uuid) to service_role;
 
-create or replace function "api"."care_plan_action_start"(action_id uuid)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."care_plan_action_start"($1) $$;
+create or replace function "api"."care_plan_action_start" (
+  action_id uuid
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."care_plan_action_start"($1) $$;
+
 revoke execute on function "api"."care_plan_action_start"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."care_plan_action_start"(uuid) to service_role;
 
-create or replace function "api"."care_plan_action_end"(action_id uuid, reason text)
-returns void
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."care_plan_action_end"($1, $2) $$;
+create or replace function "api"."care_plan_action_end" (
+  action_id uuid,
+  reason    text
+)
+  returns void
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."care_plan_action_end"($1, $2) $$;
+
 revoke execute on function "api"."care_plan_action_end"(uuid, text) from public, anon, authenticated;
+
 grant execute on function "api"."care_plan_action_end"(uuid, text) to service_role;
 
-create or replace function "api"."start_care_plan_action"(action_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."start_care_plan_action"($1) $$;
+create or replace function "api"."start_care_plan_action" (
+  action_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."start_care_plan_action"($1) $$;
+
 revoke execute on function "api"."start_care_plan_action"(uuid) from public, anon;
+
 grant execute on function "api"."start_care_plan_action"(uuid) to authenticated, service_role;
 
-create or replace function "api"."end_care_plan_action"(action_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."end_care_plan_action"($1, $2) $$;
+create or replace function "api"."end_care_plan_action" (
+  action_id uuid,
+  reason    text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."end_care_plan_action"($1, $2) $$;
+
 revoke execute on function "api"."end_care_plan_action"(uuid, text) from public, anon;
+
 grant execute on function "api"."end_care_plan_action"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."review_care_plan_action"(action_id uuid, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."review_care_plan_action"($1, $2) $$;
+create or replace function "api"."review_care_plan_action" (
+  action_id uuid,
+  note      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."review_care_plan_action"($1, $2) $$;
+
 revoke execute on function "api"."review_care_plan_action"(uuid, text) from public, anon;
+
 grant execute on function "api"."review_care_plan_action"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."publish_care_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_care_plan"($1) $$;
+create or replace function "api"."publish_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_care_plan"($1) $$;
+
 revoke execute on function "api"."publish_care_plan"(uuid) from public, anon;
+
 grant execute on function "api"."publish_care_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."archive_care_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_care_plan"($1) $$;
+create or replace function "api"."archive_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_care_plan"($1) $$;
+
 revoke execute on function "api"."archive_care_plan"(uuid) from public, anon;
+
 grant execute on function "api"."archive_care_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_care_plan"(plan_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_care_plan"($1) $$;
+create or replace function "api"."restore_care_plan" (
+  plan_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_care_plan"($1) $$;
+
 revoke execute on function "api"."restore_care_plan"(uuid) from public, anon;
+
 grant execute on function "api"."restore_care_plan"(uuid) to authenticated, service_role;
 
-create or replace function "api"."record_care_plan_evaluation"(goal_id uuid, status text, outcome text default null, submission_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_care_plan_evaluation"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_care_plan_evaluation"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."record_care_plan_evaluation"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."record_care_plan_evaluation" (
+  goal_id       uuid,
+  status        text,
+  outcome       text default null,
+  submission_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_care_plan_evaluation"($1, $2, $3, $4) $$;
 
-create or replace function "api"."list_care_plan_measures"(tenant uuid, active_only boolean default true)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_care_plan_measures"($1, $2) $$;
+revoke execute
+  on function "api"."record_care_plan_evaluation"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."record_care_plan_evaluation"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_care_plan_measures" (
+  tenant      uuid,
+  active_only boolean default true
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_care_plan_measures"($1, $2) $$;
+
 revoke execute on function "api"."list_care_plan_measures"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_care_plan_measures"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."request_care_plan_agreement"(plan_id uuid, signers uuid[], message text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_care_plan_agreement"($1, $2, $3) $$;
+grant execute
+  on function "api"."list_care_plan_measures"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."request_care_plan_agreement" (
+  plan_id uuid,
+  signers uuid[],
+  message text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_care_plan_agreement"($1, $2, $3) $$;
+
 revoke execute on function "api"."request_care_plan_agreement"(uuid, uuid[], text) from public, anon;
-grant execute on function "api"."request_care_plan_agreement"(uuid, uuid[], text) to authenticated, service_role;
+
+grant execute
+  on function "api"."request_care_plan_agreement"(uuid, uuid[], text)
+  to authenticated, service_role;
 
 create or replace function "api"."due_care_plan_reviews"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_care_plan_reviews"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_care_plan_reviews"() $$;
+
 revoke execute on function "api"."due_care_plan_reviews"() from public, anon, authenticated;
+
 grant execute on function "api"."due_care_plan_reviews"() to service_role;

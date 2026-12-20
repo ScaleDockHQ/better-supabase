@@ -1,75 +1,130 @@
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:8e479b39863a52986ef1033b2e675dac99488f70384d82d998649bc38f95df12
+-- @bsb-hash sha256:de02e81ef16e848057c44b4221991314946462b37911fe379202831e8c40df68
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."shared_views" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "list" text not null constraint bsb_shared_views_list_check check (length("list") >= 1 and length("list") <= 80),
-  "scope" text not null default 'user' constraint bsb_shared_views_scope_check check ("scope" in ('user', 'team', 'tenant')),
-  "owner_id" uuid references auth.users (id) on delete cascade,
-  "team_id" text,
-  "name" text not null constraint bsb_shared_views_name_check check (length("name") >= 1 and length("name") <= 120),
-  "kind" text not null default 'table' constraint bsb_shared_views_kind_check check ("kind" in ('table', 'board', 'calendar', 'timeline', 'gantt')),
-  "state" jsonb not null default '{}'::jsonb constraint bsb_shared_views_state_check check (jsonb_typeof("state") = 'object' and pg_column_size("state") <= 65536),
-  "rank" text collate "C" not null default 'V',
-  "is_default" boolean not null default false,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "published" boolean not null default false,
-  "tool_name" text constraint bsb_shared_views_tool_name_check check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "published_version" integer not null default 1 constraint bsb_shared_views_published_version_check check ("published_version" >= 1),
-  "published_columns" jsonb constraint bsb_shared_views_published_columns_check check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
-  "published_row_cap" integer constraint bsb_shared_views_published_row_cap_check check ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
-  "published_description" text constraint bsb_shared_views_published_description_check check ("published_description" is null or length("published_description") >= 1 and length("published_description") <= 500),
-  "published_at" timestamptz,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "list"                  text        not null constraint bsb_shared_views_list_check
+    check (length("list") >= 1 and length("list") <= 80),
+  "scope"                 text        not null default 'user'
+    constraint bsb_shared_views_scope_check check ("scope" in ('user', 'team', 'tenant')),
+  "owner_id"              uuid        references auth.users (id) on delete cascade,
+  "team_id"               text,
+  "name"                  text        not null constraint bsb_shared_views_name_check
+    check (length("name") >= 1 and length("name") <= 120),
+  "kind"                  text        not null default 'table'
+    constraint bsb_shared_views_kind_check
+    check ("kind" in ('table', 'board', 'calendar', 'timeline', 'gantt')),
+  "state"                 jsonb       not null default '{}'::jsonb
+    constraint bsb_shared_views_state_check
+    check (jsonb_typeof("state") = 'object' and pg_column_size("state") <= 65536),
+  "rank"                  text        collate "C" not null default 'V',
+  "is_default"            boolean     not null default false,
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
+  "published"             boolean     not null default false,
+  "tool_name"             text        constraint bsb_shared_views_tool_name_check
+    check ("tool_name" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "published_version"     integer     not null default 1
+    constraint bsb_shared_views_published_version_check check ("published_version" >= 1),
+  "published_columns"     jsonb       constraint bsb_shared_views_published_columns_check
+    check ("published_columns" is null or jsonb_typeof("published_columns") = 'array'),
+  "published_row_cap"     integer     constraint bsb_shared_views_published_row_cap_check
+    check
+    ("published_row_cap" is null or "published_row_cap" >= 1 and "published_row_cap" <= 10000),
+  "published_description" text        constraint bsb_shared_views_published_description_check
+    check
+    ("published_description" is null or length("published_description") >= 1 and
+    length("published_description") <= 500),
+  "published_at"          timestamptz,
   constraint bsb_shared_views_check check ("scope" <> 'user' or "owner_id" is not null),
   constraint bsb_shared_views_check1 check ("scope" <> 'team' or "team_id" is not null)
 );
+
 create index "shared_views_list_idx" on "better_supabase"."shared_views" ("tenant_id", "list");
-create index "shared_views_owner_idx" on "better_supabase"."shared_views" ("owner_id") where "owner_id" is not null;
-create unique index "shared_views_default_idx" on "better_supabase"."shared_views" ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when 'team' then "team_id" end, ''))) where "is_default";
-create unique index "shared_views_tool_name_idx" on "better_supabase"."shared_views" ("tenant_id", "tool_name") where "tool_name" is not null;
-alter table "better_supabase"."shared_views" enable row level security;
+
+create index "shared_views_owner_idx" on "better_supabase"."shared_views" ("owner_id")
+  where "owner_id" is not null;
+
+create unique index "shared_views_default_idx"
+  on "better_supabase"."shared_views"
+  ("tenant_id", "list", "scope", (coalesce(case "scope" when 'user' then "owner_id"::text when
+  'team' then "team_id" end, '')))
+  where "is_default";
+
+create unique index "shared_views_tool_name_idx"
+  on "better_supabase"."shared_views" ("tenant_id", "tool_name")
+  where "tool_name" is not null;
+
+alter table "better_supabase"."shared_views"
+  enable row level security;
+
 revoke all on "better_supabase"."shared_views" from public, anon, authenticated;
+
 grant select on "better_supabase"."shared_views" to authenticated;
+
 grant all on "better_supabase"."shared_views" to service_role;
 
 create policy bsb_saved_views_read on "better_supabase"."shared_views"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
   and (
     ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
+    or
+      ("scope" = 'team' and "team_id" in (select t::text from
+      "better_supabase"."team_ids_of"((select auth.uid())) t))
     or "scope" = 'tenant'
   ));
+
 create table "better_supabase"."saved_view_preferences" (
-  "view_id" uuid not null references "better_supabase"."shared_views" ("id") on delete cascade,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "is_default" boolean not null default false,
-  "hidden" boolean not null default false,
-  "pinned" boolean not null default false,
+  "view_id"    uuid        not null references "better_supabase"."shared_views" ("id")
+    on delete cascade,
+  "user_id"    uuid        not null references auth.users (id) on delete cascade,
+  "tenant_id"  uuid        not null,
+  "is_default" boolean     not null default false,
+  "hidden"     boolean     not null default false,
+  "pinned"     boolean     not null default false,
   "updated_at" timestamptz not null default now(),
   primary key ("view_id", "user_id")
 );
-create index "saved_view_preferences_user_idx" on "better_supabase"."saved_view_preferences" ("user_id", "tenant_id");
-alter table "better_supabase"."saved_view_preferences" enable row level security;
+
+create index "saved_view_preferences_user_idx"
+  on "better_supabase"."saved_view_preferences" ("user_id", "tenant_id");
+
+alter table "better_supabase"."saved_view_preferences"
+  enable row level security;
+
 revoke all on "better_supabase"."saved_view_preferences" from public, anon, authenticated;
+
 grant select on "better_supabase"."saved_view_preferences" to authenticated;
+
 grant all on "better_supabase"."saved_view_preferences" to service_role;
+
 create policy bsb_saved_view_preferences_read on "better_supabase"."saved_view_preferences"
-  for select to authenticated
+  for select
+  to authenticated
   using ("user_id" = (select auth.uid()));
-create or replace function "better_supabase"."upsert_view"(tenant uuid, list text, name text, kind text, scope text, team text, state jsonb, view_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+create or replace function "better_supabase"."upsert_view" (
+  tenant  uuid,
+  list    text,
+  name    text,
+  kind    text,
+  scope   text,
+  team    text,
+  state   jsonb,
+  view_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid := upsert_view.view_id;
@@ -193,16 +248,25 @@ begin
   return jsonb_build_object('id', v_id, 'rank', v_rank);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_views"(tenant uuid, list text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_views" (
+  tenant uuid,
+  list   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', v."id",
     'list', v."list",
@@ -221,7 +285,9 @@ as $$
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())
   where v."tenant_id" = list_views.tenant and v."list" = list_views.list
 $$;
+
 revoke execute on function "better_supabase"."list_views"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."list_views"(uuid, text) to authenticated, service_role;
 
 -- The views the caller sees as a keyset page, in rank order (ADR 1077). It
@@ -229,13 +295,16 @@ grant execute on function "better_supabase"."list_views"(uuid, text) to authenti
 -- filters is { list, scope, kind (each a value or a list), search (name),
 -- sort (rank, name, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_saved_views"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_saved_views" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_saved_views.filters, '{}'::jsonb);
@@ -609,17 +678,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_saved_views"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_saved_views"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_saved_views"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One view the caller sees, or null. It runs as invoker.
-create or replace function "better_supabase"."get_view"(view_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_view" (
+  view_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'list', x."list",
@@ -638,15 +713,20 @@ as $$
   left join "better_supabase"."saved_view_preferences" p on p."view_id" = v."id" and p."user_id" = (select auth.uid())) x
   where x."id" = get_view.view_id
 $$;
+
 revoke execute on function "better_supabase"."get_view"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_view"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."rank_view"(view_id uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_view" (
+  view_id uuid,
+  rank    text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."shared_views";
 begin
@@ -673,16 +753,21 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."rank_view"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."rank_view"(uuid, text) to authenticated, service_role;
 
 -- One default per list and slot: a user's own, a team's, or the tenant's.
-create or replace function "better_supabase"."set_default_view"(view_id uuid, on_default boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_default_view" (
+  view_id    uuid,
+  on_default boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."shared_views";
 begin
@@ -714,15 +799,21 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_default_view"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_default_view"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_view"(view_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."set_default_view"(uuid, boolean) from public, anon;
+
+grant execute
+  on function "better_supabase"."set_default_view"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_view" (
+  view_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."shared_views";
 begin
@@ -747,17 +838,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_view"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_view"(uuid) to authenticated, service_role;
 
 -- A copy of a view the caller sees, saved through upsert_view, so the copy
 -- needs the same rights as a new view of that scope.
-create or replace function "better_supabase"."duplicate_view"(view_id uuid, scope text, name text, team text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."duplicate_view" (
+  view_id uuid,
+  scope   text,
+  name    text,
+  team    text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."shared_views";
 begin
@@ -774,18 +872,29 @@ begin
     coalesce(duplicate_view.scope, 'user'), duplicate_view.team, v_row."state", null);
 end;
 $$;
-revoke execute on function "better_supabase"."duplicate_view"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."duplicate_view"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."duplicate_view"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."duplicate_view"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- The caller's own default, hidden and pinned flags for a view they see, so
 -- a member can open a shared view by default without the right to change it.
 -- A null argument keeps the current value; one default per user and list.
-create or replace function "better_supabase"."set_view_preference"(view_id uuid, make_default boolean, hide boolean, pin boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_view_preference" (
+  view_id      uuid,
+  make_default boolean,
+  hide         boolean,
+  pin          boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_user uuid := auth.uid();
@@ -827,8 +936,14 @@ begin
   return jsonb_build_object('viewId', v_pref."view_id") || jsonb_build_object('isDefault', coalesce(v_pref."is_default", false), 'hidden', coalesce(v_pref."hidden", false), 'pinned', coalesce(v_pref."pinned", false));
 end;
 $$;
-revoke execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
-grant execute on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_view_preference"(uuid, boolean, boolean, boolean)
+  to authenticated, service_role;
 
 -- Publishes a tenant view as a read-only list under tool_name (BS-I24). columns
 -- is the allowlist, a list of { name, type }; row_cap bounds one call. The
@@ -836,12 +951,19 @@ grant execute on function "better_supabase"."set_view_preference"(uuid, boolean,
 -- retyped and the tool name never changes, so a feed that reads it keeps
 -- working. Change any of those with a higher version. An unpublished view keeps
 -- its tool name, columns and version, so republishing continues the history.
-create or replace function "better_supabase"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_view" (
+  view_id     uuid,
+  tool_name   text,
+  description text,
+  columns     jsonb,
+  row_cap     integer default null,
+  version     integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shared_views";
@@ -954,16 +1076,24 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
-grant execute on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_view"(uuid, text, text, jsonb, integer, integer)
+  to authenticated, service_role;
 
 -- Takes a view off every channel at once. Its contract stays for a republish.
-create or replace function "better_supabase"."unpublish_view"(view_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unpublish_view" (
+  view_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."shared_views";
 begin
@@ -999,20 +1129,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."unpublish_view"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."unpublish_view"(uuid) to authenticated, service_role;
 
 -- The published views the caller sees in a tenant, as invoker, so the read policy
 -- decides. Published views are tenant views, so every member who reads views
 -- sees them; whether the caller may read the underlying list is checked when
 -- the list runs.
-create or replace function "better_supabase"."list_published_views"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_published_views" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', v."id",
     'list', v."list",
@@ -1028,17 +1162,24 @@ as $$
   from "better_supabase"."shared_views" v
   where v."tenant_id" = list_published_views.tenant and v."published"
 $$;
+
 revoke execute on function "better_supabase"."list_published_views"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_published_views"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_published_views"(uuid)
+  to authenticated, service_role;
 
 -- One published view by tool name, or null. It runs as invoker.
-create or replace function "better_supabase"."get_published_view"(tenant uuid, tool_name text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_published_view" (
+  tenant    uuid,
+  tool_name text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', v."id",
     'list', v."list",
@@ -1056,18 +1197,26 @@ as $$
     and v."tool_name" = get_published_view.tool_name
     and v."published"
 $$;
+
 revoke execute on function "better_supabase"."get_published_view"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."get_published_view"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_published_view"(uuid, text)
+  to authenticated, service_role;
 
 -- One log entry for a read of a published view: how many rows left through
 -- which channel (api, csv, odata, mcp). The caller must see the view, so a log
 -- entry names the caller. Nothing is written for a view that is not published.
-create or replace function "better_supabase"."log_view_run"(view_id uuid, rows integer, channel text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."log_view_run" (
+  view_id uuid,
+  rows    integer,
+  channel text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."shared_views";
@@ -1099,190 +1248,324 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."log_view_run"(uuid, integer, text) from public, anon;
-grant execute on function "better_supabase"."log_view_run"(uuid, integer, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."log_view_run"(uuid, integer, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."shared_views" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."shared_views"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."shared_views" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."shared_views"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."shared_views" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."shared_views"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."shared_views" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."shared_views"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."saved_view_preferences" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."saved_view_preferences"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."saved_view_preferences" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."saved_view_preferences"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."saved_view_preferences" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."saved_view_preferences"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."saved_view_preferences" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."saved_view_preferences"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
-create index "saved_view_preferences_tenant_idx" on "better_supabase"."saved_view_preferences" ("tenant_id");
+create index "saved_view_preferences_tenant_idx"
+  on "better_supabase"."saved_view_preferences" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."shared_views"
+create trigger bsb_updated_at
+  before update on "better_supabase"."shared_views"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."saved_view_preferences"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."saved_view_preferences"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.shared_views deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"saved_view","event_prefix":"saved_view"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.shared_views deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"saved_view","event_prefix":"saved_view"}');
 
 -- blocks.saved-views.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_view"(tenant uuid, list text, name text, kind text, scope text, team text, state jsonb, view_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_view"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_view" (
+  tenant  uuid,
+  list    text,
+  name    text,
+  kind    text,
+  scope   text,
+  team    text,
+  state   jsonb,
+  view_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_view"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."list_views"(tenant uuid, list text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_views"($1, $2) $$;
+revoke execute
+  on function "api"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_view"(uuid, text, text, text, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_views" (
+  tenant uuid,
+  list   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_views"($1, $2) $$;
+
 revoke execute on function "api"."list_views"(uuid, text) from public, anon;
+
 grant execute on function "api"."list_views"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."page_saved_views"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_saved_views"($1, $2) $$;
+create or replace function "api"."page_saved_views" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_saved_views"($1, $2) $$;
+
 revoke execute on function "api"."page_saved_views"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_saved_views"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_view"(view_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_view"($1) $$;
+create or replace function "api"."get_view" (
+  view_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_view"($1) $$;
+
 revoke execute on function "api"."get_view"(uuid) from public, anon;
+
 grant execute on function "api"."get_view"(uuid) to authenticated, service_role;
 
-create or replace function "api"."rank_view"(view_id uuid, rank text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."rank_view"($1, $2) $$;
+create or replace function "api"."rank_view" (
+  view_id uuid,
+  rank    text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."rank_view"($1, $2) $$;
+
 revoke execute on function "api"."rank_view"(uuid, text) from public, anon;
+
 grant execute on function "api"."rank_view"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."set_default_view"(view_id uuid, on_default boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_default_view"($1, $2) $$;
+create or replace function "api"."set_default_view" (
+  view_id    uuid,
+  on_default boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_default_view"($1, $2) $$;
+
 revoke execute on function "api"."set_default_view"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."set_default_view"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."delete_view"(view_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_view"($1) $$;
+create or replace function "api"."delete_view" (
+  view_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_view"($1) $$;
+
 revoke execute on function "api"."delete_view"(uuid) from public, anon;
+
 grant execute on function "api"."delete_view"(uuid) to authenticated, service_role;
 
-create or replace function "api"."duplicate_view"(view_id uuid, scope text, name text, team text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."duplicate_view"($1, $2, $3, $4) $$;
+create or replace function "api"."duplicate_view" (
+  view_id uuid,
+  scope   text,
+  name    text,
+  team    text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."duplicate_view"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."duplicate_view"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."duplicate_view"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."set_view_preference"(view_id uuid, make_default boolean, hide boolean, pin boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_view_preference"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
-grant execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."duplicate_view"(uuid, text, text, text)
+  to authenticated, service_role;
 
-create or replace function "api"."publish_view"(view_id uuid, tool_name text, description text, columns jsonb, row_cap integer default null, version integer default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_view"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer) from public, anon;
-grant execute on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer) to authenticated, service_role;
+create or replace function "api"."set_view_preference" (
+  view_id      uuid,
+  make_default boolean,
+  hide         boolean,
+  pin          boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_view_preference"($1, $2, $3, $4) $$;
 
-create or replace function "api"."unpublish_view"(view_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."unpublish_view"($1) $$;
+revoke execute
+  on function "api"."set_view_preference"(uuid, boolean, boolean, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."set_view_preference"(uuid, boolean, boolean, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."publish_view" (
+  view_id     uuid,
+  tool_name   text,
+  description text,
+  columns     jsonb,
+  row_cap     integer default null,
+  version     integer default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_view"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."publish_view"(uuid, text, text, jsonb, integer, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."unpublish_view" (
+  view_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."unpublish_view"($1) $$;
+
 revoke execute on function "api"."unpublish_view"(uuid) from public, anon;
+
 grant execute on function "api"."unpublish_view"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_published_views"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_published_views"($1) $$;
+create or replace function "api"."list_published_views" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_published_views"($1) $$;
+
 revoke execute on function "api"."list_published_views"(uuid) from public, anon;
+
 grant execute on function "api"."list_published_views"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_published_view"(tenant uuid, tool_name text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_published_view"($1, $2) $$;
+create or replace function "api"."get_published_view" (
+  tenant    uuid,
+  tool_name text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_published_view"($1, $2) $$;
+
 revoke execute on function "api"."get_published_view"(uuid, text) from public, anon;
+
 grant execute on function "api"."get_published_view"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."log_view_run"(view_id uuid, rows integer, channel text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."log_view_run"($1, $2, $3) $$;
+create or replace function "api"."log_view_run" (
+  view_id uuid,
+  rows    integer,
+  channel text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."log_view_run"($1, $2, $3) $$;
+
 revoke execute on function "api"."log_view_run"(uuid, integer, text) from public, anon;
+
 grant execute on function "api"."log_view_run"(uuid, integer, text) to authenticated, service_role;

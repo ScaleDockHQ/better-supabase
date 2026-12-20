@@ -1,6 +1,6 @@
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:4d893d52f08066057413a411c316b42777bc842bb38dc514b732d7b194501196
+-- @bsb-hash sha256:02e0511ca7766f7c0cf6195d23be0ec46221786a473c6120e1d1f11923801e27
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,146 +10,232 @@
 -- through the acknowledgements block.
 
 create table "better_supabase"."control_frameworks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_control_frameworks_key_check check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
-  "name" text not null constraint bsb_control_frameworks_name_check check (length("name") >= 1 and length("name") <= 200),
-  "kind" text not null default 'standard' constraint bsb_control_frameworks_kind_check check ("kind" in ('standard', 'legal', 'internal', 'contract')),
-  "version" text constraint bsb_control_frameworks_version_check check ("version" is null or length("version") <= 50),
-  "description" text constraint bsb_control_frameworks_description_check check ("description" is null or length("description") <= 4000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "key"         text        not null constraint bsb_control_frameworks_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
+  "name"        text        not null constraint bsb_control_frameworks_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "kind"        text        not null default 'standard' constraint bsb_control_frameworks_kind_check
+    check ("kind" in ('standard', 'legal', 'internal', 'contract')),
+  "version"     text        constraint bsb_control_frameworks_version_check
+    check ("version" is null or length("version") <= 50),
+  "description" text        constraint bsb_control_frameworks_description_check
+    check ("description" is null or length("description") <= 4000),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-alter table "better_supabase"."control_frameworks" enable row level security;
+
+alter table "better_supabase"."control_frameworks"
+  enable row level security;
+
 revoke all on "better_supabase"."control_frameworks" from public, anon, authenticated;
+
 grant select on "better_supabase"."control_frameworks" to authenticated;
+
 grant all on "better_supabase"."control_frameworks" to service_role;
+
 create policy bsb_control_frameworks_read on "better_supabase"."control_frameworks"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."controls" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "framework_id" uuid not null,
-  "code" text not null constraint bsb_controls_code_check check (length("code") >= 1 and length("code") <= 50),
-  "title" text not null constraint bsb_controls_title_check check (length("title") >= 1 and length("title") <= 200),
-  "description" text constraint bsb_controls_description_check check ("description" is null or length("description") <= 10000),
-  "owner_id" uuid,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "framework_id" uuid        not null,
+  "code"         text        not null constraint bsb_controls_code_check
+    check (length("code") >= 1 and length("code") <= 50),
+  "title"        text        not null constraint bsb_controls_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "description"  text        constraint bsb_controls_description_check
+    check ("description" is null or length("description") <= 10000),
+  "owner_id"     uuid,
   -- A control out of scope (excluded in the statement of applicability).
   "applicable" boolean not null default true,
-  "source" text constraint bsb_controls_source_check check ("source" is null or length("source") >= 1 and length("source") <= 200),
-  "jurisdiction" text constraint bsb_controls_jurisdiction_check check ("jurisdiction" is null or length("jurisdiction") >= 1 and length("jurisdiction") <= 200),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "source"       text        constraint bsb_controls_source_check
+    check ("source" is null or length("source") >= 1 and length("source") <= 200),
+  "jurisdiction" text        constraint bsb_controls_jurisdiction_check
+    check ("jurisdiction" is null or length("jurisdiction") >= 1 and length("jurisdiction") <= 200),
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   unique ("framework_id", "code"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "framework_id") references "better_supabase"."control_frameworks" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "framework_id")
+    references "better_supabase"."control_frameworks" ("tenant_id", "id") on delete cascade
 );
+
 create index "controls_tenant_idx" on "better_supabase"."controls" ("tenant_id", "framework_id");
-create index "controls_owner_idx" on "better_supabase"."controls" ("tenant_id", "owner_id") where "owner_id" is not null;
-alter table "better_supabase"."controls" enable row level security;
+
+create index "controls_owner_idx" on "better_supabase"."controls" ("tenant_id", "owner_id")
+  where "owner_id" is not null;
+
+alter table "better_supabase"."controls"
+  enable row level security;
+
 revoke all on "better_supabase"."controls" from public, anon, authenticated;
+
 grant select on "better_supabase"."controls" to authenticated;
+
 grant all on "better_supabase"."controls" to service_role;
+
 create policy bsb_controls_read on "better_supabase"."controls"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."evidence_tasks" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "control_id" uuid not null,
-  "title" text not null constraint bsb_evidence_tasks_title_check check (length("title") >= 1 and length("title") <= 200),
-  "assignee_id" uuid,
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid        not null,
+  "control_id"        uuid        not null,
+  "title"             text        not null constraint bsb_evidence_tasks_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "assignee_id"       uuid,
   -- Collecting evidence moves due_on this many days past the collection.
-  "interval_days" integer not null constraint bsb_evidence_tasks_interval_days_check check ("interval_days" >= 1 and "interval_days" <= 3650),
-  "due_on" date not null,
+  "interval_days" integer not null constraint bsb_evidence_tasks_interval_days_check
+    check ("interval_days" >= 1 and "interval_days" <= 3650),
+  "due_on"            date        not null,
   "last_collected_at" timestamptz,
   -- The due date notify_overdue_evidence_tasks last reported, so each lapse notifies once.
   "notified_for" date,
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
+  "active"            boolean     not null default true,
+  "created_at"        timestamptz not null default now(),
+  "updated_at"        timestamptz not null default now(),
+  foreign key ("tenant_id", "control_id")
+    references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
-create index "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+
+create index "evidence_tasks_parent_idx"
+  on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+
 create index "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
-create index "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
-create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
-alter table "better_supabase"."evidence_tasks" enable row level security;
+
+create index "evidence_tasks_assignee_idx"
+  on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on")
+  where "assignee_id" is not null;
+
+create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on")
+  where "active";
+
+alter table "better_supabase"."evidence_tasks"
+  enable row level security;
+
 revoke all on "better_supabase"."evidence_tasks" from public, anon, authenticated;
+
 grant select on "better_supabase"."evidence_tasks" to authenticated;
+
 grant all on "better_supabase"."evidence_tasks" to service_role;
+
 create policy bsb_evidence_tasks_read on "better_supabase"."evidence_tasks"
-  for select to authenticated
-  using ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
+  for select
+  to authenticated
+  using
+    ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."control_evidence" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "control_id" uuid not null,
-  "task_id" uuid references "better_supabase"."evidence_tasks" ("id") on delete set null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "control_id"   uuid        not null,
+  "task_id"      uuid        references "better_supabase"."evidence_tasks" ("id") on delete
+    set null,
   -- The file behind the evidence, an attachment on the control.
   "attachment_id" uuid references "better_supabase"."attachments" ("id") on delete cascade,
-  "note" text constraint bsb_control_evidence_note_check check ("note" is null or length("note") <= 4000),
+  "note"         text        constraint bsb_control_evidence_note_check
+    check ("note" is null or length("note") <= 4000),
   "collected_by" uuid,
   "collected_at" timestamptz not null default now(),
   -- The last day the evidence counts; null counts until it is removed.
   "valid_until" date,
   constraint bsb_control_evidence_check check ("attachment_id" is not null or "note" is not null),
-  foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
+  foreign key ("tenant_id", "control_id")
+    references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
-create index "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
-create index "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
-create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
-create index "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
-alter table "better_supabase"."control_evidence" enable row level security;
+
+create index "control_evidence_parent_idx"
+  on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+
+create index "control_evidence_parent_lookup_idx"
+  on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
+
+create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id")
+  where "task_id" is not null;
+
+create index "control_evidence_attachment_idx"
+  on "better_supabase"."control_evidence" ("attachment_id")
+  where "attachment_id" is not null;
+
+alter table "better_supabase"."control_evidence"
+  enable row level security;
+
 revoke all on "better_supabase"."control_evidence" from public, anon, authenticated;
+
 grant select on "better_supabase"."control_evidence" to authenticated;
+
 grant all on "better_supabase"."control_evidence" to service_role;
+
 create policy bsb_control_evidence_read on "better_supabase"."control_evidence"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."compliance_policies" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_compliance_policies_key_check check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
-  "title" text not null constraint bsb_compliance_policies_title_check check (length("title") >= 1 and length("title") <= 200),
-  "owner_id" uuid,
-  "requires_acknowledgement" boolean not null default true,
+  "id"                       uuid        primary key default gen_random_uuid(),
+  "tenant_id"                uuid        not null,
+  "key"                      text        not null constraint bsb_compliance_policies_key_check
+    check ("key" ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'),
+  "title"                    text        not null constraint bsb_compliance_policies_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "owner_id"                 uuid,
+  "requires_acknowledgement" boolean     not null default true,
   -- The published version (versions block), frozen.
   "current_version_id" uuid references "better_supabase"."versions" ("id") on delete restrict,
-  "version_number" integer,
-  "published_at" timestamptz,
-  "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "version_number"           integer,
+  "published_at"             timestamptz,
+  "archived_at"              timestamptz,
+  "created_at"               timestamptz not null default now(),
+  "updated_at"               timestamptz not null default now(),
   unique ("tenant_id", "key"),
   unique ("tenant_id", "id")
 );
-create index "compliance_policies_version_idx" on "better_supabase"."compliance_policies" ("current_version_id") where "current_version_id" is not null;
-alter table "better_supabase"."compliance_policies" enable row level security;
+
+create index "compliance_policies_version_idx"
+  on "better_supabase"."compliance_policies" ("current_version_id")
+  where "current_version_id" is not null;
+
+alter table "better_supabase"."compliance_policies"
+  enable row level security;
+
 revoke all on "better_supabase"."compliance_policies" from public, anon, authenticated;
+
 grant select on "better_supabase"."compliance_policies" to authenticated;
+
 grant all on "better_supabase"."compliance_policies" to service_role;
+
 create policy bsb_compliance_policies_read on "better_supabase"."compliance_policies"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 -- Creates or updates a framework (SOC 2, ISO 27001, an internal one) by key.
 -- kind is standard, legal (a register of legal obligations), internal or
 -- contract.
 
-create or replace function "better_supabase"."upsert_control_framework"(tenant uuid, key text, name text, version text default null, description text default null, kind text default 'standard')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_control_framework" (
+  tenant      uuid,
+  key         text,
+  name        text,
+  version     text default null,
+  description text default null,
+  kind        text default 'standard'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."control_frameworks"%rowtype;
@@ -172,31 +258,46 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'kind', v_row."kind", 'version', v_row."version", 'description', v_row."description", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_control_framework"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_control_framework"(uuid, text, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_control_frameworks"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_control_framework"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_control_framework"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."list_control_frameworks" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'key', x."key", 'name', x."name", 'kind', x."kind", 'version', x."version", 'description', x."description", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."name"), '[]'::jsonb)
   from "better_supabase"."control_frameworks" x
   where x."tenant_id" = list_control_frameworks.tenant
 $$;
+
 revoke execute on function "better_supabase"."list_control_frameworks"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_control_frameworks"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_control_frameworks"(uuid)
+  to authenticated, service_role;
 
 -- The frameworks as a keyset page, by name (ADR 1077). Row level security decides what the caller reads. filters is { kind (a value or a list), search (name and key), sort (name, key), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_control_frameworks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_control_frameworks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_control_frameworks.filters, '{}'::jsonb);
@@ -394,17 +495,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_control_frameworks"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_control_frameworks"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_control_frameworks"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_control_frameworks"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One framework, or a not-found error. Row level security decides what the caller reads.
-create or replace function "better_supabase"."get_control_framework"(framework_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_control_framework" (
+  framework_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."control_frameworks"%rowtype;
@@ -417,20 +526,34 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'kind', v_row."kind", 'version', v_row."version", 'description', v_row."description", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_control_framework"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_control_framework"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_control_framework"(uuid)
+  to authenticated, service_role;
 
 -- Creates a control in a framework, or changes one (control_id). Without
 -- control_id, a control with the same code in the framework is updated.
 -- source names where an obligation comes from (a law or a clause) and
 -- jurisdiction where it applies.
 
-create or replace function "better_supabase"."upsert_control"(framework_id uuid, code text, title text, description text default null, owner_id uuid default null, applicable boolean default true, control_id uuid default null, source text default null, jurisdiction text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_control" (
+  framework_id uuid,
+  code         text,
+  title        text,
+  description  text    default null,
+  owner_id     uuid    default null,
+  applicable   boolean default true,
+  control_id   uuid    default null,
+  source       text    default null,
+  jurisdiction text    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_framework "better_supabase"."control_frameworks"%rowtype;
@@ -507,17 +630,27 @@ begin
   end, 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text)
+  to authenticated, service_role;
 
 -- A control with its evidence (the newest first) and its evidence tasks.
-create or replace function "better_supabase"."get_control"(control_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_control" (
+  control_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."controls"%rowtype;
 begin
@@ -539,18 +672,26 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_control"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_control"(uuid) to authenticated, service_role;
 
 -- The controls the caller can read, by framework and code. status filters on
 -- the computed status.
-create or replace function "better_supabase"."list_controls"(tenant uuid, framework_id uuid default null, status text default null, owner_id uuid default null, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_controls" (
+  tenant       uuid,
+  framework_id uuid    default null,
+  status       text    default null,
+  owner_id     uuid    default null,
+  page_size    integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(x.doc order by x.framework, x.code), '[]'::jsonb)
   from (
     select y."framework_id" as framework, y."code" as code, jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'frameworkId', y."framework_id", 'code', y."code", 'title', y."title", 'description', y."description", 'ownerId', y."owner_id", 'applicable', y."applicable", 'source', y."source", 'jurisdiction', y."jurisdiction", 'status', case
@@ -575,19 +716,31 @@ as $$
     limit least(greatest(coalesce(list_controls.page_size, 200), 1), 1000)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_controls"(uuid, uuid, text, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_controls"(uuid, uuid, text, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_controls"(uuid, uuid, text, uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_controls"(uuid, uuid, text, uuid, integer)
+  to authenticated, service_role;
 
 -- Records evidence for a control: an attachment on it, a note, or both. With
 -- task_id it answers that recurring task, whose due date moves interval_days
 -- past today; valid_until then defaults to that date. The task's assignee
 -- may collect without the collect permission.
-create or replace function "better_supabase"."create_control_evidence"(control_id uuid, attachment_id uuid default null, note text default null, valid_until date default null, task_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_control_evidence" (
+  control_id    uuid,
+  attachment_id uuid default null,
+  note          text default null,
+  valid_until   date default null,
+  task_id       uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_control "better_supabase"."controls"%rowtype;
@@ -648,15 +801,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'controlId', v_row."control_id", 'evidenceTaskId', v_row."task_id", 'attachmentId', v_row."attachment_id", 'note', v_row."note", 'collectedBy', v_row."collected_by", 'collectedAt', v_row."collected_at", 'validUntil', v_row."valid_until", 'valid', (v_row."valid_until" is null or v_row."valid_until" >= current_date));
 end;
 $$;
-revoke execute on function "better_supabase"."create_control_evidence"(uuid, uuid, text, date, uuid) from public, anon;
-grant execute on function "better_supabase"."create_control_evidence"(uuid, uuid, text, date, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_control_evidence"(evidence_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_control_evidence"(uuid, uuid, text, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_control_evidence"(uuid, uuid, text, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_control_evidence" (
+  evidence_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."control_evidence"%rowtype;
 begin
@@ -677,17 +838,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'controlId', v_row."control_id", 'evidenceTaskId', v_row."task_id", 'attachmentId', v_row."attachment_id", 'note', v_row."note", 'collectedBy', v_row."collected_by", 'collectedAt', v_row."collected_at", 'validUntil', v_row."valid_until", 'valid', (v_row."valid_until" is null or v_row."valid_until" >= current_date));
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_control_evidence"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_control_evidence"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_control_evidence"(uuid)
+  to authenticated, service_role;
 
 -- Creates a recurring evidence task on a control, or changes one (task_id).
 -- due_on defaults to today: the first evidence is due now.
-create or replace function "better_supabase"."upsert_evidence_task"(control_id uuid, title text, interval_days integer, due_on date default null, assignee_id uuid default null, active boolean default true, task_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_evidence_task" (
+  control_id    uuid,
+  title         text,
+  interval_days integer,
+  due_on        date    default null,
+  assignee_id   uuid    default null,
+  active        boolean default true,
+  task_id       uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_control "better_supabase"."controls"%rowtype;
@@ -733,17 +906,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'controlId', v_row."control_id", 'title', v_row."title", 'assigneeId', v_row."assignee_id", 'intervalDays', v_row."interval_days", 'dueOn', v_row."due_on", 'lastCollectedAt', v_row."last_collected_at", 'active', v_row."active", 'overdue', (v_row."active" and v_row."due_on" < current_date), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid)
+  to authenticated, service_role;
 
 -- The evidence tasks the caller can read, the earliest due first.
-create or replace function "better_supabase"."list_evidence_tasks"(tenant uuid, control_id uuid default null, assignee_id uuid default null, overdue_only boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_evidence_tasks" (
+  tenant       uuid,
+  control_id   uuid    default null,
+  assignee_id  uuid    default null,
+  overdue_only boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'controlId', x."control_id", 'title', x."title", 'assigneeId', x."assignee_id", 'intervalDays', x."interval_days", 'dueOn', x."due_on", 'lastCollectedAt', x."last_collected_at", 'active', x."active", 'overdue', (x."active" and x."due_on" < current_date), 'createdAt', x."created_at", 'updatedAt', x."updated_at") || jsonb_build_object('controlCode', y."code", 'controlTitle', y."title") order by x."due_on", x."id"), '[]'::jsonb)
   from "better_supabase"."evidence_tasks" x
   join "better_supabase"."controls" y on y."id" = x."control_id"
@@ -752,17 +938,26 @@ as $$
     and (list_evidence_tasks.assignee_id is null or x."assignee_id" = list_evidence_tasks.assignee_id)
     and (not coalesce(list_evidence_tasks.overdue_only, false) or (x."active" and x."due_on" < current_date))
 $$;
-revoke execute on function "better_supabase"."list_evidence_tasks"(uuid, uuid, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_evidence_tasks"(uuid, uuid, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_evidence_tasks"(uuid, uuid, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_evidence_tasks"(uuid, uuid, uuid, boolean)
+  to authenticated, service_role;
 
 -- The evidence tasks as a keyset page, the earliest due first (ADR 1077). Row level security decides what the caller reads. filters is { controlId, assigneeId (each a value or a list), overdue (true keeps the overdue tasks), search (title), sort (dueOn, title), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_evidence_tasks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_evidence_tasks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_evidence_tasks.filters, '{}'::jsonb);
@@ -978,17 +1173,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_evidence_tasks"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_evidence_tasks"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_evidence_tasks"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One evidence task, or a not-found error. Row level security decides what the caller reads.
-create or replace function "better_supabase"."get_evidence_task"(task_id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_evidence_task" (
+  task_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."evidence_tasks"%rowtype;
@@ -1001,18 +1202,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'controlId', v_row."control_id", 'title', v_row."title", 'assigneeId', v_row."assignee_id", 'intervalDays', v_row."interval_days", 'dueOn', v_row."due_on", 'lastCollectedAt', v_row."last_collected_at", 'active', v_row."active", 'overdue', (v_row."active" and v_row."due_on" < current_date), 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_evidence_task"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_evidence_task"(uuid) to authenticated, service_role;
 
 -- The status rollup per framework: how many controls pass, fail, haven't
 -- started or are out of scope, and how many evidence tasks are overdue.
-create or replace function "better_supabase"."control_posture"(tenant uuid, framework_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."control_posture" (
+  tenant       uuid,
+  framework_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'frameworkId', w."id", 'key', w."key", 'name', w."name", 'version', w."version",
     'total', coalesce(r.total, 0), 'passing', coalesce(r.passing, 0), 'failing', coalesce(r.failing, 0),
@@ -1037,18 +1243,22 @@ as $$
   where w."tenant_id" = control_posture.tenant
     and (control_posture.framework_id is null or w."id" = control_posture.framework_id)
 $$;
+
 revoke execute on function "better_supabase"."control_posture"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."control_posture"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."control_posture"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Reports each active evidence task past its due date once per lapse: an
 -- evidence_task.missed event and, with notifications, a notification to the
 -- assignee (or the control's owner). Run it daily from a job.
 create or replace function "better_supabase"."notify_overdue_evidence_tasks"()
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_task "better_supabase"."evidence_tasks"%rowtype;
   v_owner uuid;
@@ -1095,7 +1305,11 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."notify_overdue_evidence_tasks"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."notify_overdue_evidence_tasks"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."notify_overdue_evidence_tasks"() to service_role;
 
 -- Creates a policy by key, or changes one (policy_id). Its text lives in the
@@ -1103,12 +1317,19 @@ grant execute on function "better_supabase"."notify_overdue_evidence_tasks"() to
 -- acknowledgement is assigned once to every member, whatever their role
 -- (acknowledgements block); turning the requirement off removes that
 -- assignment.
-create or replace function "better_supabase"."upsert_compliance_policy"(tenant uuid, key text, title text, owner_id uuid default null, requires_acknowledgement boolean default true, policy_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_compliance_policy" (
+  tenant                   uuid,
+  key                      text,
+  title                    text,
+  owner_id                 uuid    default null,
+  requires_acknowledgement boolean default true,
+  policy_id                uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."compliance_policies"%rowtype;
@@ -1152,18 +1373,28 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'ownerId', v_row."owner_id", 'requiresAcknowledgement', v_row."requires_acknowledgement", 'versionId', v_row."current_version_id", 'versionNumber', v_row."version_number", 'publishedAt', v_row."published_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'acknowledgedAt', (select ack."acknowledged_at" from "better_supabase"."acknowledgements" ack where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id" and ack."user_id" = auth.uid()), 'acknowledgedCount', (select count(*) from "better_supabase"."acknowledgements" ack join "public"."memberships" am on am."organization_id" = ack."tenant_id" and am."user_id" = ack."user_id" where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id"), 'memberCount', (select count(*) from "public"."memberships" pm where pm."organization_id" = v_row."tenant_id"));
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid)
+  to authenticated, service_role;
 
 -- Publishes the policy text as a new frozen version (versions block) and
 -- makes it current. Members acknowledge each published version again, through
 -- acknowledge in the acknowledgements block.
-create or replace function "better_supabase"."publish_compliance_policy"(policy_id uuid, content jsonb, label text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."publish_compliance_policy" (
+  policy_id uuid,
+  content   jsonb,
+  label     text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."compliance_policies"%rowtype;
   v_version jsonb;
@@ -1208,17 +1439,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'ownerId', v_row."owner_id", 'requiresAcknowledgement', v_row."requires_acknowledgement", 'versionId', v_row."current_version_id", 'versionNumber', v_row."version_number", 'publishedAt', v_row."published_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'acknowledgedAt', (select ack."acknowledged_at" from "better_supabase"."acknowledgements" ack where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id" and ack."user_id" = auth.uid()), 'acknowledgedCount', (select count(*) from "better_supabase"."acknowledgements" ack join "public"."memberships" am on am."organization_id" = ack."tenant_id" and am."user_id" = ack."user_id" where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id"), 'memberCount', (select count(*) from "public"."memberships" pm where pm."organization_id" = v_row."tenant_id"));
 end;
 $$;
-revoke execute on function "better_supabase"."publish_compliance_policy"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."publish_compliance_policy"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."publish_compliance_policy"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."publish_compliance_policy"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Archives a policy and removes its every-member assignment, so members stop
 -- seeing it as pending.
-create or replace function "better_supabase"."archive_compliance_policy"(policy_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."compliance_policies"%rowtype;
 begin
@@ -1255,17 +1494,23 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'ownerId', v_row."owner_id", 'requiresAcknowledgement', v_row."requires_acknowledgement", 'versionId', v_row."current_version_id", 'versionNumber', v_row."version_number", 'publishedAt', v_row."published_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'acknowledgedAt', (select ack."acknowledged_at" from "better_supabase"."acknowledgements" ack where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id" and ack."user_id" = auth.uid()), 'acknowledgedCount', (select count(*) from "better_supabase"."acknowledgements" ack join "public"."memberships" am on am."organization_id" = ack."tenant_id" and am."user_id" = ack."user_id" where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id"), 'memberCount', (select count(*) from "public"."memberships" pm where pm."organization_id" = v_row."tenant_id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_compliance_policy"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_compliance_policy"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_compliance_policy"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived policy and places its every-member assignment again
 -- when it needs an acknowledgement.
-create or replace function "better_supabase"."restore_compliance_policy"(policy_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."compliance_policies"%rowtype;
 begin
@@ -1303,19 +1548,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'ownerId', v_row."owner_id", 'requiresAcknowledgement', v_row."requires_acknowledgement", 'versionId', v_row."current_version_id", 'versionNumber', v_row."version_number", 'publishedAt', v_row."published_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'acknowledgedAt', (select ack."acknowledged_at" from "better_supabase"."acknowledgements" ack where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id" and ack."user_id" = auth.uid()), 'acknowledgedCount', (select count(*) from "better_supabase"."acknowledgements" ack join "public"."memberships" am on am."organization_id" = ack."tenant_id" and am."user_id" = ack."user_id" where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id"), 'memberCount', (select count(*) from "public"."memberships" pm where pm."organization_id" = v_row."tenant_id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_compliance_policy"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_compliance_policy"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_compliance_policy"(uuid)
+  to authenticated, service_role;
 
 -- The policies, with the caller's acknowledgement of each current version
 -- and how many members acknowledged it. list_my_acknowledgements in the
 -- acknowledgements block lists the ones the caller still has to acknowledge.
-create or replace function "better_supabase"."list_compliance_policies"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_compliance_policies" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_compliance_policies.tenant, 'compliance.read'), false)) then
     raise exception 'not allowed to read policies' using errcode = '42501', hint = 'COMPLIANCE_POLICY_FORBIDDEN';
@@ -1328,17 +1580,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_compliance_policies"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."list_compliance_policies"(uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_compliance_policies"(uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_compliance_policies"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The policies as a keyset page, by title, with the caller's acknowledgement of each current version (ADR 1077). filters is { ownerId, requiresAcknowledgement (each a value or a list), archived, search (title and key), sort (title, publishedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_compliance_policies"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_compliance_policies" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_compliance_policies.filters, '{}'::jsonb);
@@ -1556,17 +1817,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_compliance_policies"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_compliance_policies"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_compliance_policies"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_compliance_policies"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One policy, or a not-found error. Needs the compliance read permission.
-create or replace function "better_supabase"."get_compliance_policy"(policy_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."compliance_policies"%rowtype;
@@ -1581,18 +1850,27 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'title', v_row."title", 'ownerId', v_row."owner_id", 'requiresAcknowledgement', v_row."requires_acknowledgement", 'versionId', v_row."current_version_id", 'versionNumber', v_row."version_number", 'publishedAt', v_row."published_at", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'acknowledgedAt', (select ack."acknowledged_at" from "better_supabase"."acknowledgements" ack where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id" and ack."user_id" = auth.uid()), 'acknowledgedCount', (select count(*) from "better_supabase"."acknowledgements" ack join "public"."memberships" am on am."organization_id" = ack."tenant_id" and am."user_id" = ack."user_id" where ack."subject_type" = 'compliance_policy' and ack."subject_id" = v_row."id"::text and ack."version_id" = v_row."current_version_id"), 'memberCount', (select count(*) from "public"."memberships" pm where pm."organization_id" = v_row."tenant_id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_compliance_policy"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_compliance_policy"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_compliance_policy"(uuid)
+  to authenticated, service_role;
+
 -- Imports an OSCAL catalog (1.2.3) as a framework and its controls. The
 -- framework key defaults to the catalog uuid. Groups and nested controls
 -- flatten into controls by id; the statement prose becomes the description.
 -- Importing the same catalog again updates titles and descriptions only.
-create or replace function "better_supabase"."import_oscal_catalog"(tenant uuid, document jsonb, key text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_oscal_catalog" (
+  tenant   uuid,
+  document jsonb,
+  key      text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid := import_oscal_catalog.tenant;
@@ -1656,8 +1934,14 @@ begin
   return jsonb_build_object('frameworkId', v_framework."id", 'key', v_framework."key", 'controls', v_count);
 end;
 $$;
-revoke execute on function "better_supabase"."import_oscal_catalog"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."import_oscal_catalog"(uuid, jsonb, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."import_oscal_catalog"(uuid, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."import_oscal_catalog"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Applies an OSCAL profile to a framework: the controls it includes apply and
 -- the others do not (the statement of applicability). A profile includes
@@ -1665,12 +1949,15 @@ grant execute on function "better_supabase"."import_oscal_catalog"(uuid, jsonb, 
 -- exclude-controls with-ids, across its imports. Its import href is not
 -- followed; the profile applies to the framework you name. Returns the counts
 -- and the ids the framework has no control for.
-create or replace function "better_supabase"."apply_oscal_profile"(framework_id uuid, document jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_oscal_profile" (
+  framework_id uuid,
+  document     jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_framework "better_supabase"."control_frameworks"%rowtype;
@@ -1725,19 +2012,26 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."apply_oscal_profile"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."apply_oscal_profile"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."apply_oscal_profile"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An OSCAL assessment-results document (1.2.3) for a framework: one
 -- result with an observation per piece of evidence and a finding per applicable
 -- control, satisfied when the control has evidence that is still valid. The
 -- import-ap href is the framework's urn, as no assessment plan exists.
-create or replace function "better_supabase"."export_oscal_assessment_results"(framework_id uuid, title text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."export_oscal_assessment_results" (
+  framework_id uuid,
+  title        text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_framework "better_supabase"."control_frameworks"%rowtype;
@@ -1810,363 +2104,663 @@ begin
   ));
 end;
 $$;
-revoke execute on function "better_supabase"."export_oscal_assessment_results"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."export_oscal_assessment_results"(uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."export_oscal_assessment_results"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."export_oscal_assessment_results"(uuid, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."control_frameworks" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."control_frameworks"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."control_frameworks" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."control_frameworks"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."control_frameworks" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."control_frameworks"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."control_frameworks" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."controls" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."controls" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."controls" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."controls" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."control_evidence" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."control_evidence" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."control_evidence" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."control_evidence" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."evidence_tasks" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."evidence_tasks" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."evidence_tasks" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."evidence_tasks" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."compliance_policies" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."compliance_policies" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."compliance_policies" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."compliance_policies" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."control_frameworks"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."control_frameworks"
+create policy bsb_tenant_scope_select on "better_supabase"."controls"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."controls"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."controls"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."controls"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."control_evidence"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."control_evidence"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."control_evidence"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."control_evidence"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."evidence_tasks"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('compliance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."evidence_tasks"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."evidence_tasks"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."evidence_tasks"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."compliance_policies"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."compliance_policies"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."compliance_policies"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."compliance_policies"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."control_frameworks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."controls"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."controls"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."evidence_tasks"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."evidence_tasks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."compliance_policies"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."compliance_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_control_index"
   after insert or delete on "better_supabase"."controls"
-  for each row execute function "better_supabase"."search_index_row"('control', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('control', 'id');
+
 create trigger "bsb_search_control_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."controls"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('control', 'id');
+
 create trigger "bsb_search_compliance_policy_index"
   after insert or delete on "better_supabase"."compliance_policies"
-  for each row execute function "better_supabase"."search_index_row"('compliance_policy', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('compliance_policy', 'id');
+
 create trigger "bsb_search_compliance_policy_index_u"
   after update of "id", "tenant_id", "title", "key" on "better_supabase"."compliance_policies"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."key" is distinct from new."key")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."key" is distinct from new."key")
   execute function "better_supabase"."search_index_row"('compliance_policy', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.controls deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control","event_prefix":"control"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.control_frameworks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control_framework","event_prefix":"control_framework"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.evidence_tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"evidence_task","event_prefix":"evidence_task"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.compliance_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"compliance_policy","event_prefix":"compliance_policy","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.controls deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control","event_prefix":"control"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.control_frameworks deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"control_framework","event_prefix":"control_framework"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.evidence_tasks deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"evidence_task","event_prefix":"evidence_task"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.compliance_policies deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"compliance_policy","event_prefix":"compliance_policy","archive_column":"archived_at"}');
 
 -- blocks.compliance.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_control_framework"(tenant uuid, key text, name text, version text default null, description text default null, kind text default 'standard')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_control_framework"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_control_framework"(uuid, text, text, text, text, text) from public, anon;
-grant execute on function "api"."upsert_control_framework"(uuid, text, text, text, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_control_framework" (
+  tenant      uuid,
+  key         text,
+  name        text,
+  version     text default null,
+  description text default null,
+  kind        text default 'standard'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_control_framework"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."list_control_frameworks"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_control_frameworks"($1) $$;
+revoke execute
+  on function "api"."upsert_control_framework"(uuid, text, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_control_framework"(uuid, text, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_control_frameworks" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_control_frameworks"($1) $$;
+
 revoke execute on function "api"."list_control_frameworks"(uuid) from public, anon;
+
 grant execute on function "api"."list_control_frameworks"(uuid) to authenticated, service_role;
 
-create or replace function "api"."page_control_frameworks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_control_frameworks"($1, $2) $$;
-revoke execute on function "api"."page_control_frameworks"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_control_frameworks"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."page_control_frameworks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_control_frameworks"($1, $2) $$;
 
-create or replace function "api"."get_control_framework"(framework_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_control_framework"($1) $$;
+revoke execute on function "api"."page_control_frameworks"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."page_control_frameworks"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_control_framework" (
+  framework_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_control_framework"($1) $$;
+
 revoke execute on function "api"."get_control_framework"(uuid) from public, anon;
+
 grant execute on function "api"."get_control_framework"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_control"(framework_id uuid, code text, title text, description text default null, owner_id uuid default null, applicable boolean default true, control_id uuid default null, source text default null, jurisdiction text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_control"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text) from public, anon;
-grant execute on function "api"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text) to authenticated, service_role;
+create or replace function "api"."upsert_control" (
+  framework_id uuid,
+  code         text,
+  title        text,
+  description  text    default null,
+  owner_id     uuid    default null,
+  applicable   boolean default true,
+  control_id   uuid    default null,
+  source       text    default null,
+  jurisdiction text    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_control"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
 
-create or replace function "api"."get_control"(control_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_control"($1) $$;
+revoke execute
+  on function "api"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_control"(uuid, text, text, text, uuid, boolean, uuid, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_control" (
+  control_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_control"($1) $$;
+
 revoke execute on function "api"."get_control"(uuid) from public, anon;
+
 grant execute on function "api"."get_control"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_controls"(tenant uuid, framework_id uuid default null, status text default null, owner_id uuid default null, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_controls"($1, $2, $3, $4, $5) $$;
+create or replace function "api"."list_controls" (
+  tenant       uuid,
+  framework_id uuid    default null,
+  status       text    default null,
+  owner_id     uuid    default null,
+  page_size    integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_controls"($1, $2, $3, $4, $5) $$;
+
 revoke execute on function "api"."list_controls"(uuid, uuid, text, uuid, integer) from public, anon;
-grant execute on function "api"."list_controls"(uuid, uuid, text, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."create_control_evidence"(control_id uuid, attachment_id uuid default null, note text default null, valid_until date default null, task_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_control_evidence"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_control_evidence"(uuid, uuid, text, date, uuid) from public, anon;
-grant execute on function "api"."create_control_evidence"(uuid, uuid, text, date, uuid) to authenticated, service_role;
+grant execute
+  on function "api"."list_controls"(uuid, uuid, text, uuid, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."delete_control_evidence"(evidence_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_control_evidence"($1) $$;
+create or replace function "api"."create_control_evidence" (
+  control_id    uuid,
+  attachment_id uuid default null,
+  note          text default null,
+  valid_until   date default null,
+  task_id       uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_control_evidence"($1, $2, $3, $4, $5) $$;
+
+revoke execute
+  on function "api"."create_control_evidence"(uuid, uuid, text, date, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."create_control_evidence"(uuid, uuid, text, date, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_control_evidence" (
+  evidence_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_control_evidence"($1) $$;
+
 revoke execute on function "api"."delete_control_evidence"(uuid) from public, anon;
+
 grant execute on function "api"."delete_control_evidence"(uuid) to authenticated, service_role;
 
-create or replace function "api"."upsert_evidence_task"(control_id uuid, title text, interval_days integer, due_on date default null, assignee_id uuid default null, active boolean default true, task_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_evidence_task"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_evidence_task" (
+  control_id    uuid,
+  title         text,
+  interval_days integer,
+  due_on        date    default null,
+  assignee_id   uuid    default null,
+  active        boolean default true,
+  task_id       uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_evidence_task"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."list_evidence_tasks"(tenant uuid, control_id uuid default null, assignee_id uuid default null, overdue_only boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_evidence_tasks"($1, $2, $3, $4) $$;
+revoke execute
+  on function "api"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_evidence_task"(uuid, text, integer, date, uuid, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."list_evidence_tasks" (
+  tenant       uuid,
+  control_id   uuid    default null,
+  assignee_id  uuid    default null,
+  overdue_only boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_evidence_tasks"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."list_evidence_tasks"(uuid, uuid, uuid, boolean) from public, anon;
-grant execute on function "api"."list_evidence_tasks"(uuid, uuid, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_evidence_tasks"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_evidence_tasks"($1, $2) $$;
+grant execute
+  on function "api"."list_evidence_tasks"(uuid, uuid, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_evidence_tasks" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_evidence_tasks"($1, $2) $$;
+
 revoke execute on function "api"."page_evidence_tasks"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_evidence_tasks"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_evidence_task"(task_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_evidence_task"($1) $$;
+create or replace function "api"."get_evidence_task" (
+  task_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_evidence_task"($1) $$;
+
 revoke execute on function "api"."get_evidence_task"(uuid) from public, anon;
+
 grant execute on function "api"."get_evidence_task"(uuid) to authenticated, service_role;
 
-create or replace function "api"."control_posture"(tenant uuid, framework_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."control_posture"($1, $2) $$;
+create or replace function "api"."control_posture" (
+  tenant       uuid,
+  framework_id uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."control_posture"($1, $2) $$;
+
 revoke execute on function "api"."control_posture"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."control_posture"(uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."notify_overdue_evidence_tasks"()
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."notify_overdue_evidence_tasks"() $$;
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."notify_overdue_evidence_tasks"() $$;
+
 revoke execute on function "api"."notify_overdue_evidence_tasks"() from public, anon, authenticated;
+
 grant execute on function "api"."notify_overdue_evidence_tasks"() to service_role;
 
-create or replace function "api"."upsert_compliance_policy"(tenant uuid, key text, title text, owner_id uuid default null, requires_acknowledgement boolean default true, policy_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_compliance_policy"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid) from public, anon;
-grant execute on function "api"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid) to authenticated, service_role;
+create or replace function "api"."upsert_compliance_policy" (
+  tenant                   uuid,
+  key                      text,
+  title                    text,
+  owner_id                 uuid    default null,
+  requires_acknowledgement boolean default true,
+  policy_id                uuid    default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_compliance_policy"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."publish_compliance_policy"(policy_id uuid, content jsonb, label text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."publish_compliance_policy"($1, $2, $3) $$;
+revoke execute
+  on function "api"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."upsert_compliance_policy"(uuid, text, text, uuid, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."publish_compliance_policy" (
+  policy_id uuid,
+  content   jsonb,
+  label     text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."publish_compliance_policy"($1, $2, $3) $$;
+
 revoke execute on function "api"."publish_compliance_policy"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."publish_compliance_policy"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."archive_compliance_policy"(policy_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_compliance_policy"($1) $$;
+grant execute
+  on function "api"."publish_compliance_policy"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."archive_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_compliance_policy"($1) $$;
+
 revoke execute on function "api"."archive_compliance_policy"(uuid) from public, anon;
+
 grant execute on function "api"."archive_compliance_policy"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_compliance_policy"(policy_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_compliance_policy"($1) $$;
+create or replace function "api"."restore_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_compliance_policy"($1) $$;
+
 revoke execute on function "api"."restore_compliance_policy"(uuid) from public, anon;
+
 grant execute on function "api"."restore_compliance_policy"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_compliance_policies"(tenant uuid, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_compliance_policies"($1, $2) $$;
+create or replace function "api"."list_compliance_policies" (
+  tenant           uuid,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_compliance_policies"($1, $2) $$;
+
 revoke execute on function "api"."list_compliance_policies"(uuid, boolean) from public, anon;
-grant execute on function "api"."list_compliance_policies"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."page_compliance_policies"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_compliance_policies"($1, $2) $$;
+grant execute
+  on function "api"."list_compliance_policies"(uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_compliance_policies" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_compliance_policies"($1, $2) $$;
+
 revoke execute on function "api"."page_compliance_policies"(uuid, jsonb) from public, anon;
-grant execute on function "api"."page_compliance_policies"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_compliance_policy"(policy_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_compliance_policy"($1) $$;
+grant execute
+  on function "api"."page_compliance_policies"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."get_compliance_policy" (
+  policy_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_compliance_policy"($1) $$;
+
 revoke execute on function "api"."get_compliance_policy"(uuid) from public, anon;
+
 grant execute on function "api"."get_compliance_policy"(uuid) to authenticated, service_role;
 
-create or replace function "api"."import_oscal_catalog"(tenant uuid, document jsonb, key text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_oscal_catalog"($1, $2, $3) $$;
-revoke execute on function "api"."import_oscal_catalog"(uuid, jsonb, text) from public, anon;
-grant execute on function "api"."import_oscal_catalog"(uuid, jsonb, text) to authenticated, service_role;
+create or replace function "api"."import_oscal_catalog" (
+  tenant   uuid,
+  document jsonb,
+  key      text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_oscal_catalog"($1, $2, $3) $$;
 
-create or replace function "api"."apply_oscal_profile"(framework_id uuid, document jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."apply_oscal_profile"($1, $2) $$;
+revoke execute on function "api"."import_oscal_catalog"(uuid, jsonb, text) from public, anon;
+
+grant execute
+  on function "api"."import_oscal_catalog"(uuid, jsonb, text)
+  to authenticated, service_role;
+
+create or replace function "api"."apply_oscal_profile" (
+  framework_id uuid,
+  document     jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."apply_oscal_profile"($1, $2) $$;
+
 revoke execute on function "api"."apply_oscal_profile"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."apply_oscal_profile"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."export_oscal_assessment_results"(framework_id uuid, title text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."export_oscal_assessment_results"($1, $2) $$;
+create or replace function "api"."export_oscal_assessment_results" (
+  framework_id uuid,
+  title        text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."export_oscal_assessment_results"($1, $2) $$;
+
 revoke execute on function "api"."export_oscal_assessment_results"(uuid, text) from public, anon;
-grant execute on function "api"."export_oscal_assessment_results"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "api"."export_oscal_assessment_results"(uuid, text)
+  to authenticated, service_role;

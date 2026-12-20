@@ -1,117 +1,202 @@
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:25b478073e58994b4a15094d9bde2954cf4b35bec57aef908d8ae2ff06e14387
+-- @bsb-hash sha256:32f534f153380b04dedb60237f7aabf939e4dca17b31812c9270a3bf8f805410
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."drive_nodes" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  
-  "parent_id" uuid references "better_supabase"."drive_nodes" ("id") on delete cascade,
-  "kind" text not null constraint bsb_drive_nodes_kind_check check ("kind" in ('folder', 'file')),
-  "name" text not null constraint bsb_drive_nodes_name_check check (length(btrim("name")) between 1 and 255 and "name" !~ '[/[:cntrl:]]'),
-  "attachment_id" uuid,
-  "path" text not null default '',
-  "rank" text collate "C" not null default 'V' constraint bsb_drive_nodes_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
-  "archived_at" timestamptz,
-  "source" text not null default 'internal',
-  "external_id" text,
-  "external_metadata" jsonb not null default '{}'::jsonb,
+  "id"                    uuid        primary key default gen_random_uuid(),
+  "tenant_id"             uuid        not null,
+  "parent_id"             uuid        references "better_supabase"."drive_nodes" ("id")
+    on delete cascade,
+  "kind"                  text        not null constraint bsb_drive_nodes_kind_check
+    check ("kind" in ('folder', 'file')),
+  "name"                  text        not null constraint bsb_drive_nodes_name_check
+    check (length(btrim("name")) between 1 and 255 and "name" !~ '[/[:cntrl:]]'),
+  "attachment_id"         uuid,
+  "path"                  text        not null default '',
+  "rank"                  text        collate "C" not null default 'V'
+    constraint bsb_drive_nodes_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
+  "archived_at"           timestamptz,
+  "source"                text        not null default 'internal',
+  "external_id"           text,
+  "external_metadata"     jsonb       not null default '{}'::jsonb,
   "legal_hold_expires_at" timestamptz,
-  "locked_by" uuid,
-  "lock_expires_at" timestamptz,
-  "lock_note" text constraint bsb_drive_nodes_lock_note_check check (length("lock_note") <= 500),
-  "download_blocked" boolean not null default false,
-  "preview_pages" integer constraint bsb_drive_nodes_preview_pages_check check ("preview_pages" >= 0),
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "locked_by"             uuid,
+  "lock_expires_at"       timestamptz,
+  "lock_note"             text        constraint bsb_drive_nodes_lock_note_check
+    check (length("lock_note") <= 500),
+  "download_blocked"      boolean     not null default false,
+  "preview_pages"         integer     constraint bsb_drive_nodes_preview_pages_check
+    check ("preview_pages" >= 0),
+  "created_by"            uuid        default auth.uid(),
+  "created_at"            timestamptz not null default now(),
+  "updated_at"            timestamptz not null default now(),
   constraint bsb_drive_nodes_check check ("external_id" is null or "source" <> 'internal')
 );
-create unique index "drive_nodes_sibling_name_idx" on "better_supabase"."drive_nodes" ("tenant_id", coalesce("parent_id", '00000000-0000-0000-0000-000000000000'::uuid), lower("name")) where "archived_at" is null and "source" = 'internal';
-create index "drive_nodes_parent_idx" on "better_supabase"."drive_nodes" ("tenant_id", "parent_id", "rank");
-create index "drive_nodes_parent_fk_idx" on "better_supabase"."drive_nodes" ("parent_id") where "parent_id" is not null;
+
+create unique index "drive_nodes_sibling_name_idx"
+  on "better_supabase"."drive_nodes"
+  ("tenant_id", coalesce("parent_id", '00000000-0000-0000-0000-000000000000'::uuid), lower("name"))
+  where "archived_at" is null and "source" = 'internal';
+
+create index "drive_nodes_parent_idx"
+  on "better_supabase"."drive_nodes" ("tenant_id", "parent_id", "rank");
+
+create index "drive_nodes_parent_fk_idx" on "better_supabase"."drive_nodes" ("parent_id")
+  where "parent_id" is not null;
+
 create index "drive_nodes_path_idx" on "better_supabase"."drive_nodes" ("path" text_pattern_ops);
+
 create index "drive_nodes_attachment_idx" on "better_supabase"."drive_nodes" ("attachment_id");
-create unique index "drive_nodes_external_idx" on "better_supabase"."drive_nodes" ("tenant_id", "source", "external_id") where "external_id" is not null and "archived_at" is null;
-alter table "better_supabase"."drive_nodes" add constraint "bsb_drive_nodes_source"
+
+create unique index "drive_nodes_external_idx"
+  on "better_supabase"."drive_nodes" ("tenant_id", "source", "external_id")
+  where "external_id" is not null and "archived_at" is null;
+
+alter table "better_supabase"."drive_nodes"
+  add constraint "bsb_drive_nodes_source"
   check ("source" = any (array['internal', 'request', 'google-drive', 'onedrive']::text[]));
-alter table "better_supabase"."drive_nodes" add column "document_number" text constraint bsb_drive_nodes_document_number_check check (length("document_number") >= 1 and length("document_number") <= 100);
-alter table "better_supabase"."drive_nodes" add column "document_type" text constraint bsb_drive_nodes_document_type_check check (length("document_type") >= 1 and length("document_type") <= 63);
-alter table "better_supabase"."drive_nodes" add column "document_status" text constraint bsb_drive_nodes_document_status_check check ("document_status" in ('draft', 'in_review', 'effective', 'obsolete'));
-alter table "better_supabase"."drive_nodes" add column "document_owner_id" uuid;
-alter table "better_supabase"."drive_nodes" add column "effective_version_id" uuid;
-alter table "better_supabase"."drive_nodes" add column "effective_at" timestamptz;
-alter table "better_supabase"."drive_nodes" add column "review_interval_months" integer constraint bsb_drive_nodes_review_interval_months_check check ("review_interval_months" >= 1 and "review_interval_months" <= 120);
-alter table "better_supabase"."drive_nodes" add column "next_review_on" date;
-alter table "better_supabase"."drive_nodes" add column "review_notified_for" date;
-alter table "better_supabase"."drive_nodes" add constraint "bsb_drive_nodes_document_file"
+
+alter table "better_supabase"."drive_nodes"
+  add column "document_number" text constraint bsb_drive_nodes_document_number_check
+    check (length("document_number") >= 1 and length("document_number") <= 100);
+
+alter table "better_supabase"."drive_nodes"
+  add column "document_type" text constraint bsb_drive_nodes_document_type_check
+    check (length("document_type") >= 1 and length("document_type") <= 63);
+
+alter table "better_supabase"."drive_nodes"
+  add column "document_status" text constraint bsb_drive_nodes_document_status_check
+    check ("document_status" in ('draft', 'in_review', 'effective', 'obsolete'));
+
+alter table "better_supabase"."drive_nodes"
+  add column "document_owner_id" uuid;
+
+alter table "better_supabase"."drive_nodes"
+  add column "effective_version_id" uuid;
+
+alter table "better_supabase"."drive_nodes"
+  add column "effective_at" timestamptz;
+
+alter table "better_supabase"."drive_nodes"
+  add column "review_interval_months" integer
+    constraint bsb_drive_nodes_review_interval_months_check
+    check ("review_interval_months" >= 1 and "review_interval_months" <= 120);
+
+alter table "better_supabase"."drive_nodes"
+  add column "next_review_on" date;
+
+alter table "better_supabase"."drive_nodes"
+  add column "review_notified_for" date;
+
+alter table "better_supabase"."drive_nodes"
+  add constraint "bsb_drive_nodes_document_file"
   check ("document_status" is null or "kind" = 'file');
-create unique index "drive_nodes_document_number_idx" on "better_supabase"."drive_nodes" ("tenant_id", "document_number") where "document_number" is not null;
-create index "drive_nodes_document_owner_idx" on "better_supabase"."drive_nodes" ("document_owner_id") where "document_owner_id" is not null;
-create index "drive_nodes_effective_version_idx" on "better_supabase"."drive_nodes" ("effective_version_id") where "effective_version_id" is not null;
-create index "drive_nodes_next_review_idx" on "better_supabase"."drive_nodes" ("next_review_on") where "document_status" = 'effective';
-alter table "better_supabase"."drive_nodes" enable row level security;
+
+create unique index "drive_nodes_document_number_idx"
+  on "better_supabase"."drive_nodes" ("tenant_id", "document_number")
+  where "document_number" is not null;
+
+create index "drive_nodes_document_owner_idx"
+  on "better_supabase"."drive_nodes" ("document_owner_id")
+  where "document_owner_id" is not null;
+
+create index "drive_nodes_effective_version_idx"
+  on "better_supabase"."drive_nodes" ("effective_version_id")
+  where "effective_version_id" is not null;
+
+create index "drive_nodes_next_review_idx" on "better_supabase"."drive_nodes" ("next_review_on")
+  where "document_status" = 'effective';
+
+alter table "better_supabase"."drive_nodes"
+  enable row level security;
+
 revoke all on "better_supabase"."drive_nodes" from public, anon, authenticated;
+
 grant select on "better_supabase"."drive_nodes" to authenticated;
+
 grant all on "better_supabase"."drive_nodes" to service_role;
+
 create table "better_supabase"."drive_grants" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "node_id" uuid not null references "better_supabase"."drive_nodes" ("id") on delete cascade,
-  "principal_type" text not null constraint bsb_drive_grants_principal_type_check check ("principal_type" in ('user', 'team', 'role')),
-  "principal_id" text not null,
-  "role" text not null,
-  "expires_at" timestamptz,
-  "access_request" boolean not null default false,
-  "created_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "node_id"        uuid        not null references "better_supabase"."drive_nodes" ("id")
+    on delete cascade,
+  "principal_type" text        not null constraint bsb_drive_grants_principal_type_check
+    check ("principal_type" in ('user', 'team', 'role')),
+  "principal_id"   text        not null,
+  "role"           text        not null,
+  "expires_at"     timestamptz,
+  "access_request" boolean     not null default false,
+  "created_by"     uuid        default auth.uid(),
+  "created_at"     timestamptz not null default now(),
   unique ("node_id", "principal_type", "principal_id")
 );
-create index "drive_grants_principal_idx" on "better_supabase"."drive_grants" ("principal_type", "principal_id");
-alter table "better_supabase"."drive_grants" add constraint "bsb_drive_grants_role"
+
+create index "drive_grants_principal_idx"
+  on "better_supabase"."drive_grants" ("principal_type", "principal_id");
+
+alter table "better_supabase"."drive_grants"
+  add constraint "bsb_drive_grants_role"
   check ("role" = any (array['viewer', 'editor', 'owner', 'contributor']::text[]));
-alter table "better_supabase"."drive_grants" enable row level security;
+
+alter table "better_supabase"."drive_grants"
+  enable row level security;
+
 revoke all on "better_supabase"."drive_grants" from public, anon, authenticated;
+
 grant all on "better_supabase"."drive_grants" to service_role;
 
 -- The node's ancestors and itself, root first.
-create or replace function "better_supabase"."drive_ancestors"(node uuid)
-returns uuid[]
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_ancestors" (
+  node uuid
+)
+  returns uuid[]
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select string_to_array(btrim(x."path", '/'), '/')::uuid[] from "better_supabase"."drive_nodes" x where x."id" = drive_ancestors.node
 $$;
-revoke execute on function "better_supabase"."drive_ancestors"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_ancestors"(uuid)
+  from public, anon, authenticated;
 
 -- The node and everything under it, with depth 0 for the node.
-create or replace function "better_supabase"."drive_subtree"(node uuid)
-returns table (node_id uuid, depth integer)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_subtree" (
+  node uuid
+)
+  RETURNS TABLE (
+    node_id uuid,
+    depth   integer
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."id", (length(x."path") - length(replace(x."path", '/', ''))) - (length(r."path") - length(replace(r."path", '/', '')))
   from "better_supabase"."drive_nodes" r join "better_supabase"."drive_nodes" x on x."path" like r."path" || '%'
   where r."id" = drive_subtree.node
 $$;
+
 revoke execute on function "better_supabase"."drive_subtree"(uuid) from public, anon, authenticated;
 
 -- Whether the node, a folder above it or anything under it is under a legal
 -- hold, which purge has to respect.
-create or replace function "better_supabase"."drive_node_held"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_node_held" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."drive_nodes" h
     where (h."id" in (select s.node_id from "better_supabase"."drive_subtree"(drive_node_held.node) s)
@@ -119,19 +204,22 @@ as $$
       and h."legal_hold_expires_at" is not null and h."legal_hold_expires_at" > now()
   )
 $$;
-revoke execute on function "better_supabase"."drive_node_held"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_node_held"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."drive_node_held"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."drive_node_held"(uuid) to authenticated, service_role;
 
 -- The caller's role on a node: the highest of the grants on it and its ancestors that name them, one of their teams or their organization role. drive.manage is owner everywhere. Grants
 -- need drive.read in the node's organization too.
-create or replace function "better_supabase"."drive_role"(node uuid)
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_role" (
+  node uuid
+)
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_uid uuid := auth.uid();
@@ -162,105 +250,142 @@ begin
   return (array['viewer', 'editor', 'owner']::text[])[v_rank];
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_role"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_role"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_can"(node uuid, role text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_can" (
+  node uuid,
+  role text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(coalesce(array_position(array['viewer', 'editor', 'owner']::text[], "better_supabase"."drive_role"(drive_can.node)::text), 0) >= coalesce(array_position(array['viewer', 'editor', 'owner']::text[], drive_can.role::text), 0) and coalesce(array_position(array['viewer', 'editor', 'owner']::text[], drive_can.role::text), 0) > 0, false)
 $$;
+
 revoke execute on function "better_supabase"."drive_can"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."drive_can"(uuid, text) to authenticated, service_role;
 
 -- Whether the caller may read the node: the read role on it, so a check
 -- function in config.recordTypes can follow drive grants.
-create or replace function "better_supabase"."drive_node_readable"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_node_readable" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."drive_can"(drive_node_readable.node, 'viewer')
 $$;
+
 revoke execute on function "better_supabase"."drive_node_readable"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_node_readable"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_node_readable"(uuid)
+  to authenticated, service_role;
 
 -- Whether the caller may change the node: the write role, and not a read-only
 -- mirror of an external account.
-create or replace function "better_supabase"."drive_node_writable"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_node_writable" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select "better_supabase"."drive_can"(x."id", 'editor') and not (coalesce(x."source"::text, 'internal') not in ('internal', 'request') or false)
     from "better_supabase"."drive_nodes" x where x."id" = drive_node_writable.node
   ), false)
 $$;
+
 revoke execute on function "better_supabase"."drive_node_writable"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_node_writable"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_node_writable"(uuid)
+  to authenticated, service_role;
 
 -- Whether the caller may comment on the node: options.commentRole (editor).
-create or replace function "better_supabase"."drive_can_comment"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_can_comment" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select "better_supabase"."drive_can"(drive_can_comment.node, 'editor')
 $$;
+
 revoke execute on function "better_supabase"."drive_can_comment"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_can_comment"(uuid) to authenticated, service_role;
 
 -- Whether downloads of the node's original are blocked on it, a folder above it
 -- or its drive. Share links honor the block whatever their role.
-create or replace function "better_supabase"."drive_download_blocked"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_download_blocked" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (select 1 from "better_supabase"."drive_nodes" b where b."id" = any ("better_supabase"."drive_ancestors"(drive_download_blocked.node)) and b."download_blocked") or false
 $$;
-revoke execute on function "better_supabase"."drive_download_blocked"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_download_blocked"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."drive_download_blocked"(uuid) to service_role;
 
 -- Whether the caller may download the node's original: read access, and no
 -- download block unless they hold the write role (editor). Previews only need
 -- read access.
-create or replace function "better_supabase"."drive_can_download"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_can_download" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or ("better_supabase"."drive_can"(drive_can_download.node, 'viewer')
     and ("better_supabase"."drive_can"(drive_can_download.node, 'editor') or not "better_supabase"."drive_download_blocked"(drive_can_download.node)))
 $$;
+
 revoke execute on function "better_supabase"."drive_can_download"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_can_download"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_can_download"(uuid)
+  to authenticated, service_role;
 
 -- Whether the caller may add files to the folder: the write role (editor), or a
 -- live options.uploadRole (contributor) grant on it or a folder above it, which reads nothing.
 -- External mirrors take no files.
-create or replace function "better_supabase"."drive_can_upload"(folder uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_can_upload" (
+  folder uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select x."kind" = 'folder' and not (coalesce(x."source"::text, 'internal') not in ('internal', 'request') or false) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'editor') or (auth.uid() is not null
       and coalesce(better_supabase.can('tenant', x."tenant_id", 'drive.read'), false)
@@ -272,19 +397,23 @@ as $$
     from "better_supabase"."drive_nodes" x where x."id" = drive_can_upload.folder and x."archived_at" is null
   ), false)
 $$;
+
 revoke execute on function "better_supabase"."drive_can_upload"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_can_upload"(uuid) to authenticated, service_role;
 
 -- What the caller may do with one node, in one read: the role and the
 -- read, comment, download, write and share flags. upload is whether they may
 -- add files to it (a folder).
-create or replace function "better_supabase"."drive_node_access"(node uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_node_access" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'role', "better_supabase"."drive_role"(drive_node_access.node),
     'read', "better_supabase"."drive_can"(drive_node_access.node, 'viewer'),
@@ -295,36 +424,48 @@ as $$
     'share', "better_supabase"."drive_can"(drive_node_access.node, 'owner')
   )
 $$;
+
 revoke execute on function "better_supabase"."drive_node_access"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_node_access"(uuid) to authenticated, service_role;
 
 -- Whether the node is a file the caller added under the upload role and may
 -- still finish uploading: they created it, and may still upload to its folder.
-create or replace function "better_supabase"."drive_uploaded_own"(node uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_uploaded_own" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select x."kind" = 'file' and x."parent_id" is not null
       and x."created_by" = auth.uid() and "better_supabase"."drive_can_upload"(x."parent_id")
     from "better_supabase"."drive_nodes" x where x."id" = drive_uploaded_own.node and x."archived_at" is null
   ), false)
 $$;
+
 revoke execute on function "better_supabase"."drive_uploaded_own"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_uploaded_own"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_uploaded_own"(uuid)
+  to authenticated, service_role;
 
 -- create_share_link's check for a node: it exists in the tenant, the caller
 -- holds the share role (owner) on it, and an upload link names a folder.
-create or replace function "better_supabase"."drive_share_link_allowed"(node text, tenant text, role text)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_share_link_allowed" (
+  node   text,
+  tenant text,
+  role   text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -346,19 +487,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_share_link_allowed"(text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."drive_share_link_allowed"(text, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."drive_share_link_allowed"(text, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."drive_share_link_allowed"(text, text, text)
+  to service_role;
 
 -- The nodes drive_can(node, 'viewer') is true for, as one set, so the read policy
 -- runs it once per statement instead of once per row: every node in an organization
 -- the caller manages, and the subtree of each grant that names them.
 create or replace function "better_supabase"."drive_readable_ids"()
-returns setof uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."id" from "better_supabase"."drive_nodes" x
   where coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
     or (auth.uid() is not null
@@ -376,22 +523,25 @@ as $$
       or (dg."principal_type" = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = dg."principal_id"::text and tm."user_id" = auth.uid()))
       or (dg."principal_type" = 'role' and exists (select 1 from "public"."memberships" mr where mr."organization_id" = x."tenant_id" and mr."user_id" = auth.uid() and mr."role"::text = dg."principal_id")))
 $$;
+
 revoke execute on function "better_supabase"."drive_readable_ids"() from public, anon;
+
 grant execute on function "better_supabase"."drive_readable_ids"() to authenticated, service_role;
 
-
 create policy bsb_drive_nodes_read on "better_supabase"."drive_nodes"
-  for select to authenticated
-  using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
+  for select
+  to authenticated
+  using
+    ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
 -- Stores every name in NFC and refuses control and format characters (bidi
 -- overrides, zero width spaces), whichever writer sets it, so the sibling
 -- index compares names as people read them.
 create or replace function "better_supabase"."drive_node_name"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   new."name" := normalize(new."name", NFC);
   if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
@@ -400,17 +550,19 @@ begin
   return new;
 end;
 $$;
+
 create trigger "bsb_drive_node_name"
   before insert or update of "name" on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_name"();
+  for each row
+  execute function "better_supabase"."drive_node_name"();
 
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 -- @bsb same-tenant-guard column=parent_id
 declare
   v_parent_path text;
@@ -436,32 +588,38 @@ begin
   return new;
 end;
 $$;
+
 create trigger "bsb_drive_node_path"
   before insert or update of "parent_id", "tenant_id" on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_path"();
+  for each row
+  execute function "better_supabase"."drive_node_path"();
 
 create or replace function "better_supabase"."drive_node_moved"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   update "better_supabase"."drive_nodes" x set "path" = new."path" || substr(x."path", length(old."path") + 1)
   where x."path" like old."path" || '_%';
   return null;
 end;
 $$;
+
 create trigger "bsb_drive_node_moved"
   after update of "parent_id" on "better_supabase"."drive_nodes"
-  for each row when (old."parent_id" is distinct from new."parent_id")
+  for each row
+  when (old."parent_id" is distinct from new."parent_id")
   execute function "better_supabase"."drive_node_moved"();
 
-create or replace function "better_supabase"."drive_clean_name"(name text)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_clean_name" (
+  name text
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_name text := btrim(drive_clean_name.name);
 begin
@@ -471,14 +629,19 @@ begin
   return v_name;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_clean_name"(text) from public, anon, authenticated;
 
-create or replace function "better_supabase"."drive_conflict"(conflict text)
-returns text
-language plpgsql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_clean_name"(text)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."drive_conflict" (
+  conflict text
+)
+  returns text
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 begin
   if coalesce(drive_conflict.conflict, 'fail') not in ('fail', 'rename', 'replace') then
     raise exception 'conflict must be fail, rename, replace' using errcode = '22023', hint = 'DRIVE_CONFLICT_INVALID';
@@ -486,27 +649,42 @@ begin
   return coalesce(drive_conflict.conflict, 'fail');
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_conflict"(text) from public, anon, authenticated;
 
 -- Serializes name checks in one folder.
-create or replace function "better_supabase"."drive_lock_siblings"(tenant uuid, drive uuid, parent uuid)
-returns void
-language sql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_lock_siblings" (
+  tenant uuid,
+  drive  uuid,
+  parent uuid
+)
+  returns void
+  language sql
+  set search_path = ''
+  as $$
   select pg_advisory_xact_lock(hashtextextended('better-supabase:drive:' || coalesce(drive_lock_siblings.parent::text, drive_lock_siblings.tenant::text) || ':' || coalesce(drive_lock_siblings.drive::text, ''), 0))
 $$;
-revoke execute on function "better_supabase"."drive_lock_siblings"(uuid, uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_lock_siblings"(uuid, uuid, uuid)
+  from public, anon, authenticated;
 
 -- name when no other live item in the folder has it (case-insensitively);
 -- with conflict 'rename' the first free "name (2).ext"; otherwise
 -- DRIVE_NAME_CONFLICT.
-create or replace function "better_supabase"."drive_free_name"(tenant uuid, drive uuid, parent uuid, name text, exclude uuid, conflict text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_free_name" (
+  tenant   uuid,
+  drive    uuid,
+  parent   uuid,
+  name     text,
+  exclude  uuid,
+  conflict text
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_ext text;
@@ -534,18 +712,25 @@ begin
   return v_try;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_free_name"(uuid, uuid, uuid, text, uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_free_name"(uuid, uuid, uuid, text, uuid, text)
+  from public, anon, authenticated;
 
 -- Whether the caller may create an item in parent: drive.create and the
 -- drive's write role at the root, the write role in a folder. External
 -- mirrors are read-only.
-create or replace function "better_supabase"."drive_check_parent"(tenant uuid, parent uuid, drive uuid)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_check_parent" (
+  tenant uuid,
+  parent uuid,
+  drive  uuid
+)
+  returns void
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_parent "better_supabase"."drive_nodes"%rowtype;
@@ -575,7 +760,10 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_check_parent"(uuid, uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_check_parent"(uuid, uuid, uuid)
+  from public, anon, authenticated;
 
 -- It returns the node table's row type, which differs between managed and
 -- adopted tables.
@@ -583,12 +771,21 @@ revoke execute on function "better_supabase"."drive_check_parent"(uuid, uuid, uu
 -- Inserts a node after its siblings. Extra columns come from fields, or
 -- from the parent. At the root, the creator gets owner. source 'request' marks a
 -- file request upload, which has no creator.
-create or replace function "better_supabase"."drive_insert_node"(tenant uuid, drive uuid, parent uuid, kind text, name text, conflict text, fields jsonb, source text default 'internal')
-returns "better_supabase"."drive_nodes"
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_insert_node" (
+  tenant   uuid,
+  drive    uuid,
+  parent   uuid,
+  kind     text,
+  name     text,
+  conflict text,
+  fields   jsonb,
+  source   text  default 'internal'
+)
+  returns "better_supabase"."drive_nodes"
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -645,14 +842,24 @@ begin
   return v_node;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_insert_node"(uuid, uuid, uuid, text, text, text, jsonb, text) from public, anon, authenticated;
 
-create or replace function "better_supabase"."drive_create_folder"(tenant uuid, parent uuid, name text, conflict text default null, fields jsonb default null, drive uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_insert_node"(uuid, uuid, uuid, text, text, text, jsonb, text)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."drive_create_folder" (
+  tenant   uuid,
+  parent   uuid,
+  name     text,
+  conflict text  default null,
+  fields   jsonb default null,
+  drive    uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_name text := "better_supabase"."drive_clean_name"(drive_create_folder.name);
@@ -666,15 +873,24 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid) to authenticated, service_role;
-create or replace function "better_supabase"."drive_get"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+
+revoke execute
+  on function "better_supabase"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_get" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -686,20 +902,28 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
 -- root items of drive, or of every drive the caller can read. after, the id of
 -- the previous page's last item, pages by keyset; there is no offset.
 
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_list" (
+  tenant    uuid,
+  parent    uuid    default null,
+  page_size integer default 100,
+  after     uuid    default null,
+  drive     uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_folder boolean;
@@ -738,18 +962,28 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid)
+  to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
-create or replace function "better_supabase"."drive_search"(tenant uuid, query text, page_size integer default 25)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_search" (
+  tenant    uuid,
+  query     text,
+  page_size integer default 25
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_like text := '%' || replace(replace(replace(btrim(coalesce(drive_search.query, '')), '\', '\\'), '%', '\%'), '_', '\_') || '%';
@@ -774,17 +1008,24 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_search"(uuid, text, integer) from public, anon;
-grant execute on function "better_supabase"."drive_search"(uuid, text, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_search"(uuid, text, integer)
+  to authenticated, service_role;
 
 -- Items shared with the caller directly, whose folder they can't open.
-create or replace function "better_supabase"."drive_shared"(tenant uuid, page_size integer default 100)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_shared" (
+  tenant    uuid,
+  page_size integer default 100
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   return (
@@ -808,17 +1049,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_shared"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."drive_shared"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_shared"(uuid, integer)
+  to authenticated, service_role;
 
 -- The breadcrumb: the node's ancestors the caller can open, root first.
-create or replace function "better_supabase"."drive_path"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_path" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(drive_path.node, 'viewer')) then
@@ -832,15 +1079,21 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_path"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."drive_path"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_rename"(node uuid, name text, conflict text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_rename" (
+  node     uuid,
+  name     text,
+  conflict text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -902,18 +1155,28 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_rename"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."drive_rename"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_rename"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Moves a node into parent (null for the root) at rank, after the last
 -- item by default. Moving to the root needs the share role and
 -- drive.create, and keeps the mover's role as a grant.
-create or replace function "better_supabase"."drive_move"(node uuid, parent uuid, rank text default null, conflict text default null, drive uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_move" (
+  node     uuid,
+  parent   uuid,
+  rank     text default null,
+  conflict text default null,
+  drive    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1008,17 +1271,25 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_move"(uuid, uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_move"(uuid, uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_move"(uuid, uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_move"(uuid, uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Deletes a node and everything under it for good (the share role, and the
 -- delete key when the app sets one).
-create or replace function "better_supabase"."drive_delete"(node uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_delete" (
+  node uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1051,18 +1322,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."drive_delete"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_delete"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."drive_delete"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."drive_delete"(uuid) to authenticated, service_role;
 
 -- Grants role on a node (and what is under it) to a user, a team or an
 -- organization role. Needs the share role, and no more than the caller's.
-create or replace function "better_supabase"."drive_share"(node uuid, principal_type text, principal_id text, role text, expires_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_share" (
+  node           uuid,
+  principal_type text,
+  principal_id   text,
+  role           text,
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1132,15 +1410,25 @@ begin
   return jsonb_build_object('id', v_id, 'nodeId', v_node."id", 'principalType', v_type, 'principalId', drive_share.principal_id, 'role', drive_share.role, 'expiresAt', drive_share.expires_at, 'inherited', false);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_share"(uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."drive_share"(uuid, text, text, text, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_unshare"(node uuid, principal_type text, principal_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_share"(uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_share"(uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_unshare" (
+  node           uuid,
+  principal_type text,
+  principal_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1178,18 +1466,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_unshare"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."drive_unshare"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_unshare"(uuid, text, text)
+  to authenticated, service_role;
 
 -- Who has access: the grants on the node and, marked inherited, on its
 -- ancestors.
-create or replace function "better_supabase"."drive_grants"(node uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_grants" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(drive_grants.node, 'viewer')) then
@@ -1202,18 +1496,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_grants"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_grants"(uuid) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."drive_grants"(uuid) from public, anon;
+
+grant execute on function "better_supabase"."drive_grants"(uuid) to authenticated, service_role;
 
 -- Places a legal hold on a node and everything under it: purge skips held
 -- nodes until the hold ends or is released.
-create or replace function "better_supabase"."drive_hold"(node uuid, until timestamptz)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_hold" (
+  node  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1251,15 +1549,21 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_hold"(uuid, timestamptz) from public, anon;
-grant execute on function "better_supabase"."drive_hold"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "better_supabase"."drive_release_hold"(node uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."drive_hold"(uuid, timestamptz) from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_hold"(uuid, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."drive_release_hold" (
+  node uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1294,20 +1598,26 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_release_hold"(uuid) from public, anon;
-grant execute on function "better_supabase"."drive_release_hold"(uuid) to authenticated, service_role;
 
-
+grant execute
+  on function "better_supabase"."drive_release_hold"(uuid)
+  to authenticated, service_role;
 
 -- Checks a file out: only the holder may change it until the lock ends
 -- (8 hours by default, 30 days at most) or the holder releases it. Holding it
 -- already extends it.
-create or replace function "better_supabase"."drive_lock"(node uuid, until timestamptz default null, note text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_lock" (
+  node  uuid,
+  until timestamptz default null,
+  note  text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1358,17 +1668,24 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_lock"(uuid, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."drive_lock"(uuid, timestamptz, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_lock"(uuid, timestamptz, text)
+  to authenticated, service_role;
 
 -- Releases a lock: the holder, or with force the share role (owner). An
 -- item without a live lock comes back unchanged.
-create or replace function "better_supabase"."drive_unlock"(node uuid, force boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_unlock" (
+  node  uuid,
+  force boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1417,18 +1734,26 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."drive_unlock"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_unlock"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."drive_unlock"(uuid, boolean)
+  to authenticated, service_role;
 
 -- Blocks or allows downloads of the originals on a node and everything under
 -- it, or on a whole drive (the share role, owner). Readers keep previews; the
 -- write role (editor) still downloads.
-create or replace function "better_supabase"."drive_set_download_blocked"(target_type text, target_id uuid, blocked boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_set_download_blocked" (
+  target_type text,
+  target_id   uuid,
+  blocked     boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1471,25 +1796,40 @@ begin
   return ("better_supabase"."drive_node_json"(v_node) || jsonb_build_object('role', "better_supabase"."drive_role"((v_node)."id"), 'readOnly', (coalesce((v_node)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((v_node)."id"), 'downloadable', "better_supabase"."drive_can_download"((v_node)."id")));
 end;
 $$;
-revoke execute on function "better_supabase"."drive_set_download_blocked"(text, uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."drive_set_download_blocked"(text, uuid, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_set_download_blocked"(text, uuid, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_set_download_blocked"(text, uuid, boolean)
+  to authenticated, service_role;
 
 -- The text drive_set_text stored for each file's current content.
 create table "better_supabase"."drive_node_texts" (
-  "node_id" uuid primary key references "better_supabase"."drive_nodes" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "attachment_id" uuid not null,
-  "extractor" text,
-  "content" text not null,
-  "extracted_at" timestamptz not null default now()
+  "node_id"       uuid        primary key references "better_supabase"."drive_nodes" ("id")
+    on delete cascade,
+  "tenant_id"     uuid        not null,
+  "attachment_id" uuid        not null,
+  "extractor"     text,
+  "content"       text        not null,
+  "extracted_at"  timestamptz not null default now()
 );
+
 create index "drive_node_texts_tenant_idx" on "better_supabase"."drive_node_texts" ("tenant_id");
-alter table "better_supabase"."drive_node_texts" enable row level security;
+
+alter table "better_supabase"."drive_node_texts"
+  enable row level security;
+
 revoke all on "better_supabase"."drive_node_texts" from public, anon, authenticated;
+
 grant select on "better_supabase"."drive_node_texts" to authenticated;
+
 grant all on "better_supabase"."drive_node_texts" to service_role;
+
 create policy bsb_drive_node_texts_read on "better_supabase"."drive_node_texts"
-  for select to authenticated
+  for select
+  to authenticated
   using ("better_supabase"."drive_can"("node_id", 'viewer'));
 
 -- Each node's name and the start of its text, for the drive_node search subject.
@@ -1497,20 +1837,26 @@ create or replace view "better_supabase"."drive_node_search" with (security_invo
   select s."id" as id, s."name" as name, left(t."content", 100000) as content
   from "better_supabase"."drive_nodes" s
   left join "better_supabase"."drive_node_texts" t on t."node_id" = s."id";
-revoke all on "better_supabase"."drive_node_search" from public, anon, authenticated;
-grant select on "better_supabase"."drive_node_search" to service_role;
 
+revoke all on "better_supabase"."drive_node_search" from public, anon, authenticated;
+
+grant select on "better_supabase"."drive_node_search" to service_role;
 
 -- The grant an approved access request on a node makes: the user gets the
 -- role that matches the action until ends_at, and loses it when ends_at is
 -- past. A grant of their own at that role or higher stays as it is; a lower
 -- one is replaced. Only access-requests calls it, as the service role.
-create or replace function "better_supabase"."drive_grant_access"(subject_id text, user_id uuid, action text, ends_at timestamptz)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_grant_access" (
+  subject_id text,
+  user_id    uuid,
+  action     text,
+  ends_at    timestamptz
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1567,15 +1913,20 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_grant_access"(text, uuid, text, timestamptz) from public, anon, authenticated;
 
-create or replace function "better_supabase"."drive_access_approvers"(subject_id text)
-returns uuid[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."drive_grant_access"(text, uuid, text, timestamptz)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."drive_access_approvers" (
+  subject_id text
+)
+  returns uuid[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_node "better_supabase"."drive_nodes"%rowtype;
@@ -1602,7 +1953,10 @@ begin
   ), '{}');
 end;
 $$;
-revoke execute on function "better_supabase"."drive_access_approvers"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."drive_access_approvers"(text)
+  from public, anon, authenticated;
 
 -- Hands every item one member holds at owner in an organization to
 -- another member: their owner grants on nodes and drives, and the drives they
@@ -1610,12 +1964,16 @@ revoke execute on function "better_supabase"."drive_access_approvers"(text) from
 -- (a unique index or check refuses it, such as a second personal drive) stays
 -- with the old owner, grants included, and comes back in keptDriveIds. Needs drive.manage; a
 -- member hands over only their own items, and the service role anyone's.
-create or replace function "better_supabase"."drive_transfer_ownership"(tenant uuid, from_user uuid, to_user uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_transfer_ownership" (
+  tenant    uuid,
+  from_user uuid,
+  to_user   uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_grant "better_supabase"."drive_grants"%rowtype;
@@ -1667,363 +2025,580 @@ begin
   return jsonb_build_object('nodes', v_nodes, 'drives', v_drives);
 end;
 $$;
-revoke execute on function "better_supabase"."drive_transfer_ownership"(uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_transfer_ownership"(uuid, uuid, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."drive_transfer_ownership"(uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."drive_transfer_ownership"(uuid, uuid, uuid)
+  to authenticated, service_role;
 
 -- The organization's drive.sharing setting over the defaults
 -- '{"guests": true, "links": "anyone"}'::jsonb.
-create or replace function "better_supabase"."drive_sharing"(tenant uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."drive_sharing" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select '{"guests": true, "links": "anyone"}'::jsonb || coalesce("better_supabase"."organization_setting"(drive_sharing.tenant, 'drive.sharing'), '{}'::jsonb)
 $$;
+
 revoke execute on function "better_supabase"."drive_sharing"(uuid) from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."drive_nodes" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."drive_nodes"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())))
+    or
+      ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."drive_nodes" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."drive_nodes"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."drive_nodes" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."drive_nodes"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."drive_node_texts" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."drive_node_texts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."drive_can"("node_id", 'viewer'))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."drive_node_texts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."drive_node_texts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."drive_node_texts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."drive_node_texts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
+create trigger bsb_updated_at
+  before update on "better_supabase"."drive_nodes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.drive_nodes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"drive_node","event_prefix":"drive_node"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.drive_nodes deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"drive_node","event_prefix":"drive_node"}');
 
 -- blocks.drive.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."drive_node_held"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_node_held"($1) $$;
+create or replace function "api"."drive_node_held" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_node_held"($1) $$;
+
 revoke execute on function "api"."drive_node_held"(uuid) from public, anon;
+
 grant execute on function "api"."drive_node_held"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_role"(node uuid)
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_role"($1) $$;
+create or replace function "api"."drive_role" (
+  node uuid
+)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_role"($1) $$;
+
 revoke execute on function "api"."drive_role"(uuid) from public, anon;
+
 grant execute on function "api"."drive_role"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_can"(node uuid, role text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_can"($1, $2) $$;
+create or replace function "api"."drive_can" (
+  node uuid,
+  role text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_can"($1, $2) $$;
+
 revoke execute on function "api"."drive_can"(uuid, text) from public, anon;
+
 grant execute on function "api"."drive_can"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."drive_node_readable"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_node_readable"($1) $$;
+create or replace function "api"."drive_node_readable" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_node_readable"($1) $$;
+
 revoke execute on function "api"."drive_node_readable"(uuid) from public, anon;
+
 grant execute on function "api"."drive_node_readable"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_node_writable"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_node_writable"($1) $$;
+create or replace function "api"."drive_node_writable" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_node_writable"($1) $$;
+
 revoke execute on function "api"."drive_node_writable"(uuid) from public, anon;
+
 grant execute on function "api"."drive_node_writable"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_can_comment"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_can_comment"($1) $$;
+create or replace function "api"."drive_can_comment" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_can_comment"($1) $$;
+
 revoke execute on function "api"."drive_can_comment"(uuid) from public, anon;
+
 grant execute on function "api"."drive_can_comment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_download_blocked"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_download_blocked"($1) $$;
+create or replace function "api"."drive_download_blocked" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_download_blocked"($1) $$;
+
 revoke execute on function "api"."drive_download_blocked"(uuid) from public, anon, authenticated;
+
 grant execute on function "api"."drive_download_blocked"(uuid) to service_role;
 
-create or replace function "api"."drive_can_download"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_can_download"($1) $$;
+create or replace function "api"."drive_can_download" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_can_download"($1) $$;
+
 revoke execute on function "api"."drive_can_download"(uuid) from public, anon;
+
 grant execute on function "api"."drive_can_download"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_can_upload"(folder uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_can_upload"($1) $$;
+create or replace function "api"."drive_can_upload" (
+  folder uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_can_upload"($1) $$;
+
 revoke execute on function "api"."drive_can_upload"(uuid) from public, anon;
+
 grant execute on function "api"."drive_can_upload"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_node_access"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_node_access"($1) $$;
+create or replace function "api"."drive_node_access" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_node_access"($1) $$;
+
 revoke execute on function "api"."drive_node_access"(uuid) from public, anon;
+
 grant execute on function "api"."drive_node_access"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_uploaded_own"(node uuid)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_uploaded_own"($1) $$;
+create or replace function "api"."drive_uploaded_own" (
+  node uuid
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_uploaded_own"($1) $$;
+
 revoke execute on function "api"."drive_uploaded_own"(uuid) from public, anon;
+
 grant execute on function "api"."drive_uploaded_own"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_share_link_allowed"(node text, tenant text, role text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_share_link_allowed"($1, $2, $3) $$;
-revoke execute on function "api"."drive_share_link_allowed"(text, text, text) from public, anon, authenticated;
+create or replace function "api"."drive_share_link_allowed" (
+  node   text,
+  tenant text,
+  role   text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_share_link_allowed"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."drive_share_link_allowed"(text, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."drive_share_link_allowed"(text, text, text) to service_role;
 
 create or replace function "api"."drive_readable_ids"()
-returns setof uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select * from "better_supabase"."drive_readable_ids"() $$;
+  returns setof uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select * from "better_supabase"."drive_readable_ids"() $$;
+
 revoke execute on function "api"."drive_readable_ids"() from public, anon;
+
 grant execute on function "api"."drive_readable_ids"() to authenticated, service_role;
 
-create or replace function "api"."drive_create_folder"(tenant uuid, parent uuid, name text, conflict text default null, fields jsonb default null, drive uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_create_folder"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid) from public, anon;
-grant execute on function "api"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid) to authenticated, service_role;
+create or replace function "api"."drive_create_folder" (
+  tenant   uuid,
+  parent   uuid,
+  name     text,
+  conflict text  default null,
+  fields   jsonb default null,
+  drive    uuid  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_create_folder"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."drive_get"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_get"($1) $$;
+revoke execute
+  on function "api"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."drive_create_folder"(uuid, uuid, text, text, jsonb, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_get" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_get"($1) $$;
+
 revoke execute on function "api"."drive_get"(uuid) from public, anon;
+
 grant execute on function "api"."drive_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_list"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
-grant execute on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
+create or replace function "api"."drive_list" (
+  tenant    uuid,
+  parent    uuid    default null,
+  page_size integer default 100,
+  after     uuid    default null,
+  drive     uuid    default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_list"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."drive_search"(tenant uuid, query text, page_size integer default 25)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_search"($1, $2, $3) $$;
+revoke execute on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+
+grant execute
+  on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_search" (
+  tenant    uuid,
+  query     text,
+  page_size integer default 25
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_search"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_search"(uuid, text, integer) from public, anon;
+
 grant execute on function "api"."drive_search"(uuid, text, integer) to authenticated, service_role;
 
-create or replace function "api"."drive_shared"(tenant uuid, page_size integer default 100)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_shared"($1, $2) $$;
+create or replace function "api"."drive_shared" (
+  tenant    uuid,
+  page_size integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_shared"($1, $2) $$;
+
 revoke execute on function "api"."drive_shared"(uuid, integer) from public, anon;
+
 grant execute on function "api"."drive_shared"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."drive_path"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_path"($1) $$;
+create or replace function "api"."drive_path" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_path"($1) $$;
+
 revoke execute on function "api"."drive_path"(uuid) from public, anon;
+
 grant execute on function "api"."drive_path"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_rename"(node uuid, name text, conflict text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_rename"($1, $2, $3) $$;
+create or replace function "api"."drive_rename" (
+  node     uuid,
+  name     text,
+  conflict text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_rename"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_rename"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."drive_rename"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."drive_move"(node uuid, parent uuid, rank text default null, conflict text default null, drive uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_move"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."drive_move"(uuid, uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."drive_move"(uuid, uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."drive_move" (
+  node     uuid,
+  parent   uuid,
+  rank     text default null,
+  conflict text default null,
+  drive    uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_move"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."drive_delete"(node uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_delete"($1) $$;
+revoke execute on function "api"."drive_move"(uuid, uuid, text, text, uuid) from public, anon;
+
+grant execute
+  on function "api"."drive_move"(uuid, uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_delete" (
+  node uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_delete"($1) $$;
+
 revoke execute on function "api"."drive_delete"(uuid) from public, anon;
+
 grant execute on function "api"."drive_delete"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_share"(node uuid, principal_type text, principal_id text, role text, expires_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_share"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."drive_share"(uuid, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."drive_share"(uuid, text, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."drive_share" (
+  node           uuid,
+  principal_type text,
+  principal_id   text,
+  role           text,
+  expires_at     timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_share"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."drive_unshare"(node uuid, principal_type text, principal_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_unshare"($1, $2, $3) $$;
+revoke execute
+  on function "api"."drive_share"(uuid, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."drive_share"(uuid, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_unshare" (
+  node           uuid,
+  principal_type text,
+  principal_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_unshare"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_unshare"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."drive_unshare"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."drive_grants"(node uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_grants"($1) $$;
+create or replace function "api"."drive_grants" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_grants"($1) $$;
+
 revoke execute on function "api"."drive_grants"(uuid) from public, anon;
+
 grant execute on function "api"."drive_grants"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_hold"(node uuid, until timestamptz)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_hold"($1, $2) $$;
+create or replace function "api"."drive_hold" (
+  node  uuid,
+  until timestamptz
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_hold"($1, $2) $$;
+
 revoke execute on function "api"."drive_hold"(uuid, timestamptz) from public, anon;
+
 grant execute on function "api"."drive_hold"(uuid, timestamptz) to authenticated, service_role;
 
-create or replace function "api"."drive_release_hold"(node uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_release_hold"($1) $$;
+create or replace function "api"."drive_release_hold" (
+  node uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_release_hold"($1) $$;
+
 revoke execute on function "api"."drive_release_hold"(uuid) from public, anon;
+
 grant execute on function "api"."drive_release_hold"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_lock"(node uuid, until timestamptz default null, note text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_lock"($1, $2, $3) $$;
+create or replace function "api"."drive_lock" (
+  node  uuid,
+  until timestamptz default null,
+  note  text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_lock"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_lock"(uuid, timestamptz, text) from public, anon;
+
 grant execute on function "api"."drive_lock"(uuid, timestamptz, text) to authenticated, service_role;
 
-create or replace function "api"."drive_unlock"(node uuid, force boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_unlock"($1, $2) $$;
+create or replace function "api"."drive_unlock" (
+  node  uuid,
+  force boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_unlock"($1, $2) $$;
+
 revoke execute on function "api"."drive_unlock"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."drive_unlock"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."drive_set_download_blocked"(target_type text, target_id uuid, blocked boolean)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_set_download_blocked"($1, $2, $3) $$;
-revoke execute on function "api"."drive_set_download_blocked"(text, uuid, boolean) from public, anon;
-grant execute on function "api"."drive_set_download_blocked"(text, uuid, boolean) to authenticated, service_role;
+create or replace function "api"."drive_set_download_blocked" (
+  target_type text,
+  target_id   uuid,
+  blocked     boolean
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_set_download_blocked"($1, $2, $3) $$;
 
-create or replace function "api"."drive_transfer_ownership"(tenant uuid, from_user uuid, to_user uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."drive_transfer_ownership"($1, $2, $3) $$;
+revoke execute on function "api"."drive_set_download_blocked"(text, uuid, boolean) from public, anon;
+
+grant execute
+  on function "api"."drive_set_download_blocked"(text, uuid, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."drive_transfer_ownership" (
+  tenant    uuid,
+  from_user uuid,
+  to_user   uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."drive_transfer_ownership"($1, $2, $3) $$;
+
 revoke execute on function "api"."drive_transfer_ownership"(uuid, uuid, uuid) from public, anon;
-grant execute on function "api"."drive_transfer_ownership"(uuid, uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."drive_transfer_ownership"(uuid, uuid, uuid)
+  to authenticated, service_role;

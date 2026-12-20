@@ -1,6 +1,6 @@
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:75f41325b6ab286f9690e131c8c8021ca1eed6494e7040ee7f1bec1f77d43849
+-- @bsb-hash sha256:0967c9f156be691227855286c6c1492620bcbddc6e2326433791d65bfc5ec862
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,89 +15,139 @@
 -- loan) to a party, repaid in monthly installments with an optional balloon
 -- or residual value. Money is minor units (ADR 0037).
 create table "better_supabase"."financing_agreements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid references "better_supabase"."assets" ("id") on delete restrict,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "asset_id"     uuid        references "better_supabase"."assets" ("id") on delete restrict,
   -- The borrower or lessee: a registered subject such as a contact.
   "party_type" text not null,
-  "party_id" text not null,
-  "title" text not null constraint bsb_financing_agreements_title_check check (length("title") >= 1 and length("title") <= 200),
-  "kind" text not null constraint bsb_financing_agreements_kind_check check ("kind" in ('loan', 'hire_purchase', 'finance_lease', 'operating_lease')),
-  "status" text not null default 'draft' constraint bsb_financing_agreements_status_check check ("status" in ('draft', 'active', 'completed', 'settled', 'terminated')),
-  "currency" char(3) not null constraint bsb_financing_agreements_currency_check check ("currency" ~ '^[A-Z]{3}$'),
+  "party_id"     text        not null,
+  "title"        text        not null constraint bsb_financing_agreements_title_check
+    check (length("title") >= 1 and length("title") <= 200),
+  "kind"         text        not null constraint bsb_financing_agreements_kind_check
+    check ("kind" in ('loan', 'hire_purchase', 'finance_lease', 'operating_lease')),
+  "status"       text        not null default 'draft'
+    constraint bsb_financing_agreements_status_check
+    check ("status" in ('draft', 'active', 'completed', 'settled', 'terminated')),
+  "currency"     char(3)     not null constraint bsb_financing_agreements_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
   -- The cash price of the asset, or the loan amount.
   "price" bigint not null constraint bsb_financing_agreements_price_check check ("price" > 0),
-  "down_payment" bigint not null default 0 constraint bsb_financing_agreements_down_payment_check check ("down_payment" >= 0),
+  "down_payment" bigint      not null default 0
+    constraint bsb_financing_agreements_down_payment_check check ("down_payment" >= 0),
   -- Fees added to the amount financed, such as an arrangement fee.
-  "fees" bigint not null default 0 constraint bsb_financing_agreements_fees_check check ("fees" >= 0),
+  "fees" bigint not null default 0 constraint bsb_financing_agreements_fees_check
+    check ("fees" >= 0),
   -- price - down_payment + fees: the amount financed.
-  "principal" bigint not null constraint bsb_financing_agreements_principal_check check ("principal" > 0),
+  "principal" bigint not null constraint bsb_financing_agreements_principal_check
+    check ("principal" > 0),
   -- The nominal yearly interest rate in basis points: 599 is 5.99%.
-  "annual_rate_bps" integer not null constraint bsb_financing_agreements_annual_rate_bps_check check ("annual_rate_bps" >= 0 and "annual_rate_bps" <= 100000),
-  "term_months" integer not null constraint bsb_financing_agreements_term_months_check check ("term_months" >= 1 and "term_months" <= 600),
+  "annual_rate_bps" integer not null constraint bsb_financing_agreements_annual_rate_bps_check
+    check ("annual_rate_bps" >= 0 and "annual_rate_bps" <= 100000),
+  "term_months"  integer     not null constraint bsb_financing_agreements_term_months_check
+    check ("term_months" >= 1 and "term_months" <= 600),
   -- A loan's or hire purchase's last, larger payment, or a lease's residual
   -- value: what the lessee pays to keep the asset at the end.
-  "balloon" bigint not null default 0 constraint bsb_financing_agreements_balloon_check check ("balloon" >= 0),
+  "balloon" bigint not null default 0 constraint bsb_financing_agreements_balloon_check
+    check ("balloon" >= 0),
   -- Each monthly installment.
-  "payment" bigint not null constraint bsb_financing_agreements_payment_check check ("payment" >= 0),
-  "starts_on" date not null,
-  "first_due_on" date not null,
+  "payment" bigint not null constraint bsb_financing_agreements_payment_check
+    check ("payment" >= 0),
+  "starts_on"    date        not null,
+  "first_due_on" date        not null,
   -- An operating lease's yearly usage allowance, such as 15 000 km, and the
   -- price per usage unit past it, charged at the end.
-  "usage_allowance" numeric constraint bsb_financing_agreements_usage_allowance_check check ("usage_allowance" is null or "usage_allowance" >= 0),
-  "usage_unit" text constraint bsb_financing_agreements_usage_unit_check check ("usage_unit" is null or length("usage_unit") >= 1 and length("usage_unit") <= 40),
-  "excess_price" bigint not null default 0 constraint bsb_financing_agreements_excess_price_check check ("excess_price" >= 0),
-  "start_meter" numeric,
-  "end_meter" numeric,
+  "usage_allowance" numeric constraint bsb_financing_agreements_usage_allowance_check
+    check ("usage_allowance" is null or "usage_allowance" >= 0),
+  "usage_unit"   text        constraint bsb_financing_agreements_usage_unit_check
+    check ("usage_unit" is null or length("usage_unit") >= 1 and length("usage_unit") <= 40),
+  "excess_price" bigint      not null default 0
+    constraint bsb_financing_agreements_excess_price_check check ("excess_price" >= 0),
+  "start_meter"  numeric,
+  "end_meter"    numeric,
   "activated_at" timestamptz,
-  "ended_on" date,
-  "end_reason" text constraint bsb_financing_agreements_end_reason_check check ("end_reason" is null or length("end_reason") <= 2000),
-  "metadata" jsonb not null default '{}'::jsonb,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "ended_on"     date,
+  "end_reason"   text        constraint bsb_financing_agreements_end_reason_check
+    check ("end_reason" is null or length("end_reason") <= 2000),
+  "metadata"     jsonb       not null default '{}'::jsonb,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_financing_agreements_check check ("down_payment" < "price"),
   constraint bsb_financing_agreements_check1 check ("balloon" < "principal"),
   constraint bsb_financing_agreements_check2 check ("first_due_on" >= "starts_on")
 );
-create index "financing_agreements_tenant_idx" on "better_supabase"."financing_agreements" ("tenant_id", "status", "starts_on" desc);
-create index "financing_agreements_asset_idx" on "better_supabase"."financing_agreements" ("asset_id") where "asset_id" is not null;
-create index "financing_agreements_party_idx" on "better_supabase"."financing_agreements" ("tenant_id", "party_type", "party_id");
-alter table "better_supabase"."financing_agreements" enable row level security;
+
+create index "financing_agreements_tenant_idx"
+  on "better_supabase"."financing_agreements" ("tenant_id", "status", "starts_on" desc);
+
+create index "financing_agreements_asset_idx"
+  on "better_supabase"."financing_agreements" ("asset_id")
+  where "asset_id" is not null;
+
+create index "financing_agreements_party_idx"
+  on "better_supabase"."financing_agreements" ("tenant_id", "party_type", "party_id");
+
+alter table "better_supabase"."financing_agreements"
+  enable row level security;
+
 revoke all on "better_supabase"."financing_agreements" from public, anon, authenticated;
+
 grant select on "better_supabase"."financing_agreements" to authenticated;
+
 grant all on "better_supabase"."financing_agreements" to service_role;
+
 create policy bsb_financing_agreements_read on "better_supabase"."financing_agreements"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))));
 
 -- The repayment schedule: one row per monthly installment with its principal
 -- and interest, and a loan's balloon. Each posts on the ledger once, when due.
 create table "better_supabase"."financing_installments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "agreement_id" uuid not null references "better_supabase"."financing_agreements" ("id") on delete cascade,
-  "sequence" integer not null constraint bsb_financing_installments_sequence_check check ("sequence" >= 1),
-  "kind" text not null default 'regular' constraint bsb_financing_installments_kind_check check ("kind" in ('regular', 'balloon')),
-  "due_on" date not null,
-  "amount" bigint not null constraint bsb_financing_installments_amount_check check ("amount" >= 0),
-  "principal" bigint not null,
-  "interest" bigint not null constraint bsb_financing_installments_interest_check check ("interest" >= 0),
-  "balance_after" bigint not null constraint bsb_financing_installments_balance_after_check check ("balance_after" >= 0),
-  "status" text not null default 'scheduled' constraint bsb_financing_installments_status_check check ("status" in ('scheduled', 'posted', 'cancelled')),
+  "id"             uuid        primary key default gen_random_uuid(),
+  "tenant_id"      uuid        not null,
+  "agreement_id"   uuid        not null references "better_supabase"."financing_agreements" ("id")
+    on delete cascade,
+  "sequence"       integer     not null constraint bsb_financing_installments_sequence_check
+    check ("sequence" >= 1),
+  "kind"           text        not null default 'regular'
+    constraint bsb_financing_installments_kind_check check ("kind" in ('regular', 'balloon')),
+  "due_on"         date        not null,
+  "amount"         bigint      not null constraint bsb_financing_installments_amount_check
+    check ("amount" >= 0),
+  "principal"      bigint      not null,
+  "interest"       bigint      not null constraint bsb_financing_installments_interest_check
+    check ("interest" >= 0),
+  "balance_after"  bigint      not null constraint bsb_financing_installments_balance_after_check
+    check ("balance_after" >= 0),
+  "status"         text        not null default 'scheduled'
+    constraint bsb_financing_installments_status_check
+    check ("status" in ('scheduled', 'posted', 'cancelled')),
   "transaction_id" uuid,
-  "posted_at" timestamptz,
+  "posted_at"      timestamptz,
   unique ("agreement_id", "sequence"),
   constraint bsb_financing_installments_check check ("amount" = "principal" + "interest")
 );
-create index "financing_installments_due_idx" on "better_supabase"."financing_installments" ("tenant_id", "status", "due_on");
-create index "financing_installments_transaction_idx" on "better_supabase"."financing_installments" ("transaction_id") where "transaction_id" is not null;
-alter table "better_supabase"."financing_installments" enable row level security;
+
+create index "financing_installments_due_idx"
+  on "better_supabase"."financing_installments" ("tenant_id", "status", "due_on");
+
+create index "financing_installments_transaction_idx"
+  on "better_supabase"."financing_installments" ("transaction_id")
+  where "transaction_id" is not null;
+
+alter table "better_supabase"."financing_installments"
+  enable row level security;
+
 revoke all on "better_supabase"."financing_installments" from public, anon, authenticated;
+
 grant select on "better_supabase"."financing_installments" to authenticated;
+
 grant all on "better_supabase"."financing_installments" to service_role;
+
 create policy bsb_financing_installments_read on "better_supabase"."financing_installments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))));
 
 -- The monthly annuity schedule of an amount financed: each installment's
@@ -106,12 +156,19 @@ create policy bsb_financing_installments_read on "better_supabase"."financing_in
 -- installment takes the rounding. With schedule_balloon the balloon is a
 -- last installment of its own on the same day; a lease keeps it as the
 -- residual value instead. Pure arithmetic over its arguments.
-create or replace function "better_supabase"."financing_schedule"(principal bigint, annual_rate_bps integer, term_months integer, balloon bigint, first_due_on date, schedule_balloon boolean)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."financing_schedule" (
+  principal        bigint,
+  annual_rate_bps  integer,
+  term_months      integer,
+  balloon          bigint,
+  first_due_on     date,
+  schedule_balloon boolean
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_r numeric := financing_schedule.annual_rate_bps / 120000.0;
   v_n integer := financing_schedule.term_months;
@@ -142,18 +199,25 @@ begin
   return v_out;
 end;
 $$;
-revoke execute on function "better_supabase"."financing_schedule"(bigint, integer, integer, bigint, date, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."financing_schedule"(bigint, integer, integer, bigint, date, boolean)
+  from public, anon, authenticated;
 
 -- The installments, payment and total interest of terms, without saving
 -- anything. terms: { kind, price, downPayment, fees, annualRateBps,
 -- termMonths, balloon, startsOn, firstDueOn }; money is minor units.
-create or replace function "better_supabase"."quote_financing"(tenant uuid, terms jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_financing" (
+  tenant uuid,
+  terms  jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_terms jsonb := coalesce(quote_financing.terms, '{}'::jsonb);
   v_kind text;
@@ -210,19 +274,28 @@ begin
     'installments', v_schedule);
 end;
 $$;
+
 revoke execute on function "better_supabase"."quote_financing"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."quote_financing"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."quote_financing"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Creates a draft agreement with its schedule. terms: the quote_financing
 -- terms plus { assetId, title, usageAllowance (a year), usageUnit,
 -- excessPrice, currency, metadata }. fields: the extra columns to set.
 
-create or replace function "better_supabase"."create_financing_agreement"(tenant uuid, party_type text, party_id text, terms jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_financing_agreement" (
+  tenant     uuid,
+  party_type text,
+  party_id   text,
+  terms      jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_terms jsonb := coalesce(create_financing_agreement.terms, '{}'::jsonb);
@@ -418,20 +491,29 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_financing_agreement"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_financing_agreement"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_financing_agreement"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_financing_agreement"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- Starts a draft agreement: the amount financed goes on the agreement's
 -- principal account, against the amount paid out (price less the down
 -- payment) and the financed fees as income. start_meter is the asset's
 -- odometer or hour meter, for an operating lease's usage allowance.
 -- @bsb-human-only
-create or replace function "better_supabase"."activate_financing_agreement"(agreement_id uuid, start_meter numeric default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activate_financing_agreement" (
+  agreement_id uuid,
+  start_meter  numeric default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
 begin
@@ -492,8 +574,14 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."activate_financing_agreement"(uuid, numeric) from public, anon;
-grant execute on function "better_supabase"."activate_financing_agreement"(uuid, numeric) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."activate_financing_agreement"(uuid, numeric)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."activate_financing_agreement"(uuid, numeric)
+  to authenticated, service_role;
 
 -- Posts every scheduled installment of an active agreement due on or before
 -- through (default today), up to max_rows: what is due moves out of the
@@ -501,12 +589,16 @@ grant execute on function "better_supabase"."activate_financing_agreement"(uuid,
 -- tenant it runs for every organization and needs the service role, so a
 -- scheduled job can call it.
 -- @bsb-human-only
-create or replace function "better_supabase"."post_due_installments"(tenant uuid default null, through date default null, max_rows integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."post_due_installments" (
+  tenant   uuid    default null,
+  through  date    default null,
+  max_rows integer default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_through date := coalesce(post_due_installments.through, current_date);
@@ -571,17 +663,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."post_due_installments"(uuid, date, integer) from public, anon;
-grant execute on function "better_supabase"."post_due_installments"(uuid, date, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."post_due_installments"(uuid, date, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."post_due_installments"(uuid, date, integer)
+  to authenticated, service_role;
 
 -- Records a payment from the borrower against what is due. With a reference
 -- a second call returns the first payment.
-create or replace function "better_supabase"."record_financing_payment"(agreement_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_financing_payment" (
+  agreement_id uuid,
+  amount       bigint,
+  paid_at      timestamptz default null,
+  reference    text        default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
@@ -630,20 +733,30 @@ begin
       where x."tenant_id" = v_row."tenant_id" and x."code" = 'financing.receivable:' || v_row."id"::text), 0)::text);
 end;
 $$;
-revoke execute on function "better_supabase"."record_financing_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "better_supabase"."record_financing_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_financing_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_financing_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
 
 -- What it takes to pay an active agreement off on payoff_on (default today):
 -- what is due and unpaid, the principal outstanding once the installments
 -- due by then are posted, the interest accrued since the last of them (on a
 -- 365-day year), and a fee.
-create or replace function "better_supabase"."quote_financing_payoff"(agreement_id uuid, payoff_on date default null, fee bigint default 0)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."quote_financing_payoff" (
+  agreement_id uuid,
+  payoff_on    date   default null,
+  fee          bigint default 0
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
   v_on date := coalesce(quote_financing_payoff.payoff_on, current_date);
@@ -679,20 +792,30 @@ begin
     'total', (v_arrears + v_outstanding + v_accrued + coalesce(quote_financing_payoff.fee, 0))::text);
 end;
 $$;
-revoke execute on function "better_supabase"."quote_financing_payoff"(uuid, date, bigint) from public, anon;
-grant execute on function "better_supabase"."quote_financing_payoff"(uuid, date, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."quote_financing_payoff"(uuid, date, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."quote_financing_payoff"(uuid, date, bigint)
+  to authenticated, service_role;
 
 -- Pays an active agreement off early on settles_on (default today): the
 -- installments due by then post, the outstanding principal, the accrued
 -- interest and the fee become due at once, and the rest of the schedule is
 -- cancelled. Record the borrower's payment with record_financing_payment.
 -- @bsb-human-only
-create or replace function "better_supabase"."settle_financing_agreement"(agreement_id uuid, settles_on date default null, fee bigint default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."settle_financing_agreement" (
+  agreement_id uuid,
+  settles_on   date   default null,
+  fee          bigint default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
   v_inst "better_supabase"."financing_installments"%rowtype;
@@ -795,8 +918,14 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."settle_financing_agreement"(uuid, date, bigint) from public, anon;
-grant execute on function "better_supabase"."settle_financing_agreement"(uuid, date, bigint) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."settle_financing_agreement"(uuid, date, bigint)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."settle_financing_agreement"(uuid, date, bigint)
+  to authenticated, service_role;
 
 -- Ends an agreement whose installments have all posted. A loan or hire
 -- purchase is repaid (and the asset is the borrower's). A lease ends with
@@ -804,12 +933,16 @@ grant execute on function "better_supabase"."settle_financing_agreement"(uuid, d
 -- returned at that value; with end_meter, usage past the yearly allowance
 -- over the term is charged at the excess price.
 -- @bsb-human-only
-create or replace function "better_supabase"."complete_financing_agreement"(agreement_id uuid, end_meter numeric default null, purchase boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_financing_agreement" (
+  agreement_id uuid,
+  end_meter    numeric default null,
+  purchase     boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
@@ -913,19 +1046,28 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."complete_financing_agreement"(uuid, numeric, boolean) from public, anon;
-grant execute on function "better_supabase"."complete_financing_agreement"(uuid, numeric, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."complete_financing_agreement"(uuid, numeric, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."complete_financing_agreement"(uuid, numeric, boolean)
+  to authenticated, service_role;
 
 -- Ends an agreement before its term. A draft ends without touching the
 -- ledger. An active agreement (a default, a repossession) cancels the rest
 -- of the schedule and calls in the outstanding principal: it becomes due.
 -- @bsb-human-only
-create or replace function "better_supabase"."terminate_financing_agreement"(agreement_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."terminate_financing_agreement" (
+  agreement_id uuid,
+  reason       text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
@@ -994,16 +1136,24 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."terminate_financing_agreement"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."terminate_financing_agreement"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."get_financing_agreement"(agreement_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."terminate_financing_agreement"(uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."terminate_financing_agreement"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."get_financing_agreement" (
+  agreement_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
 begin
@@ -1028,19 +1178,26 @@ begin
       'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_financing_agreement"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_financing_agreement"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_financing_agreement"(uuid)
+  to authenticated, service_role;
 
 -- Agreements, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_financing_agreements"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_financing_agreements" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_financing_agreements.filters, '{}'::jsonb);
@@ -1360,17 +1517,25 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_financing_agreements"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_financing_agreements"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_financing_agreements"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_financing_agreements"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An agreement's schedule, in order.
-create or replace function "better_supabase"."list_financing_installments"(agreement_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_financing_installments" (
+  agreement_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."financing_agreements"%rowtype;
 begin
@@ -1388,17 +1553,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_financing_installments"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_financing_installments"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_financing_installments"(uuid)
+  to authenticated, service_role;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."financing_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."financing_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -1409,172 +1582,306 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."financing_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."financing_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."financing_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."financing_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."financing_agreements" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."financing_agreements"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."financing_agreements" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."financing_agreements"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."financing_agreements" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."financing_agreements"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."financing_agreements" as restrictive
-  for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."financing_installments" as restrictive
-  for select to public
-  using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
-  );
-create policy bsb_tenant_scope_insert on "better_supabase"."financing_installments" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."financing_installments" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."financing_installments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."financing_agreements"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."financing_agreements"
+create policy bsb_tenant_scope_select on "better_supabase"."financing_installments"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('financing.read'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."financing_installments"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."financing_installments"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."financing_installments"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."financing_agreements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_financing_agreement_index"
   after insert or delete on "better_supabase"."financing_agreements"
-  for each row execute function "better_supabase"."search_index_row"('financing_agreement', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('financing_agreement', 'id');
+
 create trigger "bsb_search_financing_agreement_index_u"
   after update of "id", "tenant_id", "title" on "better_supabase"."financing_agreements"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title")
   execute function "better_supabase"."search_index_row"('financing_agreement', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.financing_agreements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"financing_agreement","event_prefix":"financing_agreement"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.financing_agreements deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"financing_agreement","event_prefix":"financing_agreement"}');
 
 -- blocks.financing.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."quote_financing"(tenant uuid, terms jsonb)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_financing"($1, $2) $$;
+create or replace function "api"."quote_financing" (
+  tenant uuid,
+  terms  jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_financing"($1, $2) $$;
+
 revoke execute on function "api"."quote_financing"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."quote_financing"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."create_financing_agreement"(tenant uuid, party_type text, party_id text, terms jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_financing_agreement"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_financing_agreement"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "api"."create_financing_agreement"(uuid, text, text, jsonb) to authenticated, service_role;
+create or replace function "api"."create_financing_agreement" (
+  tenant     uuid,
+  party_type text,
+  party_id   text,
+  terms      jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_financing_agreement"($1, $2, $3, $4) $$;
 
-create or replace function "api"."activate_financing_agreement"(agreement_id uuid, start_meter numeric default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."activate_financing_agreement"($1, $2) $$;
+revoke execute
+  on function "api"."create_financing_agreement"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "api"."create_financing_agreement"(uuid, text, text, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."activate_financing_agreement" (
+  agreement_id uuid,
+  start_meter  numeric default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."activate_financing_agreement"($1, $2) $$;
+
 revoke execute on function "api"."activate_financing_agreement"(uuid, numeric) from public, anon;
-grant execute on function "api"."activate_financing_agreement"(uuid, numeric) to authenticated, service_role;
 
-create or replace function "api"."post_due_installments"(tenant uuid default null, through date default null, max_rows integer default 500)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."post_due_installments"($1, $2, $3) $$;
+grant execute
+  on function "api"."activate_financing_agreement"(uuid, numeric)
+  to authenticated, service_role;
+
+create or replace function "api"."post_due_installments" (
+  tenant   uuid    default null,
+  through  date    default null,
+  max_rows integer default 500
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."post_due_installments"($1, $2, $3) $$;
+
 revoke execute on function "api"."post_due_installments"(uuid, date, integer) from public, anon;
-grant execute on function "api"."post_due_installments"(uuid, date, integer) to authenticated, service_role;
 
-create or replace function "api"."record_financing_payment"(agreement_id uuid, amount bigint, paid_at timestamptz default null, reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_financing_payment"($1, $2, $3, $4) $$;
-revoke execute on function "api"."record_financing_payment"(uuid, bigint, timestamptz, text) from public, anon;
-grant execute on function "api"."record_financing_payment"(uuid, bigint, timestamptz, text) to authenticated, service_role;
+grant execute
+  on function "api"."post_due_installments"(uuid, date, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."quote_financing_payoff"(agreement_id uuid, payoff_on date default null, fee bigint default 0)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."quote_financing_payoff"($1, $2, $3) $$;
+create or replace function "api"."record_financing_payment" (
+  agreement_id uuid,
+  amount       bigint,
+  paid_at      timestamptz default null,
+  reference    text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_financing_payment"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."record_financing_payment"(uuid, bigint, timestamptz, text)
+  from public, anon;
+
+grant execute
+  on function "api"."record_financing_payment"(uuid, bigint, timestamptz, text)
+  to authenticated, service_role;
+
+create or replace function "api"."quote_financing_payoff" (
+  agreement_id uuid,
+  payoff_on    date   default null,
+  fee          bigint default 0
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."quote_financing_payoff"($1, $2, $3) $$;
+
 revoke execute on function "api"."quote_financing_payoff"(uuid, date, bigint) from public, anon;
-grant execute on function "api"."quote_financing_payoff"(uuid, date, bigint) to authenticated, service_role;
 
-create or replace function "api"."settle_financing_agreement"(agreement_id uuid, settles_on date default null, fee bigint default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."settle_financing_agreement"($1, $2, $3) $$;
+grant execute
+  on function "api"."quote_financing_payoff"(uuid, date, bigint)
+  to authenticated, service_role;
+
+create or replace function "api"."settle_financing_agreement" (
+  agreement_id uuid,
+  settles_on   date   default null,
+  fee          bigint default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."settle_financing_agreement"($1, $2, $3) $$;
+
 revoke execute on function "api"."settle_financing_agreement"(uuid, date, bigint) from public, anon;
-grant execute on function "api"."settle_financing_agreement"(uuid, date, bigint) to authenticated, service_role;
 
-create or replace function "api"."complete_financing_agreement"(agreement_id uuid, end_meter numeric default null, purchase boolean default false)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_financing_agreement"($1, $2, $3) $$;
-revoke execute on function "api"."complete_financing_agreement"(uuid, numeric, boolean) from public, anon;
-grant execute on function "api"."complete_financing_agreement"(uuid, numeric, boolean) to authenticated, service_role;
+grant execute
+  on function "api"."settle_financing_agreement"(uuid, date, bigint)
+  to authenticated, service_role;
 
-create or replace function "api"."terminate_financing_agreement"(agreement_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."terminate_financing_agreement"($1, $2) $$;
+create or replace function "api"."complete_financing_agreement" (
+  agreement_id uuid,
+  end_meter    numeric default null,
+  purchase     boolean default false
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_financing_agreement"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."complete_financing_agreement"(uuid, numeric, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."complete_financing_agreement"(uuid, numeric, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."terminate_financing_agreement" (
+  agreement_id uuid,
+  reason       text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."terminate_financing_agreement"($1, $2) $$;
+
 revoke execute on function "api"."terminate_financing_agreement"(uuid, text) from public, anon;
-grant execute on function "api"."terminate_financing_agreement"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."get_financing_agreement"(agreement_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_financing_agreement"($1) $$;
+grant execute
+  on function "api"."terminate_financing_agreement"(uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."get_financing_agreement" (
+  agreement_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_financing_agreement"($1) $$;
+
 revoke execute on function "api"."get_financing_agreement"(uuid) from public, anon;
+
 grant execute on function "api"."get_financing_agreement"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_financing_agreements"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_financing_agreements"($1, $2) $$;
-revoke execute on function "api"."list_financing_agreements"(uuid, jsonb) from public, anon;
-grant execute on function "api"."list_financing_agreements"(uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."list_financing_agreements" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_financing_agreements"($1, $2) $$;
 
-create or replace function "api"."list_financing_installments"(agreement_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_financing_installments"($1) $$;
+revoke execute on function "api"."list_financing_agreements"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."list_financing_agreements"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."list_financing_installments" (
+  agreement_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_financing_installments"($1) $$;
+
 revoke execute on function "api"."list_financing_installments"(uuid) from public, anon;
+
 grant execute on function "api"."list_financing_installments"(uuid) to authenticated, service_role;

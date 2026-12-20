@@ -1,71 +1,93 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:ddcf5c3dc08d587691ac77d07024539d22b5f440c5f66e299f83f56f0b3ffea9
+-- @bsb-hash sha256:f0aba299407b63115e16df4d6054dd49984069122a55342e9fc2c03b6a4e7cdc
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.workflow_events already has an index on (position), so this block adds none.
 create table "better_supabase"."outbox_consumers" (
-  "name" text primary key,
+  "name"             text        primary key,
   -- The last event passed, ordered by (transaction id, position). Without
   -- the xid column, cursor_xid stays 0 and the position alone orders.
   "cursor_xid" xid8 not null default '0',
-  "cursor_position" bigint not null default 0,
+  "cursor_position"  bigint      not null default 0,
   -- Type patterns ('organization.*', 'invoice.paid'); null takes every event.
   "types" text[],
-  "lease_owner" text,
+  "lease_owner"      text,
   "lease_expires_at" timestamptz,
   -- Failed claims in a row since the cursor last moved, and when to try again.
   "attempts" integer not null default 0,
-  "last_error" text,
-  "retry_at" timestamptz,
-  "updated_at" timestamptz not null default now()
+  "last_error"       text,
+  "retry_at"         timestamptz,
+  "updated_at"       timestamptz not null default now()
 );
-alter table "better_supabase"."outbox_consumers" enable row level security;
+
+alter table "better_supabase"."outbox_consumers"
+  enable row level security;
+
 revoke all on "better_supabase"."outbox_consumers" from public, anon, authenticated;
+
 grant all on "better_supabase"."outbox_consumers" to service_role;
 
 -- Events a consumer skipped after max_attempts failures, with a copy of the
 -- event, so one bad event can't stop the consumer.
 create table "better_supabase"."outbox_dead_letters" (
-  "consumer" text not null references "better_supabase"."outbox_consumers" ("name") on delete cascade,
-  "position" bigint not null,
-  "event_id" text not null,
-  "type" text not null,
-  "event" jsonb not null,
-  "attempts" integer not null,
-  "error" text,
-  "dead_at" timestamptz not null default now(),
+  "consumer" text        not null references "better_supabase"."outbox_consumers" ("name")
+    on delete cascade,
+  "position" bigint      not null,
+  "event_id" text        not null,
+  "type"     text        not null,
+  "event"    jsonb       not null,
+  "attempts" integer     not null,
+  "error"    text,
+  "dead_at"  timestamptz not null default now(),
   primary key ("consumer", "position")
 );
+
 create index outbox_dead_letters_dead_at_idx on "better_supabase"."outbox_dead_letters" ("dead_at");
-alter table "better_supabase"."outbox_dead_letters" enable row level security;
+
+alter table "better_supabase"."outbox_dead_letters"
+  enable row level security;
+
 revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authenticated;
+
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
+
 create table "better_supabase"."outbox_consumer_tenants" (
-  consumer text not null,
-  "organization_id" text not null,
-  attempts integer not null default 0,
-  retry_at timestamptz,
-  last_error text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
+  consumer          text        not null,
+  "organization_id" text        not null,
+  attempts          integer     not null default 0,
+  retry_at          timestamptz,
+  last_error        text,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
   primary key (consumer, "organization_id")
 );
-create index outbox_consumer_tenants_tenant_idx on "better_supabase"."outbox_consumer_tenants" ("organization_id");
-alter table "better_supabase"."outbox_consumer_tenants" enable row level security;
+
+create index outbox_consumer_tenants_tenant_idx
+  on "better_supabase"."outbox_consumer_tenants" ("organization_id");
+
+alter table "better_supabase"."outbox_consumer_tenants"
+  enable row level security;
+
 revoke all on "better_supabase"."outbox_consumer_tenants" from public, anon, authenticated;
+
 grant all on "better_supabase"."outbox_consumer_tenants" to service_role;
+
 create table "better_supabase"."outbox_keys" (
-  event_key text primary key,
+  event_key  text        primary key,
   created_at timestamptz not null default now()
 );
-create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
-alter table "better_supabase"."outbox_keys" enable row level security;
-revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
-grant all on "better_supabase"."outbox_keys" to service_role;
 
+create index outbox_keys_created_at_idx on "better_supabase"."outbox_keys" (created_at);
+
+alter table "better_supabase"."outbox_keys"
+  enable row level security;
+
+revoke all on "better_supabase"."outbox_keys" from public, anon, authenticated;
+
+grant all on "better_supabase"."outbox_keys" to service_role;
 
 -- create or replace can't change the return type or the arguments of an
 -- earlier install.
@@ -81,24 +103,24 @@ grant all on "better_supabase"."outbox_keys" to service_role;
 -- service role only, to the request headers x-bsb-causation-id and
 -- x-bsb-correlation-id. Without a correlation_id an event joins its
 -- cause's chain. schema_version is null for version 1 of the event's schema.
-create or replace function "better_supabase"."emit_event"(
-  event_type text,
-  payload jsonb default '{}',
-  subject text default null,
-  tenant text default null,
-  key text default null,
-  source text default null,
-  traceparent text default null,
-  tracestate text default null,
+create or replace function "better_supabase"."emit_event" (
+  event_type     text,
+  payload        jsonb   default '{}',
+  subject        text    default null,
+  tenant         text    default null,
+  key            text    default null,
+  source         text    default null,
+  traceparent    text    default null,
+  tracestate     text    default null,
   schema_version integer default null,
-  causation_id text default null,
-  correlation_id text default null
+  causation_id   text    default null,
+  correlation_id text    default null
 )
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   found_id text;
@@ -170,8 +192,18 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text, text) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text,
+    text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text, integer, text,
+    text)
+  to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -180,12 +212,16 @@ grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text
 -- otherwise hide every new event until the counter caught up. It never starts
 -- before the caller's own events either: their id passes xmax while an older
 -- transaction is open.
-create or replace function "better_supabase"."outbox_register"(consumer text, types text[] default null, from_start boolean default false)
-returns bigint
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_register" (
+  consumer   text,
+  types      text[]  default null,
+  from_start boolean default false
+)
+  returns bigint
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   insert into "better_supabase"."outbox_consumers" ("name", "cursor_xid", "cursor_position", "types")
   select consumer, start.xid, start.position, types
   from (select 1) one
@@ -206,11 +242,11 @@ as $$
 $$;
 
 create or replace function "better_supabase"."outbox_has_work"()
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."outbox_consumers" c
     where (c."retry_at" is null or c."retry_at" <= now())
@@ -219,12 +255,14 @@ as $$
 $$;
 
 -- Deletes a consumer and its cursor, so purge_outbox no longer waits for it.
-create or replace function "better_supabase"."outbox_unregister"(consumer text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_unregister" (
+  consumer text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   delete from "better_supabase"."outbox_consumers" k where k."name" = consumer;
@@ -238,12 +276,17 @@ $$;
 -- the cursor moves past the settled events it scanned. After a failure
 -- (outbox_fail) the consumer waits until retry_at, then claims one event at
 -- a time, so the next failure belongs to that event.
-create or replace function "better_supabase"."outbox_claim"(consumer text, owner text, max_events integer default 100, lease interval default '1 minute')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_claim" (
+  consumer   text,
+  owner      text,
+  max_events integer  default 100,
+  lease      interval default '1 minute'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   c "better_supabase"."outbox_consumers";
@@ -302,12 +345,16 @@ $$;
 
 -- Moves the cursor to the event at position upto (when given), clears the
 -- failure count and releases the lease. False when owner no longer holds it.
-create or replace function "better_supabase"."outbox_ack"(consumer text, owner text, upto bigint default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_ack" (
+  consumer text,
+  owner    text,
+  upto     bigint default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   update "better_supabase"."outbox_consumers" k
@@ -335,19 +382,19 @@ $$;
 -- max_attempts times, the event goes to the dead letters and the cursor
 -- moves past it. Returns 'retrying', 'dead', or null when owner no longer
 -- holds the lease.
-create or replace function "better_supabase"."outbox_fail"(
-  consumer text,
-  owner text,
-  failed bigint default null,
-  error text default null,
-  max_attempts integer default 10,
-  max_backoff interval default '10 minutes'
+create or replace function "better_supabase"."outbox_fail" (
+  consumer     text,
+  owner        text,
+  failed       bigint   default null,
+  error        text     default null,
+  max_attempts integer  default 10,
+  max_backoff  interval default '10 minutes'
 )
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   c "better_supabase"."outbox_consumers";
@@ -398,18 +445,18 @@ $$;
 
 -- A consumer's dead letters, newest first, with keyset paging (B5).
 
-create or replace function "better_supabase"."outbox_dead_letters"(
-  consumer text,
-  max_rows integer default 100,
-  before timestamptz default null,
-  before_position bigint default null
+create or replace function "better_supabase"."outbox_dead_letters" (
+  consumer        text,
+  max_rows        integer     default 100,
+  before          timestamptz default null,
+  before_position bigint      default null
 )
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'consumer', x."consumer",
     'position', x."position",
@@ -430,14 +477,16 @@ as $$
   ) x
 $$;
 
-
 -- Replays a dead-lettered event once by re-emitting its payload and deleting the dead letter (B5).
-create or replace function "better_supabase"."outbox_replay_dead_letter"(consumer text, dead_position bigint)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_replay_dead_letter" (
+  consumer      text,
+  dead_position bigint
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."outbox_dead_letters"%rowtype;
   v_ev jsonb;
@@ -460,13 +509,18 @@ end;
 $$;
 
 -- Kept events, by subject and type, oldest first.
-create or replace function "better_supabase"."outbox_history"(subject text default null, event_type text default null, after bigint default 0, max_events integer default 100)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."outbox_history" (
+  subject    text    default null,
+  event_type text    default null,
+  after      bigint  default 0,
+  max_events integer default 100
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(x.event order by x.position), '[]')
   from (
     select jsonb_build_object(
@@ -493,12 +547,16 @@ $$;
 -- older_than. With ignore_idle, a consumer that hasn't claimed for that long
 -- no longer holds events back. Run it until it returns less than batch.
 -- A null older_than or batch takes its default.
-create or replace function "better_supabase"."purge_outbox"(older_than interval default '30 days', batch integer default 10000, ignore_idle interval default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_outbox" (
+  older_than  interval default '30 days',
+  batch       integer  default 10000,
+  ignore_idle interval default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_purged integer;
 begin
@@ -536,35 +594,85 @@ begin
   return v_purged;
 end;
 $$;
-revoke execute on function "better_supabase"."outbox_register"(text, text[], boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."outbox_register"(text, text[], boolean)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."outbox_register"(text, text[], boolean) to service_role;
-revoke execute on function "better_supabase"."outbox_unregister"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."outbox_unregister"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."outbox_unregister"(text) to service_role;
-revoke execute on function "better_supabase"."outbox_claim"(text, text, integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_claim"(text, text, integer, interval) to service_role;
-revoke execute on function "better_supabase"."outbox_ack"(text, text, bigint) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."outbox_claim"(text, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."outbox_claim"(text, text, integer, interval)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."outbox_ack"(text, text, bigint)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."outbox_ack"(text, text, bigint) to service_role;
-revoke execute on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval) to service_role;
-revoke execute on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint) to service_role;
-revoke execute on function "better_supabase"."outbox_replay_dead_letter"(text, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_replay_dead_letter"(text, bigint) to service_role;
-revoke execute on function "better_supabase"."outbox_history"(text, text, bigint, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."outbox_history"(text, text, bigint, integer) to service_role;
-revoke execute on function "better_supabase"."purge_outbox"(interval, integer, interval) from public, anon, authenticated;
-grant execute on function "better_supabase"."purge_outbox"(interval, integer, interval) to service_role;
+
+revoke execute
+  on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."outbox_fail"(text, text, bigint, text, integer, interval)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."outbox_dead_letters"(text, integer, timestamptz, bigint)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."outbox_replay_dead_letter"(text, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."outbox_replay_dead_letter"(text, bigint)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."outbox_history"(text, text, bigint, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."outbox_history"(text, text, bigint, integer)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."purge_outbox"(interval, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."purge_outbox"(interval, integer, interval)
+  to service_role;
+
 revoke execute on function "better_supabase"."outbox_has_work"() from public, anon, authenticated;
+
 grant execute on function "better_supabase"."outbox_has_work"() to service_role;
 
 -- A row trigger that emits <prefix>.created, .updated and .deleted with the
 -- row as payload. prefix defaults to the table name.
 create or replace function "better_supabase"."outbox_row_event"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   row_data jsonb := to_jsonb(case when tg_op = 'DELETE' then old else new end);
   prefix text := coalesce(nullif(tg_argv[0], ''), tg_table_name);
@@ -581,13 +689,18 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."outbox_row_event"() from public, anon, authenticated;
 
-create or replace function "better_supabase"."track_events"(target regclass, type_prefix text default null, tenant_column text default null)
-returns void
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."track_events" (
+  target        regclass,
+  type_prefix   text     default null,
+  tenant_column text     default null
+)
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   execute format('drop trigger if exists "bsb_outbox_events" on %s', target);
   execute format('drop trigger if exists "bsb_outbox_events_update" on %s', target);
@@ -602,13 +715,17 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."track_events"(regclass, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."track_events"(regclass, text, text)
+  from public, anon, authenticated;
+
 -- Wakes listenForWork (better-supabase/postgres) on channel better_supabase_work.
 create or replace function "better_supabase"."outbox_notify"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if exists (select 1 from new_rows) then
     perform pg_catalog.pg_notify('better_supabase_work', '{"kind":"outbox"}');
@@ -616,15 +733,21 @@ begin
   return null;
 end;
 $$;
+
 revoke all on function "better_supabase"."outbox_notify"() from public;
+
 create or replace trigger bsb_notify_work
   after insert on "large_app"."workflow_events"
   referencing new table as new_rows
-  for each statement execute function "better_supabase"."outbox_notify"();
+  for each statement
+  execute function "better_supabase"."outbox_notify"();
 
-create trigger bsb_updated_at before update on "better_supabase"."outbox_consumers"
+create trigger bsb_updated_at
+  before update on "better_supabase"."outbox_consumers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."outbox_consumer_tenants"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."outbox_consumer_tenants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

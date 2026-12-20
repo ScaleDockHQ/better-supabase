@@ -1,129 +1,209 @@
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:9608b68125a609290413bc43ec34cbb2d3ba1cde48b27f9f5e74378a0efc0aa6
+-- @bsb-hash sha256:9e77038bb64784c8201465cab467219ddcf00aff072dc4b0dcf564c9502a9759
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create extension if not exists postgis with schema extensions;
+
 create table "better_supabase"."asset_locations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "parent_id" uuid references "better_supabase"."asset_locations" ("id") on delete restrict,
+  "id"          uuid                              primary key default gen_random_uuid(),
+  "tenant_id"   uuid                              not null,
+  "parent_id"   uuid
+    references "better_supabase"."asset_locations" ("id") on delete restrict,
   -- site, building, floor, unit, room, or the app's own kind.
-  "kind" text not null constraint bsb_asset_locations_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "name" text not null constraint bsb_asset_locations_name_check check (length("name") >= 1 and length("name") <= 200),
-  "code" text constraint bsb_asset_locations_code_check check ("code" is null or length("code") >= 1 and length("code") <= 100),
-  "address" jsonb not null default '{}'::jsonb constraint bsb_asset_locations_address_check check (jsonb_typeof("address") = 'object'),
-  "latitude" double precision constraint bsb_asset_locations_latitude_check check ("latitude" >= -90 and "latitude" <= 90),
-  "longitude" double precision constraint bsb_asset_locations_longitude_check check ("longitude" >= -180 and "longitude" <= 180),
-  point extensions.geography(Point, 4326) generated always as (case when "latitude" is null then null else extensions.st_setsrid(extensions.st_makepoint("longitude", "latitude"), 4326)::extensions.geography end) stored,
+  "kind" text not null constraint bsb_asset_locations_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "name"        text                              not null constraint bsb_asset_locations_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "code"        text                              constraint bsb_asset_locations_code_check
+    check ("code" is null or length("code") >= 1 and length("code") <= 100),
+  "address"     jsonb                             not null default '{}'::jsonb
+    constraint bsb_asset_locations_address_check check (jsonb_typeof("address") = 'object'),
+  "latitude"    double precision                  constraint bsb_asset_locations_latitude_check
+    check ("latitude" >= -90 and "latitude" <= 90),
+  "longitude"   double precision                  constraint bsb_asset_locations_longitude_check
+    check ("longitude" >= -180 and "longitude" <= 180),
+  point         extensions.geography(Point, 4326) generated always as
+    (case when "latitude" is null then null else
+    extensions.st_setsrid(extensions.st_makepoint("longitude", "latitude"),
+    4326)::extensions.geography end) stored,
   -- A site's or unit's outline, from GeoJSON.
   area extensions.geography(MultiPolygon, 4326),
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_asset_locations_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "metadata"    jsonb                             not null default '{}'::jsonb
+    constraint bsb_asset_locations_metadata_check check (jsonb_typeof("metadata") = 'object'),
   "archived_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "created_at"  timestamptz                       not null default now(),
+  "updated_at"  timestamptz                       not null default now(),
   unique ("tenant_id", "code"),
   constraint bsb_asset_locations_check check (("latitude" is null) = ("longitude" is null))
 );
-create index "asset_locations_parent_idx" on "better_supabase"."asset_locations" ("parent_id", "tenant_id");
-create index "asset_locations_coordinates_idx" on "better_supabase"."asset_locations" ("tenant_id", "latitude", "longitude") where "latitude" is not null;
+
+create index "asset_locations_parent_idx"
+  on "better_supabase"."asset_locations" ("parent_id", "tenant_id");
+
+create index "asset_locations_coordinates_idx"
+  on "better_supabase"."asset_locations" ("tenant_id", "latitude", "longitude")
+  where "latitude" is not null;
+
 create index "asset_locations_point_idx" on "better_supabase"."asset_locations" using gist (point);
+
 create index "asset_locations_area_idx" on "better_supabase"."asset_locations" using gist (area);
 
 create table "better_supabase"."assets" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "location_id" uuid references "better_supabase"."asset_locations" ("id") on delete set null,
-  "kind" text not null constraint bsb_assets_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "name" text not null constraint bsb_assets_name_check check (length("name") >= 1 and length("name") <= 200),
+  "id"            uuid                              primary key default gen_random_uuid(),
+  "tenant_id"     uuid                              not null,
+  "location_id"   uuid
+    references "better_supabase"."asset_locations" ("id") on delete set null,
+  "kind"          text                              not null constraint bsb_assets_kind_check
+    check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "name"          text                              not null constraint bsb_assets_name_check
+    check (length("name") >= 1 and length("name") <= 200),
   -- The asset tag, unique per organization.
-  "tag" text constraint bsb_assets_tag_check check ("tag" is null or length("tag") >= 1 and length("tag") <= 100),
-  "serial_number" text constraint bsb_assets_serial_number_check check ("serial_number" is null or length("serial_number") <= 200),
-  "make" text,
-  "model" text,
-  "model_year" integer,
-  "ownership" text constraint bsb_assets_ownership_check check ("ownership" is null or "ownership" in ('customer', 'stock', 'trade_in', 'loan', 'rental')),
-  "product_id" uuid,
+  "tag" text constraint bsb_assets_tag_check
+    check ("tag" is null or length("tag") >= 1 and length("tag") <= 100),
+  "serial_number" text                              constraint bsb_assets_serial_number_check
+    check ("serial_number" is null or length("serial_number") <= 200),
+  "make"          text,
+  "model"         text,
+  "model_year"    integer,
+  "ownership"     text                              constraint bsb_assets_ownership_check
+    check
+    ("ownership" is null or "ownership" in ('customer', 'stock', 'trade_in', 'loan', 'rental')),
+  "product_id"    uuid,
   -- The asset this one is part of or fitted to, such as a tractor's loader.
   "parent_id" uuid references "better_supabase"."assets" ("id") on delete set null,
-  "status" text not null default 'active' constraint bsb_assets_status_check check ("status" in ('active', 'maintenance', 'retired')),
+  "status"        text                              not null default 'active'
+    constraint bsb_assets_status_check check ("status" in ('active', 'maintenance', 'retired')),
   -- member (a user id) or a subject type such as party, with its id.
-  "assignee_type" text constraint bsb_assets_assignee_type_check check ("assignee_type" is null or "assignee_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "assignee_id" text,
+  "assignee_type" text constraint bsb_assets_assignee_type_check
+    check ("assignee_type" is null or "assignee_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "assignee_id"   text,
   -- Where a moving asset (a vehicle) was last seen.
-  "latitude" double precision constraint bsb_assets_latitude_check check ("latitude" >= -90 and "latitude" <= 90),
-  "longitude" double precision constraint bsb_assets_longitude_check check ("longitude" >= -180 and "longitude" <= 180),
-  point extensions.geography(Point, 4326) generated always as (case when "latitude" is null then null else extensions.st_setsrid(extensions.st_makepoint("longitude", "latitude"), 4326)::extensions.geography end) stored,
-  "metadata" jsonb not null default '{}'::jsonb constraint bsb_assets_metadata_check check (jsonb_typeof("metadata") = 'object'),
-  "retired_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "latitude" double precision constraint bsb_assets_latitude_check
+    check ("latitude" >= -90 and "latitude" <= 90),
+  "longitude"     double precision                  constraint bsb_assets_longitude_check
+    check ("longitude" >= -180 and "longitude" <= 180),
+  point           extensions.geography(Point, 4326) generated always as
+    (case when "latitude" is null then null else
+    extensions.st_setsrid(extensions.st_makepoint("longitude", "latitude"),
+    4326)::extensions.geography end) stored,
+  "metadata"      jsonb                             not null default '{}'::jsonb
+    constraint bsb_assets_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "retired_at"    timestamptz,
+  "created_by"    uuid,
+  "created_at"    timestamptz                       not null default now(),
+  "updated_at"    timestamptz                       not null default now(),
   unique ("tenant_id", "tag"),
   constraint bsb_assets_check check (("assignee_type" is null) = ("assignee_id" is null)),
   constraint bsb_assets_check1 check (("latitude" is null) = ("longitude" is null))
 );
+
 create index "assets_location_idx" on "better_supabase"."assets" ("location_id", "tenant_id");
-create index "assets_assignee_idx" on "better_supabase"."assets" ("tenant_id", "assignee_type", "assignee_id") where "assignee_type" is not null;
+
+create index "assets_assignee_idx"
+  on "better_supabase"."assets" ("tenant_id", "assignee_type", "assignee_id")
+  where "assignee_type" is not null;
+
 create index "assets_kind_idx" on "better_supabase"."assets" ("tenant_id", "kind", "status");
-create index "assets_created_idx" on "better_supabase"."assets" ("tenant_id", "created_at" desc, "id" desc);
-create index "assets_parent_idx" on "better_supabase"."assets" ("parent_id") where "parent_id" is not null;
-create index "assets_coordinates_idx" on "better_supabase"."assets" ("tenant_id", "latitude", "longitude") where "latitude" is not null;
+
+create index "assets_created_idx"
+  on "better_supabase"."assets" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "assets_parent_idx" on "better_supabase"."assets" ("parent_id")
+  where "parent_id" is not null;
+
+create index "assets_coordinates_idx"
+  on "better_supabase"."assets" ("tenant_id", "latitude", "longitude")
+  where "latitude" is not null;
+
 create index "assets_point_idx" on "better_supabase"."assets" using gist (point);
 
 create table "better_supabase"."asset_assignments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "assignee_type" text not null,
-  "assignee_id" text not null,
-  "note" text constraint bsb_asset_assignments_note_check check ("note" is null or length("note") <= 2000),
-  "ownership" text constraint bsb_asset_assignments_ownership_check check ("ownership" is null or "ownership" in ('customer', 'stock', 'trade_in', 'loan', 'rental')),
-  "assigned_by" uuid,
-  "assigned_at" timestamptz not null default now(),
-  "released_at" timestamptz,
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "asset_id"           uuid        not null references "better_supabase"."assets" ("id")
+    on delete cascade,
+  "assignee_type"      text        not null,
+  "assignee_id"        text        not null,
+  "note"               text        constraint bsb_asset_assignments_note_check
+    check ("note" is null or length("note") <= 2000),
+  "ownership"          text        constraint bsb_asset_assignments_ownership_check
+    check
+    ("ownership" is null or "ownership" in ('customer', 'stock', 'trade_in', 'loan', 'rental')),
+  "assigned_by"        uuid,
+  "assigned_at"        timestamptz not null default now(),
+  "released_at"        timestamptz,
   "expected_return_on" date,
-  "condition_out" text constraint bsb_asset_assignments_condition_out_check check ("condition_out" is null or length("condition_out") <= 2000),
-  "condition_in" text constraint bsb_asset_assignments_condition_in_check check ("condition_in" is null or length("condition_in") <= 2000),
-  "acknowledged_at" timestamptz
+  "condition_out"      text        constraint bsb_asset_assignments_condition_out_check
+    check ("condition_out" is null or length("condition_out") <= 2000),
+  "condition_in"       text        constraint bsb_asset_assignments_condition_in_check
+    check ("condition_in" is null or length("condition_in") <= 2000),
+  "acknowledged_at"    timestamptz
 );
-create unique index "asset_assignments_open_idx" on "better_supabase"."asset_assignments" ("asset_id") where "released_at" is null;
-create index "asset_assignments_history_idx" on "better_supabase"."asset_assignments" ("asset_id", "assigned_at" desc);
-create index "asset_assignments_assignee_idx" on "better_supabase"."asset_assignments" ("assignee_type", "assignee_id", "assigned_at" desc);
 
-alter table "better_supabase"."asset_locations" enable row level security;
+create unique index "asset_assignments_open_idx"
+  on "better_supabase"."asset_assignments" ("asset_id")
+  where "released_at" is null;
+
+create index "asset_assignments_history_idx"
+  on "better_supabase"."asset_assignments" ("asset_id", "assigned_at" desc);
+
+create index "asset_assignments_assignee_idx"
+  on "better_supabase"."asset_assignments" ("assignee_type", "assignee_id", "assigned_at" desc);
+
+alter table "better_supabase"."asset_locations"
+  enable row level security;
+
 revoke all on "better_supabase"."asset_locations" from public, anon, authenticated;
+
 grant select on "better_supabase"."asset_locations" to authenticated;
+
 grant all on "better_supabase"."asset_locations" to service_role;
+
 create policy bsb_asset_locations_read on "better_supabase"."asset_locations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
-alter table "better_supabase"."assets" enable row level security;
+
+alter table "better_supabase"."assets"
+  enable row level security;
+
 revoke all on "better_supabase"."assets" from public, anon, authenticated;
+
 grant select on "better_supabase"."assets" to authenticated;
+
 grant all on "better_supabase"."assets" to service_role;
+
 create policy bsb_assets_read on "better_supabase"."assets"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read')))
     or ("assignee_type" = 'member' and "assignee_id" = (select auth.uid())::text));
-alter table "better_supabase"."asset_assignments" enable row level security;
+
+alter table "better_supabase"."asset_assignments"
+  enable row level security;
+
 revoke all on "better_supabase"."asset_assignments" from public, anon, authenticated;
+
 grant select on "better_supabase"."asset_assignments" to authenticated;
+
 grant all on "better_supabase"."asset_assignments" to service_role;
+
 create policy bsb_asset_assignments_read on "better_supabase"."asset_assignments"
-  for select to authenticated
+  for select
+  to authenticated
   using ("asset_id" in (select y."id" from "better_supabase"."assets" y));
 
 -- A location's parent is in the same organization and never one of its own
 -- descendants, so the hierarchy stays a tree.
 create or replace function "better_supabase"."asset_location_check_parent"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."parent_id" is null then
     return new;
@@ -146,15 +226,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."asset_location_check_parent"() from public, anon, authenticated;
-create trigger "bsb_asset_locations_parent" before insert or update of "parent_id" on "better_supabase"."asset_locations"
-  for each row execute function "better_supabase"."asset_location_check_parent"();
+
+revoke execute
+  on function "better_supabase"."asset_location_check_parent"()
+  from public, anon, authenticated;
+
+create trigger "bsb_asset_locations_parent"
+  before insert or update of "parent_id" on "better_supabase"."asset_locations"
+  for each row
+  execute function "better_supabase"."asset_location_check_parent"();
+
 create or replace function "better_supabase"."asset_check_parent"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if new."parent_id" is null then
     return new;
@@ -177,61 +264,131 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."asset_check_parent"() from public, anon, authenticated;
-create trigger "bsb_assets_parent" before insert or update of "parent_id" on "better_supabase"."assets"
-  for each row execute function "better_supabase"."asset_check_parent"();
+
+create trigger "bsb_assets_parent"
+  before insert or update of "parent_id" on "better_supabase"."assets"
+  for each row
+  execute function "better_supabase"."asset_check_parent"();
 
 -- What an asset cost and how it depreciates, in bigint minor units of currency.
-alter table "better_supabase"."assets" add column "acquisition_cost" bigint constraint bsb_assets_acquisition_cost_check check ("acquisition_cost" >= 0);
-alter table "better_supabase"."assets" add column "currency" text constraint bsb_assets_currency_check check ("currency" ~ '^[A-Z]{3}$');
-alter table "better_supabase"."assets" add column "acquired_on" date;
-alter table "better_supabase"."assets" add column "useful_life_months" integer constraint bsb_assets_useful_life_months_check check ("useful_life_months" >= 1 and "useful_life_months" <= 1200);
-alter table "better_supabase"."assets" add column "residual_value" bigint not null default 0 constraint bsb_assets_residual_value_check check ("residual_value" >= 0);
-alter table "better_supabase"."assets" add column "depreciation_method" text not null default 'none' constraint bsb_assets_depreciation_method_check check ("depreciation_method" in ('none', 'straight_line', 'declining_balance'));
+alter table "better_supabase"."assets"
+  add column "acquisition_cost" bigint constraint bsb_assets_acquisition_cost_check
+    check ("acquisition_cost" >= 0);
+
+alter table "better_supabase"."assets"
+  add column "currency" text constraint bsb_assets_currency_check check ("currency" ~ '^[A-Z]{3}$');
+
+alter table "better_supabase"."assets"
+  add column "acquired_on" date;
+
+alter table "better_supabase"."assets"
+  add column "useful_life_months" integer constraint bsb_assets_useful_life_months_check
+    check ("useful_life_months" >= 1 and "useful_life_months" <= 1200);
+
+alter table "better_supabase"."assets"
+  add column "residual_value" bigint not null default 0 constraint bsb_assets_residual_value_check
+    check ("residual_value" >= 0);
+
+alter table "better_supabase"."assets"
+  add column "depreciation_method" text not null default 'none'
+    constraint bsb_assets_depreciation_method_check
+    check ("depreciation_method" in ('none', 'straight_line', 'declining_balance'));
+
 -- Declining balance: the yearly rate in basis points of the book value.
-alter table "better_supabase"."assets" add column "depreciation_rate_bps" integer constraint bsb_assets_depreciation_rate_bps_check check ("depreciation_rate_bps" >= 1 and "depreciation_rate_bps" <= 100000);
-alter table "better_supabase"."assets" add column "disposed_on" date;
-alter table "better_supabase"."assets" add column "disposal_amount" bigint constraint bsb_assets_disposal_amount_check check ("disposal_amount" >= 0);
+alter table "better_supabase"."assets"
+  add column "depreciation_rate_bps" integer constraint bsb_assets_depreciation_rate_bps_check
+    check ("depreciation_rate_bps" >= 1 and "depreciation_rate_bps" <= 100000);
+
+alter table "better_supabase"."assets"
+  add column "disposed_on" date;
+
+alter table "better_supabase"."assets"
+  add column "disposal_amount" bigint constraint bsb_assets_disposal_amount_check
+    check ("disposal_amount" >= 0);
 
 -- One month of an asset's depreciation; entry_id is its accounting entry.
 create table "better_supabase"."asset_depreciations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "period_start" date not null constraint bsb_asset_depreciations_period_start_check check (extract(day from "period_start") = 1),
-  "amount" bigint not null constraint bsb_asset_depreciations_amount_check check ("amount" > 0),
-  "entry_id" uuid,
-  "created_at" timestamptz not null default now(),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "asset_id"     uuid        not null references "better_supabase"."assets" ("id")
+    on delete cascade,
+  "period_start" date        not null constraint bsb_asset_depreciations_period_start_check
+    check (extract(day from "period_start") = 1),
+  "amount"       bigint      not null constraint bsb_asset_depreciations_amount_check
+    check ("amount" > 0),
+  "entry_id"     uuid,
+  "created_at"   timestamptz not null default now(),
   unique ("asset_id", "period_start")
 );
-create index "asset_depreciations_tenant_idx" on "better_supabase"."asset_depreciations" ("tenant_id", "period_start");
-alter table "better_supabase"."asset_depreciations" enable row level security;
+
+create index "asset_depreciations_tenant_idx"
+  on "better_supabase"."asset_depreciations" ("tenant_id", "period_start");
+
+alter table "better_supabase"."asset_depreciations"
+  enable row level security;
+
 revoke all on "better_supabase"."asset_depreciations" from public, anon, authenticated;
+
 grant select on "better_supabase"."asset_depreciations" to authenticated;
+
 grant all on "better_supabase"."asset_depreciations" to service_role;
+
 create policy bsb_asset_depreciations_read on "better_supabase"."asset_depreciations"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
-alter table "better_supabase"."booking_resources" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
-create index "booking_resources_asset_idx" on "better_supabase"."booking_resources" (asset_id) where asset_id is not null;
-alter table "better_supabase"."work_items" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
-create index "work_items_asset_idx" on "better_supabase"."work_items" (asset_id) where asset_id is not null;
-alter table "better_supabase"."order_lines" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
-create index "order_lines_asset_idx" on "better_supabase"."order_lines" (asset_id) where asset_id is not null;
-alter table "better_supabase"."invoice_lines" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
-create index "invoice_lines_asset_idx" on "better_supabase"."invoice_lines" (asset_id) where asset_id is not null;
-alter table "better_supabase"."quote_lines" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
-create index "quote_lines_asset_idx" on "better_supabase"."quote_lines" (asset_id) where asset_id is not null;
+alter table "better_supabase"."booking_resources"
+  add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
+
+create index "booking_resources_asset_idx" on "better_supabase"."booking_resources" (asset_id)
+  where asset_id is not null;
+
+alter table "better_supabase"."work_items"
+  add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
+
+create index "work_items_asset_idx" on "better_supabase"."work_items" (asset_id)
+  where asset_id is not null;
+
+alter table "better_supabase"."order_lines"
+  add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
+
+create index "order_lines_asset_idx" on "better_supabase"."order_lines" (asset_id)
+  where asset_id is not null;
+
+alter table "better_supabase"."invoice_lines"
+  add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
+
+create index "invoice_lines_asset_idx" on "better_supabase"."invoice_lines" (asset_id)
+  where asset_id is not null;
+
+alter table "better_supabase"."quote_lines"
+  add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
+
+create index "quote_lines_asset_idx" on "better_supabase"."quote_lines" (asset_id)
+  where asset_id is not null;
 
 -- Adds a location (a site, building, floor, unit or room) under parent_id,
 -- or at the top when it is null. area is GeoJSON and needs the postgis option.
-create or replace function "better_supabase"."create_asset_location"(tenant uuid, kind text, name text, parent_id uuid default null, code text default null, address jsonb default null, latitude double precision default null, longitude double precision default null, area jsonb default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_asset_location" (
+  tenant    uuid,
+  kind      text,
+  name      text,
+  parent_id uuid             default null,
+  code      text             default null,
+  address   jsonb            default null,
+  latitude  double precision default null,
+  longitude double precision default null,
+  area      jsonb            default null,
+  metadata  jsonb            default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."asset_locations"%rowtype;
@@ -273,17 +430,30 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'code', v_row."code", 'address', v_row."address", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'area', extensions.st_asgeojson(extensions.st_forcepolygonccw(v_row.area::extensions.geometry))::jsonb, 'metadata', v_row."metadata", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double precision, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double precision, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision,
+    double precision, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision,
+    double precision, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Changes the keys patch names: kind, name, parentId, code, address,
 -- latitude, longitude, area and metadata. A null value clears an optional key.
-create or replace function "better_supabase"."update_asset_location"(location_id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_asset_location" (
+  location_id uuid,
+  patch       jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."asset_locations"%rowtype;
@@ -340,16 +510,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'code', v_row."code", 'address', v_row."address", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'area', extensions.st_asgeojson(extensions.st_forcepolygonccw(v_row.area::extensions.geometry))::jsonb, 'metadata', v_row."metadata", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_asset_location"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_asset_location"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_asset_location"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Archives a location with no open sublocations and no assets in service.
-create or replace function "better_supabase"."archive_asset_location"(location_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."asset_locations"%rowtype;
@@ -387,16 +563,22 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'code', v_row."code", 'address', v_row."address", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'area', extensions.st_asgeojson(extensions.st_forcepolygonccw(v_row.area::extensions.geometry))::jsonb, 'metadata', v_row."metadata", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_asset_location"(uuid) from public, anon;
-grant execute on function "better_supabase"."archive_asset_location"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_asset_location"(uuid)
+  to authenticated, service_role;
 
 -- Restores an archived location, unless its parent is still archived.
-create or replace function "better_supabase"."restore_asset_location"(location_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."restore_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."asset_locations"%rowtype;
@@ -433,18 +615,24 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'code', v_row."code", 'address', v_row."address", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'area', extensions.st_asgeojson(extensions.st_forcepolygonccw(v_row.area::extensions.geometry))::jsonb, 'metadata', v_row."metadata", 'archivedAt', v_row."archived_at", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_asset_location"(uuid) from public, anon;
-grant execute on function "better_supabase"."restore_asset_location"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."restore_asset_location"(uuid)
+  to authenticated, service_role;
 
 -- A location with its path from the top (path ends with the location itself)
 -- and how many sublocations and assets it holds.
-create or replace function "better_supabase"."get_asset_location"(location_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."asset_locations"%rowtype;
@@ -466,17 +654,26 @@ begin
     'assets', (select count(*)::integer from "better_supabase"."assets" y where y."location_id" = v_row."id" and y."status" <> 'retired'));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_asset_location"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_asset_location"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_asset_location"(uuid)
+  to authenticated, service_role;
 
 -- The locations directly under parent_id, or the top ones when it is null.
-create or replace function "better_supabase"."list_asset_locations"(tenant uuid, parent_id uuid default null, include_archived boolean default false, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_asset_locations" (
+  tenant           uuid,
+  parent_id        uuid    default null,
+  include_archived boolean default false,
+  page_size        integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(z.item order by z.name, z.id), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'parentId', x."parent_id", 'kind', x."kind", 'name', x."name", 'code', x."code", 'address', x."address", 'latitude', x."latitude", 'longitude', x."longitude", 'area', extensions.st_asgeojson(extensions.st_forcepolygonccw(x.area::extensions.geometry))::jsonb, 'metadata', x."metadata", 'archivedAt', x."archived_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") as item, x."name" as name, x."id" as id
@@ -489,16 +686,32 @@ as $$
     limit least(greatest(coalesce(list_asset_locations.page_size, 200), 1), 1000)
   ) z
 $$;
-revoke execute on function "better_supabase"."list_asset_locations"(uuid, uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_asset_locations"(uuid, uuid, boolean, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_asset_locations"(uuid, uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_asset_locations"(uuid, uuid, boolean, integer)
+  to authenticated, service_role;
 
 -- Registers an asset, at location_id when given.
-create or replace function "better_supabase"."create_asset"(tenant uuid, kind text, name text, location_id uuid default null, tag text default null, serial_number text default null, latitude double precision default null, longitude double precision default null, metadata jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_asset" (
+  tenant        uuid,
+  kind          text,
+  name          text,
+  location_id   uuid             default null,
+  tag           text             default null,
+  serial_number text             default null,
+  latitude      double precision default null,
+  longitude     double precision default null,
+  metadata      jsonb            default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -537,19 +750,32 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision, jsonb) from public, anon;
-grant execute on function "better_supabase"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_asset"(uuid, text, text, uuid, text, text, double precision, double
+    precision, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."create_asset"(uuid, text, text, uuid, text, text, double precision, double
+    precision, jsonb)
+  to authenticated, service_role;
 
 -- Changes the keys patch names: kind, name, locationId, tag, serialNumber,
 -- status, latitude, longitude and metadata, and the book value keys
 -- acquisitionCost, currency, acquiredOn, usefulLifeMonths, residualValue,
 -- depreciationMethod and depreciationRateBps. Retiring an asset releases it.
-create or replace function "better_supabase"."update_asset"(asset_id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_asset" (
+  asset_id uuid,
+  patch    jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -657,18 +883,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_asset"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_asset"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_asset"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Assigns an asset to a member (assignee_type member, a user id) or to a
 -- record such as a party. The previous assignment ends. A loan records when
 -- the asset is due back (expected_return_on) and its condition on the way out.
-create or replace function "better_supabase"."assign_asset"(asset_id uuid, assignee_type text, assignee_id text, note text default null, expected_return_on date default null, condition_out text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assign_asset" (
+  asset_id           uuid,
+  assignee_type      text,
+  assignee_id        text,
+  note               text default null,
+  expected_return_on date default null,
+  condition_out      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -732,17 +969,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."assign_asset"(uuid, text, text, text, date, text) from public, anon;
-grant execute on function "better_supabase"."assign_asset"(uuid, text, text, text, date, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assign_asset"(uuid, text, text, text, date, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assign_asset"(uuid, text, text, text, date, text)
+  to authenticated, service_role;
 
 -- Ends the asset's current assignment; a no-op when it has none.
 -- condition_in records the condition the asset came back in.
-create or replace function "better_supabase"."release_asset"(asset_id uuid, condition_in text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_asset" (
+  asset_id     uuid,
+  condition_in text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -780,19 +1026,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."release_asset"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."release_asset"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."release_asset"(uuid, text)
+  to authenticated, service_role;
 
 -- The holder confirms they received the asset: sets acknowledged_at on the
 -- open assignment once. The member who holds it, or a member who may assign
 -- assets, can acknowledge it.
 -- @bsb-human-only
-create or replace function "better_supabase"."acknowledge_asset_assignment"(asset_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."acknowledge_asset_assignment" (
+  asset_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -837,19 +1089,30 @@ begin
   return jsonb_build_object('id', v_assignment."id", 'assetId', v_assignment."asset_id", 'assigneeType', v_assignment."assignee_type", 'assigneeId', v_assignment."assignee_id", 'note', v_assignment."note", 'ownership', v_assignment."ownership", 'assignedBy', v_assignment."assigned_by", 'assignedAt', v_assignment."assigned_at", 'releasedAt', v_assignment."released_at", 'expectedReturnOn', v_assignment."expected_return_on", 'conditionOut', v_assignment."condition_out", 'conditionIn', v_assignment."condition_in", 'acknowledgedAt', v_assignment."acknowledged_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."acknowledge_asset_assignment"(uuid) from public, anon;
-grant execute on function "better_supabase"."acknowledge_asset_assignment"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."acknowledge_asset_assignment"(uuid)
+  to authenticated, service_role;
 
 -- Moves an asset to a new owner: sets ownership (customer, stock, trade_in, loan, rental),
 -- ends the current assignment and, with an owner, opens a new one that
 -- records the ownership. Without an owner the asset is held by nobody, as
 -- stock is.
-create or replace function "better_supabase"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null, effective_at timestamptz default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."transfer_asset" (
+  asset_id     uuid,
+  ownership    text,
+  owner_type   text        default null,
+  owner_id     text        default null,
+  note         text        default null,
+  effective_at timestamptz default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -950,16 +1213,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
-revoke execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."transfer_asset"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
 
 -- Fits an asset to parent_id, the asset it is part of; null takes it off.
-create or replace function "better_supabase"."set_asset_parent"(asset_id uuid, parent_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_asset_parent" (
+  asset_id  uuid,
+  parent_id uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -991,19 +1263,26 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'locationId', v_row."location_id", 'parentId', v_row."parent_id", 'kind', v_row."kind", 'name', v_row."name", 'tag', v_row."tag", 'serialNumber', v_row."serial_number", 'ownership', v_row."ownership", 'status', v_row."status", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'latitude', v_row."latitude", 'longitude', v_row."longitude", 'metadata', v_row."metadata", 'retiredAt', v_row."retired_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('acquisitionCost', v_row."acquisition_cost"::text, 'currency', v_row."currency", 'acquiredOn', v_row."acquired_on", 'usefulLifeMonths', v_row."useful_life_months", 'residualValue', v_row."residual_value"::text, 'depreciationMethod', v_row."depreciation_method", 'depreciationRateBps', v_row."depreciation_rate_bps", 'disposedOn', v_row."disposed_on", 'disposalAmount', v_row."disposal_amount"::text);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_asset_parent"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."set_asset_parent"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_asset_parent"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Merges drop_id into keep_id: every row that points at drop_id through a
 -- foreign key moves to keep_id, drop_id's open assignment ends, and drop_id is
 -- deleted. A unique clash (the same identifier on both) fails with
 -- ASSETS_MERGE_CONFLICT and changes nothing; resolve it and run it again.
-create or replace function "better_supabase"."merge_assets"(keep_id uuid, drop_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_assets" (
+  keep_id uuid,
+  drop_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_keep "better_supabase"."assets"%rowtype;
@@ -1067,18 +1346,25 @@ begin
   return jsonb_build_object('id', v_keep."id", 'organizationId', v_keep."tenant_id", 'locationId', v_keep."location_id", 'parentId', v_keep."parent_id", 'kind', v_keep."kind", 'name', v_keep."name", 'tag', v_keep."tag", 'serialNumber', v_keep."serial_number", 'ownership', v_keep."ownership", 'status', v_keep."status", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'latitude', v_keep."latitude", 'longitude', v_keep."longitude", 'metadata', v_keep."metadata", 'retiredAt', v_keep."retired_at", 'createdBy', v_keep."created_by", 'createdAt', v_keep."created_at", 'updatedAt', v_keep."updated_at") || jsonb_build_object('acquisitionCost', v_keep."acquisition_cost"::text, 'currency', v_keep."currency", 'acquiredOn', v_keep."acquired_on", 'usefulLifeMonths', v_keep."useful_life_months", 'residualValue', v_keep."residual_value"::text, 'depreciationMethod', v_keep."depreciation_method", 'depreciationRateBps', v_keep."depreciation_rate_bps", 'disposedOn', v_keep."disposed_on", 'disposalAmount', v_keep."disposal_amount"::text) || jsonb_build_object('moved', v_moved);
 end;
 $$;
+
 revoke execute on function "better_supabase"."merge_assets"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."merge_assets"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."merge_assets"(uuid, uuid)
+  to authenticated, service_role;
 
 -- An asset's ownership periods, newest first: who owned it as what, from
 -- when until when, and who recorded the change.
-create or replace function "better_supabase"."asset_ownership_history"(asset_id uuid, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."asset_ownership_history" (
+  asset_id  uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -1097,18 +1383,29 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."asset_ownership_history"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."asset_ownership_history"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."asset_ownership_history"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."asset_ownership_history"(uuid, integer)
+  to authenticated, service_role;
 
 -- The assets owner_id owned at a moment (default now), each with its ownership
 -- period, newest period first. owner_type names the owner's record type.
-create or replace function "better_supabase"."assets_owned_by"(owner_id text, owner_type text default null, at timestamptz default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assets_owned_by" (
+  owner_id   text,
+  owner_type text        default null,
+  at         timestamptz default null,
+  page_size  integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_at timestamptz := coalesce(assets_owned_by.at, now());
@@ -1135,18 +1432,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."assets_owned_by"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."assets_owned_by"(text, text, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."assets_owned_by"(text, text, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."assets_owned_by"(text, text, timestamptz, integer)
+  to authenticated, service_role;
 
 -- An asset with its location's path and the booking resources and open work
 -- items that name it.
-create or replace function "better_supabase"."get_asset"(asset_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_asset" (
+  asset_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -1168,20 +1473,34 @@ begin
     'parts', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'locationId', y."location_id", 'parentId', y."parent_id", 'kind', y."kind", 'name', y."name", 'tag', y."tag", 'serialNumber', y."serial_number", 'ownership', y."ownership", 'status', y."status", 'assigneeType', y."assignee_type", 'assigneeId', y."assignee_id", 'latitude', y."latitude", 'longitude', y."longitude", 'metadata', y."metadata", 'retiredAt', y."retired_at", 'createdBy', y."created_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") || jsonb_build_object('acquisitionCost', y."acquisition_cost"::text, 'currency', y."currency", 'acquiredOn', y."acquired_on", 'usefulLifeMonths', y."useful_life_months", 'residualValue', y."residual_value"::text, 'depreciationMethod', y."depreciation_method", 'depreciationRateBps', y."depreciation_rate_bps", 'disposedOn', y."disposed_on", 'disposalAmount', y."disposal_amount"::text) order by y."name", y."id") from "better_supabase"."assets" y where y."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_asset"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_asset"(uuid) to authenticated, service_role;
 
 -- Assets newest first. With location_id, include_sublocations also returns
 -- the assets below it. With tenant null an assignee decides the organization.
 -- before and before_id (the last row's createdAt and id) page back.
 
-create or replace function "better_supabase"."list_assets"(tenant uuid, location_id uuid default null, include_sublocations boolean default false, kind text default null, status text default null, assignee_type text default null, assignee_id text default null, query text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_assets" (
+  tenant               uuid,
+  location_id          uuid        default null,
+  include_sublocations boolean     default false,
+  kind                 text        default null,
+  status               text        default null,
+  assignee_type        text        default null,
+  assignee_id          text        default null,
+  query                text        default null,
+  before               timestamptz default null,
+  before_id            uuid        default null,
+  page_size            integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   with recursive below as (
     select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where y."id" = list_assets.location_id
     union all
@@ -1205,8 +1524,18 @@ as $$
     limit least(greatest(coalesce(list_assets.page_size, 50), 1), 500)
   ) z
 $$;
-revoke execute on function "better_supabase"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz,
+    uuid, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz,
+    uuid, integer)
+  to authenticated, service_role;
 
 -- The assets of an organization as a keyset page (ADR 0749, 0949), newest first.
 -- filters is { kind, status, assigneeType, assigneeId, locationId (each a value
@@ -1214,13 +1543,16 @@ grant execute on function "better_supabase"."list_assets"(uuid, uuid, boolean, t
 -- below it), search (name, tag and serial number), sort, direction, facet,
 -- count, limit, after, paged, total, totalCap }. The caller sees the
 -- assets list_assets shows.
-create or replace function "better_supabase"."page_assets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_assets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_assets.filters, '{}'::jsonb);
@@ -1531,17 +1863,24 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_assets"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_assets"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_assets"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- An asset's assignments, newest first.
-create or replace function "better_supabase"."asset_assignment_history"(asset_id uuid, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."asset_assignment_history" (
+  asset_id  uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -1561,18 +1900,31 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."asset_assignment_history"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."asset_assignment_history"(uuid, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."asset_assignment_history"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."asset_assignment_history"(uuid, integer)
+  to authenticated, service_role;
 
 -- The assets and locations within radius_meters of a point, nearest first,
 -- each with distanceMeters. PostGIS geography (ST_DWithin).
-create or replace function "better_supabase"."assets_near"(tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assets_near" (
+  tenant        uuid,
+  latitude      double precision,
+  longitude     double precision,
+  radius_meters double precision,
+  kind          text             default null,
+  page_size     integer          default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_point extensions.geography := extensions.st_setsrid(extensions.st_makepoint(assets_near.longitude, assets_near.latitude), 4326)::extensions.geography;
@@ -1613,18 +1965,32 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."assets_near"(uuid, double precision, double precision, double precision, text, integer) from public, anon;
-grant execute on function "better_supabase"."assets_near"(uuid, double precision, double precision, double precision, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."assets_near"(uuid, double precision, double precision, double precision,
+    text, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."assets_near"(uuid, double precision, double precision, double precision,
+    text, integer)
+  to authenticated, service_role;
 
 -- The locations whose area contains a point, smallest area first. Needs the
 -- postgis option.
-create or replace function "better_supabase"."asset_locations_at"(tenant uuid, latitude double precision, longitude double precision)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."asset_locations_at" (
+  tenant    uuid,
+  latitude  double precision,
+  longitude double precision
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', asset_locations_at.tenant, 'assets.read'), false)) then
@@ -1641,18 +2007,28 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."asset_locations_at"(uuid, double precision, double precision) from public, anon;
-grant execute on function "better_supabase"."asset_locations_at"(uuid, double precision, double precision) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."asset_locations_at"(uuid, double precision, double precision)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."asset_locations_at"(uuid, double precision, double precision)
+  to authenticated, service_role;
 
 -- Names the asset a booking resource, a work item or an order, invoice or
 -- quote line is about; a null asset_id clears it. target_type is one of
 -- booking_resource, task, order_line, invoice_line, quote_line.
-create or replace function "better_supabase"."set_asset_link"(target_type text, target_id uuid, asset_id uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_asset_link" (
+  target_type text,
+  target_id   uuid,
+  asset_id    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -1706,33 +2082,42 @@ begin
   return jsonb_build_object('targetType', set_asset_link.target_type, 'targetId', set_asset_link.target_id, 'assetId', set_asset_link.asset_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
 
-
+grant execute
+  on function "better_supabase"."set_asset_link"(text, uuid, uuid)
+  to authenticated, service_role;
 
 create table "better_supabase".asset_meter_readings (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "unit" text not null constraint bsb_asset_meter_readings_unit_check check ("unit" ~ '^[a-z][a-z0-9_]{0,40}$'),
-  "value" numeric not null,
-  "read_at" timestamptz not null,
-  "reason" text,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "asset_id"   uuid        not null references "better_supabase"."assets" ("id") on delete cascade,
+  "unit"       text        not null constraint bsb_asset_meter_readings_unit_check
+    check ("unit" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "value"      numeric     not null,
+  "read_at"    timestamptz not null,
+  "reason"     text,
   "created_at" timestamptz not null default now()
 );
+
 create index asset_meter_readings_asset_idx on "better_supabase".asset_meter_readings ("asset_id");
+
 create index asset_meter_readings_series_idx
   on "better_supabase".asset_meter_readings ("tenant_id", "asset_id", "unit", "read_at");
-alter table "better_supabase".asset_meter_readings enable row level security;
+
+alter table "better_supabase".asset_meter_readings
+  enable row level security;
+
 revoke all on "better_supabase".asset_meter_readings from public, anon, authenticated;
+
 grant all on "better_supabase".asset_meter_readings to service_role;
 
 create or replace function "better_supabase"."guard_asset_meter_reading"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_previous numeric;
 begin
@@ -1748,17 +2133,26 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_asset_meter_reading"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."guard_asset_meter_reading"()
+  from public, anon, authenticated;
+
 create trigger "bsb_asset_meter_readings_series"
   before insert on "better_supabase".asset_meter_readings
-  for each row execute function "better_supabase"."guard_asset_meter_reading"();
+  for each row
+  execute function "better_supabase"."guard_asset_meter_reading"();
 
-create or replace function "better_supabase"."import_meter_reading"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_meter_reading" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_meter_reading.item ->> 'tenant')::uuid;
   v_data jsonb := import_meter_reading.item -> 'data';
@@ -1813,39 +2207,59 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."import_meter_reading"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_meter_reading"(uuid, jsonb, text) to service_role;
 
+revoke execute
+  on function "better_supabase"."import_meter_reading"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_meter_reading"(uuid, jsonb, text)
+  to service_role;
 
 create table "better_supabase".asset_due_checks (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "check_type" text not null constraint bsb_asset_due_checks_check_type_check check ("check_type" ~ '^[a-z][a-z0-9_]{0,40}$'),
-  "interval_days" integer not null constraint bsb_asset_due_checks_interval_days_check check ("interval_days" > 0),
-  "last_done_at" timestamptz,
-  "next_due_at" timestamptz,
-  "result" text,
-  "updated_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "asset_id"      uuid        not null references "better_supabase"."assets" ("id")
+    on delete cascade,
+  "check_type"    text        not null constraint bsb_asset_due_checks_check_type_check
+    check ("check_type" ~ '^[a-z][a-z0-9_]{0,40}$'),
+  "interval_days" integer     not null constraint bsb_asset_due_checks_interval_days_check
+    check ("interval_days" > 0),
+  "last_done_at"  timestamptz,
+  "next_due_at"   timestamptz,
+  "result"        text,
+  "updated_at"    timestamptz not null default now()
 );
-create unique index asset_due_checks_key on "better_supabase".asset_due_checks ("tenant_id", "asset_id", "check_type");
+
+create unique index asset_due_checks_key
+  on "better_supabase".asset_due_checks ("tenant_id", "asset_id", "check_type");
+
 create index asset_due_checks_asset_idx on "better_supabase".asset_due_checks ("asset_id");
+
 create index asset_due_checks_due_idx
-  on "better_supabase".asset_due_checks ("tenant_id", "next_due_at") where "next_due_at" is not null;
-alter table "better_supabase".asset_due_checks enable row level security;
+  on "better_supabase".asset_due_checks ("tenant_id", "next_due_at")
+  where "next_due_at" is not null;
+
+alter table "better_supabase".asset_due_checks
+  enable row level security;
+
 revoke all on "better_supabase".asset_due_checks from public, anon, authenticated;
+
 grant select on "better_supabase".asset_due_checks to authenticated;
+
 grant all on "better_supabase".asset_due_checks to service_role;
+
 create policy bsb_asset_due_checks_read on "better_supabase".asset_due_checks
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
 -- Next due is the last completion plus the service-plan interval.
 create or replace function "better_supabase"."fill_asset_due_check"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $$
 begin
   if new."last_done_at" is not null then
     new."next_due_at" := new."last_done_at" + make_interval(days => new."interval_days");
@@ -1854,17 +2268,26 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."fill_asset_due_check"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."fill_asset_due_check"()
+  from public, anon, authenticated;
+
 create trigger "bsb_asset_due_checks_fill"
   before insert or update of "last_done_at", "interval_days" on "better_supabase".asset_due_checks
-  for each row execute function "better_supabase"."fill_asset_due_check"();
+  for each row
+  execute function "better_supabase"."fill_asset_due_check"();
 
-create or replace function "better_supabase"."import_due_check"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_due_check" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_due_check.item ->> 'tenant')::uuid;
   v_data jsonb := import_due_check.item -> 'data';
@@ -1897,49 +2320,74 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_due_check"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_due_check"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_due_check"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."due_check_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."due_check_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
-revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
+revoke execute
+  on function "better_supabase"."due_check_updated_at"(text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
 
 -- The registration of an asset that is a vehicle: its plate (upper case, no
 -- dashes), make, model, colour and the date its APK runs out. The vehicle
 -- registry port fills it. One row per asset and one per plate.
 create table "better_supabase".asset_vehicles (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "plate" text not null constraint bsb_asset_vehicles_plate_check check ("plate" ~ '^[A-Z0-9]{1,8}$'),
-  "make" text constraint bsb_asset_vehicles_make_check check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
-  "model" text constraint bsb_asset_vehicles_model_check check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
-  "colour" text constraint bsb_asset_vehicles_colour_check check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
-  "vin" text constraint bsb_asset_vehicles_vin_check check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
+  "id"                  uuid        primary key default gen_random_uuid(),
+  "tenant_id"           uuid        not null,
+  "asset_id"            uuid        not null references "better_supabase"."assets" ("id")
+    on delete cascade,
+  "plate"               text        not null constraint bsb_asset_vehicles_plate_check
+    check ("plate" ~ '^[A-Z0-9]{1,8}$'),
+  "make"                text        constraint bsb_asset_vehicles_make_check
+    check ("make" is null or char_length("make") >= 1 and char_length("make") <= 100),
+  "model"               text        constraint bsb_asset_vehicles_model_check
+    check ("model" is null or char_length("model") >= 1 and char_length("model") <= 100),
+  "colour"              text        constraint bsb_asset_vehicles_colour_check
+    check ("colour" is null or char_length("colour") >= 1 and char_length("colour") <= 60),
+  "vin"                 text        constraint bsb_asset_vehicles_vin_check
+    check ("vin" is null or char_length("vin") >= 1 and char_length("vin") <= 40),
   "first_registered_on" date,
-  "apk_expires_on" date,
-  "synced_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "apk_expires_on"      date,
+  "synced_at"           timestamptz,
+  "created_at"          timestamptz not null default now(),
+  "updated_at"          timestamptz not null default now(),
   unique ("tenant_id", "plate"),
   unique ("asset_id")
 );
-create index asset_vehicles_apk_idx on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on") where "apk_expires_on" is not null;
-alter table "better_supabase".asset_vehicles enable row level security;
+
+create index asset_vehicles_apk_idx
+  on "better_supabase".asset_vehicles ("tenant_id", "apk_expires_on")
+  where "apk_expires_on" is not null;
+
+alter table "better_supabase".asset_vehicles
+  enable row level security;
+
 revoke all on "better_supabase".asset_vehicles from public, anon, authenticated;
+
 grant select on "better_supabase".asset_vehicles to authenticated;
+
 grant all on "better_supabase".asset_vehicles to service_role;
+
 create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
 -- An APK inspection the garage did or an OKR registration it has to make, and
@@ -1947,41 +2395,62 @@ create policy bsb_asset_vehicles_read on "better_supabase".asset_vehicles
 -- accepts it (reported) or refuses it (rejected). The pending rows are the
 -- APKs not yet reported.
 create table "better_supabase".asset_vehicle_reports (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "kind" text not null constraint bsb_asset_vehicle_reports_kind_check check ("kind" in ('apk', 'okr')),
-  "performed_on" date not null,
-  "status" text not null default 'pending' constraint bsb_asset_vehicle_reports_status_check check ("status" in ('pending', 'reported', 'rejected')),
-  "reference" text constraint bsb_asset_vehicle_reports_reference_check check ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
-  "message" text constraint bsb_asset_vehicle_reports_message_check check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
-  "reported_at" timestamptz,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is not null)),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "asset_id"     uuid        not null references "better_supabase"."assets" ("id")
+    on delete cascade,
+  "kind"         text        not null constraint bsb_asset_vehicle_reports_kind_check
+    check ("kind" in ('apk', 'okr')),
+  "performed_on" date        not null,
+  "status"       text        not null default 'pending'
+    constraint bsb_asset_vehicle_reports_status_check
+    check ("status" in ('pending', 'reported', 'rejected')),
+  "reference"    text        constraint bsb_asset_vehicle_reports_reference_check
+    check
+    ("reference" is null or char_length("reference") >= 1 and char_length("reference") <= 120),
+  "message"      text        constraint bsb_asset_vehicle_reports_message_check
+    check ("message" is null or char_length("message") >= 1 and char_length("message") <= 1000),
+  "reported_at"  timestamptz,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
+  constraint bsb_asset_vehicle_reports_check check (("status" = 'reported') = ("reported_at" is
+    not null)),
   unique ("tenant_id", "asset_id", "kind", "performed_on")
 );
-create index asset_vehicle_reports_status_idx on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+
+create index asset_vehicle_reports_status_idx
+  on "better_supabase".asset_vehicle_reports ("tenant_id", "status", "performed_on");
+
 create index asset_vehicle_reports_asset_idx on "better_supabase".asset_vehicle_reports ("asset_id");
-alter table "better_supabase".asset_vehicle_reports enable row level security;
+
+alter table "better_supabase".asset_vehicle_reports
+  enable row level security;
+
 revoke all on "better_supabase".asset_vehicle_reports from public, anon, authenticated;
+
 grant select on "better_supabase".asset_vehicle_reports to authenticated;
+
 grant all on "better_supabase".asset_vehicle_reports to service_role;
+
 create policy bsb_asset_vehicle_reports_read on "better_supabase".asset_vehicle_reports
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
 -- Registers a vehicle for an asset, or refreshes it: input is { assetId,
 -- plate, make, model, colour, vin, firstRegisteredOn, apkExpiresOn, syncedAt }
 -- with the dates as YYYY-MM-DD. The plate is upper-cased and stripped of
 -- dashes and spaces. Needs assets.manage.
-create or replace function "better_supabase"."save_asset_vehicle"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."save_asset_vehicle" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_in jsonb := save_asset_vehicle.input;
@@ -2041,17 +2510,24 @@ begin
     'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."save_asset_vehicle"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The vehicle with a plate (in any notation), or null. Needs assets.read.
-create or replace function "better_supabase"."get_asset_vehicle"(tenant uuid, plate text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_asset_vehicle" (
+  tenant uuid,
+  plate  text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase".asset_vehicles;
@@ -2072,18 +2548,25 @@ begin
     'syncedAt', v_row."synced_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_asset_vehicle"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_asset_vehicle"(uuid, text)
+  to authenticated, service_role;
 
 -- The vehicles of an organization by plate. filters may hold apkBefore (a
 -- date): only the vehicles whose APK runs out before it. Needs assets.read.
-create or replace function "better_supabase"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_asset_vehicles" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_asset_vehicles.filters, '{}'::jsonb);
@@ -2107,8 +2590,12 @@ begin
   end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_asset_vehicles"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Records an APK inspection or an OKR registration of an asset, and the state
 -- of its report to the registry: input is { assetId, kind (apk or okr),
@@ -2116,12 +2603,15 @@ grant execute on function "better_supabase"."list_asset_vehicles"(uuid, jsonb) t
 -- reference, message, reportedAt, apkExpiresOn }. The same asset, kind and
 -- date update one row. A reported APK with apkExpiresOn moves the vehicle's
 -- expiry date. Needs assets.manage.
-create or replace function "better_supabase"."record_vehicle_report"(tenant uuid, input jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_vehicle_report" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_in jsonb := record_vehicle_report.input;
@@ -2181,19 +2671,26 @@ begin
     'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."record_vehicle_report"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The reports of an organization, oldest inspection first. filters may hold
 -- status, kind and assetId. The pending ones are the APKs not yet reported.
 -- Needs assets.read.
-create or replace function "better_supabase"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_vehicle_reports" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_vehicle_reports.filters, '{}'::jsonb);
@@ -2219,9 +2716,12 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."list_vehicle_reports"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Books an asset's depreciation for every month that ended on or before
 -- until, from the month it was acquired in and stopping at the month it was
@@ -2231,12 +2731,15 @@ grant execute on function "better_supabase"."list_vehicle_reports"(uuid, jsonb) 
 -- A month books what the method has reached less what is booked, so a changed
 -- life or residual value catches up in the next month. Returns the months
 -- booked.
-create or replace function "better_supabase"."asset_depreciate"(asset_id uuid, until date)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."asset_depreciate" (
+  asset_id uuid,
+  until    date
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_asset "better_supabase"."assets"%rowtype;
@@ -2290,17 +2793,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."asset_depreciate"(uuid, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."asset_depreciate"(uuid, date)
+  from public, anon, authenticated;
 
 -- Books depreciation up to until (default today) for every asset in service
 -- of an organization, or of every organization with tenant null. Run it
 -- monthly from a scheduled job; it books each month once.
-create or replace function "better_supabase"."run_asset_depreciation"(tenant uuid default null, until date default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_asset_depreciation" (
+  tenant uuid default null,
+  until  date default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_until date := coalesce(run_asset_depreciation.until, current_date);
@@ -2327,7 +2836,11 @@ begin
   return jsonb_build_object('until', v_until, 'assets', v_assets, 'months', v_total);
 end;
 $$;
-revoke execute on function "better_supabase"."run_asset_depreciation"(uuid, date) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_asset_depreciation"(uuid, date)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date) to service_role;
 
 -- Takes an asset off the books on disposed_on for amount, the proceeds in
@@ -2335,12 +2848,17 @@ grant execute on function "better_supabase"."run_asset_depreciation"(uuid, date)
 -- retires and releases the asset and books the disposal, the proceeds less
 -- the book value being a gain or a loss.
 -- @bsb-human-only
-create or replace function "better_supabase"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."dispose_asset" (
+  asset_id    uuid,
+  disposed_on date,
+  amount      bigint default 0,
+  currency    text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -2399,17 +2917,26 @@ begin
   return "better_supabase"."get_asset"(v_row."id");
 end;
 $$;
-revoke execute on function "better_supabase"."dispose_asset"(uuid, date, bigint, text) from public, anon;
-grant execute on function "better_supabase"."dispose_asset"(uuid, date, bigint, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."dispose_asset"(uuid, date, bigint, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."dispose_asset"(uuid, date, bigint, text)
+  to authenticated, service_role;
 
 -- An asset's depreciation, oldest month first.
-create or replace function "better_supabase"."list_asset_depreciations"(asset_id uuid, page_size integer default 600)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_asset_depreciations" (
+  asset_id  uuid,
+  page_size integer default 600
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."assets"%rowtype;
@@ -2428,30 +2955,46 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_asset_depreciations"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."list_asset_depreciations"(uuid, integer) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."list_asset_depreciations"(uuid, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_asset_depreciations"(uuid, integer)
+  to authenticated, service_role;
 
 create table "better_supabase".asset_identifiers (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "asset_id" uuid not null references "better_supabase"."assets" ("id") on delete cascade,
-  "type" text not null,
-  "value" text not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "asset_id"   uuid        not null references "better_supabase"."assets" ("id") on delete cascade,
+  "type"       text        not null,
+  "value"      text        not null,
   "updated_at" timestamptz not null default now()
 );
-create index asset_identifiers_asset_idx on "better_supabase".asset_identifiers ("asset_id");
-alter table "better_supabase".asset_identifiers enable row level security;
-revoke all on "better_supabase".asset_identifiers from public, anon, authenticated;
-grant all on "better_supabase".asset_identifiers to service_role;
-create unique index asset_identifiers_key on "better_supabase".asset_identifiers ("tenant_id", "type", "value");
 
-create or replace function "better_supabase"."import_asset"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create index asset_identifiers_asset_idx on "better_supabase".asset_identifiers ("asset_id");
+
+alter table "better_supabase".asset_identifiers
+  enable row level security;
+
+revoke all on "better_supabase".asset_identifiers from public, anon, authenticated;
+
+grant all on "better_supabase".asset_identifiers to service_role;
+
+create unique index asset_identifiers_key
+  on "better_supabase".asset_identifiers ("tenant_id", "type", "value");
+
+create or replace function "better_supabase"."import_asset" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_asset.item -> 'data';
   v_tenant uuid := (import_asset.item ->> 'tenant')::uuid;
@@ -2473,27 +3016,41 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_asset"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_asset"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_asset"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."asset_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."asset_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
-revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."asset_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
 
-create or replace function "better_supabase"."import_asset_identifier"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_asset_identifier" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_data jsonb := import_asset_identifier.item -> 'data';
   v_asset uuid := nullif(coalesce(import_asset_identifier.item -> 'resolved' ->> 'asset', v_data ->> 'assetId'), '')::uuid;
@@ -2510,31 +3067,44 @@ begin
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
 end;
 $$;
-revoke execute on function "better_supabase"."import_asset_identifier"(uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."import_asset_identifier"(uuid, jsonb, text) to service_role;
 
-create or replace function "better_supabase"."asset_identifier_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."import_asset_identifier"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."import_asset_identifier"(uuid, jsonb, text)
+  to service_role;
+
+create or replace function "better_supabase"."asset_identifier_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
-revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
-grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
 
+revoke execute
+  on function "better_supabase"."asset_identifier_updated_at"(text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
 
 -- The entry of a month of an asset's depreciation for accounting:
 -- depreciation expense against accumulated depreciation.
-create or replace function "better_supabase"."accounting_asset_depreciation_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_asset_depreciation_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', y."tenant_id",
     'entryDate', (y."period_start" + interval '1 month' - interval '1 day')::date,
@@ -2548,17 +3118,22 @@ as $$
   from "better_supabase"."asset_depreciations" y join "better_supabase"."assets" a on a."id" = y."asset_id"
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."asset_depreciations")."id")
 $$;
-revoke execute on function "better_supabase"."accounting_asset_depreciation_lines"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."accounting_asset_depreciation_lines"(text)
+  from public, anon, authenticated;
 
 -- The entry of an asset's disposal for accounting: the proceeds to bank and
 -- the accumulated depreciation against the cost, the difference a gain or a loss.
-create or replace function "better_supabase"."accounting_asset_disposal_lines"(source_id text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."accounting_asset_disposal_lines" (
+  source_id text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'organizationId', a."tenant_id",
     'entryDate', a."disposed_on",
@@ -2580,17 +3155,23 @@ as $$
   ) q
   where a."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."assets")."id") and a."disposed_on" is not null and a."acquisition_cost" is not null
 $$;
-revoke execute on function "better_supabase"."accounting_asset_disposal_lines"(text) from public, anon, authenticated;
 
+revoke execute
+  on function "better_supabase"."accounting_asset_disposal_lines"(text)
+  from public, anon, authenticated;
 
 -- Moves this module's rows from one subject record to another when
 -- better_supabase.merge_subject_refs merges them.
-create or replace function "better_supabase"."assets_subject_merge"(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."assets_subject_merge" (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_type text;
   v_keep text := keep;
@@ -2602,510 +3183,923 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."assets_subject_merge"(text, text, text) from public, anon, authenticated;
-comment on function "better_supabase"."assets_subject_merge"(text, text, text) is 'better-supabase:subject-merge';
+
+revoke execute
+  on function "better_supabase"."assets_subject_merge"(text, text, text)
+  from public, anon, authenticated;
+
+comment on function "better_supabase"."assets_subject_merge"(text, text, text) is
+  'better-supabase:subject-merge';
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."asset_locations" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."asset_locations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."asset_locations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_locations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."asset_locations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_locations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."asset_locations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_locations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."assets" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."assets"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read')))
     or ("assignee_type" = 'member' and "assignee_id" = (select auth.uid())::text))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."assets" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."assets"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."assets" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."assets"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."assets" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."assets"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."asset_assignments" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."asset_assignments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("asset_id" in (select y."id" from "better_supabase"."assets" y))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."asset_assignments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_assignments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicles"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."asset_vehicles" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_vehicles"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."asset_vehicles" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_vehicles"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."asset_vehicles" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_vehicles"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicle_reports" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."asset_vehicle_reports"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."asset_vehicle_reports" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_vehicle_reports"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."asset_vehicle_reports" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_vehicle_reports"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."asset_vehicle_reports" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_vehicle_reports"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."asset_depreciations" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."asset_depreciations"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."asset_depreciations" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."asset_depreciations"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."asset_depreciations" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."asset_depreciations"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "asset_assignments_tenant_idx" on "better_supabase"."asset_assignments" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."asset_locations"
+create trigger bsb_updated_at
+  before update on "better_supabase"."asset_locations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."assets"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."assets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."asset_due_checks"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."asset_due_checks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."asset_vehicles"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."asset_vehicles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."asset_vehicle_reports"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."asset_vehicle_reports"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."asset_identifiers"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."asset_identifiers"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_asset_index"
   after insert or delete on "better_supabase"."assets"
-  for each row execute function "better_supabase"."search_index_row"('asset', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('asset', 'id');
+
 create trigger "bsb_search_asset_index_u"
   after update of "id", "tenant_id", "name" on "better_supabase"."assets"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name")
   execute function "better_supabase"."search_index_row"('asset', 'id');
+
 create trigger "bsb_search_asset_location_index"
   after insert or delete on "better_supabase"."asset_locations"
-  for each row execute function "better_supabase"."search_index_row"('asset_location', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('asset_location', 'id');
+
 create trigger "bsb_search_asset_location_index_u"
   after update of "id", "tenant_id", "name" on "better_supabase"."asset_locations"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name")
   execute function "better_supabase"."search_index_row"('asset_location', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.assets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset","event_prefix":"asset"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.asset_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset_location","event_prefix":"asset_location","archive_column":"archived_at"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.assets deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset","event_prefix":"asset"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.asset_locations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset_location","event_prefix":"asset_location","archive_column":"archived_at"}');
 
 -- blocks.assets.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_asset_location"(tenant uuid, kind text, name text, parent_id uuid default null, code text default null, address jsonb default null, latitude double precision default null, longitude double precision default null, area jsonb default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_asset_location"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
-revoke execute on function "api"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double precision, jsonb, jsonb) from public, anon;
-grant execute on function "api"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double precision, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."create_asset_location" (
+  tenant    uuid,
+  kind      text,
+  name      text,
+  parent_id uuid             default null,
+  code      text             default null,
+  address   jsonb            default null,
+  latitude  double precision default null,
+  longitude double precision default null,
+  area      jsonb            default null,
+  metadata  jsonb            default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_asset_location"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
 
-create or replace function "api"."update_asset_location"(location_id uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_asset_location"($1, $2) $$;
+revoke execute
+  on function
+    "api"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double
+    precision, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_asset_location"(uuid, text, text, uuid, text, jsonb, double precision, double
+    precision, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_asset_location" (
+  location_id uuid,
+  patch       jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_asset_location"($1, $2) $$;
+
 revoke execute on function "api"."update_asset_location"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_asset_location"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."archive_asset_location"(location_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_asset_location"($1) $$;
+create or replace function "api"."archive_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_asset_location"($1) $$;
+
 revoke execute on function "api"."archive_asset_location"(uuid) from public, anon;
+
 grant execute on function "api"."archive_asset_location"(uuid) to authenticated, service_role;
 
-create or replace function "api"."restore_asset_location"(location_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_asset_location"($1) $$;
+create or replace function "api"."restore_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_asset_location"($1) $$;
+
 revoke execute on function "api"."restore_asset_location"(uuid) from public, anon;
+
 grant execute on function "api"."restore_asset_location"(uuid) to authenticated, service_role;
 
-create or replace function "api"."get_asset_location"(location_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_asset_location"($1) $$;
+create or replace function "api"."get_asset_location" (
+  location_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_asset_location"($1) $$;
+
 revoke execute on function "api"."get_asset_location"(uuid) from public, anon;
+
 grant execute on function "api"."get_asset_location"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_asset_locations"(tenant uuid, parent_id uuid default null, include_archived boolean default false, page_size integer default 200)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_asset_locations"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_asset_locations"(uuid, uuid, boolean, integer) from public, anon;
-grant execute on function "api"."list_asset_locations"(uuid, uuid, boolean, integer) to authenticated, service_role;
+create or replace function "api"."list_asset_locations" (
+  tenant           uuid,
+  parent_id        uuid    default null,
+  include_archived boolean default false,
+  page_size        integer default 200
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_asset_locations"($1, $2, $3, $4) $$;
 
-create or replace function "api"."create_asset"(tenant uuid, kind text, name text, location_id uuid default null, tag text default null, serial_number text default null, latitude double precision default null, longitude double precision default null, metadata jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_asset"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision, jsonb) from public, anon;
-grant execute on function "api"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision, jsonb) to authenticated, service_role;
+revoke execute
+  on function "api"."list_asset_locations"(uuid, uuid, boolean, integer)
+  from public, anon;
 
-create or replace function "api"."update_asset"(asset_id uuid, patch jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_asset"($1, $2) $$;
+grant execute
+  on function "api"."list_asset_locations"(uuid, uuid, boolean, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."create_asset" (
+  tenant        uuid,
+  kind          text,
+  name          text,
+  location_id   uuid             default null,
+  tag           text             default null,
+  serial_number text             default null,
+  latitude      double precision default null,
+  longitude     double precision default null,
+  metadata      jsonb            default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_asset"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+revoke execute
+  on function
+    "api"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision,
+    jsonb)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."create_asset"(uuid, text, text, uuid, text, text, double precision, double precision,
+    jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."update_asset" (
+  asset_id uuid,
+  patch    jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_asset"($1, $2) $$;
+
 revoke execute on function "api"."update_asset"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_asset"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."assign_asset"(asset_id uuid, assignee_type text, assignee_id text, note text default null, expected_return_on date default null, condition_out text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assign_asset"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assign_asset"(uuid, text, text, text, date, text) from public, anon;
-grant execute on function "api"."assign_asset"(uuid, text, text, text, date, text) to authenticated, service_role;
+create or replace function "api"."assign_asset" (
+  asset_id           uuid,
+  assignee_type      text,
+  assignee_id        text,
+  note               text default null,
+  expected_return_on date default null,
+  condition_out      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assign_asset"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."release_asset"(asset_id uuid, condition_in text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_asset"($1, $2) $$;
+revoke execute
+  on function "api"."assign_asset"(uuid, text, text, text, date, text)
+  from public, anon;
+
+grant execute
+  on function "api"."assign_asset"(uuid, text, text, text, date, text)
+  to authenticated, service_role;
+
+create or replace function "api"."release_asset" (
+  asset_id     uuid,
+  condition_in text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_asset"($1, $2) $$;
+
 revoke execute on function "api"."release_asset"(uuid, text) from public, anon;
+
 grant execute on function "api"."release_asset"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."acknowledge_asset_assignment"(asset_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."acknowledge_asset_assignment"($1) $$;
+create or replace function "api"."acknowledge_asset_assignment" (
+  asset_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."acknowledge_asset_assignment"($1) $$;
+
 revoke execute on function "api"."acknowledge_asset_assignment"(uuid) from public, anon;
+
 grant execute on function "api"."acknowledge_asset_assignment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."transfer_asset"(asset_id uuid, ownership text, owner_type text default null, owner_id text default null, note text default null, effective_at timestamptz default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."transfer_asset"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz) from public, anon;
-grant execute on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz) to authenticated, service_role;
+create or replace function "api"."transfer_asset" (
+  asset_id     uuid,
+  ownership    text,
+  owner_type   text        default null,
+  owner_id     text        default null,
+  note         text        default null,
+  effective_at timestamptz default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."transfer_asset"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_asset_parent"(asset_id uuid, parent_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_asset_parent"($1, $2) $$;
+revoke execute
+  on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "api"."transfer_asset"(uuid, text, text, text, text, timestamptz)
+  to authenticated, service_role;
+
+create or replace function "api"."set_asset_parent" (
+  asset_id  uuid,
+  parent_id uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_asset_parent"($1, $2) $$;
+
 revoke execute on function "api"."set_asset_parent"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."set_asset_parent"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."merge_assets"(keep_id uuid, drop_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_assets"($1, $2) $$;
+create or replace function "api"."merge_assets" (
+  keep_id uuid,
+  drop_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_assets"($1, $2) $$;
+
 revoke execute on function "api"."merge_assets"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."merge_assets"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."asset_ownership_history"(asset_id uuid, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."asset_ownership_history"($1, $2) $$;
+create or replace function "api"."asset_ownership_history" (
+  asset_id  uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."asset_ownership_history"($1, $2) $$;
+
 revoke execute on function "api"."asset_ownership_history"(uuid, integer) from public, anon;
-grant execute on function "api"."asset_ownership_history"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."assets_owned_by"(owner_id text, owner_type text default null, at timestamptz default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assets_owned_by"($1, $2, $3, $4) $$;
-revoke execute on function "api"."assets_owned_by"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "api"."assets_owned_by"(text, text, timestamptz, integer) to authenticated, service_role;
+grant execute
+  on function "api"."asset_ownership_history"(uuid, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."get_asset"(asset_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_asset"($1) $$;
+create or replace function "api"."assets_owned_by" (
+  owner_id   text,
+  owner_type text        default null,
+  at         timestamptz default null,
+  page_size  integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assets_owned_by"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."assets_owned_by"(text, text, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."assets_owned_by"(text, text, timestamptz, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."get_asset" (
+  asset_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_asset"($1) $$;
+
 revoke execute on function "api"."get_asset"(uuid) from public, anon;
+
 grant execute on function "api"."get_asset"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_assets"(tenant uuid, location_id uuid default null, include_sublocations boolean default false, kind text default null, status text default null, assignee_type text default null, assignee_id text default null, query text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_assets"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
-revoke execute on function "api"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid, integer) from public, anon;
-grant execute on function "api"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
+create or replace function "api"."list_assets" (
+  tenant               uuid,
+  location_id          uuid        default null,
+  include_sublocations boolean     default false,
+  kind                 text        default null,
+  status               text        default null,
+  assignee_type        text        default null,
+  assignee_id          text        default null,
+  query                text        default null,
+  before               timestamptz default null,
+  before_id            uuid        default null,
+  page_size            integer     default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_assets"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) $$;
 
-create or replace function "api"."page_assets"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_assets"($1, $2) $$;
+revoke execute
+  on function
+    "api"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid,
+    integer)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."list_assets"(uuid, uuid, boolean, text, text, text, text, text, timestamptz, uuid,
+    integer)
+  to authenticated, service_role;
+
+create or replace function "api"."page_assets" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_assets"($1, $2) $$;
+
 revoke execute on function "api"."page_assets"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_assets"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."asset_assignment_history"(asset_id uuid, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."asset_assignment_history"($1, $2) $$;
+create or replace function "api"."asset_assignment_history" (
+  asset_id  uuid,
+  page_size integer default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."asset_assignment_history"($1, $2) $$;
+
 revoke execute on function "api"."asset_assignment_history"(uuid, integer) from public, anon;
-grant execute on function "api"."asset_assignment_history"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."assets_near"(tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text default null, page_size integer default 50)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."assets_near"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."assets_near"(uuid, double precision, double precision, double precision, text, integer) from public, anon;
-grant execute on function "api"."assets_near"(uuid, double precision, double precision, double precision, text, integer) to authenticated, service_role;
+grant execute
+  on function "api"."asset_assignment_history"(uuid, integer)
+  to authenticated, service_role;
 
-create or replace function "api"."asset_locations_at"(tenant uuid, latitude double precision, longitude double precision)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."asset_locations_at"($1, $2, $3) $$;
-revoke execute on function "api"."asset_locations_at"(uuid, double precision, double precision) from public, anon;
-grant execute on function "api"."asset_locations_at"(uuid, double precision, double precision) to authenticated, service_role;
+create or replace function "api"."assets_near" (
+  tenant        uuid,
+  latitude      double precision,
+  longitude     double precision,
+  radius_meters double precision,
+  kind          text             default null,
+  page_size     integer          default 50
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."assets_near"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."set_asset_link"(target_type text, target_id uuid, asset_id uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_asset_link"($1, $2, $3) $$;
+revoke execute
+  on function
+    "api"."assets_near"(uuid, double precision, double precision, double precision, text, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "api"."assets_near"(uuid, double precision, double precision, double precision, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."asset_locations_at" (
+  tenant    uuid,
+  latitude  double precision,
+  longitude double precision
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."asset_locations_at"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."asset_locations_at"(uuid, double precision, double precision)
+  from public, anon;
+
+grant execute
+  on function "api"."asset_locations_at"(uuid, double precision, double precision)
+  to authenticated, service_role;
+
+create or replace function "api"."set_asset_link" (
+  target_type text,
+  target_id   uuid,
+  asset_id    uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_asset_link"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_asset_link"(text, uuid, uuid) from public, anon;
+
 grant execute on function "api"."set_asset_link"(text, uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."import_meter_reading"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_meter_reading"($1, $2, $3) $$;
-revoke execute on function "api"."import_meter_reading"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_meter_reading" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_meter_reading"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_meter_reading"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_meter_reading"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."import_due_check"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_due_check"($1, $2, $3) $$;
-revoke execute on function "api"."import_due_check"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_due_check" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_due_check"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_due_check"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_due_check"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."due_check_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."due_check_updated_at"($1) $$;
+create or replace function "api"."due_check_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."due_check_updated_at"($1) $$;
+
 revoke execute on function "api"."due_check_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."due_check_updated_at"(text) to service_role;
 
-create or replace function "api"."save_asset_vehicle"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."save_asset_vehicle"($1, $2) $$;
+create or replace function "api"."save_asset_vehicle" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."save_asset_vehicle"($1, $2) $$;
+
 revoke execute on function "api"."save_asset_vehicle"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."save_asset_vehicle"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_asset_vehicle"(tenant uuid, plate text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_asset_vehicle"($1, $2) $$;
+create or replace function "api"."get_asset_vehicle" (
+  tenant uuid,
+  plate  text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_asset_vehicle"($1, $2) $$;
+
 revoke execute on function "api"."get_asset_vehicle"(uuid, text) from public, anon;
+
 grant execute on function "api"."get_asset_vehicle"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_asset_vehicles"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_asset_vehicles"($1, $2) $$;
+create or replace function "api"."list_asset_vehicles" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_asset_vehicles"($1, $2) $$;
+
 revoke execute on function "api"."list_asset_vehicles"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_asset_vehicles"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."record_vehicle_report"(tenant uuid, input jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_vehicle_report"($1, $2) $$;
+create or replace function "api"."record_vehicle_report" (
+  tenant uuid,
+  input  jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_vehicle_report"($1, $2) $$;
+
 revoke execute on function "api"."record_vehicle_report"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."record_vehicle_report"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."list_vehicle_reports"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_vehicle_reports"($1, $2) $$;
+create or replace function "api"."list_vehicle_reports" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_vehicle_reports"($1, $2) $$;
+
 revoke execute on function "api"."list_vehicle_reports"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."list_vehicle_reports"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."run_asset_depreciation"(tenant uuid default null, until date default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."run_asset_depreciation"($1, $2) $$;
-revoke execute on function "api"."run_asset_depreciation"(uuid, date) from public, anon, authenticated;
+create or replace function "api"."run_asset_depreciation" (
+  tenant uuid default null,
+  until  date default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."run_asset_depreciation"($1, $2) $$;
+
+revoke execute
+  on function "api"."run_asset_depreciation"(uuid, date)
+  from public, anon, authenticated;
+
 grant execute on function "api"."run_asset_depreciation"(uuid, date) to service_role;
 
-create or replace function "api"."dispose_asset"(asset_id uuid, disposed_on date, amount bigint default 0, currency text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."dispose_asset"($1, $2, $3, $4) $$;
+create or replace function "api"."dispose_asset" (
+  asset_id    uuid,
+  disposed_on date,
+  amount      bigint default 0,
+  currency    text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."dispose_asset"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."dispose_asset"(uuid, date, bigint, text) from public, anon;
-grant execute on function "api"."dispose_asset"(uuid, date, bigint, text) to authenticated, service_role;
 
-create or replace function "api"."list_asset_depreciations"(asset_id uuid, page_size integer default 600)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_asset_depreciations"($1, $2) $$;
+grant execute
+  on function "api"."dispose_asset"(uuid, date, bigint, text)
+  to authenticated, service_role;
+
+create or replace function "api"."list_asset_depreciations" (
+  asset_id  uuid,
+  page_size integer default 600
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_asset_depreciations"($1, $2) $$;
+
 revoke execute on function "api"."list_asset_depreciations"(uuid, integer) from public, anon;
-grant execute on function "api"."list_asset_depreciations"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."import_asset"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_asset"($1, $2, $3) $$;
+grant execute
+  on function "api"."list_asset_depreciations"(uuid, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."import_asset" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_asset"($1, $2, $3) $$;
+
 revoke execute on function "api"."import_asset"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."import_asset"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."asset_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."asset_updated_at"($1) $$;
+create or replace function "api"."asset_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."asset_updated_at"($1) $$;
+
 revoke execute on function "api"."asset_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."asset_updated_at"(text) to service_role;
 
-create or replace function "api"."import_asset_identifier"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_asset_identifier"($1, $2, $3) $$;
-revoke execute on function "api"."import_asset_identifier"(uuid, jsonb, text) from public, anon, authenticated;
+create or replace function "api"."import_asset_identifier" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_asset_identifier"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."import_asset_identifier"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."import_asset_identifier"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."asset_identifier_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."asset_identifier_updated_at"($1) $$;
-revoke execute on function "api"."asset_identifier_updated_at"(text) from public, anon, authenticated;
+create or replace function "api"."asset_identifier_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."asset_identifier_updated_at"($1) $$;
+
+revoke execute
+  on function "api"."asset_identifier_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."asset_identifier_updated_at"(text) to service_role;

@@ -1,61 +1,98 @@
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:008f7c3b7a748e38635b26a718011d47d39b29252997526028ebefa91a977aa5
+-- @bsb-hash sha256:b8f731c6cd214c18c1e64d6723ad9df816b27888354e080b43600e7f25dba04e
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- The activity feed: one row per outbox event, written by activitySink().
 create table "better_supabase"."timeline_entries" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "event_id" text not null unique,
-  "type" text not null,
-  "actor_id" uuid references auth.users (id) on delete set null,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "event_id"     text        not null unique,
+  "type"         text        not null,
+  "actor_id"     uuid        references auth.users (id) on delete set null,
   "subject_type" text,
-  "subject_id" text,
-  "summary" text,
-  "data" jsonb not null default '{}'::jsonb,
-  "occurred_at" timestamptz not null default now()
+  "subject_id"   text,
+  "summary"      text,
+  "data"         jsonb       not null default '{}'::jsonb,
+  "occurred_at"  timestamptz not null default now()
 );
-create index "timeline_entries_feed_idx" on "better_supabase"."timeline_entries" ("tenant_id", "occurred_at" desc, "id" desc);
-create index "timeline_entries_subject_idx" on "better_supabase"."timeline_entries" ("tenant_id", "subject_type", "subject_id");
+
+create index "timeline_entries_feed_idx"
+  on "better_supabase"."timeline_entries" ("tenant_id", "occurred_at" desc, "id" desc);
+
+create index "timeline_entries_subject_idx"
+  on "better_supabase"."timeline_entries" ("tenant_id", "subject_type", "subject_id");
+
 create index "timeline_entries_actor_idx" on "better_supabase"."timeline_entries" ("actor_id");
-alter table "better_supabase"."timeline_entries" enable row level security;
+
+alter table "better_supabase"."timeline_entries"
+  enable row level security;
+
 revoke all on "better_supabase"."timeline_entries" from public, anon, authenticated;
+
 grant select on "better_supabase"."timeline_entries" to authenticated;
+
 grant all on "better_supabase"."timeline_entries" to service_role;
+
 -- Whether the caller can read a registered subject (can_subject).
-create or replace function "better_supabase"."activity_subject_readable"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_subject_readable" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return coalesce("better_supabase"."can_subject"(subject_type, subject_id, 'read'), false);
 end;
 $$;
-revoke execute on function "better_supabase"."activity_subject_readable"(text, text) from public, anon;
-grant execute on function "better_supabase"."activity_subject_readable"(text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."activity_subject_readable"(text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."activity_subject_readable"(text, text)
+  to authenticated, service_role;
+
 create policy bsb_timeline_entries_read on "better_supabase"."timeline_entries"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('timeline.read')))
     and ("subject_type" is null or "subject_id" is null
-      or not ("subject_type" = any ('{message,conversation,channel,company,person,deal,course,post,activity,quote,work_item,work_project,employee,ledger_account,invoice,product,product_variant,rfq,till,order,calendar_event,booking,asset,asset_location,lease,rental,financing_agreement,subscription,value_wallet,custom_object_record,expense_report,expense_line,donation_fund,warranty_claim,work_order,shipment,contract,control,compliance_policy,qualification_type,risk,case,inspection,inspection_program,inspection_finding,form,meeting,meeting_decision,maintenance_plan,dam_usage_right,lims_sample,tax_code,production_order,work_center,bank_account,care_plan,incident,advisory,advisory_product,vulnerability,content_entry,document,customer,drive_node,organization,application,change_request,project,task}'::text[]))
+      or
+        not
+        ("subject_type" = any
+        ('{message,conversation,channel,company,person,deal,course,post,activity,quote,work_item,work_project,employee,ledger_account,invoice,product,product_variant,rfq,till,order,calendar_event,booking,asset,asset_location,lease,rental,financing_agreement,subscription,value_wallet,custom_object_record,expense_report,expense_line,donation_fund,warranty_claim,work_order,shipment,contract,control,compliance_policy,qualification_type,risk,case,inspection,inspection_program,inspection_finding,form,meeting,meeting_decision,maintenance_plan,dam_usage_right,lims_sample,tax_code,production_order,work_center,bank_account,care_plan,incident,advisory,advisory_product,vulnerability,content_entry,document,customer,drive_node,organization,application,change_request,project,task}'::text[]))
       or "better_supabase"."activity_subject_readable"("subject_type", "subject_id")));
+
 -- The deliveries of the notifications about a registered subject, for
 -- list_activity. Deliveries are readable only by their recipient, so this
 -- runs as definer and needs activity read and notification send in tenant.
 
-create or replace function "better_supabase"."activity_subject_deliveries"(tenant uuid, subject_type text, subject_id text, before timestamptz, before_id text, max_rows integer)
-returns table (entry jsonb, at timestamptz, id text)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."activity_subject_deliveries" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  before       timestamptz,
+  before_id    text,
+  max_rows     integer
+)
+  RETURNS TABLE (
+    entry jsonb,
+    at    timestamptz,
+    id    text
+  )
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return query
   select jsonb_build_object('id', d."id"::text, 'tenant_id', ev."tenant_id", 'event_id', null::text, 'type', 'delivery.' || d."status", 'actor_id', null::uuid, 'subject_type', activity_subject_deliveries.subject_type, 'subject_id', activity_subject_deliveries.subject_id, 'summary', ev."summary", 'data', jsonb_strip_nulls(jsonb_build_object('notificationId', ev."id", 'notificationType', ev."type", 'channel', d."channel", 'status', d."status", 'userId', rc."user_id", 'providerStatus', d."provider_status", 'templateKey', d."template_key", 'error', d."error", 'deliveredAt', d."delivered_at")), 'occurred_at', d."created_at", 'source', 'delivery'),
@@ -74,21 +111,30 @@ begin
   limit least(greatest(coalesce(activity_subject_deliveries.max_rows, 50), 1), 500);
 end;
 $$;
-revoke execute on function "better_supabase"."activity_subject_deliveries"(uuid, text, text, timestamptz, text, integer) from public, anon;
-grant execute on function "better_supabase"."activity_subject_deliveries"(uuid, text, text, timestamptz, text, integer) to authenticated, service_role;
 
+revoke execute
+  on function
+    "better_supabase"."activity_subject_deliveries"(uuid, text, text, timestamptz, text, integer)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."activity_subject_deliveries"(uuid, text, text, timestamptz, text, integer)
+  to authenticated, service_role;
 
 -- Inserts batch.entries ({ event_id, organization_id, type, actor_id?,
 -- subject_type?, subject_id?, summary?, data?, occurred_at? }); a seen
 -- event_id is skipped, so a replayed batch writes nothing twice. The list
 -- sits in an object so it reaches jsonb the same way over Postgres and the
 -- Data API.
-create or replace function "better_supabase"."record_activity"(batch jsonb)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_activity" (
+  batch jsonb
+)
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   inserted integer;
 begin
@@ -119,21 +165,21 @@ $$;
 -- message for a message in the subject's conversation.
 -- A registered subject's timeline is empty unless can_subject grants read.
 
-create or replace function "better_supabase"."list_activity"(
-  tenant uuid,
-  subject_type text default null,
-  subject_id text default null,
-  before timestamptz default null,
-  max_rows integer default 50,
-  sources text[] default null,
-  before_id text default null
+create or replace function "better_supabase"."list_activity" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  before       timestamptz default null,
+  max_rows     integer     default 50,
+  sources      text[]      default null,
+  before_id    text        default null
 )
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
@@ -307,55 +353,104 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
-revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."record_activity"(jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."timeline_entries" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."timeline_entries"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('timeline.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."timeline_entries" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."timeline_entries"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."timeline_entries" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."timeline_entries"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.timeline_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timeline_entry","event_prefix":"timeline_entry"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.timeline_entries deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timeline_entry","event_prefix":"timeline_entry"}');
 
 -- blocks.timeline.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."list_activity"(tenant uuid, subject_type text default null, subject_id text default null, before timestamptz default null, max_rows integer default 50, sources text[] default null, before_id text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_activity"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
-grant execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
+create or replace function "api"."list_activity" (
+  tenant       uuid,
+  subject_type text        default null,
+  subject_id   text        default null,
+  before       timestamptz default null,
+  max_rows     integer     default 50,
+  sources      text[]      default null,
+  before_id    text        default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_activity"($1, $2, $3, $4, $5, $6, $7) $$;
 
-create or replace function "api"."record_activity"(batch jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_activity"($1) $$;
+revoke execute
+  on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text)
+  from public, anon;
+
+grant execute
+  on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text)
+  to authenticated, service_role;
+
+create or replace function "api"."record_activity" (
+  batch jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_activity"($1) $$;
+
 revoke execute on function "api"."record_activity"(jsonb) from public, anon, authenticated;
+
 grant execute on function "api"."record_activity"(jsonb) to service_role;

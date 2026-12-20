@@ -1,6 +1,6 @@
 -- better-supabase module: rate-limit
 -- @bsb-block rate-limit@2 managed
--- @bsb-hash sha256:37ce816b50d4d8a118edacebbd6705d5d6924fcb106f2b063f7b50c78b0d3989
+-- @bsb-hash sha256:f4c460493a9151c891f7f7f70d3d27de8d5d3ae03926189d3bb8252738d04703
 -- Fixed-window limits on Data API writes (POST, PATCH, PUT, DELETE) per user or claim, checked by pgrst.db_pre_request. Over the limit: 429 with Retry-After.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,48 +10,65 @@
 -- counted by; callers without it are counted by the right-most x-forwarded-for
 -- hop, the one the API gateway appends. Clients can forge the hops before it.
 create table "better_supabase"."rate_limit_rules" (
-  "scope" text not null,
-  "max_requests" integer not null constraint bsb_rate_limit_rules_max_requests_check check ("max_requests" > 0),
-  "period" interval not null constraint bsb_rate_limit_rules_period_check check ("period" > interval '0'),
-  "key_claim" text not null default 'sub',
-  "tenant_id" uuid
+  "scope"        text     not null,
+  "max_requests" integer  not null constraint bsb_rate_limit_rules_max_requests_check
+    check ("max_requests" > 0),
+  "period"       interval not null constraint bsb_rate_limit_rules_period_check
+    check ("period" > interval '0'),
+  "key_claim"    text     not null default 'sub',
+  "tenant_id"    uuid
 );
+
 -- Rules from before organization_id are global rules.
 
-create unique index "bsb_rate_limit_rules_scope_global_key" on "better_supabase"."rate_limit_rules" ("scope") where "tenant_id" is null;
-create unique index "bsb_rate_limit_rules_scope_org_key" on "better_supabase"."rate_limit_rules" ("scope", "tenant_id") where "tenant_id" is not null;
+create unique index "bsb_rate_limit_rules_scope_global_key"
+  on "better_supabase"."rate_limit_rules" ("scope")
+  where "tenant_id" is null;
+
+create unique index "bsb_rate_limit_rules_scope_org_key"
+  on "better_supabase"."rate_limit_rules" ("scope", "tenant_id")
+  where "tenant_id" is not null;
+
 create index "bsb_rate_limit_rules_tenant_idx" on "better_supabase"."rate_limit_rules" ("tenant_id");
 
 create unlogged table "better_supabase"."rate_limits" (
-  "scope" text not null,
-  "key" text not null,
+  "scope"             text        not null,
+  "key"               text        not null,
   "window_started_at" timestamptz not null,
-  "hits" integer not null,
+  "hits"              integer     not null,
   primary key ("scope", "key")
 );
+
 create index "bsb_rate_limits_window_idx" on "better_supabase"."rate_limits" ("window_started_at");
+
 -- The window length the counter was last hit with, so purge_rate_limits keeps
 -- a counter for its whole window when no rule names its period.
-alter table "better_supabase"."rate_limits" add column "period" interval;
+alter table "better_supabase"."rate_limits"
+  add column "period" interval;
 
-alter table "better_supabase"."rate_limit_rules" enable row level security;
-alter table "better_supabase"."rate_limits" enable row level security;
+alter table "better_supabase"."rate_limit_rules"
+  enable row level security;
+
+alter table "better_supabase"."rate_limits"
+  enable row level security;
+
 revoke all on table "better_supabase"."rate_limit_rules" from public, anon, authenticated;
+
 revoke all on table "better_supabase"."rate_limits" from public, anon, authenticated;
 
 -- select better_supabase.set_rate_limit('/rpc/send_invite', 5, interval '1 minute');
 -- A null max_requests removes the rule.
-create or replace function better_supabase.set_rate_limit(
-  scope text,
+create or replace function better_supabase.set_rate_limit (
+  scope        text,
   max_requests integer,
-  period interval default interval '1 minute',
-  key_claim text default 'sub'
+  period       interval default interval '1 minute',
+  key_claim    text     default 'sub'
 )
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if max_requests is null then
@@ -66,23 +83,28 @@ begin
 end
 $$;
 
-revoke execute on function better_supabase.set_rate_limit(text, integer, interval, text) from public, anon, authenticated;
-grant execute on function better_supabase.set_rate_limit(text, integer, interval, text) to service_role;
+revoke execute
+  on function better_supabase.set_rate_limit(text, integer, interval, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.set_rate_limit(text, integer, interval, text)
+  to service_role;
 
 -- A rule for one organization: it replaces the scope's global rule for hits
 -- that name the organization (hit_rate_limit, check_rate_limit and
 -- check_rate_limits take organization_id). A null max_requests removes it.
-create or replace function better_supabase.set_organization_rate_limit(
-  scope text,
+create or replace function better_supabase.set_organization_rate_limit (
+  scope           text,
   organization_id uuid,
-  max_requests integer,
-  period interval default interval '1 minute'
+  max_requests    integer,
+  period          interval default interval '1 minute'
 )
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if organization_id is null then
@@ -102,8 +124,13 @@ begin
 end
 $$;
 
-revoke execute on function better_supabase.set_organization_rate_limit(text, uuid, integer, interval) from public, anon, authenticated;
-grant execute on function better_supabase.set_organization_rate_limit(text, uuid, integer, interval) to service_role;
+revoke execute
+  on function better_supabase.set_organization_rate_limit(text, uuid, integer, interval)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.set_organization_rate_limit(text, uuid, integer, interval)
+  to service_role;
 
 -- PostgREST's pre-request hook. GET and HEAD run read-only (and may be served
 -- by a replica), so only writes count. A POST to /rpc for a stable or
@@ -111,11 +138,11 @@ grant execute on function better_supabase.set_organization_rate_limit(text, uuid
 -- service role is never limited.
 -- With your own db_pre_request, call it from there: perform better_supabase.check_request();
 create or replace function better_supabase.check_request()
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   method text := current_setting('request.method', true);
   path text;
@@ -175,6 +202,7 @@ end
 $$;
 
 revoke execute on function better_supabase.check_request() from public;
+
 grant execute on function better_supabase.check_request() to anon, authenticated, service_role;
 
 -- Counts one hit of key (an API key, a public token, a tenant, a chat
@@ -183,18 +211,22 @@ grant execute on function better_supabase.check_request() to anon, authenticated
 -- the seconds until it ends. The limit is scope's rule in rate_limit_rules,
 -- or max_requests per period when given.
 
-create or replace function better_supabase.hit_rate_limit(
-  scope text,
-  key text,
-  max_requests integer default null,
-  period interval default null,
-  organization_id uuid default null
+create or replace function better_supabase.hit_rate_limit (
+  scope           text,
+  key             text,
+  max_requests    integer  default null,
+  period          interval default null,
+  organization_id uuid     default null
 )
-returns table (allowed boolean, remaining integer, retry_after integer)
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    allowed     boolean,
+    remaining   integer,
+    retry_after integer
+  )
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   rule "better_supabase"."rate_limit_rules";
@@ -228,25 +260,37 @@ begin
       else greatest(1, ceil(extract(epoch from started + limit_period - now()))::integer) end;
 end
 $$;
-revoke execute on function better_supabase.hit_rate_limit(text, text, integer, interval, uuid) from public, anon, authenticated;
-grant execute on function better_supabase.hit_rate_limit(text, text, integer, interval, uuid) to service_role;
 
-create or replace function better_supabase.check_rate_limit(
-  scope text,
-  key text,
-  max_requests integer default null,
-  period interval default null,
-  organization_id uuid default null
+revoke execute
+  on function better_supabase.hit_rate_limit(text, text, integer, interval, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.hit_rate_limit(text, text, integer, interval, uuid)
+  to service_role;
+
+create or replace function better_supabase.check_rate_limit (
+  scope           text,
+  key             text,
+  max_requests    integer  default null,
+  period          interval default null,
+  organization_id uuid     default null
 )
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   select to_jsonb(h) from better_supabase.hit_rate_limit(scope, key, max_requests, period, organization_id) h
 $$;
-revoke execute on function better_supabase.check_rate_limit(text, text, integer, interval, uuid) from public, anon, authenticated;
-grant execute on function better_supabase.check_rate_limit(text, text, integer, interval, uuid) to service_role;
+
+revoke execute
+  on function better_supabase.check_rate_limit(text, text, integer, interval, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.check_rate_limit(text, text, integer, interval, uuid)
+  to service_role;
 
 -- Counts one hit against several limits at once: hits is a JSON array of
 -- { scope, key, max_requests?, period?, organization_id? }, each with its own scope and key.
@@ -255,12 +299,14 @@ grant execute on function better_supabase.check_rate_limit(text, text, integer, 
 -- { allowed, blocked, retry_after, results }: blocked is the index of the first
 -- limit over its maximum, retry_after the longest wait of the refusing
 -- limits, and results one { allowed, remaining, retry_after } per hit.
-create or replace function better_supabase.check_rate_limits(hits jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.check_rate_limits (
+  hits jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   total integer;
   scopes text[] := '{}';
@@ -378,7 +424,9 @@ begin
   );
 end
 $$;
+
 revoke execute on function better_supabase.check_rate_limits(jsonb) from public, anon, authenticated;
+
 grant execute on function better_supabase.check_rate_limits(jsonb) to service_role;
 
 -- Deletes up to batch counters whose window has ended: the period the
@@ -386,12 +434,14 @@ grant execute on function better_supabase.check_rate_limits(jsonb) to service_ro
 -- before the period column). Every caller keeps a row until then, so
 -- schedule it with pg_cron:
 -- select cron.schedule('purge-rate-limits', '*/15 * * * *', 'select better_supabase.purge_rate_limits()');
-create or replace function better_supabase.purge_rate_limits(batch integer default 10000)
-returns integer
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.purge_rate_limits (
+  batch integer default 10000
+)
+  returns integer
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   with expired as (
     select l."scope", l."key" from "better_supabase"."rate_limits" l
     left join "better_supabase"."rate_limit_rules" r on r."scope" = l."scope" and r."tenant_id" is null
@@ -407,5 +457,8 @@ as $$
   select count(*)::integer from purged
 $$;
 
-revoke execute on function better_supabase.purge_rate_limits(integer) from public, anon, authenticated;
+revoke execute
+  on function better_supabase.purge_rate_limits(integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.purge_rate_limits(integer) to service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:a484669c86c4966918958f9b9b4121863e8400410f3de71b6aed1f2533ed937e
+-- @bsb-hash sha256:b1969f936c242346c11e9ccf32547547bf61c6472976cf7f4252fbb6ab2e6ae5
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,329 +9,565 @@
 -- orders with numbers, payments, fulfillments, returns and refunds.
 
 create table "better_supabase"."order_shipping_rates" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_order_shipping_rates_name_check check (length("name") >= 1 and length("name") <= 200),
-  "countries" text[] not null default '{}',
-  "currency" char(3) not null constraint bsb_order_shipping_rates_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "kind" text not null default 'flat' constraint bsb_order_shipping_rates_kind_check check ("kind" in ('flat', 'weight')),
-  "amount" bigint not null default 0 constraint bsb_order_shipping_rates_amount_check check ("amount" >= 0),
-  "amount_per_kg" bigint not null default 0 constraint bsb_order_shipping_rates_amount_per_kg_check check ("amount_per_kg" >= 0),
-  "free_over" bigint constraint bsb_order_shipping_rates_free_over_check check ("free_over" >= 0),
-  "active" boolean not null default true,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "name"          text        not null constraint bsb_order_shipping_rates_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "countries"     text[]      not null default '{}',
+  "currency"      char(3)     not null constraint bsb_order_shipping_rates_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "kind"          text        not null default 'flat' constraint bsb_order_shipping_rates_kind_check
+    check ("kind" in ('flat', 'weight')),
+  "amount"        bigint      not null default 0 constraint bsb_order_shipping_rates_amount_check
+    check ("amount" >= 0),
+  "amount_per_kg" bigint      not null default 0
+    constraint bsb_order_shipping_rates_amount_per_kg_check check ("amount_per_kg" >= 0),
+  "free_over"     bigint      constraint bsb_order_shipping_rates_free_over_check
+    check ("free_over" >= 0),
+  "active"        boolean     not null default true,
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now()
 );
-create index "order_shipping_rates_tenant_idx" on "better_supabase"."order_shipping_rates" ("tenant_id", "currency");
-alter table "better_supabase"."order_shipping_rates" enable row level security;
+
+create index "order_shipping_rates_tenant_idx"
+  on "better_supabase"."order_shipping_rates" ("tenant_id", "currency");
+
+alter table "better_supabase"."order_shipping_rates"
+  enable row level security;
+
 revoke all on "better_supabase"."order_shipping_rates" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_shipping_rates" to authenticated;
+
 grant all on "better_supabase"."order_shipping_rates" to service_role;
+
 create policy bsb_order_shipping_rates_read on "better_supabase"."order_shipping_rates"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))));
 
 create table "better_supabase"."carts" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null references auth.users (id) on delete cascade,
-  "currency" char(3) not null constraint bsb_carts_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "price_list_id" uuid references "better_supabase"."catalog_price_lists" ("id") on delete set null,
-  "status" text not null default 'open' constraint bsb_carts_status_check check ("status" in ('open', 'converted', 'abandoned')),
-  "email" text constraint bsb_carts_email_check check (length("email") <= 320),
-  "shipping_address" jsonb constraint bsb_carts_shipping_address_check check (jsonb_typeof("shipping_address") = 'object'),
-  "billing_address" jsonb constraint bsb_carts_billing_address_check check (jsonb_typeof("billing_address") = 'object'),
-  "shipping_rate_id" uuid references "better_supabase"."order_shipping_rates" ("id") on delete set null,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
-  "converted_at" timestamptz
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "user_id"          uuid        not null references auth.users (id) on delete cascade,
+  "currency"         char(3)     not null constraint bsb_carts_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "price_list_id"    uuid        references "better_supabase"."catalog_price_lists" ("id") on delete
+    set null,
+  "status"           text        not null default 'open' constraint bsb_carts_status_check
+    check ("status" in ('open', 'converted', 'abandoned')),
+  "email"            text        constraint bsb_carts_email_check check (length("email") <= 320),
+  "shipping_address" jsonb       constraint bsb_carts_shipping_address_check
+    check (jsonb_typeof("shipping_address") = 'object'),
+  "billing_address"  jsonb       constraint bsb_carts_billing_address_check
+    check (jsonb_typeof("billing_address") = 'object'),
+  "shipping_rate_id" uuid        references "better_supabase"."order_shipping_rates" ("id")
+    on delete set null,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now(),
+  "converted_at"     timestamptz
 );
-create unique index carts_open_idx on "better_supabase"."carts" ("tenant_id", "user_id", "currency") where "status" = 'open';
+
+create unique index carts_open_idx on "better_supabase"."carts" ("tenant_id", "user_id", "currency")
+  where "status" = 'open';
+
 create index carts_user_idx on "better_supabase"."carts" ("user_id");
+
 create index carts_rate_idx on "better_supabase"."carts" ("shipping_rate_id");
+
 create index carts_price_list_idx on "better_supabase"."carts" ("price_list_id");
-alter table "better_supabase"."carts" enable row level security;
+
+alter table "better_supabase"."carts"
+  enable row level security;
+
 revoke all on "better_supabase"."carts" from public, anon, authenticated;
+
 grant select on "better_supabase"."carts" to authenticated;
+
 grant all on "better_supabase"."carts" to service_role;
+
 create policy bsb_carts_read on "better_supabase"."carts"
-  for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))));
+  for select
+  to authenticated
+  using
+    ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('orders.read'))));
 
 create table "better_supabase"."cart_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "cart_id" uuid not null references "better_supabase"."carts" ("id") on delete cascade,
-  "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "quantity" integer not null constraint bsb_cart_lines_quantity_check check ("quantity" >= 1 and "quantity" <= 10000),
-  "unit_amount" bigint constraint bsb_cart_lines_unit_amount_check check ("unit_amount" >= 0),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "tenant_id"   uuid        not null,
+  "cart_id"     uuid        not null references "better_supabase"."carts" ("id") on delete cascade,
+  "variant_id"  uuid        not null references "better_supabase"."product_variants" ("id")
+    on delete cascade,
+  "quantity"    integer     not null constraint bsb_cart_lines_quantity_check
+    check ("quantity" >= 1 and "quantity" <= 10000),
+  "unit_amount" bigint      constraint bsb_cart_lines_unit_amount_check check ("unit_amount" >= 0),
+  "created_at"  timestamptz not null default now(),
+  "updated_at"  timestamptz not null default now(),
   unique ("cart_id", "variant_id")
 );
+
 create index cart_lines_variant_idx on "better_supabase"."cart_lines" ("variant_id");
-alter table "better_supabase"."cart_lines" enable row level security;
+
+alter table "better_supabase"."cart_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."cart_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."cart_lines" to authenticated;
+
 grant all on "better_supabase"."cart_lines" to service_role;
+
 create policy bsb_cart_lines_read on "better_supabase"."cart_lines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."carts" x where x."id" = "cart_id" and x."user_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."carts" x
+    where x."id" = "cart_id" and x."user_id" = (select auth.uid())));
 
 create table "better_supabase"."orders" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "number" text not null,
-  "sequence" bigint not null,
-  "cart_id" uuid unique references "better_supabase"."carts" ("id") on delete set null,
-  "customer_id" uuid references auth.users (id) on delete set null,
-  "email" text,
-  "status" text not null default 'pending_payment',
-  "currency" char(3) not null constraint bsb_orders_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "subtotal" bigint not null default 0 constraint bsb_orders_subtotal_check check ("subtotal" >= 0),
-  "discount_total" bigint not null default 0 constraint bsb_orders_discount_total_check check ("discount_total" >= 0),
-  "shipping_total" bigint not null default 0 constraint bsb_orders_shipping_total_check check ("shipping_total" >= 0),
-  "tax_total" bigint not null default 0 constraint bsb_orders_tax_total_check check ("tax_total" >= 0),
-  "total" bigint not null default 0 constraint bsb_orders_total_check check ("total" >= 0),
-  "paid_total" bigint not null default 0 constraint bsb_orders_paid_total_check check ("paid_total" >= 0),
-  "refunded_total" bigint not null default 0 constraint bsb_orders_refunded_total_check check ("refunded_total" >= 0),
-  "tax_inclusive" boolean not null default false,
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant_id"        uuid        not null,
+  "number"           text        not null,
+  "sequence"         bigint      not null,
+  "cart_id"          uuid        unique references "better_supabase"."carts" ("id") on delete
+    set null,
+  "customer_id"      uuid        references auth.users (id) on delete set null,
+  "email"            text,
+  "status"           text        not null default 'pending_payment',
+  "currency"         char(3)     not null constraint bsb_orders_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "subtotal"         bigint      not null default 0 constraint bsb_orders_subtotal_check
+    check ("subtotal" >= 0),
+  "discount_total"   bigint      not null default 0 constraint bsb_orders_discount_total_check
+    check ("discount_total" >= 0),
+  "shipping_total"   bigint      not null default 0 constraint bsb_orders_shipping_total_check
+    check ("shipping_total" >= 0),
+  "tax_total"        bigint      not null default 0 constraint bsb_orders_tax_total_check
+    check ("tax_total" >= 0),
+  "total"            bigint      not null default 0 constraint bsb_orders_total_check
+    check ("total" >= 0),
+  "paid_total"       bigint      not null default 0 constraint bsb_orders_paid_total_check
+    check ("paid_total" >= 0),
+  "refunded_total"   bigint      not null default 0 constraint bsb_orders_refunded_total_check
+    check ("refunded_total" >= 0),
+  "tax_inclusive"    boolean     not null default false,
   "shipping_address" jsonb,
-  "billing_address" jsonb,
-  "shipping" jsonb,
-  "promotions" jsonb not null default '[]',
-  "tax" jsonb,
-  "tax_transaction" jsonb,
-  "invoice_number" text,
+  "billing_address"  jsonb,
+  "shipping"         jsonb,
+  "promotions"       jsonb       not null default '[]',
+  "tax"              jsonb,
+  "tax_transaction"  jsonb,
+  "invoice_number"   text,
   "invoice_sequence" bigint,
-  "invoiced_at" timestamptz,
-  "placed_at" timestamptz not null default now(),
-  "paid_at" timestamptz,
-  "fulfilled_at" timestamptz,
-  "completed_at" timestamptz,
-  "cancelled_at" timestamptz,
-  "cancel_reason" text,
-  "held_at" timestamptz,
-  "held_from" text,
-  "hold_reason" text constraint bsb_orders_hold_reason_check check (length("hold_reason") <= 2000),
-  "origin_type" text constraint bsb_orders_origin_type_check check ("origin_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "origin_id" text constraint bsb_orders_origin_id_check check (length("origin_id") >= 1 and length("origin_id") <= 200),
-  "buyer" jsonb,
-  "variant_of" uuid references "better_supabase"."orders" ("id") on delete set null,
-  "variant_label" text constraint bsb_orders_variant_label_check check (length("variant_label") <= 200),
-  "is_selected" boolean not null default true,
-  "channel" text constraint bsb_orders_channel_check check ("channel" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "source" text constraint bsb_orders_source_check check ("source" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "external_id" text constraint bsb_orders_external_id_check check (length("external_id") >= 1 and length("external_id") <= 200),
-  "invoicing_policy" text not null default 'on_order' constraint bsb_orders_invoicing_policy_check check ("invoicing_policy" in ('on_order', 'on_delivery')),
-  "delivery_method" text constraint bsb_orders_delivery_method_check check ("delivery_method" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "quote_id" uuid,
-  "order_discount" bigint not null default 0 constraint bsb_orders_order_discount_check check ("order_discount" >= 0),
-  "promotion_id" uuid,
-  "payment_required" boolean not null default false,
-  "deposit_amount" bigint constraint bsb_orders_deposit_amount_check check ("deposit_amount" >= 0),
-  "party_type" text constraint bsb_orders_party_type_check check ("party_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
-  "party_id" text constraint bsb_orders_party_id_check check (length("party_id") >= 1 and length("party_id") <= 200),
-  "updated_at" timestamptz not null default now()
+  "invoiced_at"      timestamptz,
+  "placed_at"        timestamptz not null default now(),
+  "paid_at"          timestamptz,
+  "fulfilled_at"     timestamptz,
+  "completed_at"     timestamptz,
+  "cancelled_at"     timestamptz,
+  "cancel_reason"    text,
+  "held_at"          timestamptz,
+  "held_from"        text,
+  "hold_reason"      text        constraint bsb_orders_hold_reason_check
+    check (length("hold_reason") <= 2000),
+  "origin_type"      text        constraint bsb_orders_origin_type_check
+    check ("origin_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "origin_id"        text        constraint bsb_orders_origin_id_check
+    check (length("origin_id") >= 1 and length("origin_id") <= 200),
+  "buyer"            jsonb,
+  "variant_of"       uuid        references "better_supabase"."orders" ("id") on delete set null,
+  "variant_label"    text        constraint bsb_orders_variant_label_check
+    check (length("variant_label") <= 200),
+  "is_selected"      boolean     not null default true,
+  "channel"          text        constraint bsb_orders_channel_check
+    check ("channel" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "source"           text        constraint bsb_orders_source_check
+    check ("source" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "external_id"      text        constraint bsb_orders_external_id_check
+    check (length("external_id") >= 1 and length("external_id") <= 200),
+  "invoicing_policy" text        not null default 'on_order'
+    constraint bsb_orders_invoicing_policy_check
+    check ("invoicing_policy" in ('on_order', 'on_delivery')),
+  "delivery_method"  text        constraint bsb_orders_delivery_method_check
+    check ("delivery_method" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "quote_id"         uuid,
+  "order_discount"   bigint      not null default 0 constraint bsb_orders_order_discount_check
+    check ("order_discount" >= 0),
+  "promotion_id"     uuid,
+  "payment_required" boolean     not null default false,
+  "deposit_amount"   bigint      constraint bsb_orders_deposit_amount_check
+    check ("deposit_amount" >= 0),
+  "party_type"       text        constraint bsb_orders_party_type_check
+    check ("party_type" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "party_id"         text        constraint bsb_orders_party_id_check
+    check (length("party_id") >= 1 and length("party_id") <= 200),
+  "updated_at"       timestamptz not null default now()
 );
+
 create index orders_status_idx on "better_supabase"."orders" ("tenant_id", "status", "placed_at");
+
 create index orders_customer_idx on "better_supabase"."orders" ("customer_id");
+
 create index orders_sequence_idx on "better_supabase"."orders" ("tenant_id", "sequence");
-create unique index orders_external_idx on "better_supabase"."orders" ("tenant_id", "source", "external_id") where "external_id" is not null;
-alter table "better_supabase"."orders" add constraint bsb_orders_external_source_check check ("external_id" is null or "source" is not null);
+
+create unique index orders_external_idx
+  on "better_supabase"."orders" ("tenant_id", "source", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."orders"
+  add constraint bsb_orders_external_source_check check ("external_id" is null or "source" is
+    not null);
+
 create index orders_channel_idx on "better_supabase"."orders" ("tenant_id", "channel", "placed_at");
-create index orders_quote_idx on "better_supabase"."orders" ("quote_id") where "quote_id" is not null;
-create index orders_party_idx on "better_supabase"."orders" ("tenant_id", "party_type", "party_id") where "party_id" is not null;
-alter table "better_supabase"."orders" add constraint bsb_orders_party_pair_check check (("party_type" is null) = ("party_id" is null));
-create unique index orders_origin_idx on "better_supabase"."orders" ("tenant_id", "origin_type", "origin_id") where "origin_id" is not null and "status" <> 'cancelled';
-create index orders_variant_idx on "better_supabase"."orders" ("variant_of") where "variant_of" is not null;
-alter table "better_supabase"."orders" enable row level security;
+
+create index orders_quote_idx on "better_supabase"."orders" ("quote_id")
+  where "quote_id" is not null;
+
+create index orders_party_idx on "better_supabase"."orders" ("tenant_id", "party_type", "party_id")
+  where "party_id" is not null;
+
+alter table "better_supabase"."orders"
+  add constraint bsb_orders_party_pair_check check (("party_type" is null) = ("party_id" is null));
+
+create unique index orders_origin_idx
+  on "better_supabase"."orders" ("tenant_id", "origin_type", "origin_id")
+  where "origin_id" is not null and "status" <> 'cancelled';
+
+create index orders_variant_idx on "better_supabase"."orders" ("variant_of")
+  where "variant_of" is not null;
+
+alter table "better_supabase"."orders"
+  enable row level security;
+
 revoke all on "better_supabase"."orders" from public, anon, authenticated;
+
 grant select on "better_supabase"."orders" to authenticated;
+
 grant all on "better_supabase"."orders" to service_role;
+
 create policy bsb_orders_read on "better_supabase"."orders"
-  for select to authenticated
-  using ("customer_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))));
+  for select
+  to authenticated
+  using
+    ("customer_id" = (select auth.uid()) or "tenant_id" = any(array(select
+    better_supabase.tenant_ids_with('orders.read'))));
 
 create table "better_supabase"."order_lines" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "position" integer not null default 0,
-  "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
-  "product_id" uuid,
-  "sku" text not null,
-  "title" text not null,
-  "quantity" numeric(18, 0) not null constraint bsb_order_lines_quantity_check check ("quantity" > 0),
-  "unit" text constraint bsb_order_lines_unit_check check (length("unit") >= 1 and length("unit") <= 32),
-  "description" text constraint bsb_order_lines_description_check check (length("description") <= 4000),
-  "line_type" text not null default 'item' constraint bsb_order_lines_line_type_check check ("line_type" in ('item', 'service', 'fee')),
-  "unit_amount" bigint not null default 0 constraint bsb_order_lines_unit_amount_check check ("unit_amount" >= 0),
-  "subtotal" bigint not null default 0 constraint bsb_order_lines_subtotal_check check ("subtotal" >= 0),
-  "discount" bigint not null default 0 constraint bsb_order_lines_discount_check check ("discount" >= 0),
-  "tax" bigint not null default 0 constraint bsb_order_lines_tax_check check ("tax" >= 0),
-  "total" bigint not null default 0 constraint bsb_order_lines_total_check check ("total" >= 0),
-  "requires_shipping" boolean not null default true,
-  "location_id" uuid,
-  "reservation_id" uuid,
-  "tax_code_id" uuid,
-  "unit_cost" bigint constraint bsb_order_lines_unit_cost_check check ("unit_cost" >= 0),
-  "cost_source" text constraint bsb_order_lines_cost_source_check check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
-  "bin_id" uuid,
-  "billing_party" text not null default 'customer' constraint bsb_order_lines_billing_party_check check ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty', 'cost_account')),
-  "billing_party_id" text,
+  "id"                 uuid           primary key default gen_random_uuid(),
+  "tenant_id"          uuid           not null,
+  "order_id"           uuid           not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "position"           integer        not null default 0,
+  "variant_id"         uuid           references "better_supabase"."product_variants" ("id")
+    on delete set null,
+  "product_id"         uuid,
+  "sku"                text           not null,
+  "title"              text           not null,
+  "quantity"           numeric(18, 0) not null constraint bsb_order_lines_quantity_check
+    check ("quantity" > 0),
+  "unit"               text           constraint bsb_order_lines_unit_check
+    check (length("unit") >= 1 and length("unit") <= 32),
+  "description"        text           constraint bsb_order_lines_description_check
+    check (length("description") <= 4000),
+  "line_type"          text           not null default 'item'
+    constraint bsb_order_lines_line_type_check check ("line_type" in ('item', 'service', 'fee')),
+  "unit_amount"        bigint         not null default 0
+    constraint bsb_order_lines_unit_amount_check check ("unit_amount" >= 0),
+  "subtotal"           bigint         not null default 0 constraint bsb_order_lines_subtotal_check
+    check ("subtotal" >= 0),
+  "discount"           bigint         not null default 0 constraint bsb_order_lines_discount_check
+    check ("discount" >= 0),
+  "tax"                bigint         not null default 0 constraint bsb_order_lines_tax_check
+    check ("tax" >= 0),
+  "total"              bigint         not null default 0 constraint bsb_order_lines_total_check
+    check ("total" >= 0),
+  "requires_shipping"  boolean        not null default true,
+  "location_id"        uuid,
+  "reservation_id"     uuid,
+  "tax_code_id"        uuid,
+  "unit_cost"          bigint         constraint bsb_order_lines_unit_cost_check
+    check ("unit_cost" >= 0),
+  "cost_source"        text           constraint bsb_order_lines_cost_source_check
+    check ("cost_source" in ('catalog', 'average', 'manual', 'imported')),
+  "bin_id"             uuid,
+  "billing_party"      text           not null default 'customer'
+    constraint bsb_order_lines_billing_party_check
+    check
+    ("billing_party" in ('customer', 'internal', 'own_warranty', 'supplier_warranty',
+    'cost_account')),
+  "billing_party_id"   text,
   "billing_account_id" uuid,
-  "quantity_fulfilled" numeric(18, 0) not null default 0 constraint bsb_order_lines_check check ("quantity_fulfilled" >= 0 and "quantity_fulfilled" <= "quantity"),
-  "quantity_returned" numeric(18, 0) not null default 0 constraint bsb_order_lines_check1 check ("quantity_returned" >= 0 and "quantity_returned" <= "quantity"),
-  "backordered" boolean not null default false
+  "quantity_fulfilled" numeric(18, 0) not null default 0 constraint bsb_order_lines_check
+    check ("quantity_fulfilled" >= 0 and "quantity_fulfilled" <= "quantity"),
+  "quantity_returned"  numeric(18, 0) not null default 0 constraint bsb_order_lines_check1
+    check ("quantity_returned" >= 0 and "quantity_returned" <= "quantity"),
+  "backordered"        boolean        not null default false
 );
+
 create index order_lines_order_idx on "better_supabase"."order_lines" ("order_id");
+
 create index order_lines_variant_idx on "better_supabase"."order_lines" ("variant_id");
-alter table "better_supabase"."order_lines" enable row level security;
+
+alter table "better_supabase"."order_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."order_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_lines" to authenticated;
+
 grant all on "better_supabase"."order_lines" to service_role;
+
 create policy bsb_order_lines_read on "better_supabase"."order_lines"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."orders" o
+    where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
 
 create table "better_supabase"."order_payments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "provider" text not null,
-  "reference" text not null,
-  "status" text not null constraint bsb_order_payments_status_check check ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed', 'cancelled')),
-  "currency" char(3) not null constraint bsb_order_payments_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "amount" bigint not null default 0 constraint bsb_order_payments_amount_check check ("amount" >= 0),
-  "captured" bigint not null default 0 constraint bsb_order_payments_captured_check check ("captured" >= 0),
-  "refunded" bigint not null default 0 constraint bsb_order_payments_refunded_check check ("refunded" >= 0),
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "order_id"   uuid        not null references "better_supabase"."orders" ("id") on delete cascade,
+  "provider"   text        not null,
+  "reference"  text        not null,
+  "status"     text        not null constraint bsb_order_payments_status_check
+    check
+    ("status" in ('requires_action', 'processing', 'authorized', 'succeeded', 'failed',
+    'cancelled')),
+  "currency"   char(3)     not null constraint bsb_order_payments_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "amount"     bigint      not null default 0 constraint bsb_order_payments_amount_check
+    check ("amount" >= 0),
+  "captured"   bigint      not null default 0 constraint bsb_order_payments_captured_check
+    check ("captured" >= 0),
+  "refunded"   bigint      not null default 0 constraint bsb_order_payments_refunded_check
+    check ("refunded" >= 0),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("provider", "reference")
 );
+
 create index order_payments_order_idx on "better_supabase"."order_payments" ("order_id");
-alter table "better_supabase"."order_payments" enable row level security;
+
+alter table "better_supabase"."order_payments"
+  enable row level security;
+
 revoke all on "better_supabase"."order_payments" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_payments" to authenticated;
+
 grant all on "better_supabase"."order_payments" to service_role;
+
 create policy bsb_order_payments_read on "better_supabase"."order_payments"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."orders" o
+    where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
 
 create table "better_supabase"."order_fulfillments" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "location_id" uuid,
-  "status" text not null default 'pending' constraint bsb_order_fulfillments_status_check check ("status" in ('pending', 'shipped', 'delivered', 'cancelled')),
-  "carrier" text,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "order_id"        uuid        not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "location_id"     uuid,
+  "status"          text        not null default 'pending'
+    constraint bsb_order_fulfillments_status_check
+    check ("status" in ('pending', 'shipped', 'delivered', 'cancelled')),
+  "carrier"         text,
   "tracking_number" text,
-  "tracking_url" text constraint bsb_order_fulfillments_tracking_url_check check ("tracking_url" ~ '^https://'),
-  "created_at" timestamptz not null default now(),
-  "shipped_at" timestamptz,
-  "delivered_at" timestamptz
+  "tracking_url"    text        constraint bsb_order_fulfillments_tracking_url_check
+    check ("tracking_url" ~ '^https://'),
+  "created_at"      timestamptz not null default now(),
+  "shipped_at"      timestamptz,
+  "delivered_at"    timestamptz
 );
+
 create index "order_fulfillments_order_idx" on "better_supabase"."order_fulfillments" ("order_id");
-alter table "better_supabase"."order_fulfillments" enable row level security;
+
+alter table "better_supabase"."order_fulfillments"
+  enable row level security;
+
 revoke all on "better_supabase"."order_fulfillments" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_fulfillments" to authenticated;
+
 grant all on "better_supabase"."order_fulfillments" to service_role;
+
 create policy bsb_order_fulfillments_read on "better_supabase"."order_fulfillments"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."orders" o
+    where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
 
 create table "better_supabase"."order_fulfillment_lines" (
-  "tenant_id" uuid not null,
-  "fulfillment_id" uuid not null references "better_supabase"."order_fulfillments" ("id") on delete cascade,
-  "order_line_id" uuid not null references "better_supabase"."order_lines" ("id") on delete cascade,
-  "quantity" numeric(18, 0) not null constraint bsb_order_fulfillment_lines_quantity_check check ("quantity" > 0),
-  "detail" jsonb constraint bsb_order_fulfillment_lines_detail_check check ("detail" is null or jsonb_typeof("detail") = 'object'),
+  "tenant_id"      uuid           not null,
+  "fulfillment_id" uuid           not null references "better_supabase"."order_fulfillments" ("id")
+    on delete cascade,
+  "order_line_id"  uuid           not null references "better_supabase"."order_lines" ("id")
+    on delete cascade,
+  "quantity"       numeric(18, 0) not null constraint bsb_order_fulfillment_lines_quantity_check
+    check ("quantity" > 0),
+  "detail"         jsonb          constraint bsb_order_fulfillment_lines_detail_check
+    check ("detail" is null or jsonb_typeof("detail") = 'object'),
   primary key ("fulfillment_id", "order_line_id")
 );
-create index "order_fulfillment_lines_line_idx" on "better_supabase"."order_fulfillment_lines" ("order_line_id");
-alter table "better_supabase"."order_fulfillment_lines" enable row level security;
+
+create index "order_fulfillment_lines_line_idx"
+  on "better_supabase"."order_fulfillment_lines" ("order_line_id");
+
+alter table "better_supabase"."order_fulfillment_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."order_fulfillment_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_fulfillment_lines" to authenticated;
+
 grant all on "better_supabase"."order_fulfillment_lines" to service_role;
+
 create policy bsb_order_fulfillment_lines_read on "better_supabase"."order_fulfillment_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))));
 
 create table "better_supabase"."order_returns" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "status" text not null default 'requested' constraint bsb_order_returns_status_check check ("status" in ('requested', 'received', 'rejected')),
-  "reason" text constraint bsb_order_returns_reason_check check (length("reason") <= 2000),
-  "requested_by" uuid default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "received_at" timestamptz
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "order_id"     uuid        not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "status"       text        not null default 'requested' constraint bsb_order_returns_status_check
+    check ("status" in ('requested', 'received', 'rejected')),
+  "reason"       text        constraint bsb_order_returns_reason_check
+    check (length("reason") <= 2000),
+  "requested_by" uuid        default auth.uid(),
+  "created_at"   timestamptz not null default now(),
+  "received_at"  timestamptz
 );
+
 create index order_returns_order_idx on "better_supabase"."order_returns" ("order_id");
-alter table "better_supabase"."order_returns" enable row level security;
+
+alter table "better_supabase"."order_returns"
+  enable row level security;
+
 revoke all on "better_supabase"."order_returns" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_returns" to authenticated;
+
 grant all on "better_supabase"."order_returns" to service_role;
+
 create policy bsb_order_returns_read on "better_supabase"."order_returns"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."orders" o
+    where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
 
 create table "better_supabase"."order_return_lines" (
-  "tenant_id" uuid not null,
-  "return_id" uuid not null references "better_supabase"."order_returns" ("id") on delete cascade,
-  "order_line_id" uuid not null references "better_supabase"."order_lines" ("id") on delete cascade,
-  "quantity" numeric(18, 0) not null constraint bsb_order_return_lines_quantity_check check ("quantity" > 0),
+  "tenant_id"     uuid           not null,
+  "return_id"     uuid           not null references "better_supabase"."order_returns" ("id")
+    on delete cascade,
+  "order_line_id" uuid           not null references "better_supabase"."order_lines" ("id")
+    on delete cascade,
+  "quantity"      numeric(18, 0) not null constraint bsb_order_return_lines_quantity_check
+    check ("quantity" > 0),
   primary key ("return_id", "order_line_id")
 );
+
 create index order_return_lines_line_idx on "better_supabase"."order_return_lines" ("order_line_id");
-alter table "better_supabase"."order_return_lines" enable row level security;
+
+alter table "better_supabase"."order_return_lines"
+  enable row level security;
+
 revoke all on "better_supabase"."order_return_lines" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_return_lines" to authenticated;
+
 grant all on "better_supabase"."order_return_lines" to service_role;
+
 create policy bsb_order_return_lines_read on "better_supabase"."order_return_lines"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))));
 
 create table "better_supabase"."order_refunds" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "payment_id" uuid not null references "better_supabase"."order_payments" ("id") on delete cascade,
-  "return_id" uuid references "better_supabase"."order_returns" ("id") on delete set null,
-  "amount" bigint not null constraint bsb_order_refunds_amount_check check ("amount" > 0),
-  "currency" char(3) not null constraint bsb_order_refunds_currency_check check ("currency" ~ '^[A-Z]{3}$'),
-  "status" text not null default 'pending' constraint bsb_order_refunds_status_check check ("status" in ('pending', 'succeeded', 'failed')),
-  "reason" text constraint bsb_order_refunds_reason_check check (length("reason") <= 2000),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "order_id"           uuid        not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "payment_id"         uuid        not null references "better_supabase"."order_payments" ("id")
+    on delete cascade,
+  "return_id"          uuid        references "better_supabase"."order_returns" ("id") on delete
+    set null,
+  "amount"             bigint      not null constraint bsb_order_refunds_amount_check
+    check ("amount" > 0),
+  "currency"           char(3)     not null constraint bsb_order_refunds_currency_check
+    check ("currency" ~ '^[A-Z]{3}$'),
+  "status"             text        not null default 'pending'
+    constraint bsb_order_refunds_status_check
+    check ("status" in ('pending', 'succeeded', 'failed')),
+  "reason"             text        constraint bsb_order_refunds_reason_check
+    check (length("reason") <= 2000),
   "provider_reference" text,
-  "created_at" timestamptz not null default now(),
-  "completed_at" timestamptz
+  "created_at"         timestamptz not null default now(),
+  "completed_at"       timestamptz
 );
+
 create index order_refunds_order_idx on "better_supabase"."order_refunds" ("order_id");
+
 create index order_refunds_payment_idx on "better_supabase"."order_refunds" ("payment_id");
+
 create index order_refunds_return_idx on "better_supabase"."order_refunds" ("return_id");
-create unique index order_refunds_provider_reference_idx on "better_supabase"."order_refunds" ("provider_reference") where "provider_reference" is not null;
-alter table "better_supabase"."order_refunds" enable row level security;
+
+create unique index order_refunds_provider_reference_idx
+  on "better_supabase"."order_refunds" ("provider_reference")
+  where "provider_reference" is not null;
+
+alter table "better_supabase"."order_refunds"
+  enable row level security;
+
 revoke all on "better_supabase"."order_refunds" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_refunds" to authenticated;
+
 grant all on "better_supabase"."order_refunds" to service_role;
+
 create policy bsb_order_refunds_read on "better_supabase"."order_refunds"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
-alter table "better_supabase"."carts" add constraint "bsb_orders_carts_email_lower"
-  check ("email" = lower("email"));alter table "better_supabase"."orders" add constraint "bsb_orders_email_lower"
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+    (select 1 from "better_supabase"."orders" o
+    where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+
+alter table "better_supabase"."carts"
+  add constraint "bsb_orders_carts_email_lower"
+  check ("email" = lower("email"));
+
+alter table "better_supabase"."orders"
+  add constraint "bsb_orders_email_lower"
   check ("email" = lower("email"));
 
 -- Creates or updates a shipping rate: a flat amount, plus an amount per
 -- started kilogram for weight rates, free from an order subtotal when
 -- free_over is set. Countries are ISO 3166-1 alpha-2; none means anywhere.
 -- Amounts are text in minor units.
-create or replace function "better_supabase"."upsert_shipping_rate"(tenant uuid, rate uuid, data jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_shipping_rate" (
+  tenant uuid,
+  rate   uuid,
+  data   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_countries text[];
@@ -376,15 +612,23 @@ begin
   return jsonb_build_object('id', v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_shipping_rate"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_shipping_rate"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_shipping_rate"(rate uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_shipping_rate"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_shipping_rate"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_shipping_rate" (
+  rate uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -405,19 +649,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_shipping_rate"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_shipping_rate"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_shipping_rate"(uuid)
+  to authenticated, service_role;
 
 -- A cart's lines at today's catalog prices, its discounts, shipping and the
 -- problems that keep it from checkout. Refreshes each line's price
 -- snapshot. Internal: price_cart and place_order call it after their checks.
 -- Amounts are text: JSON numbers lose bigint precision.
-create or replace function "better_supabase"."cart_totals"(p_cart uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cart_totals" (
+  p_cart uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_line record;
@@ -513,17 +763,23 @@ begin
     'weightGrams', v_weight::text, 'shipping', v_snapshot, 'promotions', v_applied, 'problems', v_problems);
 end;
 $$;
+
 revoke execute on function "better_supabase"."cart_totals"(uuid) from public, anon, authenticated;
 
 -- The caller's open cart in an organization and currency, created on first
 -- use. Every signed-in user can have one, anonymous sign-ins included;
 -- merge_carts moves it when the user signs up. Only staff set a price list.
-create or replace function "better_supabase"."create_cart"(tenant uuid, currency text, price_list uuid default null, email text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_cart" (
+  tenant     uuid,
+  currency   text,
+  price_list uuid default null,
+  email      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id uuid;
@@ -554,16 +810,24 @@ begin
   return jsonb_build_object('id', v_id, 'currency', create_cart.currency, 'status', 'open');
 end;
 $$;
+
 revoke execute on function "better_supabase"."create_cart"(uuid, text, uuid, text) from public, anon;
-grant execute on function "better_supabase"."create_cart"(uuid, text, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."create_cart"(uuid, text, uuid, text)
+  to authenticated, service_role;
 
 -- Adds units of a variant to the cart; a variant already in it gets more.
-create or replace function "better_supabase"."add_to_cart"(cart uuid, variant uuid, quantity integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."add_to_cart" (
+  cart     uuid,
+  variant  uuid,
+  quantity integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_id uuid;
@@ -604,16 +868,24 @@ begin
   return jsonb_build_object('lineId', v_id, 'quantity', v_quantity);
 end;
 $$;
+
 revoke execute on function "better_supabase"."add_to_cart"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."add_to_cart"(uuid, uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."add_to_cart"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Sets a variant's quantity in the cart; zero removes the line.
-create or replace function "better_supabase"."set_cart_line"(cart uuid, variant uuid, quantity integer)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_cart_line" (
+  cart     uuid,
+  variant  uuid,
+  quantity integer
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_id uuid;
@@ -653,16 +925,25 @@ begin
   return jsonb_build_object('lineId', v_id, 'quantity', set_cart_line.quantity);
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_cart_line"(uuid, uuid, integer) from public, anon;
-grant execute on function "better_supabase"."set_cart_line"(uuid, uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_cart_line"(uuid, uuid, integer)
+  to authenticated, service_role;
 
 -- Sets the cart's email and addresses; a null argument keeps the value.
-create or replace function "better_supabase"."set_cart_details"(cart uuid, email text default null, shipping_address jsonb default null, billing_address jsonb default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_cart_details" (
+  cart             uuid,
+  email            text  default null,
+  shipping_address jsonb default null,
+  billing_address  jsonb default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
 begin
@@ -693,16 +974,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_cart_details"(uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."set_cart_details"(uuid, text, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."set_cart_details"(uuid, text, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."set_cart_details"(uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- Picks one of the cart's shipping options, or clears it with null.
-create or replace function "better_supabase"."set_cart_shipping_rate"(cart uuid, rate uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_cart_shipping_rate" (
+  cart uuid,
+  rate uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
 begin
@@ -731,17 +1021,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_cart_shipping_rate"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."set_cart_shipping_rate"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_cart_shipping_rate"(uuid, uuid)
+  to authenticated, service_role;
 
 -- The active rates that serve the cart's currency and shipping country,
 -- each with what it costs for this cart.
-create or replace function "better_supabase"."shipping_options"(cart uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."shipping_options" (
+  cart uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_totals jsonb;
@@ -770,18 +1066,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."shipping_options"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."shipping_options"(uuid) to authenticated, service_role;
 
 -- The cart at today's prices: lines, discounts, shipping, the pre-tax
 -- total and what keeps it from checkout. Its owner and the organization's
 -- order readers can price it.
-create or replace function "better_supabase"."price_cart"(cart uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."price_cart" (
+  cart uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
 begin
@@ -794,19 +1094,24 @@ begin
   return "better_supabase"."cart_totals"(price_cart.cart);
 end;
 $$;
+
 revoke execute on function "better_supabase"."price_cart"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."price_cart"(uuid) to authenticated, service_role;
 
 -- Moves a user's open carts to another user, such as an anonymous user who
 -- signed up or signed in. A cart in the same organization and currency
 -- takes the lines, adding up quantities, and its promotion codes. Returns
 -- the carts moved or merged.
-create or replace function "better_supabase"."merge_carts"(from_user uuid, to_user uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."merge_carts" (
+  from_user uuid,
+  to_user   uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from record;
   v_to uuid;
@@ -844,17 +1149,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."merge_carts"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."merge_carts"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."merge_carts"(uuid, uuid) to service_role;
 
 -- Moves an order to p_to and stamps when it happened. Internal: the order
 -- functions call it after their own checks.
-create or replace function "better_supabase"."order_transition"(p_order uuid, p_to text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_transition" (
+  p_order uuid,
+  p_to    text
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text;
 begin
@@ -874,17 +1186,22 @@ begin
   return v_from;
 end;
 $$;
-revoke execute on function "better_supabase"."order_transition"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."order_transition"(uuid, text)
+  from public, anon, authenticated;
 
 -- The order as one object. Amounts are text. Internal: get_order and
 -- place_order return it after their checks.
-create or replace function "better_supabase"."order_json"(p_order uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_json" (
+  p_order uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id", 'organizationId', x."tenant_id", 'number', x."number", 'cartId', x."cart_id",
     'customerId', x."customer_id", 'email', x."email", 'status', x."status", 'currency', x."currency",
@@ -930,6 +1247,7 @@ as $$
       from "better_supabase"."order_refunds" y where y."order_id" = x."id"), '[]'::jsonb)) || jsonb_build_object('party', case when x."party_id" is not null then jsonb_build_object('type', x."party_type", 'id', x."party_id") end, 'channel', x."channel", 'source', x."source", 'externalId', x."external_id", 'invoicingPolicy', x."invoicing_policy", 'deliveryMethod', x."delivery_method", 'quoteId', x."quote_id", 'orderDiscount', x."order_discount"::text, 'promotionId', x."promotion_id", 'paymentRequired', x."payment_required", 'deposit', x."deposit_amount"::text)
   from "better_supabase"."orders" x where x."id" = p_order
 $$;
+
 revoke execute on function "better_supabase"."order_json"(uuid) from public, anon, authenticated;
 
 -- Turns an open cart into an order: prices it again, refuses a total that
@@ -939,12 +1257,17 @@ revoke execute on function "better_supabase"."order_json"(uuid) from public, ano
 -- Placing the same cart again returns its order. Service only: the
 -- TypeScript checkout calls the tax and payment providers around it.
 
-create or replace function "better_supabase"."place_order"(cart uuid, tax jsonb default null, expected_total bigint default null, location uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."place_order" (
+  cart           uuid,
+  tax            jsonb  default null,
+  expected_total bigint default null,
+  location       uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cart record;
   v_order record;
@@ -1106,7 +1429,11 @@ begin
     || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
-revoke execute on function "better_supabase"."place_order"(uuid, jsonb, bigint, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."place_order"(uuid, jsonb, bigint, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."place_order"(uuid, jsonb, bigint, uuid) to service_role;
 
 -- Records what a payment provider reports for an order's payment, keyed on
@@ -1115,13 +1442,21 @@ grant execute on function "better_supabase"."place_order"(uuid, jsonb, bigint, u
 -- cover the total, the order is paid: its reservations become sales, it
 -- gets a gapless invoice number and order.paid is recorded. order may be
 -- null for a payment recorded before. Amounts are minor units.
-create or replace function "better_supabase"."record_payment"(order_id uuid, provider text, reference text, status text, currency text,
-  amount bigint, captured bigint default 0, refunded bigint default 0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_payment" (
+  order_id  uuid,
+  provider  text,
+  reference text,
+  status    text,
+  currency  text,
+  amount    bigint,
+  captured  bigint default 0,
+  refunded  bigint default 0
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_order record;
@@ -1227,16 +1562,27 @@ begin
     'invoiceNumber', coalesce(v_number, v_order.invoice_number), 'invoiceId', v_invoice ->> 'id');
 end;
 $$;
-revoke execute on function "better_supabase"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint)
+  to service_role;
 
 -- Stores the tax provider's transaction for the sale, to reverse it on a refund.
-create or replace function "better_supabase"."set_order_tax_transaction"(order_id uuid, tax_transaction jsonb)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_order_tax_transaction" (
+  order_id        uuid,
+  tax_transaction jsonb
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'only the service role can do this' using errcode = '42501', hint = 'ORDERS_FORBIDDEN';
@@ -1246,17 +1592,24 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_order_tax_transaction"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."set_order_tax_transaction"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."set_order_tax_transaction"(uuid, jsonb) to service_role;
 
 -- Cancels an order waiting for payment or confirmed: releases its stock
 -- reservations and allocations and its promotion redemptions. Internal: cancel_order and expire_orders check first.
-create or replace function "better_supabase"."order_cancel"(p_order uuid, p_reason text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_cancel" (
+  p_order  uuid,
+  p_reason text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_line record;
@@ -1282,17 +1635,23 @@ begin
   perform "better_supabase".emit_event('order.cancelled', jsonb_build_object('organizationId', v_order.tenant, 'subjectType', 'order', 'subjectId', v_order.id::text, 'id', v_order.id, 'number', v_order.number, 'customerId', v_order.customer, 'reason', coalesce(p_reason, 'cancelled')), 'orders/' || v_order.id::text, (v_order.tenant)::text, null, 'better-supabase/orders');
 end;
 $$;
-revoke execute on function "better_supabase"."order_cancel"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."order_cancel"(uuid, text)
+  from public, anon, authenticated;
 
 -- Cancels a draft, an order that is waiting for payment, a confirmed one or
 -- one on hold, before anything shipped. Staff with orders.manage and the customer who placed
 -- it can.
-create or replace function "better_supabase"."cancel_order"(order_id uuid, reason text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
 begin
@@ -1314,17 +1673,23 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_order"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_order"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_order"(uuid, text)
+  to authenticated, service_role;
 
 -- Cancels orders still waiting for payment once the payment window
 -- (30 minutes) is over. Service only; run it from a job.
-create or replace function "better_supabase"."expire_orders"(max_rows integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_orders" (
+  max_rows integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_count integer := 0;
@@ -1345,18 +1710,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_orders"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_orders"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_orders"(integer) to service_role;
 
 -- The order with its lines, payments, fulfillments, returns and refunds,
 -- for its customer and the organization's order readers.
-create or replace function "better_supabase"."get_order"(order_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_order" (
+  order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
 begin
@@ -1367,7 +1738,9 @@ begin
   return "better_supabase"."order_json"(v_order.id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_order"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_order"(uuid) to authenticated, service_role;
 
 -- Inserts a confirmed order with computed lines and totals, allocates its
@@ -1376,12 +1749,17 @@ grant execute on function "better_supabase"."get_order"(uuid) to authenticated, 
 -- p_attrs carries the totals as text and an optional origin; an order with the same origin is returned instead.
 -- origin.lines are the source's lines the order takes, by position.
 -- Internal: order_from_lines and order_from_quote check first.
-create or replace function "better_supabase"."order_from_document"(p_tenant uuid, p_attrs jsonb, p_lines jsonb, p_location uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_from_document" (
+  p_tenant   uuid,
+  p_attrs    jsonb,
+  p_lines    jsonb,
+  p_location uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_line record;
@@ -1493,7 +1871,10 @@ begin
     || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
-revoke execute on function "better_supabase"."order_from_document"(uuid, jsonb, jsonb, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."order_from_document"(uuid, jsonb, jsonb, uuid)
+  from public, anon, authenticated;
 
 -- A confirmed order from lines staff enter, for sales that don't go through
 -- a cart: phone, B2B and wholesale orders. lines: [{ variantId?, title?,
@@ -1501,12 +1882,16 @@ revoke execute on function "better_supabase"."order_from_document"(uuid, jsonb, 
 -- unitAmount takes the variant's price. attrs: { currency, customerId?,
 -- email?, shippingAddress?, billingAddress?, shippingTotal?, taxInclusive?,
 -- locationId?, origin? { type, id } }. Amounts are minor units as text.
-create or replace function "better_supabase"."order_from_lines"(tenant uuid, lines jsonb, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_from_lines" (
+  tenant uuid,
+  lines  jsonb,
+  attrs  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_attrs jsonb := coalesce(order_from_lines.attrs, '{}'::jsonb);
@@ -1604,18 +1989,27 @@ begin
     v_lines, nullif(v_attrs ->> 'locationId', '')::uuid);
 end;
 $$;
-revoke execute on function "better_supabase"."order_from_lines"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."order_from_lines"(uuid, jsonb, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."order_from_lines"(uuid, jsonb, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."order_from_lines"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
 
 -- The confirmed order of an accepted quote, made once per quote: ordering it
 -- again returns the same order. attrs takes customerId, email, the
 -- addresses and locationId, as for order_from_lines.
-create or replace function "better_supabase"."order_from_quote"(quote uuid, attrs jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_from_quote" (
+  quote uuid,
+  attrs jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_quote record;
   v_lines jsonb;
@@ -1683,19 +2077,26 @@ begin
     v_lines, nullif(v_attrs ->> 'locationId', '')::uuid);
 end;
 $$;
+
 revoke execute on function "better_supabase"."order_from_quote"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."order_from_quote"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."order_from_quote"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Confirms a draft order: it is allocated stock at the best location (or
 -- location), the rest on backorder, and records order.placed. A draft that
 -- was never confirmed can be cancelled with cancel_order.
 -- @bsb-human-only
-create or replace function "better_supabase"."confirm_draft_order"(order_id uuid, location uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."confirm_draft_order" (
+  order_id uuid,
+  location uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_line record;
@@ -1760,18 +2161,25 @@ begin
     || case when v_warnings is null then '{}'::jsonb else jsonb_build_object('warnings', v_warnings) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."confirm_draft_order"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."confirm_draft_order"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."confirm_draft_order"(uuid, uuid)
+  to authenticated, service_role;
 
 -- Puts an order that waits for payment, or a confirmed one, on hold: it can't
 -- be paid into, fulfilled or expire until the hold is released. Its stock
 -- stays reserved. reason is for the people who release it.
-create or replace function "better_supabase"."hold_order"(order_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."hold_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_from text;
@@ -1799,16 +2207,20 @@ begin
   return "better_supabase"."order_json"(v_order.id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."hold_order"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."hold_order"(uuid, text) to authenticated, service_role;
 
 -- Releases a hold: the order goes back to the status it was on hold from.
-create or replace function "better_supabase"."release_order_hold"(order_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."release_order_hold" (
+  order_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_target text;
@@ -1837,18 +2249,26 @@ begin
   return "better_supabase"."order_json"(v_order.id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."release_order_hold"(uuid) from public, anon;
-grant execute on function "better_supabase"."release_order_hold"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."release_order_hold"(uuid)
+  to authenticated, service_role;
 
 -- Puts an order into the variant group of another order (variant_of is the
 -- group's first order), or takes it out of its group when variant_of is null.
 -- Both orders belong to the same organization and use the same currency.
-create or replace function "better_supabase"."set_order_variant"(id uuid, variant_of uuid, label text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_order_variant" (
+  id         uuid,
+  variant_of uuid,
+  label      text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_root record;
@@ -1891,16 +2311,22 @@ begin
   return (select jsonb_build_object('id', x."id", 'number', x."number", 'variantOf', x."variant_of", 'variantLabel', x."variant_label", 'isSelected', x."is_selected", 'total', x."total"::text, 'currency', x."currency") from "better_supabase"."orders" x where x."id" = v_order."id");
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_order_variant"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_order_variant"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_order_variant"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- Makes an order the selected one of its variant group and unselects the others.
-create or replace function "better_supabase"."select_order_variant"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."select_order_variant" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
 begin
@@ -1932,17 +2358,23 @@ begin
       from "better_supabase"."orders" x where coalesce(x."variant_of", x."id") = coalesce(v_order."variant_of", v_order."id")));
 end;
 $$;
+
 revoke execute on function "better_supabase"."select_order_variant"(uuid) from public, anon;
-grant execute on function "better_supabase"."select_order_variant"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."select_order_variant"(uuid)
+  to authenticated, service_role;
 
 -- The orders of one variant group: the first order and its variants.
-create or replace function "better_supabase"."list_order_variants"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_order_variants" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
 begin
@@ -1957,8 +2389,12 @@ begin
     from "better_supabase"."orders" x where coalesce(x."variant_of", x."id") = coalesce(v_order."variant_of", v_order."id"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_order_variants"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_order_variants"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_order_variants"(uuid)
+  to authenticated, service_role;
 
 -- Records what a drop-ship purchase order received of a variant on the order
 -- it came from: the supplier shipped it to the customer, so the order's open
@@ -1967,12 +2403,16 @@ grant execute on function "better_supabase"."list_order_variants"(uuid) to authe
 -- every line is fulfilled, the order is. Only a paid or confirmed order takes
 -- a receipt. Inventory's receive_purchase_order calls it as the owner, so it
 -- runs with the caller's rights and no one else may call it.
-create or replace function "better_supabase"."receive_drop_ship"(purchase_order uuid, variant uuid, quantity numeric)
-returns uuid
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."receive_drop_ship" (
+  purchase_order uuid,
+  variant        uuid,
+  quantity       numeric
+)
+  returns uuid
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_line record;
@@ -2040,7 +2480,10 @@ begin
   return v_fulfillment;
 end;
 $$;
-revoke execute on function "better_supabase"."receive_drop_ship"(uuid, uuid, numeric) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."receive_drop_ship"(uuid, uuid, numeric)
+  from public, anon, authenticated;
 
 -- A draft purchase order for an order's lines, shipped by the supplier
 -- straight to the order's shipping address (drop ship): the supplier is a
@@ -2048,12 +2491,17 @@ revoke execute on function "better_supabase"."receive_drop_ship"(uuid, uuid, num
 -- one the order's lines were reserved at or the first active one, the unit
 -- cost the variant's average cost in the order's currency (0 without one;
 -- edit the draft before placing it). Needs inventory.purchase.
-create or replace function "better_supabase"."purchase_order_from_order"(order_id uuid, supplier_id text, supplier_type text default 'company', location uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purchase_order_from_order" (
+  order_id      uuid,
+  supplier_id   text,
+  supplier_type text default 'company',
+  location      uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_location uuid := purchase_order_from_order.location;
@@ -2090,20 +2538,32 @@ begin
   return v_purchase || jsonb_build_object('orderId', v_order.id, 'shipTo', v_order.ship_to);
 end;
 $$;
-revoke execute on function "better_supabase"."purchase_order_from_order"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."purchase_order_from_order"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."purchase_order_from_order"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."purchase_order_from_order"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Fulfills lines of a paid or confirmed order from one location. lines is
 -- [{lineId, quantity, detail?}]; null fulfills everything not yet
 -- fulfilled. detail names the bin, lot or serial numbers a confirmed
 -- order's line ships from, as for inventory's move_stock.
-create or replace function "better_supabase"."create_fulfillment"(order_id uuid, lines jsonb default null, location uuid default null,
-  carrier text default null, tracking_number text default null, tracking_url text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_fulfillment" (
+  order_id        uuid,
+  lines           jsonb default null,
+  location        uuid  default null,
+  carrier         text  default null,
+  tracking_number text  default null,
+  tracking_url    text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_item record;
@@ -2178,18 +2638,29 @@ begin
   return jsonb_build_object('id', v_id, 'orderId', v_order.id, 'status', 'pending');
 end;
 $$;
-revoke execute on function "better_supabase"."create_fulfillment"(uuid, jsonb, uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_fulfillment"(uuid, jsonb, uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_fulfillment"(uuid, jsonb, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_fulfillment"(uuid, jsonb, uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Marks a fulfillment shipped. A confirmed order's lines take their stock
 -- through their allocations here. Once every line has shipped, the order
 -- is fulfilled.
-create or replace function "better_supabase"."ship_fulfillment"(fulfillment uuid, carrier text default null, tracking_number text default null, tracking_url text default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ship_fulfillment" (
+  fulfillment     uuid,
+  carrier         text default null,
+  tracking_number text default null,
+  tracking_url    text default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fulfillment record;
   v_order record;
@@ -2247,17 +2718,25 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."ship_fulfillment"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."ship_fulfillment"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."ship_fulfillment"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."ship_fulfillment"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Marks a shipped fulfillment delivered, from staff or a carrier webhook.
 -- Once everything is delivered, the order is completed.
-create or replace function "better_supabase"."deliver_fulfillment"(fulfillment uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deliver_fulfillment" (
+  fulfillment uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fulfillment record;
   v_order record;
@@ -2296,16 +2775,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."deliver_fulfillment"(uuid) from public, anon;
-grant execute on function "better_supabase"."deliver_fulfillment"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."deliver_fulfillment"(uuid)
+  to authenticated, service_role;
 
 -- Cancels a fulfillment that hasn't shipped; its lines can be fulfilled again.
-create or replace function "better_supabase"."cancel_fulfillment"(fulfillment uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_fulfillment" (
+  fulfillment uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fulfillment record;
   v_order record;
@@ -2341,17 +2826,25 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_fulfillment"(uuid) from public, anon;
-grant execute on function "better_supabase"."cancel_fulfillment"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_fulfillment"(uuid)
+  to authenticated, service_role;
 
 -- Requests a return of fulfilled lines. lines is [{lineId, quantity}].
 -- The customer who placed the order and staff with orders.manage can.
-create or replace function "better_supabase"."request_return"(order_id uuid, lines jsonb, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_return" (
+  order_id uuid,
+  lines    jsonb,
+  reason   text  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_item record;
@@ -2403,17 +2896,25 @@ begin
   return jsonb_build_object('id', v_id, 'orderId', v_order.id, 'status', 'requested', 'quantity', v_units);
 end;
 $$;
+
 revoke execute on function "better_supabase"."request_return"(uuid, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."request_return"(uuid, jsonb, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."request_return"(uuid, jsonb, text)
+  to authenticated, service_role;
 
 -- Receives a requested return. With restock, tracked units go back on hand
 -- at location (or where the line was reserved). Refund it with create_refund.
-create or replace function "better_supabase"."receive_return"(return_id uuid, restock boolean default true, location uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."receive_return" (
+  return_id uuid,
+  restock   boolean default true,
+  location  uuid    default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_return record;
   v_order record;
@@ -2461,15 +2962,21 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."receive_return"(uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."receive_return"(uuid, boolean, uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."reject_return"(return_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."receive_return"(uuid, boolean, uuid) from public, anon;
+
+grant execute
+  on function "better_supabase"."receive_return"(uuid, boolean, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."reject_return" (
+  return_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_return record;
   v_order record;
@@ -2502,19 +3009,26 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."reject_return"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."reject_return"(uuid) to authenticated, service_role;
 
 -- Starts a refund against the order's captured payment: amount null
 -- refunds what is left. The TypeScript block sends it to the payment
 -- provider and finishes it with complete_refund.
 -- @bsb-human-only
-create or replace function "better_supabase"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_refund" (
+  order_id  uuid,
+  amount    bigint default null,
+  return_id uuid   default null,
+  reason    text   default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_pending bigint;
@@ -2583,20 +3097,30 @@ begin
     'paymentReference', v_payment.reference, 'amount', v_amount::text, 'currency', v_order.currency, 'status', 'pending');
 end;
 $$;
-revoke execute on function "better_supabase"."create_refund"(uuid, bigint, uuid, text) from public, anon;
-grant execute on function "better_supabase"."create_refund"(uuid, bigint, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_refund"(uuid, bigint, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_refund"(uuid, bigint, uuid, text)
+  to authenticated, service_role;
 
 -- Records the payment provider's answer to a refund, found by its id or,
 -- from a webhook, by the provider's refund id. pending only stores that
 -- id. A succeeded refund adds to the order's refunded total and records
 -- order.refunded; once everything paid is refunded, the order is
 -- refunded. Repeating it changes nothing.
-create or replace function "better_supabase"."complete_refund"(refund uuid, status text, provider_reference text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_refund" (
+  refund             uuid,
+  status             text,
+  provider_reference text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_refund record;
   v_order record;
@@ -2645,7 +3169,11 @@ begin
     from "better_supabase"."order_refunds" x join "better_supabase"."orders" y on y."id" = x."order_id" where x."id" = v_refund.id);
 end;
 $$;
-revoke execute on function "better_supabase"."complete_refund"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."complete_refund"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."complete_refund"(uuid, text, text) to service_role;
 
 -- The import target of the order entity (ADR 0141): item.data is { number,
@@ -2658,12 +3186,16 @@ grant execute on function "better_supabase"."complete_refund"(uuid, text, text) 
 -- text. Amounts are minor units as text. totals is { subtotal, discountTotal,
 -- shippingTotal, taxTotal, total } and is kept as given; a difference from
 -- the lines is a warning. An order that is already imported is kept.
-create or replace function "better_supabase"."import_order"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."import_order" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := (import_order.item ->> 'tenant')::uuid;
   v_data jsonb := import_order.item -> 'data';
@@ -2804,31 +3336,44 @@ begin
   return jsonb_build_object('subjectId', v_id::text, 'updatedAt', v_updated, 'warnings', v_warnings);
 end;
 $$;
-revoke execute on function "better_supabase"."import_order"(uuid, jsonb, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."import_order"(uuid, jsonb, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."import_order"(uuid, jsonb, text) to service_role;
 
 -- When an order last changed, for the conflict check of imports.
-create or replace function "better_supabase"."order_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select x."updated_at" from "better_supabase"."orders" x where x."id" = $1::uuid
 $$;
-revoke execute on function "better_supabase"."order_updated_at"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."order_updated_at"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."order_updated_at"(text) to service_role;
 
 -- The orders page in one call: a column per status with its count, its totals
 -- per currency and its latest orders. Amounts are text.
-create or replace function "better_supabase"."order_status_board"(tenant uuid, per_status integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_status_board" (
+  tenant     uuid,
+  per_status integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object('columns', coalesce(jsonb_agg(col order by rank, col ->> 'status'), '[]'::jsonb))
   from (
     select
@@ -2864,8 +3409,12 @@ as $$
     ) g
   ) cols
 $$;
+
 revoke execute on function "better_supabase"."order_status_board"(uuid, integer) from public, anon;
-grant execute on function "better_supabase"."order_status_board"(uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."order_status_board"(uuid, integer)
+  to authenticated, service_role;
 
 -- The organization's orders as a keyset page, newest first (ADR 1077). Row
 -- security decides what the caller sees. filters is { status, customerId,
@@ -2873,13 +3422,16 @@ grant execute on function "better_supabase"."order_status_board"(uuid, integer) 
 -- (placed at), search (number, email, external id), sort (placedAt, number,
 -- total), direction, facet, count, limit, after, paged, total,
 -- totalCap }. Amounts are text.
-create or replace function "better_supabase"."page_orders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_orders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_orders.filters, '{}'::jsonb);
@@ -3217,81 +3769,133 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_orders"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_orders"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_orders"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Kitchen stations (grill, bar, cold) a line is prepared at, and the
 -- products routed to each. Lines of an unrouted product go to the default.
 create table "better_supabase"."order_kitchen_stations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_order_kitchen_stations_key_check check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "name" text not null constraint bsb_order_kitchen_stations_name_check check (length("name") >= 1 and length("name") <= 200),
-  "position" integer not null default 0,
-  "is_default" boolean not null default false,
-  "active" boolean not null default true,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "tenant_id"  uuid        not null,
+  "key"        text        not null constraint bsb_order_kitchen_stations_key_check
+    check ("key" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "name"       text        not null constraint bsb_order_kitchen_stations_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "position"   integer     not null default 0,
+  "is_default" boolean     not null default false,
+  "active"     boolean     not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "key")
 );
-create unique index "order_kitchen_stations_default_idx" on "better_supabase"."order_kitchen_stations" ("tenant_id") where "is_default";
-alter table "better_supabase"."order_kitchen_stations" enable row level security;
+
+create unique index "order_kitchen_stations_default_idx"
+  on "better_supabase"."order_kitchen_stations" ("tenant_id")
+  where "is_default";
+
+alter table "better_supabase"."order_kitchen_stations"
+  enable row level security;
+
 revoke all on "better_supabase"."order_kitchen_stations" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_kitchen_stations" to authenticated;
+
 grant all on "better_supabase"."order_kitchen_stations" to service_role;
+
 create policy bsb_order_kitchen_stations_read on "better_supabase"."order_kitchen_stations"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id"
+    = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
 
 create table "better_supabase"."order_kitchen_routes" (
   "product_id" uuid primary key references "better_supabase"."products" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "station_id" uuid not null references "better_supabase"."order_kitchen_stations" ("id") on delete cascade
+  "tenant_id"  uuid not null,
+  "station_id" uuid not null references "better_supabase"."order_kitchen_stations" ("id")
+    on delete cascade
 );
-create index "order_kitchen_routes_station_idx" on "better_supabase"."order_kitchen_routes" ("station_id");
-alter table "better_supabase"."order_kitchen_routes" enable row level security;
+
+create index "order_kitchen_routes_station_idx"
+  on "better_supabase"."order_kitchen_routes" ("station_id");
+
+alter table "better_supabase"."order_kitchen_routes"
+  enable row level security;
+
 revoke all on "better_supabase"."order_kitchen_routes" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_kitchen_routes" to authenticated;
+
 grant all on "better_supabase"."order_kitchen_routes" to service_role;
+
 create policy bsb_order_kitchen_routes_read on "better_supabase"."order_kitchen_routes"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id"
+    = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
 
 -- Where each line of an order sent to the kitchen is: queued, preparing,
 -- ready or served, with when it reached each state.
 create table "better_supabase"."order_line_preparations" (
-  "order_line_id" uuid primary key references "better_supabase"."order_lines" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
-  "station_id" uuid references "better_supabase"."order_kitchen_stations" ("id") on delete set null,
-  "state" text not null default 'queued' constraint bsb_order_line_preparations_state_check check ("state" in ('queued', 'preparing', 'ready', 'served')),
-  "note" text constraint bsb_order_line_preparations_note_check check (length("note") <= 500),
-  "queued_at" timestamptz not null default now(),
-  "started_at" timestamptz,
-  "ready_at" timestamptz,
-  "served_at" timestamptz,
-  "updated_at" timestamptz not null default now(),
-  "updated_by" uuid
+  "order_line_id" uuid        primary key references "better_supabase"."order_lines" ("id")
+    on delete cascade,
+  "tenant_id"     uuid        not null,
+  "order_id"      uuid        not null references "better_supabase"."orders" ("id")
+    on delete cascade,
+  "station_id"    uuid        references "better_supabase"."order_kitchen_stations" ("id") on delete
+    set null,
+  "state"         text        not null default 'queued'
+    constraint bsb_order_line_preparations_state_check
+    check ("state" in ('queued', 'preparing', 'ready', 'served')),
+  "note"          text        constraint bsb_order_line_preparations_note_check
+    check (length("note") <= 500),
+  "queued_at"     timestamptz not null default now(),
+  "started_at"    timestamptz,
+  "ready_at"      timestamptz,
+  "served_at"     timestamptz,
+  "updated_at"    timestamptz not null default now(),
+  "updated_by"    uuid
 );
-create index order_line_preparations_order_idx on "better_supabase"."order_line_preparations" ("order_id");
-create index order_line_preparations_station_idx on "better_supabase"."order_line_preparations" ("station_id");
-create index order_line_preparations_open_idx on "better_supabase"."order_line_preparations" ("tenant_id", "queued_at") where "state" <> 'served';
-alter table "better_supabase"."order_line_preparations" enable row level security;
+
+create index order_line_preparations_order_idx
+  on "better_supabase"."order_line_preparations" ("order_id");
+
+create index order_line_preparations_station_idx
+  on "better_supabase"."order_line_preparations" ("station_id");
+
+create index order_line_preparations_open_idx
+  on "better_supabase"."order_line_preparations" ("tenant_id", "queued_at")
+  where "state" <> 'served';
+
+alter table "better_supabase"."order_line_preparations"
+  enable row level security;
+
 revoke all on "better_supabase"."order_line_preparations" from public, anon, authenticated;
+
 grant select on "better_supabase"."order_line_preparations" to authenticated;
+
 grant all on "better_supabase"."order_line_preparations" to service_role;
+
 create policy bsb_order_line_preparations_read on "better_supabase"."order_line_preparations"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or "tenant_id"
+    = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
 
 -- Pings kitchen:{tenant} with the line, its order, station and state, so a
 -- kitchen display and an order board refetch what moved.
 create or replace function "better_supabase"."order_line_preparations_changed"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if tg_op = 'UPDATE' and old."state" = new."state" and old."station_id" is not distinct from new."station_id" then
     return null;
@@ -3302,11 +3906,19 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."order_line_preparations_changed"() from public, anon, authenticated;
-create trigger "bsb_order_line_preparations_broadcast" after insert or update on "better_supabase"."order_line_preparations"
-  for each row execute function "better_supabase"."order_line_preparations_changed"();
+
+revoke execute
+  on function "better_supabase"."order_line_preparations_changed"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_line_preparations_broadcast"
+  after insert or update on "better_supabase"."order_line_preparations"
+  for each row
+  execute function "better_supabase"."order_line_preparations_changed"();
+
 create policy bsb_kitchen_receive on realtime.messages
-  for select to authenticated
+  for select
+  to authenticated
   using (realtime.messages.extension = 'broadcast'
         and (select realtime.topic()) like 'kitchen:%'
         and substr((select realtime.topic()), 9) in (
@@ -3317,12 +3929,16 @@ create policy bsb_kitchen_receive on realtime.messages
 
 -- Creates or changes a station. attrs: key, name, position, default, active
 -- and productIds, which replaces the products routed to it.
-create or replace function "better_supabase"."upsert_kitchen_station"(tenant uuid, station uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_kitchen_station" (
+  tenant  uuid,
+  station uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -3379,15 +3995,23 @@ begin
   return (select jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'key', s."key", 'name', s."name", 'position', s."position", 'isDefault', s."is_default", 'active', s."active", 'productIds', coalesce((select jsonb_agg(r."product_id" order by r."product_id") from "better_supabase"."order_kitchen_routes" r where r."station_id" = s."id"), '[]'::jsonb), 'createdAt', s."created_at", 'updatedAt', s."updated_at") from "better_supabase"."order_kitchen_stations" s where s."id" = v_id);
 end;
 $$;
-revoke execute on function "better_supabase"."upsert_kitchen_station"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_kitchen_station"(uuid, uuid, jsonb) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_kitchen_station"(station uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."upsert_kitchen_station"(uuid, uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."upsert_kitchen_station"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."delete_kitchen_station" (
+  station uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -3405,33 +4029,44 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_kitchen_station"(uuid) from public, anon;
-grant execute on function "better_supabase"."delete_kitchen_station"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_kitchen_station"(uuid)
+  to authenticated, service_role;
 
 -- A tenant's stations in display order, with their routed products.
-create or replace function "better_supabase"."kitchen_stations"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."kitchen_stations" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'key', s."key", 'name', s."name", 'position', s."position", 'isDefault', s."is_default", 'active', s."active", 'productIds', coalesce((select jsonb_agg(r."product_id" order by r."product_id") from "better_supabase"."order_kitchen_routes" r where r."station_id" = s."id"), '[]'::jsonb), 'createdAt', s."created_at", 'updatedAt', s."updated_at") order by s."position", s."name"), '[]'::jsonb)
   from "better_supabase"."order_kitchen_stations" s
   where s."tenant_id" = kitchen_stations.tenant
 $$;
+
 revoke execute on function "better_supabase"."kitchen_stations"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."kitchen_stations"(uuid) to authenticated, service_role;
 
 -- Sends an order's lines to the kitchen: each line not sent yet is queued at
 -- its product's active station, or the default one. notes maps a line id to
 -- a note for the cook. Sending again queues only lines added since.
-create or replace function "better_supabase"."send_order_to_kitchen"(order_id uuid, notes jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_order_to_kitchen" (
+  order_id uuid,
+  notes    jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_count integer;
@@ -3467,18 +4102,25 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."send_order_to_kitchen"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."send_order_to_kitchen"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."send_order_to_kitchen"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Moves one line to state. Moving back (a recalled dish) clears the later
 -- times. Every line ready emits order.prepared, every line served
 -- order.served, once per order.
-create or replace function "better_supabase"."set_line_preparation"(line uuid, state text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_line_preparation" (
+  line  uuid,
+  state text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_order_id uuid;
@@ -3522,17 +4164,25 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."set_line_preparation"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."set_line_preparation"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_line_preparation"(uuid, text)
+  to authenticated, service_role;
 
 -- Moves every line of an order (at one station, or all) that is behind
 -- state up to it: a cook bumps a ticket, a runner marks it served.
-create or replace function "better_supabase"."bump_kitchen_ticket"(order_id uuid, station uuid, state text)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."bump_kitchen_ticket" (
+  order_id uuid,
+  station  uuid,
+  state    text
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_order record;
   v_least integer;
@@ -3575,18 +4225,29 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."bump_kitchen_ticket"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."bump_kitchen_ticket"(uuid, uuid, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."bump_kitchen_ticket"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."bump_kitchen_ticket"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- A kitchen display's tickets: per order, its lines at station (every
 -- station when null) in states, oldest ticket first.
-create or replace function "better_supabase"."kitchen_queue"(tenant uuid, station uuid, states text[], page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."kitchen_queue" (
+  tenant    uuid,
+  station   uuid,
+  states    text[],
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(ticket order by ticket ->> 'sentAt', ticket ->> 'orderId'), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -3606,18 +4267,28 @@ as $$
     limit least(greatest(coalesce(kitchen_queue.page_size, 100), 1), 500)
   ) tickets
 $$;
-revoke execute on function "better_supabase"."kitchen_queue"(uuid, uuid, text[], integer) from public, anon;
-grant execute on function "better_supabase"."kitchen_queue"(uuid, uuid, text[], integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."kitchen_queue"(uuid, uuid, text[], integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."kitchen_queue"(uuid, uuid, text[], integer)
+  to authenticated, service_role;
 
 -- An order-state board: each order sent to the kitchen since since, in the
 -- state of its least advanced line, with how many lines are in each state.
-create or replace function "better_supabase"."order_board"(tenant uuid, since timestamptz, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."order_board" (
+  tenant    uuid,
+  since     timestamptz,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(card order by card ->> 'sentAt', card ->> 'orderId'), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -3645,17 +4316,23 @@ as $$
     limit least(greatest(coalesce(order_board.page_size, 200), 1), 1000)
   ) cards
 $$;
-revoke execute on function "better_supabase"."order_board"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."order_board"(uuid, timestamptz, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."order_board"(uuid, timestamptz, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."order_board"(uuid, timestamptz, integer)
+  to authenticated, service_role;
 
 -- The order status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_order_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3683,17 +4360,22 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_order_status"() from public, anon, authenticated;
-create trigger "bsb_order_status_guard" after update on "better_supabase"."orders"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_order_status"();
+
+create trigger "bsb_order_status_guard"
+  after update on "better_supabase"."orders"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_order_status"();
+
 -- Records each order status change. An import records none.
 create or replace function "better_supabase"."record_order_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -3707,19 +4389,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_order_status"() from public, anon, authenticated;
-create trigger "bsb_order_status_record" after update on "better_supabase"."orders"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_order_status"();
+
+revoke execute
+  on function "better_supabase"."record_order_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_status_record"
+  after update on "better_supabase"."orders"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_order_status"();
 
 -- The fulfillment status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_fulfillment_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3741,17 +4429,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_fulfillment_status"() from public, anon, authenticated;
-create trigger "bsb_fulfillment_status_guard" after update on "better_supabase"."order_fulfillments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_fulfillment_status"();
+
+revoke execute
+  on function "better_supabase"."guard_fulfillment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_fulfillment_status_guard"
+  after update on "better_supabase"."order_fulfillments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_fulfillment_status"();
+
 -- Records each fulfillment status change. An import records none.
 create or replace function "better_supabase"."record_fulfillment_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -3765,19 +4460,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_fulfillment_status"() from public, anon, authenticated;
-create trigger "bsb_fulfillment_status_record" after update on "better_supabase"."order_fulfillments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_fulfillment_status"();
+
+revoke execute
+  on function "better_supabase"."record_fulfillment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_fulfillment_status_record"
+  after update on "better_supabase"."order_fulfillments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_fulfillment_status"();
 
 -- The order_payment status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_order_payment_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3799,17 +4500,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_order_payment_status"() from public, anon, authenticated;
-create trigger "bsb_order_payment_status_guard" after update on "better_supabase"."order_payments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_order_payment_status"();
+
+revoke execute
+  on function "better_supabase"."guard_order_payment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_payment_status_guard"
+  after update on "better_supabase"."order_payments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_order_payment_status"();
+
 -- Records each order_payment status change. An import records none.
 create or replace function "better_supabase"."record_order_payment_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -3823,19 +4531,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_order_payment_status"() from public, anon, authenticated;
-create trigger "bsb_order_payment_status_record" after update on "better_supabase"."order_payments"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_order_payment_status"();
+
+revoke execute
+  on function "better_supabase"."record_order_payment_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_payment_status_record"
+  after update on "better_supabase"."order_payments"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_order_payment_status"();
 
 -- The order_refund status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_order_refund_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3857,17 +4571,24 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_order_refund_status"() from public, anon, authenticated;
-create trigger "bsb_order_refund_status_guard" after update on "better_supabase"."order_refunds"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_order_refund_status"();
+
+revoke execute
+  on function "better_supabase"."guard_order_refund_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_refund_status_guard"
+  after update on "better_supabase"."order_refunds"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_order_refund_status"();
+
 -- Records each order_refund status change. An import records none.
 create or replace function "better_supabase"."record_order_refund_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -3881,19 +4602,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_order_refund_status"() from public, anon, authenticated;
-create trigger "bsb_order_refund_status_record" after update on "better_supabase"."order_refunds"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_order_refund_status"();
+
+revoke execute
+  on function "better_supabase"."record_order_refund_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_order_refund_status_record"
+  after update on "better_supabase"."order_refunds"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_order_refund_status"();
 
 -- The return status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_return_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3927,20 +4654,30 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."guard_return_status"() from public, anon, authenticated;
-create trigger "bsb_return_status_guard" after update on "better_supabase"."order_returns"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_return_status"();
-create trigger "bsb_return_status_insert_guard" after insert on "better_supabase"."order_returns"
-for each row when (new."status"::text in ('rejected'))
-execute function "better_supabase"."guard_return_status"();
+
+revoke execute
+  on function "better_supabase"."guard_return_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_return_status_guard"
+  after update on "better_supabase"."order_returns"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_return_status"();
+
+create trigger "bsb_return_status_insert_guard"
+  after insert on "better_supabase"."order_returns"
+  for each row
+  when (new."status"::text in ('rejected'))
+  execute function "better_supabase"."guard_return_status"();
+
 -- Records each return status change. An import records none.
 create or replace function "better_supabase"."record_return_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -3954,19 +4691,25 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."record_return_status"() from public, anon, authenticated;
-create trigger "bsb_return_status_record" after update on "better_supabase"."order_returns"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_return_status"();
+
+revoke execute
+  on function "better_supabase"."record_return_status"()
+  from public, anon, authenticated;
+
+create trigger "bsb_return_status_record"
+  after update on "better_supabase"."order_returns"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_return_status"();
 
 -- The cart status moves only along its declared transitions (ADR 1434),
 -- whichever function or statement changes it.
 create or replace function "better_supabase"."guard_cart_status"()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_from text;
   v_to text;
@@ -3988,17 +4731,22 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."guard_cart_status"() from public, anon, authenticated;
-create trigger "bsb_cart_status_guard" after update on "better_supabase"."carts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."guard_cart_status"();
+
+create trigger "bsb_cart_status_guard"
+  after update on "better_supabase"."carts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."guard_cart_status"();
+
 -- Records each cart status change. An import records none.
 create or replace function "better_supabase"."record_cart_status"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_from text := old."status"::text;
   v_to text := new."status"::text;
@@ -4012,660 +4760,1153 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."record_cart_status"() from public, anon, authenticated;
-create trigger "bsb_cart_status_record" after update on "better_supabase"."carts"
-for each row when (old."status" is distinct from new."status")
-execute function "better_supabase"."record_cart_status"();
+
+create trigger "bsb_cart_status_record"
+  after update on "better_supabase"."carts"
+  for each row
+  when (old."status" is distinct from new."status")
+  execute function "better_supabase"."record_cart_status"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."carts" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."carts"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
+    or
+      ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('orders.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."carts" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."carts"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."carts" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."carts"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."carts" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."carts"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."cart_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."cart_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."carts" x where x."id" = "cart_id" and x."user_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."carts" x
+      where x."id" = "cart_id" and x."user_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."cart_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."cart_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."cart_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."cart_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."cart_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."cart_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_shipping_rates" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_shipping_rates"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_shipping_rates" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_shipping_rates"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_shipping_rates" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_shipping_rates"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_shipping_rates" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_shipping_rates"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."orders" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."orders"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("customer_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
+    or
+      ("customer_id" = (select auth.uid()) or "tenant_id" = any(array(select
+      better_supabase.tenant_ids_with('orders.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."orders" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."orders"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."orders" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."orders"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."orders" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."orders"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."orders" o
+      where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_payments" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_payments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."orders" o
+      where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_payments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_payments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_payments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_payments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_payments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_payments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_fulfillments" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_fulfillments"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."orders" o
+      where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_fulfillments" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_fulfillments"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_fulfillments" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_fulfillments"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_fulfillments" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_fulfillments"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_fulfillment_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_fulfillment_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_fulfillment_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_fulfillment_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_fulfillment_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_fulfillment_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_fulfillment_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_fulfillment_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_returns" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_returns"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."orders" o
+      where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_returns" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_returns"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_returns" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_returns"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_returns" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_returns"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_return_lines" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_return_lines"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_return_lines" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_return_lines"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_return_lines" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_return_lines"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_return_lines" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_return_lines"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."order_refunds" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_refunds"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists
+      (select 1 from "better_supabase"."orders" o
+      where o."id" = "order_id" and o."customer_id" = (select auth.uid())))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."order_refunds" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_refunds"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."order_refunds" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_refunds"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "carts_tenant_idx" on "better_supabase"."carts" ("tenant_id");
-create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
-create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
-create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
-create index "order_fulfillments_tenant_idx" on "better_supabase"."order_fulfillments" ("tenant_id");
-create index "order_fulfillment_lines_tenant_idx" on "better_supabase"."order_fulfillment_lines" ("tenant_id");
-create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("tenant_id");
-create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
-create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
-create index "order_kitchen_routes_tenant_idx" on "better_supabase"."order_kitchen_routes" ("tenant_id");
-create index "order_line_preparations_tenant_idx" on "better_supabase"."order_line_preparations" ("tenant_id");
 
-create trigger bsb_updated_at before update on "better_supabase"."carts"
+create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
+
+create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
+
+create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
+
+create index "order_fulfillments_tenant_idx" on "better_supabase"."order_fulfillments" ("tenant_id");
+
+create index "order_fulfillment_lines_tenant_idx"
+  on "better_supabase"."order_fulfillment_lines" ("tenant_id");
+
+create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("tenant_id");
+
+create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
+
+create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
+
+create index "order_kitchen_routes_tenant_idx"
+  on "better_supabase"."order_kitchen_routes" ("tenant_id");
+
+create index "order_line_preparations_tenant_idx"
+  on "better_supabase"."order_line_preparations" ("tenant_id");
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."carts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."cart_lines"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."cart_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."order_shipping_rates"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."order_shipping_rates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."orders"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."orders"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."order_payments"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."order_payments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."order_kitchen_stations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."order_kitchen_stations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."order_line_preparations"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."order_line_preparations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_order_index"
   after insert or delete on "better_supabase"."orders"
-  for each row execute function "better_supabase"."search_index_row"('order', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('order', 'id');
+
 create trigger "bsb_search_order_index_u"
   after update of "id", "tenant_id", "number" on "better_supabase"."orders"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."number" is distinct from new."number")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."number" is distinct from new."number")
   execute function "better_supabase"."search_index_row"('order', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"order","event_prefix":"order"}');
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.carts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"cart","event_prefix":"cart"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.orders deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"order","event_prefix":"order"}');
+
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.carts deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"cart","event_prefix":"cart"}');
 
 -- blocks.orders.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."upsert_shipping_rate"(tenant uuid, rate uuid, data jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_shipping_rate"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_shipping_rate"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_shipping_rate"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_shipping_rate" (
+  tenant uuid,
+  rate   uuid,
+  data   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_shipping_rate"($1, $2, $3) $$;
 
-create or replace function "api"."delete_shipping_rate"(rate uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_shipping_rate"($1) $$;
+revoke execute on function "api"."upsert_shipping_rate"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_shipping_rate"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_shipping_rate" (
+  rate uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_shipping_rate"($1) $$;
+
 revoke execute on function "api"."delete_shipping_rate"(uuid) from public, anon;
+
 grant execute on function "api"."delete_shipping_rate"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_cart"(tenant uuid, currency text, price_list uuid default null, email text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_cart"($1, $2, $3, $4) $$;
+create or replace function "api"."create_cart" (
+  tenant     uuid,
+  currency   text,
+  price_list uuid default null,
+  email      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_cart"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."create_cart"(uuid, text, uuid, text) from public, anon;
+
 grant execute on function "api"."create_cart"(uuid, text, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."add_to_cart"(cart uuid, variant uuid, quantity integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."add_to_cart"($1, $2, $3) $$;
+create or replace function "api"."add_to_cart" (
+  cart     uuid,
+  variant  uuid,
+  quantity integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."add_to_cart"($1, $2, $3) $$;
+
 revoke execute on function "api"."add_to_cart"(uuid, uuid, integer) from public, anon;
+
 grant execute on function "api"."add_to_cart"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."set_cart_line"(cart uuid, variant uuid, quantity integer)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_cart_line"($1, $2, $3) $$;
+create or replace function "api"."set_cart_line" (
+  cart     uuid,
+  variant  uuid,
+  quantity integer
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_cart_line"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_cart_line"(uuid, uuid, integer) from public, anon;
+
 grant execute on function "api"."set_cart_line"(uuid, uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."set_cart_details"(cart uuid, email text default null, shipping_address jsonb default null, billing_address jsonb default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_cart_details"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_cart_details"(uuid, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."set_cart_details"(uuid, text, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."set_cart_details" (
+  cart             uuid,
+  email            text  default null,
+  shipping_address jsonb default null,
+  billing_address  jsonb default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_cart_details"($1, $2, $3, $4) $$;
 
-create or replace function "api"."set_cart_shipping_rate"(cart uuid, rate uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_cart_shipping_rate"($1, $2) $$;
+revoke execute on function "api"."set_cart_details"(uuid, text, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."set_cart_details"(uuid, text, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."set_cart_shipping_rate" (
+  cart uuid,
+  rate uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_cart_shipping_rate"($1, $2) $$;
+
 revoke execute on function "api"."set_cart_shipping_rate"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."set_cart_shipping_rate"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."shipping_options"(cart uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."shipping_options"($1) $$;
+create or replace function "api"."shipping_options" (
+  cart uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."shipping_options"($1) $$;
+
 revoke execute on function "api"."shipping_options"(uuid) from public, anon;
+
 grant execute on function "api"."shipping_options"(uuid) to authenticated, service_role;
 
-create or replace function "api"."price_cart"(cart uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."price_cart"($1) $$;
+create or replace function "api"."price_cart" (
+  cart uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."price_cart"($1) $$;
+
 revoke execute on function "api"."price_cart"(uuid) from public, anon;
+
 grant execute on function "api"."price_cart"(uuid) to authenticated, service_role;
 
-create or replace function "api"."merge_carts"(from_user uuid, to_user uuid)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."merge_carts"($1, $2) $$;
+create or replace function "api"."merge_carts" (
+  from_user uuid,
+  to_user   uuid
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."merge_carts"($1, $2) $$;
+
 revoke execute on function "api"."merge_carts"(uuid, uuid) from public, anon, authenticated;
+
 grant execute on function "api"."merge_carts"(uuid, uuid) to service_role;
 
-create or replace function "api"."place_order"(cart uuid, tax jsonb default null, expected_total bigint default null, location uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."place_order"($1, $2, $3, $4) $$;
-revoke execute on function "api"."place_order"(uuid, jsonb, bigint, uuid) from public, anon, authenticated;
+create or replace function "api"."place_order" (
+  cart           uuid,
+  tax            jsonb  default null,
+  expected_total bigint default null,
+  location       uuid   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."place_order"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."place_order"(uuid, jsonb, bigint, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "api"."place_order"(uuid, jsonb, bigint, uuid) to service_role;
 
-create or replace function "api"."record_payment"(order_id uuid, provider text, reference text, status text, currency text, amount bigint, captured bigint default 0, refunded bigint default 0)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."record_payment"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint) from public, anon, authenticated;
-grant execute on function "api"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint) to service_role;
+create or replace function "api"."record_payment" (
+  order_id  uuid,
+  provider  text,
+  reference text,
+  status    text,
+  currency  text,
+  amount    bigint,
+  captured  bigint default 0,
+  refunded  bigint default 0
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."record_payment"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
-create or replace function "api"."set_order_tax_transaction"(order_id uuid, tax_transaction jsonb)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_order_tax_transaction"($1, $2) $$;
-revoke execute on function "api"."set_order_tax_transaction"(uuid, jsonb) from public, anon, authenticated;
+revoke execute
+  on function "api"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint)
+  from public, anon, authenticated;
+
+grant execute
+  on function "api"."record_payment"(uuid, text, text, text, text, bigint, bigint, bigint)
+  to service_role;
+
+create or replace function "api"."set_order_tax_transaction" (
+  order_id        uuid,
+  tax_transaction jsonb
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_order_tax_transaction"($1, $2) $$;
+
+revoke execute
+  on function "api"."set_order_tax_transaction"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "api"."set_order_tax_transaction"(uuid, jsonb) to service_role;
 
-create or replace function "api"."cancel_order"(order_id uuid, reason text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_order"($1, $2) $$;
+create or replace function "api"."cancel_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_order"($1, $2) $$;
+
 revoke execute on function "api"."cancel_order"(uuid, text) from public, anon;
+
 grant execute on function "api"."cancel_order"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."expire_orders"(max_rows integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."expire_orders"($1) $$;
+create or replace function "api"."expire_orders" (
+  max_rows integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."expire_orders"($1) $$;
+
 revoke execute on function "api"."expire_orders"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."expire_orders"(integer) to service_role;
 
-create or replace function "api"."get_order"(order_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_order"($1) $$;
+create or replace function "api"."get_order" (
+  order_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_order"($1) $$;
+
 revoke execute on function "api"."get_order"(uuid) from public, anon;
+
 grant execute on function "api"."get_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."order_from_lines"(tenant uuid, lines jsonb, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."order_from_lines"($1, $2, $3) $$;
-revoke execute on function "api"."order_from_lines"(uuid, jsonb, jsonb) from public, anon;
-grant execute on function "api"."order_from_lines"(uuid, jsonb, jsonb) to authenticated, service_role;
+create or replace function "api"."order_from_lines" (
+  tenant uuid,
+  lines  jsonb,
+  attrs  jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."order_from_lines"($1, $2, $3) $$;
 
-create or replace function "api"."order_from_quote"(quote uuid, attrs jsonb default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."order_from_quote"($1, $2) $$;
+revoke execute on function "api"."order_from_lines"(uuid, jsonb, jsonb) from public, anon;
+
+grant execute
+  on function "api"."order_from_lines"(uuid, jsonb, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."order_from_quote" (
+  quote uuid,
+  attrs jsonb default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."order_from_quote"($1, $2) $$;
+
 revoke execute on function "api"."order_from_quote"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."order_from_quote"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."confirm_draft_order"(order_id uuid, location uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."confirm_draft_order"($1, $2) $$;
+create or replace function "api"."confirm_draft_order" (
+  order_id uuid,
+  location uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."confirm_draft_order"($1, $2) $$;
+
 revoke execute on function "api"."confirm_draft_order"(uuid, uuid) from public, anon;
+
 grant execute on function "api"."confirm_draft_order"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."hold_order"(order_id uuid, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."hold_order"($1, $2) $$;
+create or replace function "api"."hold_order" (
+  order_id uuid,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."hold_order"($1, $2) $$;
+
 revoke execute on function "api"."hold_order"(uuid, text) from public, anon;
+
 grant execute on function "api"."hold_order"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."release_order_hold"(order_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."release_order_hold"($1) $$;
+create or replace function "api"."release_order_hold" (
+  order_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."release_order_hold"($1) $$;
+
 revoke execute on function "api"."release_order_hold"(uuid) from public, anon;
+
 grant execute on function "api"."release_order_hold"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_order_variant"(id uuid, variant_of uuid, label text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_order_variant"($1, $2, $3) $$;
+create or replace function "api"."set_order_variant" (
+  id         uuid,
+  variant_of uuid,
+  label      text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_order_variant"($1, $2, $3) $$;
+
 revoke execute on function "api"."set_order_variant"(uuid, uuid, text) from public, anon;
+
 grant execute on function "api"."set_order_variant"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."select_order_variant"(id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."select_order_variant"($1) $$;
+create or replace function "api"."select_order_variant" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."select_order_variant"($1) $$;
+
 revoke execute on function "api"."select_order_variant"(uuid) from public, anon;
+
 grant execute on function "api"."select_order_variant"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_order_variants"(id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_order_variants"($1) $$;
+create or replace function "api"."list_order_variants" (
+  id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_order_variants"($1) $$;
+
 revoke execute on function "api"."list_order_variants"(uuid) from public, anon;
+
 grant execute on function "api"."list_order_variants"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purchase_order_from_order"(order_id uuid, supplier_id text, supplier_type text default 'company', location uuid default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purchase_order_from_order"($1, $2, $3, $4) $$;
-revoke execute on function "api"."purchase_order_from_order"(uuid, text, text, uuid) from public, anon;
-grant execute on function "api"."purchase_order_from_order"(uuid, text, text, uuid) to authenticated, service_role;
+create or replace function "api"."purchase_order_from_order" (
+  order_id      uuid,
+  supplier_id   text,
+  supplier_type text default 'company',
+  location      uuid default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purchase_order_from_order"($1, $2, $3, $4) $$;
 
-create or replace function "api"."create_fulfillment"(order_id uuid, lines jsonb default null, location uuid default null, carrier text default null, tracking_number text default null, tracking_url text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_fulfillment"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."create_fulfillment"(uuid, jsonb, uuid, text, text, text) from public, anon;
-grant execute on function "api"."create_fulfillment"(uuid, jsonb, uuid, text, text, text) to authenticated, service_role;
+revoke execute
+  on function "api"."purchase_order_from_order"(uuid, text, text, uuid)
+  from public, anon;
 
-create or replace function "api"."ship_fulfillment"(fulfillment uuid, carrier text default null, tracking_number text default null, tracking_url text default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."ship_fulfillment"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."purchase_order_from_order"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."create_fulfillment" (
+  order_id        uuid,
+  lines           jsonb default null,
+  location        uuid  default null,
+  carrier         text  default null,
+  tracking_number text  default null,
+  tracking_url    text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_fulfillment"($1, $2, $3, $4, $5, $6) $$;
+
+revoke execute
+  on function "api"."create_fulfillment"(uuid, jsonb, uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "api"."create_fulfillment"(uuid, jsonb, uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."ship_fulfillment" (
+  fulfillment     uuid,
+  carrier         text default null,
+  tracking_number text default null,
+  tracking_url    text default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."ship_fulfillment"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."ship_fulfillment"(uuid, text, text, text) from public, anon;
-grant execute on function "api"."ship_fulfillment"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."deliver_fulfillment"(fulfillment uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."deliver_fulfillment"($1) $$;
+grant execute
+  on function "api"."ship_fulfillment"(uuid, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "api"."deliver_fulfillment" (
+  fulfillment uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."deliver_fulfillment"($1) $$;
+
 revoke execute on function "api"."deliver_fulfillment"(uuid) from public, anon;
+
 grant execute on function "api"."deliver_fulfillment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."cancel_fulfillment"(fulfillment uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_fulfillment"($1) $$;
+create or replace function "api"."cancel_fulfillment" (
+  fulfillment uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_fulfillment"($1) $$;
+
 revoke execute on function "api"."cancel_fulfillment"(uuid) from public, anon;
+
 grant execute on function "api"."cancel_fulfillment"(uuid) to authenticated, service_role;
 
-create or replace function "api"."request_return"(order_id uuid, lines jsonb, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."request_return"($1, $2, $3) $$;
+create or replace function "api"."request_return" (
+  order_id uuid,
+  lines    jsonb,
+  reason   text  default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."request_return"($1, $2, $3) $$;
+
 revoke execute on function "api"."request_return"(uuid, jsonb, text) from public, anon;
+
 grant execute on function "api"."request_return"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."receive_return"(return_id uuid, restock boolean default true, location uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."receive_return"($1, $2, $3) $$;
+create or replace function "api"."receive_return" (
+  return_id uuid,
+  restock   boolean default true,
+  location  uuid    default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."receive_return"($1, $2, $3) $$;
+
 revoke execute on function "api"."receive_return"(uuid, boolean, uuid) from public, anon;
+
 grant execute on function "api"."receive_return"(uuid, boolean, uuid) to authenticated, service_role;
 
-create or replace function "api"."reject_return"(return_id uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reject_return"($1) $$;
+create or replace function "api"."reject_return" (
+  return_id uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reject_return"($1) $$;
+
 revoke execute on function "api"."reject_return"(uuid) from public, anon;
+
 grant execute on function "api"."reject_return"(uuid) to authenticated, service_role;
 
-create or replace function "api"."create_refund"(order_id uuid, amount bigint default null, return_id uuid default null, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_refund"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_refund"(uuid, bigint, uuid, text) from public, anon;
-grant execute on function "api"."create_refund"(uuid, bigint, uuid, text) to authenticated, service_role;
+create or replace function "api"."create_refund" (
+  order_id  uuid,
+  amount    bigint default null,
+  return_id uuid   default null,
+  reason    text   default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_refund"($1, $2, $3, $4) $$;
 
-create or replace function "api"."complete_refund"(refund uuid, status text, provider_reference text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_refund"($1, $2, $3) $$;
-revoke execute on function "api"."complete_refund"(uuid, text, text) from public, anon, authenticated;
+revoke execute on function "api"."create_refund"(uuid, bigint, uuid, text) from public, anon;
+
+grant execute
+  on function "api"."create_refund"(uuid, bigint, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."complete_refund" (
+  refund             uuid,
+  status             text,
+  provider_reference text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_refund"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."complete_refund"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "api"."complete_refund"(uuid, text, text) to service_role;
 
-create or replace function "api"."import_order"(run uuid, item jsonb, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."import_order"($1, $2, $3) $$;
+create or replace function "api"."import_order" (
+  run        uuid,
+  item       jsonb,
+  subject_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."import_order"($1, $2, $3) $$;
+
 revoke execute on function "api"."import_order"(uuid, jsonb, text) from public, anon, authenticated;
+
 grant execute on function "api"."import_order"(uuid, jsonb, text) to service_role;
 
-create or replace function "api"."order_updated_at"(subject_id text)
-returns timestamptz
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."order_updated_at"($1) $$;
+create or replace function "api"."order_updated_at" (
+  subject_id text
+)
+  returns timestamptz
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."order_updated_at"($1) $$;
+
 revoke execute on function "api"."order_updated_at"(text) from public, anon, authenticated;
+
 grant execute on function "api"."order_updated_at"(text) to service_role;
 
-create or replace function "api"."order_status_board"(tenant uuid, per_status integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."order_status_board"($1, $2) $$;
+create or replace function "api"."order_status_board" (
+  tenant     uuid,
+  per_status integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."order_status_board"($1, $2) $$;
+
 revoke execute on function "api"."order_status_board"(uuid, integer) from public, anon;
+
 grant execute on function "api"."order_status_board"(uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."page_orders"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_orders"($1, $2) $$;
+create or replace function "api"."page_orders" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_orders"($1, $2) $$;
+
 revoke execute on function "api"."page_orders"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."upsert_kitchen_station"(tenant uuid, station uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."upsert_kitchen_station"($1, $2, $3) $$;
-revoke execute on function "api"."upsert_kitchen_station"(uuid, uuid, jsonb) from public, anon;
-grant execute on function "api"."upsert_kitchen_station"(uuid, uuid, jsonb) to authenticated, service_role;
+create or replace function "api"."upsert_kitchen_station" (
+  tenant  uuid,
+  station uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."upsert_kitchen_station"($1, $2, $3) $$;
 
-create or replace function "api"."delete_kitchen_station"(station uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."delete_kitchen_station"($1) $$;
+revoke execute on function "api"."upsert_kitchen_station"(uuid, uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."upsert_kitchen_station"(uuid, uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."delete_kitchen_station" (
+  station uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."delete_kitchen_station"($1) $$;
+
 revoke execute on function "api"."delete_kitchen_station"(uuid) from public, anon;
+
 grant execute on function "api"."delete_kitchen_station"(uuid) to authenticated, service_role;
 
-create or replace function "api"."kitchen_stations"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."kitchen_stations"($1) $$;
+create or replace function "api"."kitchen_stations" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."kitchen_stations"($1) $$;
+
 revoke execute on function "api"."kitchen_stations"(uuid) from public, anon;
+
 grant execute on function "api"."kitchen_stations"(uuid) to authenticated, service_role;
 
-create or replace function "api"."send_order_to_kitchen"(order_id uuid, notes jsonb)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."send_order_to_kitchen"($1, $2) $$;
+create or replace function "api"."send_order_to_kitchen" (
+  order_id uuid,
+  notes    jsonb
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."send_order_to_kitchen"($1, $2) $$;
+
 revoke execute on function "api"."send_order_to_kitchen"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."send_order_to_kitchen"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."set_line_preparation"(line uuid, state text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."set_line_preparation"($1, $2) $$;
+create or replace function "api"."set_line_preparation" (
+  line  uuid,
+  state text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_line_preparation"($1, $2) $$;
+
 revoke execute on function "api"."set_line_preparation"(uuid, text) from public, anon;
+
 grant execute on function "api"."set_line_preparation"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."bump_kitchen_ticket"(order_id uuid, station uuid, state text)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."bump_kitchen_ticket"($1, $2, $3) $$;
+create or replace function "api"."bump_kitchen_ticket" (
+  order_id uuid,
+  station  uuid,
+  state    text
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."bump_kitchen_ticket"($1, $2, $3) $$;
+
 revoke execute on function "api"."bump_kitchen_ticket"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."bump_kitchen_ticket"(uuid, uuid, text) to authenticated, service_role;
 
-create or replace function "api"."kitchen_queue"(tenant uuid, station uuid, states text[], page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."kitchen_queue"($1, $2, $3, $4) $$;
+grant execute
+  on function "api"."bump_kitchen_ticket"(uuid, uuid, text)
+  to authenticated, service_role;
+
+create or replace function "api"."kitchen_queue" (
+  tenant    uuid,
+  station   uuid,
+  states    text[],
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."kitchen_queue"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."kitchen_queue"(uuid, uuid, text[], integer) from public, anon;
-grant execute on function "api"."kitchen_queue"(uuid, uuid, text[], integer) to authenticated, service_role;
 
-create or replace function "api"."order_board"(tenant uuid, since timestamptz, page_size integer)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."order_board"($1, $2, $3) $$;
+grant execute
+  on function "api"."kitchen_queue"(uuid, uuid, text[], integer)
+  to authenticated, service_role;
+
+create or replace function "api"."order_board" (
+  tenant    uuid,
+  since     timestamptz,
+  page_size integer
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."order_board"($1, $2, $3) $$;
+
 revoke execute on function "api"."order_board"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."order_board"(uuid, timestamptz, integer) to authenticated, service_role;
+
+grant execute
+  on function "api"."order_board"(uuid, timestamptz, integer)
+  to authenticated, service_role;

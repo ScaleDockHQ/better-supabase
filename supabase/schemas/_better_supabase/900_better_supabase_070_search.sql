@@ -1,80 +1,108 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:b984bfa0b62c2f7f82fe5f2422cf39e9d84a669c95c134873049c03bb9bf5024
+-- @bsb-hash sha256:4ad80411cec1a7833583999ee454e4cfb78470b1f3dcd24785a19818bbc089f4
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create extension if not exists pg_trgm with schema extensions;
+
 create extension if not exists unaccent with schema extensions;
+
 create table "better_supabase"."search_documents" (
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "title" text,
-  "title_search" text not null default '',
-  "body" text,
-  "url" text,
-  "tsv" tsvector not null,
-  "content_hash" text not null,
-  "updated_at" timestamptz not null default now(),
-  "facets" jsonb not null default '{}',
-  "sort_key" text not null default '',
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "title"        text,
+  "title_search" text        not null default '',
+  "body"         text,
+  "url"          text,
+  "tsv"          tsvector    not null,
+  "content_hash" text        not null,
+  "updated_at"   timestamptz not null default now(),
+  "facets"       jsonb       not null default '{}',
+  "sort_key"     text        not null default '',
   primary key ("subject_type", "subject_id")
 );
+
 -- Also for an index created before facets and browsing.
 
-alter table "better_supabase"."search_documents" enable row level security;
+alter table "better_supabase"."search_documents"
+  enable row level security;
+
 revoke all on "better_supabase"."search_documents" from public, anon, authenticated;
+
 grant select on "better_supabase"."search_documents" to authenticated;
+
 grant all on "better_supabase"."search_documents" to service_role;
+
 create index search_documents_tsv_idx on "better_supabase"."search_documents" using gin ("tsv");
-create index search_documents_title_trgm_idx on "better_supabase"."search_documents" using gin ("title_search" extensions.gin_trgm_ops);
-create index search_documents_facets_idx on "better_supabase"."search_documents" using gin ("facets" jsonb_path_ops);
-create index search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
-create index search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
+
+create index search_documents_title_trgm_idx on "better_supabase"."search_documents"
+  using gin ("title_search" extensions.gin_trgm_ops);
+
+create index search_documents_facets_idx on "better_supabase"."search_documents"
+  using gin ("facets" jsonb_path_ops);
+
+create index search_documents_browse_idx
+  on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id");
+
+create index search_documents_browse_all_idx
+  on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type");
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
 -- cancel_import_run indexes each once through search_refresh_run.
 create table better_supabase.import_search_dirty (
-  run_id uuid not null,
+  run_id       uuid not null,
   subject_type text not null,
-  subject_id text not null,
+  subject_id   text not null,
   primary key (run_id, subject_type, subject_id)
 );
-alter table better_supabase.import_search_dirty enable row level security;
+
+alter table better_supabase.import_search_dirty
+  enable row level security;
+
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
+
 grant all on better_supabase.import_search_dirty to service_role;
 
 -- NFC first, so a decomposed accent (e plus a combining acute) folds like the
 -- precomposed one, then lowercase and without accents. unaccent is stable
 -- because its dictionary can change; pinning the dictionary makes this safe to
 -- index.
-create or replace function "better_supabase"."search_normalize"(value text)
-returns text
-language sql
-immutable
-parallel safe
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_normalize" (
+  value text
+)
+  returns text
+  language sql
+  immutable
+  parallel safe
+  set search_path = ''
+  as $$
   select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
+
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
+
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
 
 -- Reads one registered subject row (config.recordTypes.<type>.search) into the
 -- index, or drops it when the row is gone or soft-deleted (deletedAt).
-create or replace function "better_supabase"."search_refresh"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_refresh" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_tenant uuid;
@@ -551,17 +579,24 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."search_refresh"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_refresh"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."search_refresh"(text, text) to service_role;
 
 -- Drops a subject from the index, for a soft delete the registry doesn't
 -- describe (the trash block's subject.trashed, through searchSink).
-create or replace function "better_supabase"."search_remove"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_remove" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   delete from "better_supabase"."search_documents"
@@ -569,16 +604,22 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."search_remove"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_remove"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."search_remove"(text, text) to service_role;
 
 -- Indexes every row of one registered type, or of all of them.
-create or replace function "better_supabase"."search_reindex"(subject_type text default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_reindex" (
+  subject_type text default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer := 0;
   v_id text;
@@ -1048,7 +1089,9 @@ begin
   return v_count;
 end;
 $$;
+
 revoke execute on function "better_supabase"."search_reindex"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."search_reindex"(text) to service_role;
 
 -- Runs as its caller (the definer trigger functions and import_upsert_batch
@@ -1060,12 +1103,15 @@ grant execute on function "better_supabase"."search_reindex"(text) to service_ro
 -- search_refresh_dirty indexes it at the end of the transaction. A setting
 -- holds a 256th of the keys: one text setting rewrote the whole list on every
 -- note.
-create or replace function "better_supabase"."search_enqueue"(subject_type text, subject_id text)
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_enqueue" (
+  subject_type text,
+  subject_id   text
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_key text := search_enqueue.subject_type || E'\x1f' || search_enqueue.subject_id;
@@ -1087,16 +1133,19 @@ begin
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."search_enqueue"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_enqueue"(text, text)
+  from public, anon, authenticated;
 
 -- Indexes every record noted by search_enqueue in this transaction, once each.
 -- Returns how many it indexed.
 create or replace function "better_supabase"."search_refresh_dirty"()
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_count integer := 0;
   v_bucket integer;
@@ -1119,17 +1168,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."search_refresh_dirty"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_refresh_dirty"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."search_refresh_dirty"() to service_role;
 
 -- Indexes every record an import run noted (import_search_dirty) once, and
 -- clears the run's notes. finish_import_run and cancel_import_run call it.
-create or replace function "better_supabase"."search_refresh_run"(run uuid)
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_refresh_run" (
+  run uuid
+)
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_count integer := 0;
@@ -1147,15 +1202,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."search_refresh_run"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_refresh_run"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."search_refresh_run"(uuid) to service_role;
 
 create or replace function "better_supabase"."search_index_row"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_old text := case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) ->> tg_argv[1] end;
   v_new text := case when tg_op in ('INSERT', 'UPDATE') then to_jsonb(new) ->> tg_argv[1] end;
@@ -1169,15 +1228,19 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."search_index_row"() from public, anon, authenticated;
 
 -- search_enqueue for many ids of one type, as the statement triggers call it.
-create or replace function "better_supabase"."search_enqueue_many"(subject_type text, subject_ids text[])
-returns void
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_enqueue_many" (
+  subject_type text,
+  subject_ids  text[]
+)
+  returns void
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_id text;
@@ -1195,17 +1258,20 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function "better_supabase"."search_enqueue_many"(text, text[]) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."search_enqueue_many"(text, text[])
+  from public, anon, authenticated;
 
 -- The statement form of search_index_row (search.statement): one call per
 -- statement reads the changed ids from the transition tables. tg_argv[2] lists
 -- the columns whose change re-indexes an updated row; empty means any change.
 create or replace function "better_supabase"."search_index_stmt"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_key text := tg_argv[1];
   v_columns text[] := string_to_array(nullif(coalesce(tg_argv[2], ''), ''), ',');
@@ -1234,58 +1300,108 @@ begin
   return null;
 end;
 $$;
+
 revoke execute on function "better_supabase"."search_index_stmt"() from public, anon, authenticated;
+
 create trigger "bsb_search_product_index"
   after insert or delete on "better_supabase"."products"
-  for each row execute function "better_supabase"."search_index_row"('product', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('product', 'id');
+
 create trigger "bsb_search_product_index_u"
   after update of "id", "tenant_id", "title", "description", "slug" on "better_supabase"."products"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."title" is distinct from new."title" or old."description" is distinct from new."description" or old."slug" is distinct from new."slug")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."title" is distinct from new."title" or old."description" is distinct from new."description"
+    or old."slug" is distinct from new."slug")
   execute function "better_supabase"."search_index_row"('product', 'id');
+
 create trigger "bsb_search_product_variant_index"
   after insert or delete on "better_supabase"."product_variants"
-  for each row execute function "better_supabase"."search_index_row"('product_variant', 'id');
-create trigger "bsb_search_product_variant_index_u"
-  after update of "id", "tenant_id", "sku", "title", "barcode" on "better_supabase"."product_variants"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."sku" is distinct from new."sku" or old."title" is distinct from new."title" or old."barcode" is distinct from new."barcode")
+  for each row
   execute function "better_supabase"."search_index_row"('product_variant', 'id');
+
+create trigger "bsb_search_product_variant_index_u"
+  after update of "id",
+    "tenant_id", "sku", "title", "barcode" on "better_supabase"."product_variants"
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."sku" is distinct from new."sku" or old."title" is distinct from new."title" or
+    old."barcode" is distinct from new."barcode")
+  execute function "better_supabase"."search_index_row"('product_variant', 'id');
+
 create trigger "bsb_search_customer_insert"
   after insert on "public"."customers" referencing new table as new_rows
-  for each statement execute function "better_supabase"."search_index_stmt"('customer', 'id');
+  for each statement execute function "better_supabase"."search_index_stmt" (
+  'customer',
+  'id'
+);
+
 create trigger "bsb_search_customer_update"
   after update on "public"."customers" referencing old table as old_rows new table as new_rows
-  for each statement execute function "better_supabase"."search_index_stmt"('customer', 'id', 'id,organization_id,name,status,archived_at');
+  for each statement execute function "better_supabase"."search_index_stmt" (
+  'customer',
+  'id',
+  'id,organization_id,name,status,archived_at'
+);
+
 create trigger "bsb_search_customer_delete"
   after delete on "public"."customers" referencing old table as old_rows
-  for each statement execute function "better_supabase"."search_index_stmt"('customer', 'id');
+  for each statement execute function "better_supabase"."search_index_stmt" (
+  'customer',
+  'id'
+);
+
 create trigger "bsb_search_drive_node_index"
   after insert or delete on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."search_index_row"('drive_node', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('drive_node', 'id');
+
 create trigger "bsb_search_drive_node_index_u"
   after update of "id", "tenant_id", "name", "archived_at" on "better_supabase"."drive_nodes"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."archived_at" is distinct from new."archived_at")
   execute function "better_supabase"."search_index_row"('drive_node', 'id');
+
 create trigger "bsb_search_project_index"
   after insert or delete on "public"."projects"
-  for each row execute function "better_supabase"."search_index_row"('project', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('project', 'id');
+
 create trigger "bsb_search_project_index_u"
   after update of "id", "organization_id", "name", "deleted_at" on "public"."projects"
-  for each row when (old."id" is distinct from new."id" or old."organization_id" is distinct from new."organization_id" or old."name" is distinct from new."name" or old."deleted_at" is distinct from new."deleted_at")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."organization_id" is distinct from
+    new."organization_id" or old."name" is distinct from new."name" or old."deleted_at" is distinct
+    from new."deleted_at")
   execute function "better_supabase"."search_index_row"('project', 'id');
+
 create trigger "bsb_search_task_index"
   after insert or delete on "public"."tasks"
-  for each row execute function "better_supabase"."search_index_row"('task', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('task', 'id');
+
 create trigger "bsb_search_task_index_u"
   after update of "id", "organization_id", "title", "project_id" on "public"."tasks"
-  for each row when (old."id" is distinct from new."id" or old."organization_id" is distinct from new."organization_id" or old."title" is distinct from new."title" or old."project_id" is distinct from new."project_id")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."organization_id" is distinct from
+    new."organization_id" or old."title" is distinct from new."title" or old."project_id" is
+    distinct from new."project_id")
   execute function "better_supabase"."search_index_row"('task', 'id');
+
 -- A change in better_supabase.drive_node_texts re-indexes the drive_node it points at.
 create or replace function "better_supabase"."search_watch_drive_node_0"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id text;
 begin
@@ -1298,24 +1414,39 @@ begin
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."search_watch_drive_node_0"() from public, anon, authenticated;
-create trigger "bsb_search_drive_node_watch_0" after insert or delete on "better_supabase"."drive_node_texts"
-  for each row execute function "better_supabase"."search_watch_drive_node_0"();
-create trigger "bsb_search_drive_node_watch_0_u" after update of "node_id", "content" on "better_supabase"."drive_node_texts"
-  for each row when (old."node_id" is distinct from new."node_id" or old."content" is distinct from new."content")
+
+revoke execute
+  on function "better_supabase"."search_watch_drive_node_0"()
+  from public, anon, authenticated;
+
+create trigger "bsb_search_drive_node_watch_0"
+  after insert or delete on "better_supabase"."drive_node_texts"
+  for each row
+  execute function "better_supabase"."search_watch_drive_node_0"();
+
+create trigger "bsb_search_drive_node_watch_0_u"
+  after update of "node_id", "content" on "better_supabase"."drive_node_texts"
+  for each row
+  when
+    (old."node_id" is distinct from new."node_id" or old."content" is distinct from new."content")
   execute function "better_supabase"."search_watch_drive_node_0"();
 
 -- Full-text and trigram matches (plus nearest embeddings when the query
 -- carries one, fused by reciprocal rank), as the caller: the policy keeps
 -- the caller's tenants and can_subject drops what they can't read, trashed
 -- rows included.
-create or replace function "better_supabase"."search"(q text, types text[] default null, tenant uuid default null, max_results integer default 20)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search" (
+  q           text,
+  types       text[]  default null,
+  tenant      uuid    default null,
+  max_results integer default 20
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_q text := btrim(coalesce(search.q, ''));
   v_norm text;
@@ -1398,20 +1529,31 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."search"(text, text[], uuid, integer) from public, anon;
-grant execute on function "better_supabase"."search"(text, text[], uuid, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."search"(text, text[], uuid, integer)
+  to authenticated, service_role;
 
 -- A page of documents as the caller, as { items, nextCursor }. Without q it
 -- browses by (sort_key, subject_id); with q it ranks like search() over at
 -- most 500 candidates. filter keeps the documents whose facets contain it. The
 -- cursor is opaque: pass back what the previous page returned.
-create or replace function "better_supabase"."search_page"(q text default null, types text[] default null, tenant uuid default null, filter jsonb default null, after text default null, page_size integer default 20)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_page" (
+  q         text    default null,
+  types     text[]  default null,
+  tenant    uuid    default null,
+  filter    jsonb   default null,
+  after     text    default null,
+  page_size integer default 20
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_q text := btrim(coalesce(search_page.q, ''));
   v_mode text := 'b';
@@ -1593,32 +1735,48 @@ begin
   return jsonb_build_object('items', v_items, 'nextCursor', v_next);
 end;
 $$;
-revoke execute on function "better_supabase"."search_page"(text, text[], uuid, jsonb, text, integer) from public, anon;
-grant execute on function "better_supabase"."search_page"(text, text[], uuid, jsonb, text, integer) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."search_page"(text, text[], uuid, jsonb, text, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."search_page"(text, text[], uuid, jsonb, text, integer)
+  to authenticated, service_role;
 
 -- The caller's own rows of the share-links per-user state. The lists below
 -- run as the caller, so can_subjects sees what they can read.
 create or replace function "better_supabase"."search_user_state"()
-returns table (subject_type text, subject_id text, starred_at timestamptz, opened_at timestamptz)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    subject_type text,
+    subject_id   text,
+    starred_at   timestamptz,
+    opened_at    timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select s."subject_type", s."subject_id", s."starred_at", s."last_opened_at"
   from "better_supabase"."subject_user_state" s
   where s."user_id" = auth.uid()
 $$;
+
 revoke execute on function "better_supabase"."search_user_state"() from public, anon;
+
 grant execute on function "better_supabase"."search_user_state"() to authenticated, service_role;
 
-create or replace function "better_supabase"."search_recents"(max_results integer default 10, types text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."search_recents" (
+  max_results integer default 10,
+  types       text[]  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with s as materialized (
     select s.subject_type, s.subject_id, s.opened_at, s.starred_at, s.opened_at as at
     from "better_supabase"."search_user_state"() s
@@ -1646,16 +1804,23 @@ as $$
     limit least(greatest(coalesce(search_recents.max_results, 10), 1), 100)
   ) x
 $$;
-revoke execute on function "better_supabase"."search_recents"(integer, text[]) from public, anon;
-grant execute on function "better_supabase"."search_recents"(integer, text[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."search_favorites"(max_results integer default 10, types text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."search_recents"(integer, text[]) from public, anon;
+
+grant execute
+  on function "better_supabase"."search_recents"(integer, text[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."search_favorites" (
+  max_results integer default 10,
+  types       text[]  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   with s as materialized (
     select s.subject_type, s.subject_id, s.opened_at, s.starred_at, s.starred_at as at
     from "better_supabase"."search_user_state"() s
@@ -1683,15 +1848,22 @@ as $$
     limit least(greatest(coalesce(search_favorites.max_results, 10), 1), 100)
   ) x
 $$;
-revoke execute on function "better_supabase"."search_favorites"(integer, text[]) from public, anon;
-grant execute on function "better_supabase"."search_favorites"(integer, text[]) to authenticated, service_role;
 
-create or replace function "better_supabase"."search_touch"(subject_type text, subject_id text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."search_favorites"(integer, text[]) from public, anon;
+
+grant execute
+  on function "better_supabase"."search_favorites"(integer, text[])
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."search_touch" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1705,15 +1877,23 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."search_touch"(text, text) from public, anon;
-grant execute on function "better_supabase"."search_touch"(text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."search_star"(subject_type text, subject_id text, starred boolean)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."search_touch"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."search_touch"(text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."search_star" (
+  subject_type text,
+  subject_id   text,
+  starred      boolean
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1727,121 +1907,193 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."search_star"(text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."search_star"(text, text, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."search_star"(text, text, boolean)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."search_documents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."search_documents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."search_documents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."search_documents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+create trigger bsb_updated_at
+  before update on "better_supabase"."search_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.search.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."search_refresh"(subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_refresh"($1, $2) $$;
+create or replace function "api"."search_refresh" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_refresh"($1, $2) $$;
+
 revoke execute on function "api"."search_refresh"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."search_refresh"(text, text) to service_role;
 
-create or replace function "api"."search_remove"(subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_remove"($1, $2) $$;
+create or replace function "api"."search_remove" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_remove"($1, $2) $$;
+
 revoke execute on function "api"."search_remove"(text, text) from public, anon, authenticated;
+
 grant execute on function "api"."search_remove"(text, text) to service_role;
 
-create or replace function "api"."search_reindex"(subject_type text default null)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_reindex"($1) $$;
+create or replace function "api"."search_reindex" (
+  subject_type text default null
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_reindex"($1) $$;
+
 revoke execute on function "api"."search_reindex"(text) from public, anon, authenticated;
+
 grant execute on function "api"."search_reindex"(text) to service_role;
 
-create or replace function "api"."search"(q text, types text[] default null, tenant uuid default null, max_results integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search"($1, $2, $3, $4) $$;
+create or replace function "api"."search" (
+  q           text,
+  types       text[]  default null,
+  tenant      uuid    default null,
+  max_results integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search"($1, $2, $3, $4) $$;
+
 revoke execute on function "api"."search"(text, text[], uuid, integer) from public, anon;
+
 grant execute on function "api"."search"(text, text[], uuid, integer) to authenticated, service_role;
 
-create or replace function "api"."search_page"(q text default null, types text[] default null, tenant uuid default null, filter jsonb default null, after text default null, page_size integer default 20)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_page"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."search_page"(text, text[], uuid, jsonb, text, integer) from public, anon;
-grant execute on function "api"."search_page"(text, text[], uuid, jsonb, text, integer) to authenticated, service_role;
+create or replace function "api"."search_page" (
+  q         text    default null,
+  types     text[]  default null,
+  tenant    uuid    default null,
+  filter    jsonb   default null,
+  after     text    default null,
+  page_size integer default 20
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_page"($1, $2, $3, $4, $5, $6) $$;
 
-create or replace function "api"."search_recents"(max_results integer default 10, types text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_recents"($1, $2) $$;
+revoke execute
+  on function "api"."search_page"(text, text[], uuid, jsonb, text, integer)
+  from public, anon;
+
+grant execute
+  on function "api"."search_page"(text, text[], uuid, jsonb, text, integer)
+  to authenticated, service_role;
+
+create or replace function "api"."search_recents" (
+  max_results integer default 10,
+  types       text[]  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_recents"($1, $2) $$;
+
 revoke execute on function "api"."search_recents"(integer, text[]) from public, anon;
+
 grant execute on function "api"."search_recents"(integer, text[]) to authenticated, service_role;
 
-create or replace function "api"."search_favorites"(max_results integer default 10, types text[] default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_favorites"($1, $2) $$;
+create or replace function "api"."search_favorites" (
+  max_results integer default 10,
+  types       text[]  default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_favorites"($1, $2) $$;
+
 revoke execute on function "api"."search_favorites"(integer, text[]) from public, anon;
+
 grant execute on function "api"."search_favorites"(integer, text[]) to authenticated, service_role;
 
-create or replace function "api"."search_touch"(subject_type text, subject_id text)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_touch"($1, $2) $$;
+create or replace function "api"."search_touch" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_touch"($1, $2) $$;
+
 revoke execute on function "api"."search_touch"(text, text) from public, anon;
+
 grant execute on function "api"."search_touch"(text, text) to authenticated, service_role;
 
-create or replace function "api"."search_star"(subject_type text, subject_id text, starred boolean)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."search_star"($1, $2, $3) $$;
+create or replace function "api"."search_star" (
+  subject_type text,
+  subject_id   text,
+  starred      boolean
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."search_star"($1, $2, $3) $$;
+
 revoke execute on function "api"."search_star"(text, text, boolean) from public, anon;
+
 grant execute on function "api"."search_star"(text, text, boolean) to authenticated, service_role;

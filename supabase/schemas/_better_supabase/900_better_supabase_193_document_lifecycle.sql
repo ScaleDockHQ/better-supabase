@@ -1,6 +1,6 @@
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:dfcc7bdffa0294e65aed79c96a3848b27d44b82493ad0a33b4f498336b212a13
+-- @bsb-hash sha256:0015f3faa7d63ff18f548510999979505cb84a712da80159ce16cd9dfcb4d791
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,46 +15,69 @@
 -- with no row is a draft. The row, not the record's own table, holds the
 -- lifecycle, so an invoice, a quote or an app table can follow it unchanged.
 create table "better_supabase"."lifecycle_documents" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "document_type" text not null constraint bsb_lifecycle_documents_document_type_check check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "document_id" text not null constraint bsb_lifecycle_documents_document_id_check check (length("document_id") >= 1 and length("document_id") <= 200),
-  "docstatus" smallint not null default 0 constraint bsb_lifecycle_documents_docstatus_check check ("docstatus" in (0, 1, 2)),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "document_type" text        not null constraint bsb_lifecycle_documents_document_type_check
+    check ("document_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "document_id"   text        not null constraint bsb_lifecycle_documents_document_id_check
+    check (length("document_id") >= 1 and length("document_id") <= 200),
+  "docstatus"     smallint    not null default 0 constraint bsb_lifecycle_documents_docstatus_check
+    check ("docstatus" in (0, 1, 2)),
   -- The record's number when submitted, or the original's with -1, -2 and so on.
-  "name" text constraint bsb_lifecycle_documents_name_check check ("name" is null or length("name") >= 1 and length("name") <= 400),
-  "root_name" text,
-  "amendment" integer not null default 0 constraint bsb_lifecycle_documents_amendment_check check ("amendment" >= 0),
-  "amended_from" uuid references "better_supabase"."lifecycle_documents" ("id") on delete restrict,
-  "submitted_at" timestamptz,
-  "submitted_by" uuid,
-  "cancelled_at" timestamptz,
-  "cancelled_by" uuid,
-  "cancel_reason" text constraint bsb_lifecycle_documents_cancel_reason_check check ("cancel_reason" is null or length("cancel_reason") <= 2000),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "name" text constraint bsb_lifecycle_documents_name_check
+    check ("name" is null or length("name") >= 1 and length("name") <= 400),
+  "root_name"     text,
+  "amendment"     integer     not null default 0 constraint bsb_lifecycle_documents_amendment_check
+    check ("amendment" >= 0),
+  "amended_from"  uuid        references "better_supabase"."lifecycle_documents" ("id")
+    on delete restrict,
+  "submitted_at"  timestamptz,
+  "submitted_by"  uuid,
+  "cancelled_at"  timestamptz,
+  "cancelled_by"  uuid,
+  "cancel_reason" text        constraint bsb_lifecycle_documents_cancel_reason_check
+    check ("cancel_reason" is null or length("cancel_reason") <= 2000),
+  "created_at"    timestamptz not null default now(),
+  "updated_at"    timestamptz not null default now(),
   unique ("document_type", "document_id")
 );
-create index "lifecycle_documents_tenant_idx" on "better_supabase"."lifecycle_documents" ("tenant_id", "document_type", "docstatus");
+
+create index "lifecycle_documents_tenant_idx"
+  on "better_supabase"."lifecycle_documents" ("tenant_id", "document_type", "docstatus");
+
 -- A cancelled document is amended once at a time: only one live amendment.
-create unique index "lifecycle_documents_amendment_idx" on "better_supabase"."lifecycle_documents" ("amended_from") where "amended_from" is not null and "docstatus" <> 2;
-alter table "better_supabase"."lifecycle_documents" enable row level security;
+create unique index "lifecycle_documents_amendment_idx"
+  on "better_supabase"."lifecycle_documents" ("amended_from")
+  where "amended_from" is not null and "docstatus" <> 2;
+
+alter table "better_supabase"."lifecycle_documents"
+  enable row level security;
+
 revoke all on "better_supabase"."lifecycle_documents" from public, anon, authenticated;
+
 grant select on "better_supabase"."lifecycle_documents" to authenticated;
+
 grant all on "better_supabase"."lifecycle_documents" to service_role;
+
 create policy bsb_lifecycle_documents_read on "better_supabase"."lifecycle_documents"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_lifecycle.read'))));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_lifecycle.read'))));
 
 -- The record types under the lifecycle and how to reach their rows. The
 -- bodies are rendered from blocks.document-lifecycle.on, so a call with any
 -- other type fails before it reads a table.
-create or replace function "better_supabase"."lifecycle_host"(doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."lifecycle_host" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_host jsonb;
 begin
@@ -62,31 +85,39 @@ begin
   raise exception 'this record type is not under the document lifecycle' using errcode = '22023', hint = 'DOCUMENT_LIFECYCLE_TYPE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."lifecycle_host"(text, text) from public, anon, authenticated;
 
-create or replace function "better_supabase"."lifecycle_settings"(doc_type text)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."lifecycle_host"(text, text)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."lifecycle_settings" (
+  doc_type text
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 begin
 
   raise exception 'this record type is not under the document lifecycle' using errcode = '22023', hint = 'DOCUMENT_LIFECYCLE_TYPE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."lifecycle_settings"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."lifecycle_settings"(text)
+  from public, anon, authenticated;
 
 -- Row trigger of a table under the lifecycle: after submit the row can't be
 -- deleted and only the allowed columns change (or, in freeze mode, every
 -- column but the frozen ones). It runs for every role, the owner included.
 -- Arguments: type, id column, mode, a json list of columns.
 create or replace function "better_supabase"."lifecycle_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_status smallint;
   v_old jsonb := to_jsonb(old);
@@ -118,16 +149,17 @@ begin
   return new;
 end;
 $$;
+
 revoke execute on function "better_supabase"."lifecycle_guard"() from public, anon, authenticated;
 
 -- Row trigger of a child table (lines): its rows follow the parent, which is
 -- locked after submit. Arguments: type, parent key column.
 create or replace function "better_supabase"."lifecycle_child_guard"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_parent text[];
 begin
@@ -149,16 +181,22 @@ begin
   return new;
 end;
 $$;
-revoke execute on function "better_supabase"."lifecycle_child_guard"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."lifecycle_child_guard"()
+  from public, anon, authenticated;
 
 -- Submits a draft: from now on it is read-only. A draft made by amend keeps
 -- its name and its link to the original.
-create or replace function "better_supabase"."submit_document"(doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."submit_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_host jsonb;
@@ -220,18 +258,26 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."submit_document"(text, text) from public, anon;
-grant execute on function "better_supabase"."submit_document"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."submit_document"(text, text)
+  to authenticated, service_role;
 
 -- Cancels a submitted document: submitted to cancelled and nothing else. It
 -- fails while a live document was copied from it, and returns what it had
 -- consumed on its own sources.
-create or replace function "better_supabase"."cancel_document"(doc_type text, doc_id text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_document" (
+  doc_type text,
+  doc_id   text,
+  reason   text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_host jsonb;
@@ -285,17 +331,24 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_document"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."cancel_document"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_document"(text, text, text)
+  to authenticated, service_role;
 
 -- Amends a cancelled document: a new draft that copies it, named after the
 -- original with -1, -2 and so on, and linked to the cancelled one.
-create or replace function "better_supabase"."amend_document"(doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."amend_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_host jsonb;
@@ -383,17 +436,24 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."amend_document"(text, text) from public, anon;
-grant execute on function "better_supabase"."amend_document"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."amend_document"(text, text)
+  to authenticated, service_role;
 
 -- The lifecycle state of one document. A record with no row is a draft.
-create or replace function "better_supabase"."get_lifecycle_document"(doc_type text, doc_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_lifecycle_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_host jsonb;
@@ -427,19 +487,26 @@ begin
       'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_lifecycle_document"(text, text) from public, anon;
-grant execute on function "better_supabase"."get_lifecycle_document"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_lifecycle_document"(text, text)
+  to authenticated, service_role;
 
 -- Documents with a lifecycle row, latest first. filters is { documentType,
 -- docstatus, amendedFrom (each a value or a list), search, sort, direction,
 -- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
-create or replace function "better_supabase"."list_lifecycle_documents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_lifecycle_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_lifecycle_documents.filters, '{}'::jsonb);
@@ -637,83 +704,138 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."list_lifecycle_documents"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_lifecycle_documents"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_lifecycle_documents"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_lifecycle_documents"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."lifecycle_documents" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."lifecycle_documents"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_lifecycle.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."lifecycle_documents" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."lifecycle_documents"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."lifecycle_documents" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."lifecycle_documents"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."lifecycle_documents" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."lifecycle_documents"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."lifecycle_documents"
+create trigger bsb_updated_at
+  before update on "better_supabase"."lifecycle_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.lifecycle_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lifecycle_document","event_prefix":"lifecycle_document"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.lifecycle_documents deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lifecycle_document","event_prefix":"lifecycle_document"}');
 
 -- blocks.document-lifecycle.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."submit_document"(doc_type text, doc_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."submit_document"($1, $2) $$;
+create or replace function "api"."submit_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."submit_document"($1, $2) $$;
+
 revoke execute on function "api"."submit_document"(text, text) from public, anon;
+
 grant execute on function "api"."submit_document"(text, text) to authenticated, service_role;
 
-create or replace function "api"."cancel_document"(doc_type text, doc_id text, reason text default null)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."cancel_document"($1, $2, $3) $$;
+create or replace function "api"."cancel_document" (
+  doc_type text,
+  doc_id   text,
+  reason   text default null
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."cancel_document"($1, $2, $3) $$;
+
 revoke execute on function "api"."cancel_document"(text, text, text) from public, anon;
+
 grant execute on function "api"."cancel_document"(text, text, text) to authenticated, service_role;
 
-create or replace function "api"."amend_document"(doc_type text, doc_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."amend_document"($1, $2) $$;
+create or replace function "api"."amend_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."amend_document"($1, $2) $$;
+
 revoke execute on function "api"."amend_document"(text, text) from public, anon;
+
 grant execute on function "api"."amend_document"(text, text) to authenticated, service_role;
 
-create or replace function "api"."get_lifecycle_document"(doc_type text, doc_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_lifecycle_document"($1, $2) $$;
+create or replace function "api"."get_lifecycle_document" (
+  doc_type text,
+  doc_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_lifecycle_document"($1, $2) $$;
+
 revoke execute on function "api"."get_lifecycle_document"(text, text) from public, anon;
+
 grant execute on function "api"."get_lifecycle_document"(text, text) to authenticated, service_role;
 
-create or replace function "api"."list_lifecycle_documents"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_lifecycle_documents"($1, $2) $$;
+create or replace function "api"."list_lifecycle_documents" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_lifecycle_documents"($1, $2) $$;
+
 revoke execute on function "api"."list_lifecycle_documents"(uuid, jsonb) from public, anon;
-grant execute on function "api"."list_lifecycle_documents"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "api"."list_lifecycle_documents"(uuid, jsonb)
+  to authenticated, service_role;

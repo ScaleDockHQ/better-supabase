@@ -1,6 +1,6 @@
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:3249b6746f3de74f1f8515e49a470bf44423d9e440b2456dd5af2e55a1300073
+-- @bsb-hash sha256:ea449a94f6149c67fd691371f93c5c1196517fa4f1551164bfe7855e09ec8156
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,13 +12,16 @@
 
 -- [{ step, completedAt, completedBy }] of one checklist for the caller, or
 -- for tenant when it is an organization checklist (onboarding.read).
-create or replace function "better_supabase"."onboarding_progress"(checklist text, tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."onboarding_progress" (
+  checklist text,
+  tenant    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
 begin
@@ -54,12 +57,16 @@ $$;
 
 -- Marks a step done; false when it already was. Organization steps need
 -- onboarding.complete.
-create or replace function "better_supabase"."complete_onboarding_step"(checklist text, step text, tenant uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."complete_onboarding_step" (
+  checklist text,
+  step      text,
+  tenant    uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
 begin
@@ -84,12 +91,16 @@ end;
 $$;
 
 -- Marks a step not done again; false when it wasn't done.
-create or replace function "better_supabase"."reset_onboarding_step"(checklist text, step text, tenant uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reset_onboarding_step" (
+  checklist text,
+  step      text,
+  tenant    uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scope text;
   v_id uuid;
@@ -122,40 +133,77 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."onboarding_progress"(text, uuid) from public, anon;
-revoke execute on function "better_supabase"."complete_onboarding_step"(text, text, uuid) from public, anon;
-revoke execute on function "better_supabase"."reset_onboarding_step"(text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."onboarding_progress"(text, uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."complete_onboarding_step"(text, text, uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."complete_onboarding_step"(text, text, uuid)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."reset_onboarding_step"(text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."onboarding_progress"(text, uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."complete_onboarding_step"(text, text, uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."reset_onboarding_step"(text, text, uuid)
+  to authenticated, service_role;
 
 -- blocks.onboarding.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."onboarding_progress"(checklist text, tenant uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."onboarding_progress"($1, $2) $$;
+create or replace function "api"."onboarding_progress" (
+  checklist text,
+  tenant    uuid default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."onboarding_progress"($1, $2) $$;
+
 revoke execute on function "api"."onboarding_progress"(text, uuid) from public, anon;
+
 grant execute on function "api"."onboarding_progress"(text, uuid) to authenticated, service_role;
 
-create or replace function "api"."complete_onboarding_step"(checklist text, step text, tenant uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."complete_onboarding_step"($1, $2, $3) $$;
-revoke execute on function "api"."complete_onboarding_step"(text, text, uuid) from public, anon;
-grant execute on function "api"."complete_onboarding_step"(text, text, uuid) to authenticated, service_role;
+create or replace function "api"."complete_onboarding_step" (
+  checklist text,
+  step      text,
+  tenant    uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."complete_onboarding_step"($1, $2, $3) $$;
 
-create or replace function "api"."reset_onboarding_step"(checklist text, step text, tenant uuid default null)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."reset_onboarding_step"($1, $2, $3) $$;
+revoke execute on function "api"."complete_onboarding_step"(text, text, uuid) from public, anon;
+
+grant execute
+  on function "api"."complete_onboarding_step"(text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."reset_onboarding_step" (
+  checklist text,
+  step      text,
+  tenant    uuid default null
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."reset_onboarding_step"($1, $2, $3) $$;
+
 revoke execute on function "api"."reset_onboarding_step"(text, text, uuid) from public, anon;
-grant execute on function "api"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "api"."reset_onboarding_step"(text, text, uuid)
+  to authenticated, service_role;

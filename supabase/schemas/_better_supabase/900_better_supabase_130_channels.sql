@@ -1,6 +1,6 @@
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
--- @bsb-hash sha256:2022f5ae21edaa39b82a31e7e41c0bbf475239dec6cf80b59d6424e6e6f80132
+-- @bsb-hash sha256:61ae240055b45bfdf72fd55f774e1f435beba32d42f349ac9db48b4f293e9945
 -- Named conversations on the messaging core: public channels anyone in the tenant reads and joins, private ones for their members, each with a topic, a purpose and an optional linked record. Create, rename, join, leave and browse; messages, threads, typing and read markers come from messaging.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,43 +11,63 @@
 -- messaging module; a channel's id is its conversation's id.
 
 create table "better_supabase"."channels" (
-  "id" uuid primary key references "better_supabase"."conversations" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_channels_name_check check ("name" ~ '^[a-z0-9][a-z0-9_-]{0,79}$'),
-  "visibility" text not null default 'public' constraint bsb_channels_visibility_check check ("visibility" in ('public', 'private')),
-  "topic" text constraint bsb_channels_topic_check check ("topic" is null or length("topic") <= 250),
-  "purpose" text constraint bsb_channels_purpose_check check ("purpose" is null or length("purpose") <= 250),
+  "id"           uuid        primary key references "better_supabase"."conversations" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "name"         text        not null constraint bsb_channels_name_check
+    check ("name" ~ '^[a-z0-9][a-z0-9_-]{0,79}$'),
+  "visibility"   text        not null default 'public' constraint bsb_channels_visibility_check
+    check ("visibility" in ('public', 'private')),
+  "topic"        text        constraint bsb_channels_topic_check
+    check ("topic" is null or length("topic") <= 250),
+  "purpose"      text        constraint bsb_channels_purpose_check
+    check ("purpose" is null or length("purpose") <= 250),
   "subject_type" text,
-  "subject_id" text,
-  "created_by" uuid,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now(),
+  "subject_id"   text,
+  "created_by"   uuid,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now(),
   constraint bsb_channels_check check (("subject_type" is null) = ("subject_id" is null))
 );
+
 create unique index channels_name_idx on "better_supabase"."channels" ("tenant_id", "name");
-create index channels_subject_idx on "better_supabase"."channels" ("tenant_id", "subject_type", "subject_id") where "subject_type" is not null;
-alter table "better_supabase"."channels" enable row level security;
+
+create index channels_subject_idx
+  on "better_supabase"."channels" ("tenant_id", "subject_type", "subject_id")
+  where "subject_type" is not null;
+
+alter table "better_supabase"."channels"
+  enable row level security;
+
 revoke all on "better_supabase"."channels" from public, anon, authenticated;
+
 grant select on "better_supabase"."channels" to authenticated;
+
 grant all on "better_supabase"."channels" to service_role;
 
 -- A channel is visible when its conversation is: a public one to the tenant,
 -- a private one to its members.
 create policy bsb_channels_read on "better_supabase"."channels"
-  for select to authenticated
-  using (exists (select 1 from "better_supabase"."conversations" c where c."id" = "better_supabase"."channels"."id"));
-
+  for select
+  to authenticated
+  using (exists (select 1 from "better_supabase"."conversations" c
+    where c."id" = "better_supabase"."channels"."id"));
 
 -- Creates a channel: a conversation of kind channel with a unique lowercase
 -- name in the tenant. attrs: visibility ('public', read by the tenant, or
 -- 'private', read by its members), topic, purpose, and subjectType and
 -- subjectId to link it to a record. members joins others with the caller.
-create or replace function "better_supabase"."create_channel"(tenant uuid, name text, attrs jsonb default '{}', members uuid[] default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_channel" (
+  tenant  uuid,
+  name    text,
+  attrs   jsonb  default '{}',
+  members uuid[] default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_name text := lower(trim(create_channel.name));
   v_visibility text := coalesce(create_channel.attrs ->> 'visibility', 'public');
@@ -188,18 +208,27 @@ begin
     );
 end;
 $$;
-revoke execute on function "better_supabase"."create_channel"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "better_supabase"."create_channel"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."create_channel"(uuid, text, jsonb, uuid[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_channel"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
 
 -- Renames a channel or changes its topic, purpose or visibility: whoever
 -- holds the manage key, or the channel's owner. A key left out of attrs keeps
 -- its value; null clears topic and purpose.
-create or replace function "better_supabase"."update_channel"(channel uuid, attrs jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_channel" (
+  channel uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_ch "better_supabase"."channels";
   v_c "better_supabase"."conversations";
@@ -264,16 +293,22 @@ begin
     );
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_channel"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."update_channel"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_channel"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- The caller joins a public channel; true when they are a member after it.
-create or replace function "better_supabase"."join_channel"(channel uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."join_channel" (
+  channel uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null or not exists (select 1 from "better_supabase"."channels" x where x."id" = join_channel.channel) then
     raise exception 'no such channel you can read' using errcode = 'P0002', hint = 'CHANNELS_NOT_FOUND';
@@ -282,16 +317,20 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."join_channel"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."join_channel"(uuid) to authenticated, service_role;
 
 -- The caller leaves a channel; false when they weren't a member.
-create or replace function "better_supabase"."leave_channel"(channel uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."leave_channel" (
+  channel uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null or not exists (select 1 from "better_supabase"."channels" x where x."id" = leave_channel.channel) then
     raise exception 'no such channel you can read' using errcode = 'P0002', hint = 'CHANNELS_NOT_FOUND';
@@ -299,17 +338,22 @@ begin
   return "better_supabase"."delete_conversation_member"(leave_channel.channel, auth.uid());
 end;
 $$;
+
 revoke execute on function "better_supabase"."leave_channel"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."leave_channel"(uuid) to authenticated, service_role;
 
 -- Adds members to a channel; returns how many joined. The messaging rules
 -- apply: members add others to a private channel, a moderator adds anyone.
-create or replace function "better_supabase"."invite_to_channel"(channel uuid, users uuid[])
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."invite_to_channel" (
+  channel uuid,
+  users   uuid[]
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not exists (select 1 from "better_supabase"."channels" x where x."id" = invite_to_channel.channel) then
     raise exception 'no such channel you can read' using errcode = 'P0002', hint = 'CHANNELS_NOT_FOUND';
@@ -317,17 +361,24 @@ begin
   return "better_supabase"."create_conversation_members"(invite_to_channel.channel, invite_to_channel.users);
 end;
 $$;
+
 revoke execute on function "better_supabase"."invite_to_channel"(uuid, uuid[]) from public, anon;
-grant execute on function "better_supabase"."invite_to_channel"(uuid, uuid[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."invite_to_channel"(uuid, uuid[])
+  to authenticated, service_role;
 
 -- Archives a channel (read-only from then on) or restores it: its owner or a
 -- moderator, as messaging decides.
-create or replace function "better_supabase"."archive_channel"(channel uuid, archived boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."archive_channel" (
+  channel  uuid,
+  archived boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not exists (select 1 from "better_supabase"."channels" x where x."id" = archive_channel.channel) then
     raise exception 'no such channel you can read' using errcode = 'P0002', hint = 'CHANNELS_NOT_FOUND';
@@ -335,19 +386,27 @@ begin
   return "better_supabase"."archive_conversation"(archive_channel.channel, archive_channel.archived);
 end;
 $$;
+
 revoke execute on function "better_supabase"."archive_channel"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."archive_channel"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."archive_channel"(uuid, boolean)
+  to authenticated, service_role;
 
 -- The tenant's channels by name: the caller's, or with browse every channel
 -- they can see (public ones and the private ones they are in). Archived
 -- channels only with include_archived.
-create or replace function "better_supabase"."list_channels"(tenant uuid, browse boolean default false, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_channels" (
+  tenant           uuid,
+  browse           boolean default false,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object(
       'archivedAt', c."archived_at",
       'lastMessageAt', c."last_message_at",
@@ -362,21 +421,30 @@ as $$
       select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid()
     ))
 $$;
-revoke execute on function "better_supabase"."list_channels"(uuid, boolean, boolean) from public, anon;
-grant execute on function "better_supabase"."list_channels"(uuid, boolean, boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_channels"(uuid, boolean, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_channels"(uuid, boolean, boolean)
+  to authenticated, service_role;
 
 -- The tenant's channels as a keyset page (ADR 1077), by name. filters is
 -- { browse (true reads every channel the caller can see, not only theirs),
 -- includeArchived, visibility (a value or a list), search (name, topic,
 -- purpose), sort (name, createdAt, lastMessageAt), direction, facet, count,
 -- limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_channels"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_channels" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_channels.filters, '{}'::jsonb);
@@ -675,17 +743,23 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_channels"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_channels"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_channels"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- One channel by id, or null when the caller can't see it.
-create or replace function "better_supabase"."get_channel"(channel uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_channel" (
+  channel uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object(
       'archivedAt', c."archived_at",
       'lastMessageAt', c."last_message_at",
@@ -696,17 +770,22 @@ as $$
   join "better_supabase"."conversations" c on c."id" = x."id"
   where x."id" = get_channel.channel
 $$;
+
 revoke execute on function "better_supabase"."get_channel"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_channel"(uuid) to authenticated, service_role;
 
 -- One channel by its name in the tenant, or null.
-create or replace function "better_supabase"."find_channel"(tenant uuid, name text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."find_channel" (
+  tenant uuid,
+  name   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select to_jsonb(x) || jsonb_build_object(
       'archivedAt', c."archived_at",
       'lastMessageAt', c."last_message_at",
@@ -717,17 +796,24 @@ as $$
   join "better_supabase"."conversations" c on c."id" = x."id"
   where x."tenant_id" = find_channel.tenant and x."name" = lower(trim(find_channel.name))
 $$;
+
 revoke execute on function "better_supabase"."find_channel"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."find_channel"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."find_channel"(uuid, text)
+  to authenticated, service_role;
 
 -- The channels linked to a record that the caller can see, by name.
-create or replace function "better_supabase"."channels_for_record"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."channels_for_record" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object(
       'archivedAt', c."archived_at",
       'lastMessageAt', c."last_message_at",
@@ -738,147 +824,238 @@ as $$
   join "better_supabase"."conversations" c on c."id" = x."id"
   where x."subject_type" = channels_for_record.subject_type and x."subject_id" = channels_for_record.subject_id
 $$;
+
 revoke execute on function "better_supabase"."channels_for_record"(text, text) from public, anon;
-grant execute on function "better_supabase"."channels_for_record"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."channels_for_record"(text, text)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."channels" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."channels"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (exists (select 1 from "better_supabase"."conversations" c where c."id" = "better_supabase"."channels"."id"))
+    or (exists (select 1 from "better_supabase"."conversations" c
+      where c."id" = "better_supabase"."channels"."id"))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."channels" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."channels"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."channels" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."channels"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."channels"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "better_supabase"."channels"
+create trigger bsb_updated_at
+  before update on "better_supabase"."channels"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
 create trigger "bsb_search_channel_index"
   after insert or delete on "better_supabase"."channels"
-  for each row execute function "better_supabase"."search_index_row"('channel', 'id');
+  for each row
+  execute function "better_supabase"."search_index_row"('channel', 'id');
+
 create trigger "bsb_search_channel_index_u"
   after update of "id", "tenant_id", "name", "topic", "purpose" on "better_supabase"."channels"
-  for each row when (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or old."name" is distinct from new."name" or old."topic" is distinct from new."topic" or old."purpose" is distinct from new."purpose")
+  for each row
+  when
+    (old."id" is distinct from new."id" or old."tenant_id" is distinct from new."tenant_id" or
+    old."name" is distinct from new."name" or old."topic" is distinct from new."topic" or
+    old."purpose" is distinct from new."purpose")
   execute function "better_supabase"."search_index_row"('channel', 'id');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.channels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"channel","event_prefix":"channel"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.channels deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"channel","event_prefix":"channel"}');
 
 -- blocks.channels.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_channel"(tenant uuid, name text, attrs jsonb default '{}', members uuid[] default '{}')
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."create_channel"($1, $2, $3, $4) $$;
-revoke execute on function "api"."create_channel"(uuid, text, jsonb, uuid[]) from public, anon;
-grant execute on function "api"."create_channel"(uuid, text, jsonb, uuid[]) to authenticated, service_role;
+create or replace function "api"."create_channel" (
+  tenant  uuid,
+  name    text,
+  attrs   jsonb  default '{}',
+  members uuid[] default '{}'
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."create_channel"($1, $2, $3, $4) $$;
 
-create or replace function "api"."update_channel"(channel uuid, attrs jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."update_channel"($1, $2) $$;
+revoke execute on function "api"."create_channel"(uuid, text, jsonb, uuid[]) from public, anon;
+
+grant execute
+  on function "api"."create_channel"(uuid, text, jsonb, uuid[])
+  to authenticated, service_role;
+
+create or replace function "api"."update_channel" (
+  channel uuid,
+  attrs   jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."update_channel"($1, $2) $$;
+
 revoke execute on function "api"."update_channel"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."update_channel"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."join_channel"(channel uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."join_channel"($1) $$;
+create or replace function "api"."join_channel" (
+  channel uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."join_channel"($1) $$;
+
 revoke execute on function "api"."join_channel"(uuid) from public, anon;
+
 grant execute on function "api"."join_channel"(uuid) to authenticated, service_role;
 
-create or replace function "api"."leave_channel"(channel uuid)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."leave_channel"($1) $$;
+create or replace function "api"."leave_channel" (
+  channel uuid
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."leave_channel"($1) $$;
+
 revoke execute on function "api"."leave_channel"(uuid) from public, anon;
+
 grant execute on function "api"."leave_channel"(uuid) to authenticated, service_role;
 
-create or replace function "api"."invite_to_channel"(channel uuid, users uuid[])
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."invite_to_channel"($1, $2) $$;
+create or replace function "api"."invite_to_channel" (
+  channel uuid,
+  users   uuid[]
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."invite_to_channel"($1, $2) $$;
+
 revoke execute on function "api"."invite_to_channel"(uuid, uuid[]) from public, anon;
+
 grant execute on function "api"."invite_to_channel"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."archive_channel"(channel uuid, archived boolean default true)
-returns boolean
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."archive_channel"($1, $2) $$;
+create or replace function "api"."archive_channel" (
+  channel  uuid,
+  archived boolean default true
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."archive_channel"($1, $2) $$;
+
 revoke execute on function "api"."archive_channel"(uuid, boolean) from public, anon;
+
 grant execute on function "api"."archive_channel"(uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."list_channels"(tenant uuid, browse boolean default false, include_archived boolean default false)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_channels"($1, $2, $3) $$;
-revoke execute on function "api"."list_channels"(uuid, boolean, boolean) from public, anon;
-grant execute on function "api"."list_channels"(uuid, boolean, boolean) to authenticated, service_role;
+create or replace function "api"."list_channels" (
+  tenant           uuid,
+  browse           boolean default false,
+  include_archived boolean default false
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_channels"($1, $2, $3) $$;
 
-create or replace function "api"."page_channels"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_channels"($1, $2) $$;
+revoke execute on function "api"."list_channels"(uuid, boolean, boolean) from public, anon;
+
+grant execute
+  on function "api"."list_channels"(uuid, boolean, boolean)
+  to authenticated, service_role;
+
+create or replace function "api"."page_channels" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_channels"($1, $2) $$;
+
 revoke execute on function "api"."page_channels"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_channels"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_channel"(channel uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_channel"($1) $$;
+create or replace function "api"."get_channel" (
+  channel uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_channel"($1) $$;
+
 revoke execute on function "api"."get_channel"(uuid) from public, anon;
+
 grant execute on function "api"."get_channel"(uuid) to authenticated, service_role;
 
-create or replace function "api"."find_channel"(tenant uuid, name text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."find_channel"($1, $2) $$;
+create or replace function "api"."find_channel" (
+  tenant uuid,
+  name   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."find_channel"($1, $2) $$;
+
 revoke execute on function "api"."find_channel"(uuid, text) from public, anon;
+
 grant execute on function "api"."find_channel"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."channels_for_record"(subject_type text, subject_id text)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."channels_for_record"($1, $2) $$;
+create or replace function "api"."channels_for_record" (
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."channels_for_record"($1, $2) $$;
+
 revoke execute on function "api"."channels_for_record"(text, text) from public, anon;
+
 grant execute on function "api"."channels_for_record"(text, text) to authenticated, service_role;

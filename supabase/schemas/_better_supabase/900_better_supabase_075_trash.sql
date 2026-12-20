@@ -1,41 +1,59 @@
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:e6a62a9f9a3ef3834d51e0d8e8b857c6acb6267afda8ff6536705de3ba1ede79
+-- @bsb-hash sha256:6e5cbe740f018a2c3f1767eeb4e5055d04d52795f968d0fe4abe9723dff5c399
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."trash_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "title" text,
-  "batch_id" uuid not null,
-  "depth" integer not null default 0 constraint bsb_trash_items_depth_check check ("depth" >= 0),
-  "trashed_by" uuid,
-  "trashed_at" timestamptz not null default now(),
-  "purge_at" timestamptz,
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "title"        text,
+  "batch_id"     uuid        not null,
+  "depth"        integer     not null default 0 constraint bsb_trash_items_depth_check
+    check ("depth" >= 0),
+  "trashed_by"   uuid,
+  "trashed_at"   timestamptz not null default now(),
+  "purge_at"     timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
+
+create index "trash_items_tenant_idx"
+  on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
+
 create index "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
-alter table "better_supabase"."trash_items" enable row level security;
+
+alter table "better_supabase"."trash_items"
+  enable row level security;
+
 revoke all on "better_supabase"."trash_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."trash_items" to authenticated;
+
 grant all on "better_supabase"."trash_items" to service_role;
+
 create policy bsb_trash_items_read on "better_supabase"."trash_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
-create or replace function "better_supabase"."trash_cascade"(tenant uuid, subject_type text, subject_id text, batch uuid, depth integer, actor uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."trash_cascade" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  batch        uuid,
+  depth        integer,
+  actor        uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_title text;
   v_count integer := 1;
@@ -170,17 +188,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."trash_cascade"(uuid, text, text, uuid, integer, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."trash_cascade"(uuid, text, text, uuid, integer, uuid)
+  from public, anon, authenticated;
 
 -- fields: the extra columns (columns your schema files add) of the
 -- subject's trash item.
 
-create or replace function "better_supabase"."trash"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."trash" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_batch uuid := gen_random_uuid();
   v_count integer;
@@ -251,17 +276,21 @@ begin
   return jsonb_build_object('id', v_id, 'batchId', v_batch, 'count', v_count);
 end;
 $$;
+
 revoke execute on function "better_supabase"."trash"(uuid, text, text) from public, anon;
+
 grant execute on function "better_supabase"."trash"(uuid, text, text) to authenticated, service_role;
 
 -- Restores every row of a batch, after checking the unique columns. The
 -- caller deletes the batch's items, so the read-only guard sees its write.
-create or replace function "better_supabase"."trash_restore_batch"(batch uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."trash_restore_batch" (
+  batch uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item "better_supabase"."trash_items"%rowtype;
   v_count integer := 0;
@@ -336,14 +365,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."trash_restore_batch"(uuid) from public, anon, authenticated;
 
-create or replace function "better_supabase"."restore_trash"(item_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."trash_restore_batch"(uuid)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."restore_trash" (
+  item_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_root "better_supabase"."trash_items"%rowtype;
   v_count integer;
@@ -402,19 +436,27 @@ begin
   return jsonb_build_object('id', v_root."id", 'batchId', v_root."batch_id", 'subjectType', v_root."subject_type", 'subjectId', v_root."subject_id", 'count', v_count);
 end;
 $$;
+
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
 -- The trashed batches, newest first; before and before_id (the last item's
 -- trashedAt and id) page back.
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_trash" (
+  tenant       uuid,
+  subject_type text        default null,
+  page_size    integer     default 50,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
 begin
@@ -456,20 +498,29 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid)
+  to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
 -- direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_trash" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_trash.filters, '{}'::jsonb);
@@ -940,17 +991,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_trash"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_trash"(uuid, jsonb) to authenticated, service_role;
 
 -- One trashed batch by its root item id, or null.
-create or replace function "better_supabase"."get_trash"(item_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_trash" (
+  item_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row jsonb;
   v_tenant uuid;
@@ -992,16 +1047,20 @@ begin
   return v_row;
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_trash"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_trash"(uuid) to authenticated, service_role;
 
 -- Deletes a batch's rows for good, children first.
-create or replace function "better_supabase"."trash_purge_batch"(batch uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."trash_purge_batch" (
+  batch uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_item "better_supabase"."trash_items"%rowtype;
   v_count integer := 0;
@@ -1080,14 +1139,19 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."trash_purge_batch"(uuid) from public, anon, authenticated;
 
-create or replace function "better_supabase"."purge_trash"(item_id uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."trash_purge_batch"(uuid)
+  from public, anon, authenticated;
+
+create or replace function "better_supabase"."purge_trash" (
+  item_id uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
   v_batch uuid;
@@ -1105,17 +1169,21 @@ begin
   return "better_supabase"."trash_purge_batch"(v_batch);
 end;
 $$;
+
 revoke execute on function "better_supabase"."purge_trash"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."purge_trash"(uuid) to authenticated, service_role;
 
 -- Purges batches past their retention. Run it nightly, e.g. from pg_cron:
 --   select cron.schedule('purge-trash', '15 3 * * *', 'select "better_supabase"."purge_expired_trash"()');
-create or replace function "better_supabase"."purge_expired_trash"(max_batches integer default 100)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_expired_trash" (
+  max_batches integer default 100
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_batch uuid;
   v_count integer := 0;
@@ -1132,122 +1200,187 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_expired_trash"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_expired_trash"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_expired_trash"(integer) to service_role;
 
 -- For policies: `using (not "better_supabase"."is_trashed"('doc', id::text))` hides
 -- trashed rows where the table's own deletedAt column isn't checked.
-create or replace function "better_supabase"."is_trashed"(subject_type text, subject_id text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."is_trashed" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select exists (
     select 1 from "better_supabase"."trash_items"
     where "subject_type" = is_trashed.subject_type and "subject_id" = is_trashed.subject_id
   )
 $$;
+
 revoke execute on function "better_supabase"."is_trashed"(text, text) from public, anon;
+
 grant execute on function "better_supabase"."is_trashed"(text, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."trash_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."trash_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."trash_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."trash_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.trash.api: entry points for the Data API.
 create schema if not exists "api";
+
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."trash"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."trash"($1, $2, $3) $$;
+create or replace function "api"."trash" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."trash"($1, $2, $3) $$;
+
 revoke execute on function "api"."trash"(uuid, text, text) from public, anon;
+
 grant execute on function "api"."trash"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."restore_trash"(item_id uuid)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."restore_trash"($1) $$;
+create or replace function "api"."restore_trash" (
+  item_id uuid
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."restore_trash"($1) $$;
+
 revoke execute on function "api"."restore_trash"(uuid) from public, anon;
+
 grant execute on function "api"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."list_trash"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
-grant execute on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
+create or replace function "api"."list_trash" (
+  tenant       uuid,
+  subject_type text        default null,
+  page_size    integer     default 50,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."list_trash"($1, $2, $3, $4, $5) $$;
 
-create or replace function "api"."page_trash"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."page_trash"($1, $2) $$;
+revoke execute
+  on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid)
+  to authenticated, service_role;
+
+create or replace function "api"."page_trash" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."page_trash"($1, $2) $$;
+
 revoke execute on function "api"."page_trash"(uuid, jsonb) from public, anon;
+
 grant execute on function "api"."page_trash"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."get_trash"(item_id uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."get_trash"($1) $$;
+create or replace function "api"."get_trash" (
+  item_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."get_trash"($1) $$;
+
 revoke execute on function "api"."get_trash"(uuid) from public, anon;
+
 grant execute on function "api"."get_trash"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_trash"(item_id uuid)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_trash"($1) $$;
+create or replace function "api"."purge_trash" (
+  item_id uuid
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_trash"($1) $$;
+
 revoke execute on function "api"."purge_trash"(uuid) from public, anon;
+
 grant execute on function "api"."purge_trash"(uuid) to authenticated, service_role;
 
-create or replace function "api"."purge_expired_trash"(max_batches integer default 100)
-returns integer
-language sql
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."purge_expired_trash"($1) $$;
+create or replace function "api"."purge_expired_trash" (
+  max_batches integer default 100
+)
+  returns integer
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."purge_expired_trash"($1) $$;
+
 revoke execute on function "api"."purge_expired_trash"(integer) from public, anon, authenticated;
+
 grant execute on function "api"."purge_expired_trash"(integer) to service_role;
 
-create or replace function "api"."is_trashed"(subject_type text, subject_id text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$ select "better_supabase"."is_trashed"($1, $2) $$;
+create or replace function "api"."is_trashed" (
+  subject_type text,
+  subject_id   text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."is_trashed"($1, $2) $$;
+
 revoke execute on function "api"."is_trashed"(text, text) from public, anon;
+
 grant execute on function "api"."is_trashed"(text, text) to authenticated, service_role;

@@ -1,23 +1,32 @@
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:e7d3da096c320771c4040dde6b8b07273de80e22412c9afa724885a404f6a55b
+-- @bsb-hash sha256:505c3f36c552277b7aba7eadb8cb2ea6bf73695e1fc4c39014c7f59e83af7b63
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- large_app.organization_tags is the app's table, and it has every column this block needs.
-alter table "large_app"."organization_tags" enable row level security;
+alter table "large_app"."organization_tags"
+  enable row level security;
+
 grant select on "large_app"."organization_tags" to authenticated;
+
 grant all on "large_app"."organization_tags" to service_role;
 
 -- fields: the extra columns (columns your schema files add) to set.
 
-create or replace function "better_supabase"."create_tag"(tenant uuid, kind text, name text, color text, description text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_tag" (
+  tenant      uuid,
+  kind        text,
+  name        text,
+  color       text,
+  description text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_slug text := trim(both '-' from regexp_replace(lower(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(regexp_replace(normalize(create_tag.name, nfkd), '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]', '', 'g'), 'ø', 'o'), 'Ø', 'O'), 'ł', 'l'), 'Ł', 'L'), 'đ', 'd'), 'Đ', 'D'), 'ħ', 'h'), 'Ħ', 'H'), 'ı', 'i'), 'ð', 'd'), 'Ð', 'D'), 'ß', 'ss'), 'ẞ', 'SS'), 'æ', 'ae'), 'Æ', 'AE'), 'œ', 'oe'), 'Œ', 'OE'), 'þ', 'th'), 'Þ', 'TH')), '[^a-z0-9]+', '-', 'g'));
@@ -40,15 +49,26 @@ begin
   return jsonb_build_object('id', v_id, 'slug', v_slug, 'rank', v_rank);
 end;
 $$;
-revoke execute on function "better_supabase"."create_tag"(uuid, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."create_tag"(uuid, text, text, text, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."tag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."create_tag"(uuid, text, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."create_tag"(uuid, text, text, text, text)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."tag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_kind text;
 begin
@@ -105,14 +125,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."tag"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."tag"(uuid, text, text, uuid) to authenticated, service_role;
-create or replace function "better_supabase"."update_tag"(tag_id uuid, name text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+
+grant execute
+  on function "better_supabase"."tag"(uuid, text, text, uuid)
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."update_tag" (
+  tag_id uuid,
+  name   text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -137,15 +165,19 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."update_tag"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."update_tag"(uuid, text) to authenticated, service_role;
 
-create or replace function "better_supabase"."delete_tag"(tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_tag" (
+  tag_id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -170,15 +202,22 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."delete_tag"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_tag"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."untag"(tenant uuid, subject_type text, subject_id text, tag_id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."untag" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  tag_id       uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -205,17 +244,24 @@ begin
   return true;
 end;
 $$;
+
 revoke execute on function "better_supabase"."untag"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."untag"(uuid, text, text, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."untag"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- The tenant's tags of one kind (every kind when it is null), in rank order.
-create or replace function "better_supabase"."list_tags"(tenant uuid, kind text default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_tags" (
+  tenant uuid,
+  kind   text default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (select better_supabase.session_active()) then
     raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
@@ -231,20 +277,25 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_tags"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."list_tags"(uuid, text) to authenticated, service_role;
 
 -- The tenant's tags as a keyset page, in rank order (ADR 1077). filters is
 -- { kind (a value or a list), search (name, slug, description), sort (rank,
 -- name, kind, createdAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_tags"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_tags" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_tags.filters, '{}'::jsonb);
@@ -527,17 +578,21 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."page_tags"(uuid, jsonb) from public, anon;
+
 grant execute on function "better_supabase"."page_tags"(uuid, jsonb) to authenticated, service_role;
 
 -- One tag, or null, for a caller who can read its tenant's tags.
-create or replace function "better_supabase"."get_tag"(tag_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_tag" (
+  tag_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -554,17 +609,23 @@ begin
   return (select jsonb_build_object('id', t."id", 'kind', t."kind", 'name', t."name", 'slug', t."slug", 'color', t."color", 'description', t."description") from "large_app"."organization_tags" t where t."id" = get_tag.tag_id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_tag"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_tag"(uuid) to authenticated, service_role;
 
 -- The tags on one subject, for a caller who can read the tenant's tags and the subject.
-create or replace function "better_supabase"."subject_tags"(tenant uuid, subject_type text, subject_id text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subject_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_ids uuid[];
 begin
@@ -594,41 +655,65 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."subject_tags"(uuid, text, text) from public, anon;
-grant execute on function "better_supabase"."subject_tags"(uuid, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subject_tags"(uuid, text, text)
+  to authenticated, service_role;
 
 -- The tags on several subjects of one type, keyed by subject id, in one call.
 -- Each subject goes through the same checks as subject_tags.
-create or replace function "better_supabase"."subjects_tags"(tenant uuid, subject_type text, subject_ids text[])
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."subjects_tags" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(s.id, "better_supabase"."subject_tags"(subjects_tags.tenant, subjects_tags.subject_type, s.id)), '{}'::jsonb)
   from (select distinct u as id from unnest(subjects_tags.subject_ids) u limit 200) s
 $$;
+
 revoke execute on function "better_supabase"."subjects_tags"(uuid, text, text[]) from public, anon;
-grant execute on function "better_supabase"."subjects_tags"(uuid, text, text[]) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."subjects_tags"(uuid, text, text[])
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "large_app"."organization_tags" as restrictive
-  for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_insert on "large_app"."organization_tags" as restrictive
-  for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "large_app"."organization_tags" as restrictive
-  for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "large_app"."organization_tags" as restrictive
-  for delete to public
+create policy bsb_tenant_scope_select on "large_app"."organization_tags"
+  as restrictive
+  for select
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
-create trigger bsb_updated_at before update on "large_app"."organization_tags"
+create policy bsb_tenant_scope_insert on "large_app"."organization_tags"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "large_app"."organization_tags"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "large_app"."organization_tags"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at
+  before update on "large_app"."organization_tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

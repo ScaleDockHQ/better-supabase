@@ -477,6 +477,8 @@ export async function primeFiles(
   files: readonly { readonly path: string; readonly text: string }[],
   options: { majorVersion?: number; lenient?: boolean } = {},
 ): Promise<readonly SchemaReadError[]> {
+  grammarFor(options.majorVersion);
+
   const failures: SchemaReadError[] = [];
 
   // One file at a time, so only one parse tree and one token list are alive.
@@ -920,6 +922,8 @@ export async function primeCodeStatements(
   texts: readonly string[],
   options: { majorVersion?: number } = {},
 ): Promise<void> {
+  grammarFor(options.majorVersion);
+
   for (const text of texts) {
     if (!coded.has(text)) {
       coded.set(text, await getCodeStatements(text, options));

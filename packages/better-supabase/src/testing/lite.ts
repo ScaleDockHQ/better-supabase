@@ -4,7 +4,12 @@ import { createClient } from "@supabase/supabase-js";
 
 import type { BetterSupabase } from "../core/define.ts";
 import type { BetterSupabaseEnv } from "../env/index.ts";
-import type { LiteConnection, PgliteConnection } from "../lite/runtime.ts";
+import type {
+  LiteConnection,
+  LiteStorageBucketConfig,
+  LiteStorageConfig,
+  PgliteConnection,
+} from "../lite/runtime.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
 import type { TestUser } from "./as-user.ts";
 import type { TestJwtClaims } from "./jwt.ts";
@@ -12,11 +17,25 @@ import type { TestJwtClaims } from "./jwt.ts";
 import { toBase64Url } from "../core/base64.ts";
 import {
   LITE_INSTALL,
+  attachLiteStorageAdapter,
+  createMemoryStorageAdapter,
   getLite,
   migrateLite,
   seedLite,
 } from "../lite/runtime.ts";
 import { asUser } from "./as-user.ts";
+
+export interface LiteStackBucketOptions {
+  readonly public?: boolean;
+  readonly fileSizeLimit?: string;
+  readonly allowedMimeTypes?: readonly string[];
+}
+
+export interface LiteStackStorageOptions {
+  readonly enabled?: boolean;
+  readonly fileSizeLimit?: string;
+  readonly buckets?: Readonly<Record<string, LiteStackBucketOptions>>;
+}
 
 export interface LiteStackOptions {
   /**
@@ -39,6 +58,12 @@ export interface LiteStackOptions {
   readonly seed?: string | readonly string[];
   /** The shared HS256 secret. Defaults to a random one. */
   readonly jwtSecret?: string;
+  /**
+   * Opt into `@supabase/lite`'s experimental in-memory Storage API (`storage:
+   * true` or bucket/limit settings). Off by default so stacks that do not test
+   * Storage avoid enabling the experimental flag.
+   */
+  readonly storage?: boolean | LiteStackStorageOptions;
 }
 
 export interface LiteStack extends AsyncDisposable {
@@ -74,6 +99,53 @@ export interface LiteStack extends AsyncDisposable {
 }
 
 const LITE_URL = "http://localhost:54321";
+
+let activeStorageStacks = 0;
+let storageOwnedByLiteStack = false;
+
+function normalizeStorageConfig(
+  storage: LiteStackOptions["storage"],
+): LiteStorageConfig | undefined {
+  if (storage === undefined || storage === false) {
+    return undefined;
+  }
+
+  if (storage === true) {
+    return { enabled: true };
+  }
+
+  if (storage.enabled === false) {
+    return undefined;
+  }
+
+  const buckets =
+    storage.buckets === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(storage.buckets).map(
+            ([name, cfg]): [string, LiteStorageBucketConfig] => [
+              name,
+              {
+                ...(cfg.public === undefined ? {} : { public: cfg.public }),
+                ...(cfg.fileSizeLimit === undefined
+                  ? {}
+                  : { file_size_limit: cfg.fileSizeLimit }),
+                ...(cfg.allowedMimeTypes === undefined
+                  ? {}
+                  : { allowed_mime_types: [...cfg.allowedMimeTypes] }),
+              },
+            ],
+          ),
+        );
+
+  return {
+    enabled: true,
+    ...(storage.fileSizeLimit === undefined
+      ? {}
+      : { file_size_limit: storage.fileSizeLimit }),
+    ...(buckets === undefined ? {} : { buckets }),
+  };
+}
 
 function randomToken(bytes: number): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -131,8 +203,44 @@ export async function liteStack(
   }
 
   const { connection } = target;
+  const storageConfig = normalizeStorageConfig(options.storage);
+  let acquiredStorage = false;
+
+  const releaseStorage = (): void => {
+    if (!acquiredStorage) {
+      return;
+    }
+
+    acquiredStorage = false;
+    activeStorageStacks = Math.max(0, activeStorageStacks - 1);
+
+    if (activeStorageStacks === 0 && storageOwnedByLiteStack) {
+      storageOwnedByLiteStack = false;
+      lite.setExperimental?.("storage", false);
+    }
+  };
 
   try {
+    if (storageConfig !== undefined) {
+      if (lite.setExperimental === undefined) {
+        throw new Error(
+          "liteStack({ storage: true }) requires a @supabase/lite version with experimental Storage support.",
+        );
+      }
+
+      if (activeStorageStacks === 0) {
+        const alreadyEnabled = lite.isExperimentalEnabled?.("storage") === true;
+
+        if (!alreadyEnabled) {
+          lite.setExperimental("storage", true);
+          storageOwnedByLiteStack = true;
+        }
+      }
+
+      activeStorageStacks += 1;
+      acquiredStorage = true;
+    }
+
     const app = new lite.App({
       connection,
       auth: {
@@ -141,27 +249,71 @@ export async function liteStack(
         publishable_key: publishableKey,
         secret_key: secretKey,
       },
+      ...(storageConfig === undefined ? {} : { storage: storageConfig }),
     });
 
+    if (storageConfig !== undefined) {
+      attachLiteStorageAdapter(app, createMemoryStorageAdapter());
+    }
+
     await app.init();
-    await migrateLite(connection, [
-      ...(options.migrations ?? []),
-      ...(options.schemas ?? []),
-    ]);
+
+    if (storageConfig !== undefined) {
+      if (app.ensureSystemSchema === undefined) {
+        throw new Error(
+          "liteStack({ storage: true }) requires @supabase/lite App.ensureSystemSchema().",
+        );
+      }
+
+      await app.ensureSystemSchema();
+    }
+
+    await migrateLite(
+      connection,
+      [...(options.migrations ?? []), ...(options.schemas ?? [])],
+      { storageEnabled: storageConfig !== undefined },
+    );
 
     for (const seed of list(options.seed)) {
       await seedLite(target, seed);
     }
 
-    const fetch: typeof globalThis.fetch = (input, init) =>
-      app.fetch(new Request(input, init));
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      const request = new Request(input, init);
+
+      if (storageConfig === undefined) {
+        const { pathname } = new URL(request.url);
+
+        if (pathname === "/storage/v1" || pathname.startsWith("/storage/v1/")) {
+          return Promise.resolve(
+            Response.json(
+              {
+                statusCode: "404",
+                error: "Not Found",
+                message:
+                  "Storage is not enabled on this liteStack. Pass storage: true to liteStack() to enable it.",
+              },
+              { status: 404 },
+            ),
+          );
+        }
+      }
+
+      return app.fetch(request);
+    };
 
     const stateless = {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch },
     };
 
-    const close = (): Promise<void> => connection.close();
+    const close = async (): Promise<void> => {
+      try {
+        await connection.close();
+      } finally {
+        releaseStorage();
+      }
+    };
 
     return {
       url: LITE_URL,
@@ -193,6 +345,7 @@ export async function liteStack(
       [Symbol.asyncDispose]: close,
     };
   } catch (error) {
+    releaseStorage();
     await connection.close();
     throw error;
   }

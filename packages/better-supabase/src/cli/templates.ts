@@ -232,7 +232,10 @@ export function baseFiles(
   preset?: string | PresetSpec,
   keys: ConventionKeys = {},
 ): TemplateFile[] {
-  const sql = { ...(workflow === "pg-delta" ? {} : { workflow }), ...keys.sql };
+  const sql = {
+    ...(workflow === "pg-delta" ? { layout: "structured" } : { workflow }),
+    ...keys.sql,
+  };
 
   const grouped = groupEntries({
     ...(Object.keys(sql).length === 0 ? {} : { sql }),

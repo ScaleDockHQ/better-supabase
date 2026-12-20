@@ -115,9 +115,17 @@ export function openLive(
   const splinterSource: AdvisorSource = {
     describe: "database (splinter)",
     async lints(category) {
+      const ref =
+        source.projectRef ??
+        (source.dbUrl || config.source.dbUrl
+          ? undefined
+          : config.source.projectRef);
+
       splinter ??= Promise.all([
         open(),
-        readSupabaseConfig(config.root).catch(() => undefined),
+        readSupabaseConfig(config.root, ref ? { projectRef: ref } : {}).catch(
+          () => undefined,
+        ),
       ]).then(([db, toml]) =>
         splinterAdvisors(db.queryable, db.describe, {
           cacheDir,
