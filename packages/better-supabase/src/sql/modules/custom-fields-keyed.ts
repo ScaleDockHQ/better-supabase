@@ -25,6 +25,13 @@ import {
 import { hideValue } from "./custom-fields-guard.ts";
 
 /** The value column each field type is stored in, when the table maps it. */
+/**
+ * The record-type actions a field write checks through `can_subject`: the
+ * type's `fields` permission, else its `write` permission, so a field on a
+ * record never takes less than a change to the record.
+ */
+export const FIELD_ACTIONS: readonly string[] = ["fields", "write"];
+
 const VALUE_COLUMNS: Readonly<Record<string, readonly CustomFieldType[]>> = {
   valueNumber: ["number", "rating", "currency"],
   valueDate: ["date"],
@@ -431,7 +438,7 @@ export function keyedFields(
   const check = (type: string, id: string, tenant: string): string =>
     andSubjectAction(
       subjectReadable(ctx, subjects, { type, id, tenant }),
-      subjectActionCheck(ctx, subjects, { type, id }, ["fields"]),
+      subjectActionCheck(ctx, subjects, { type, id }, FIELD_ACTIONS),
     );
 
   const s = (name: string): string => `set_field_value.${name}`;

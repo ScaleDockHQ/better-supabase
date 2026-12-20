@@ -398,7 +398,7 @@
     },
     {
       "path": "src/lib/supabase/blocks/permissions.ts",
-      "hash": "sha256:e078ae911f330012c893014b8f15e9fb5c7b2391dbf83816084928dab3acbca6",
+      "hash": "sha256:f89ac678342e66afeebd0f5051ce1523f702897967d31c2da28d5bfcde8992b3",
       "task": "types"
     },
     {

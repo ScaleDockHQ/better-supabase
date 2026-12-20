@@ -12,6 +12,7 @@ import { subjectPermissionOf } from "../../core/subject-permission.ts";
 import { sqlString } from "../../core/template.ts";
 import { SERVICE_CALLER } from "../shared.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { appFunction } from "./direct-approver.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const CONVERSATION = [
@@ -106,6 +107,7 @@ export const MESSAGING_NAMES: BlockSqlNames = {
     "editWindow",
     "scheduleQueue",
     "notify",
+    "documentCheck",
   ],
   tables: {
     conversations: {
@@ -303,6 +305,8 @@ export interface MessagingSql {
   /** Seconds an author may edit a message; 0 for always. */
   readonly editWindow: number;
   readonly scheduleQueue: string;
+  /** `options.documentCheck`, the app function a stored document must pass. */
+  readonly documentCheck: string | undefined;
 }
 
 export function messagingSql(
@@ -347,6 +351,12 @@ export function messagingSql(
   }
 
   const scheduleQueue = ctx.text("scheduleQueue", "messaging");
+
+  const documentCheck = appFunction(
+    ctx,
+    "blocks.messaging.options",
+    "documentCheck",
+  );
 
   if (!QUEUE.test(scheduleQueue)) {
     throw new TypeError(
@@ -464,6 +474,7 @@ export function messagingSql(
     maxBody,
     editWindow,
     scheduleQueue,
+    documentCheck,
   };
 }
 

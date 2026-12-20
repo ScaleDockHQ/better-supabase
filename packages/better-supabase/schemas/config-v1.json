@@ -1632,6 +1632,26 @@
                     "type": "string"
                   },
                   "description": "Permission keys no API key, OAuth client or agent gets, whatever its scopes; merged with blocks.permissions.interactiveOnly."
+                },
+                "clients": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "const": true
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  }
                 }
               },
               "additionalProperties": false
@@ -5294,6 +5314,26 @@
           },
           "description": "OAuth scope to the permission keys it grants a delegated token; merged over authorization.delegation.scopes."
         },
+        "clients": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "const": true
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
         "interactiveOnly": {
           "type": "array",
           "items": {
@@ -5861,6 +5901,16 @@
                 "default": true
               },
               "emailLinks": {},
+              "externalApprovers": {
+                "type": "boolean",
+                "default": false
+              },
+              "serviceFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "requestColumns": {}
             }
           }
@@ -7080,7 +7130,13 @@
                 "type": "string",
                 "default": "end"
               },
-              "offboarding": {}
+              "offboarding": {},
+              "sensitiveColumns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -8216,6 +8272,9 @@
               "notify": {
                 "type": "boolean",
                 "default": true
+              },
+              "documentCheck": {
+                "type": "string"
               }
             }
           }

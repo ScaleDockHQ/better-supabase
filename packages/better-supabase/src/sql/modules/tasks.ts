@@ -16,7 +16,12 @@ import { declareRead } from "../reads.ts";
 import { entityType } from "../resolved-names.ts";
 import { orShared } from "../scope.ts";
 import { searchColumnSql } from "../search-column.ts";
-import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
+import {
+  fail,
+  SERVICE_CALLER,
+  schemaPreamble,
+  triggerGrant,
+} from "../shared.ts";
 import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   liveRowsIndex,
@@ -806,6 +811,32 @@ function guard(ctx: BlockSqlContext, n: TaskNames): string {
   end if;`
       : "";
 
+  const archiveName = ctx.naming.rename("bsb_task_archive_guard");
+
+  const archive =
+    n.archive === undefined
+      ? ""
+      : `
+create or replace function better_supabase.${archiveName}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not (${SERVICE_CALLER})
+    and not ${ctx.scope.can(`new.${w("tenant")}`, n.archive)} then
+    ${fail("TASK_FORBIDDEN", "not allowed to archive or restore work items")}
+  end if;
+  return new;
+end;
+$$;
+${triggerGrant(`better_supabase.${archiveName}()`)}
+drop trigger if exists ${archiveName} on ${t("items")};
+create trigger ${archiveName} before update on ${t("items")}
+for each row when (old.${w("archivedAt")} is distinct from new.${w("archivedAt")})
+execute function better_supabase.${archiveName}();
+`;
+
   const subject = `'tasks/' || new.${w("id")}::text`;
   const tenant = `new.${w("tenant")}::text`;
 
@@ -945,7 +976,7 @@ ${triggerGrant(`better_supabase.${guardName}()`)}
 drop trigger if exists ${guardName} on ${t("items")};
 create trigger ${guardName} before insert or update on ${t("items")}
 for each row execute function better_supabase.${guardName}();
-${closeHook}`;
+${closeHook}${archive}`;
 }
 
 function build(ctx: BlockSqlContext): string {
@@ -967,6 +998,8 @@ function build(ctx: BlockSqlContext): string {
   const removeKey =
     ctx.namedKey("delete") ?? ctx.permissionKey("manage", keys.manage);
 
+  const archiveKey = ctx.namedKey("archive");
+
   const n: TaskNames = {
     co: coordinationOf(ctx, claim, ctx.permissionKey("manage", keys.manage)),
     fn: (name) => ctx.fn(name),
@@ -981,6 +1014,7 @@ function build(ctx: BlockSqlContext): string {
     remove: sqlString(removeKey),
     // Purging falls back to the delete key until the app names its own.
     purge: sqlString(ctx.namedKey("purge") ?? removeKey),
+    archive: archiveKey === undefined ? undefined : sqlString(archiveKey),
     authorCanDelete: ctx.flag("authorCanDelete", true),
     notify: ctx.flag("notify", true),
     actionPath: ctx.text("actionPath", ""),

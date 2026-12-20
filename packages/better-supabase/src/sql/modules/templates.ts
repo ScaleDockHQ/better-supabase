@@ -41,6 +41,7 @@ import {
 import { recurringContract, recurringParts } from "./templates-recurring.ts";
 import {
   forkUnpackSql,
+  templateAccess,
   templateRowsContract,
   templateRowsSql,
   templateTypeCheck,
@@ -133,10 +134,8 @@ function build(ctx: BlockSqlContext): string {
 
   const schemas = ctx.installed("jsonb-schemas");
 
-  // A system template only the service role changes; a tenant's needs
-  // templates.manage there.
-  const mayManage = (tenant: string): string =>
-    `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, manage)}))`;
+  const access = templateAccess(ctx, manage);
+  const { create, update, remove, may: mayManage, mayUpdate } = access;
 
   // Whether the caller may read the template at prefix, as the read policy
   // decides. A template they can't read answers as missing, so an id never
@@ -378,7 +377,7 @@ ${also("templates", "settings", () => `        ${ct("settings")} = coalesce(v_st
   const workflows =
     builder === undefined
       ? undefined
-      : workflowParts(ctx, { builder, schemas, mayManage, seen });
+      : workflowParts(ctx, { builder, schemas, mayUpdate, seen });
 
   return `${schemaPreamble(ctx)}
 create extension if not exists pgcrypto with schema extensions;
@@ -444,7 +443,8 @@ ${renderPolicy(makePolicy({ table: app, name: ctx.naming.rename("template_applic
 ${workflows?.ddl ?? ""}
 -- Creates a template (template_id null) or renames it and replaces its
 -- settings. tenant null saves a system template, which only the service
--- role may; a tenant's needs templates.manage there.
+-- role may; a tenant's needs the create key there, or the update key to
+-- change one (both templates.manage unless permissions names them).
 -- fields: the extra columns (columns your schema files add) to set.
 ${extra.drop(fn("upsert_template"), `uuid, ${id}, text, text, text, jsonb`)}
 create or replace function ${fn("upsert_template")}(template_id uuid, tenant ${id}, type text, name text, language text, settings jsonb${extra.param})
@@ -473,7 +473,7 @@ begin
       ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
     end if;
   end if;
-  if not ${mayManage("upsert_template.tenant")} then
+  if not ${access.save} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not change templates here")}
   end if;
   if upsert_template.template_id is null and (upsert_template.type is null or upsert_template.type !~ ${TYPE_PATTERN}) then
@@ -618,7 +618,7 @@ begin
   if not found or not ${seen("v_row.")} then
     return false;
   end if;
-  if not ${mayManage(`v_row.${ct("tenant")}`)} then
+  if not ${mayManage(`v_row.${ct("tenant")}`, remove)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not remove this template")}
   end if;
   delete from ${t} x where x.${ct("id")} = delete_template.template_id;
@@ -644,7 +644,7 @@ begin
   if not found or not ${seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  if not ${mayManage(`v_tpl.${ct("tenant")}`)} then
+  if not ${mayManage(`v_tpl.${ct("tenant")}`, update)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not edit this template")}
   end if;
   if upsert_template_draft.body is null then
@@ -693,7 +693,7 @@ begin
   if not found or not ${seen("v_tpl.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  if not ${mayManage(`v_tpl.${ct("tenant")}`)} then
+  if not ${mayManage(`v_tpl.${ct("tenant")}`, update)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not publish this template")}
   end if;
   ${requireTouched(
@@ -747,7 +747,7 @@ begin
   if not found or not ${seen("v_row.")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  if not ${mayManage(`v_row.${ct("tenant")}`)} then
+  if not ${mayManage(`v_row.${ct("tenant")}`, update)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not change this template")}
   end if;
 ${
@@ -774,7 +774,7 @@ ${userGrant(`${fn("set_default_template")}(uuid, boolean)`)}
 
 -- Copies the newest published version of source (a system template, or one
 -- in tenant) into a new template in tenant, published as its version 1, and
--- records the version it copied. templates.manage in tenant.
+-- records the version it copied. The create key in tenant.
 create or replace function ${fn("fork_template")}(source uuid, tenant ${id})
 returns jsonb
 language plpgsql
@@ -791,7 +791,7 @@ begin
   if not found or not ${visibleIn("v_src.", "fork_template.tenant")} then
     ${fail("TEMPLATE_NOT_FOUND", "No such template", "P0002")}
   end if;
-  if fork_template.tenant is null or not ${mayManage("fork_template.tenant")} then
+  if fork_template.tenant is null or not ${mayManage("fork_template.tenant", create)} then
     ${fail("TEMPLATE_FORBIDDEN", "You may not create templates here")}
   end if;
   ${loadRecordUnguarded(

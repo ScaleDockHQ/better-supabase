@@ -13,6 +13,29 @@ const render = (
   })!;
 
 describe("api-keys module", () => {
+  it.each([
+    "list_api_keys",
+    "page_api_keys",
+    "revoke_api_key",
+    "rotate_api_key",
+  ])(
+    "lets a delegated token reach its user's own keys in %s only with api_keys.own",
+    (name) => {
+      const sql = render({});
+      const start = sql.indexOf(`function "better_supabase"."${name}"(`);
+
+      const body = sql.slice(
+        start,
+        sql.indexOf("$$;", sql.indexOf("$$", start) + 2),
+      );
+
+      expect(body).toContain(
+        "\"user_id\" = auth.uid() and better_supabase.cap_allows('api_keys.own'))",
+      );
+      expect(body).not.toMatch(/"user_id" = auth\.uid\(\)\)/);
+    },
+  );
+
   it("limits scopes to the provider's permissions", () => {
     const sql = render({ scopes: "catalog" }, [
       "invoice.read",

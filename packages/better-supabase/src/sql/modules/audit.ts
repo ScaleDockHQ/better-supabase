@@ -628,6 +628,8 @@ declare
   v_label text;
   path_value text;
   path_step jsonb;
+  v_redact boolean := true;
+  v_skip boolean := false;
 begin
   -- An import run with imports.audit 'summary' audits one entry per entity at
   -- its end instead of one per row (ADR 0141).
@@ -635,6 +637,15 @@ begin
     return null;
   end if;
 ${entrySql(ctx)}
+  if entry.skip_when is not null then
+    execute format('select coalesce(%s($1, $2), false)', (entry.skip_when::regprocedure)::oid::regproc) into v_skip using old_row, new_row;
+    if v_skip then
+      return null;
+    end if;
+  end if;
+  if entry.redact_when is not null and cardinality(entry.redact) > 0 then
+    execute format('select coalesce(%s($1, $2), true)', (entry.redact_when::regprocedure)::oid::regproc) into v_redact using old_row, new_row;
+  end if;
   row_tenant := ${tenantValue};
 ${tenantFallbackSql(ctx.idType)}${memo.sql}
   old_row := old_row - entry.ignore;
@@ -648,8 +659,10 @@ ${tenantFallbackSql(ctx.idType)}${memo.sql}
     end if;
   end if;
   -- Redacted columns stay in changed, with their values masked.
-  old_row := old_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where old_row ? k), '{}');
-  new_row := new_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where new_row ? k), '{}');${changedValues}
+  if v_redact then
+    old_row := old_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where old_row ? k), '{}');
+    new_row := new_row || coalesce((select jsonb_object_agg(k, '"[redacted]"'::jsonb) from unnest(entry.redact) k where new_row ? k), '{}');
+  end if;${changedValues}
   insert into ${ctx.table("log")} (${insert.columns})
   values (
     ${once(memo.values)}

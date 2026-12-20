@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:e600cb8c961bd8de3dcc9bb579f8d1b77854be833b44d5ce914636d2e56d0129
+-- @bsb-hash sha256:7e09dbc64994154a988df0d5ba0d0b8fb319a6744415a75ba69a99511af650b0
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -54,7 +54,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;

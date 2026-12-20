@@ -6,7 +6,12 @@ import type {
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  endedSessionCheck,
+  fail,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -104,6 +109,7 @@ export function screeningSql(ctx: BlockSqlContext): string {
   const write = ctx.permission("write", keys.write);
   const manage = ctx.permission("manage", keys.manage);
   const entered = ctx.has("applications", "stageEnteredAt");
+  const sessionLive = endedSessionCheck(ctx);
 
   const state = (row: string): string =>
     asText(ctx, "applications", `${row}.${a("state")}`);
@@ -250,7 +256,7 @@ as $$
 #variable_conflict use_variable
 declare
   v_job ${t("jobs")};
-begin
+begin${sessionLive}
   select * into v_job from ${t("jobs")} x where x.${j("id")} = save_knockout_questions.job;
   if v_job.${j("id")} is null or not ${allowed(`v_job.${j("tenant")}`, manage)} then
     ${fail("HIRING_JOB_NOT_FOUND", "no such job you can change", "P0002")}
@@ -301,7 +307,7 @@ declare
   v_row ${t("applications")};
   v_failed jsonb;
   v_app jsonb;
-begin
+begin${sessionLive}
   select * into v_row from ${t("applications")} x where x.${a("id")} = answer_knockout_questions.application;
   if v_row.${a("id")} is null or not ${allowed(`v_row.${a("tenant")}`, write)} then
     ${missing}
@@ -344,7 +350,7 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_variable
-begin
+begin${sessionLive}
   if not ${allowed("applications_due_for_retention.tenant", manage)} then
     ${forbidden}
   end if;
@@ -381,7 +387,7 @@ as $$
 declare
   v_row ${t("applications")};
   v_kept ${t("retention")};
-begin
+begin${sessionLive}
   select * into v_row from ${t("applications")} x where x.${a("id")} = set_application_retention.application;
   if v_row.${a("id")} is null or not ${allowed(`v_row.${a("tenant")}`, manage)} then
     ${missing}
@@ -416,7 +422,7 @@ as $$
 #variable_conflict use_variable
 declare
   v_count integer;
-begin
+begin${sessionLive}
   if not ${allowed("erase_expired_applications.tenant", manage)} then
     ${forbidden}
   end if;

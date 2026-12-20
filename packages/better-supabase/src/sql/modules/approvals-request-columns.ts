@@ -123,3 +123,34 @@ export function fieldsWithoutRequestColumns(
     ? fields
     : `(case ${type}${whens.join("")} else ${fields} end)`;
 }
+
+/**
+ * `options.serviceFields`, checked: the app columns of the requests table that
+ * only the service role sets through `request_approval`'s `fields`, such as the
+ * agent run or tool call a request came from.
+ */
+export function serviceFieldsCheck(
+  ctx: BlockSqlContext,
+  extras: readonly { readonly name: string }[],
+  fields: string,
+  service: string,
+): string {
+  const names = ctx.list("serviceFields", []);
+
+  for (const name of names) {
+    if (!extras.some((each) => each.name === name)) {
+      throw new TypeError(
+        `blocks.approvals.options.serviceFields: ${name} is not a column the app adds to ${ctx.table("requests")}`,
+      );
+    }
+  }
+
+  if (names.length === 0) {
+    return "";
+  }
+
+  return `
+  if not ${service} and coalesce(${fields}, '{}'::jsonb) ?| array[${names.map((name) => sqlString(name)).join(", ")}]::text[] then
+    raise exception 'only the service role sets %', ${sqlString(names.join(", "))} using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;`;
+}

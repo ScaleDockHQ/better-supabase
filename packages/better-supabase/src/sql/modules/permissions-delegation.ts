@@ -37,6 +37,26 @@ export function delegationSql(
     else array[scope]
   end`;
 
+  const clients = {
+    ...layout.delegationClients,
+    ...ctx.modules.permissions?.clients,
+  };
+
+  const mayUse = (allowed: true | readonly string[] | undefined): string =>
+    allowed === true || (allowed === undefined && entries.length === 0)
+      ? "true"
+      : `scope = any (array[${(allowed ?? Object.keys(scopes)).map(sqlString).join(", ")}]::text[])`;
+
+  const named = Object.entries(clients).filter(([client]) => client !== "*");
+
+  const clientBody =
+    named.length === 0
+      ? mayUse(clients["*"])
+      : `case client
+    ${named.map(([client, allowed]) => `when ${sqlString(client)} then ${mayUse(allowed)}`).join("\n    ")}
+    else ${mayUse(clients["*"])}
+  end`;
+
   const interactive = interactiveOnlyKeys(ctx, layout);
 
   const owner = ctx.installedModules.includes("organizations")
@@ -95,6 +115,19 @@ as $$
   select ${body}
 $$;
 
+-- Whether the OAuth client client_id may use scope (authorization.delegation.clients,
+-- blocks.permissions.clients). A client the map doesn't name uses the '*'
+-- entry, or the mapped scopes when there is none, so a raw per-permission
+-- scope grants a client nothing until the app lists it.
+create or replace function better_supabase.client_may_use(client text, scope text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(${clientBody}, false)
+$$;
+
 -- False when the token is narrower than the permission: an interactive-only
 -- key outside a user's own session, a permission cap (bsb_permission_cap)
 -- without the key, an API key (api_key) or a delegated token whose scopes
@@ -138,6 +171,8 @@ as $$
         end) s(scope)
       cross join lateral unnest(better_supabase.scope_permissions(s.scope)) k(key)
       where s.scope <> ''
+        and (coalesce(jwt ->> 'client_id', '') = ''
+          or better_supabase.client_may_use(jwt ->> 'client_id', s.scope))
         and better_supabase.permission_matches(k.key, cap_allows.permission)
     )
   end

@@ -815,6 +815,17 @@ export interface AuthorizationProvider<Key extends string = string> {
      * `blocks.permissions.interactiveOnly`.
      */
     readonly interactiveOnly?: readonly string[];
+    /**
+     * The OAuth scopes each client may use, by `client_id`: a list, or `true`
+     * for every scope. `'*'` covers a client the map does not name. A scope its
+     * client may not use grants nothing, as if the token did not carry it.
+     * Without an entry for a client and without `'*'`, a client may use the
+     * scopes `scopes` maps (every scope when `scopes` maps none), so a raw
+     * per-permission scope grants nothing to a client the app didn't list.
+     * Tokens without a `client_id` are not filtered.
+     * `blocks.permissions.clients` is merged over it.
+     */
+    readonly clients?: Readonly<Record<string, true | readonly string[]>>;
   };
   /**
    * Which wildcard grants `permission_matches` honours: `all` (the default)

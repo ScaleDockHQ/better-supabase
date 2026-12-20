@@ -494,6 +494,42 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
+  it.each([
+    `perform better_supabase.get_expense(v_id);`,
+    `perform better_supabase.list_expenses('${TENANT}', employee_id => '${ALICE_EMPLOYEE}');`,
+    `perform better_supabase.update_expense(v_id, amount => 1);`,
+    `perform better_supabase.create_expense('${TENANT}', '2099-03-04', 100, 'EUR', employee_id => '${ALICE_EMPLOYEE}');`,
+  ])(
+    "refuses a manager whose membership no longer grants the submit key, call %#",
+    async (call) => {
+      await expect(
+        runStandalone(
+          `create table public.denied (user_id uuid, permission text);
+insert into public.denied values ('${BOB}', 'expenses.submit'), ('${BOB}', 'expenses.read'),
+  ('${BOB}', 'expenses.manage');
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.user_id = auth.uid() and d.permission = can.permission) $$;
+do $$
+declare
+  v_id uuid;
+begin
+  ${AS(ALICE)}
+  v_id := (better_supabase.create_expense('${TENANT}', '2099-03-02', 4250, 'EUR', null, 'Train') ->> 'id')::uuid;
+  ${AS(BOB)}
+  if better_supabase.expense_is_mine('${TENANT}', '${ALICE_EMPLOYEE}') then
+    raise exception 'the helper still counts the manager';
+  end if;
+  ${call}
+end;
+$$;`,
+          STANDALONE,
+          STANDALONE_OWN,
+          STANDALONE_APP,
+        ),
+      ).rejects.toThrow(/not allowed|no such expense/);
+    },
+  );
+
   it("inserts extra columns with the row, clears columns, records company expenses, withdraws and deletes", async () => {
     const standalone = STANDALONE["expenses"];
 

@@ -92,3 +92,15 @@ export function expensesStandalone(ctx: BlockSqlContext): boolean {
 
   return reports;
 }
+
+/**
+ * Whether reports go through the approvals block: not with `options.approvals:
+ * false` or without an approval column.
+ */
+export function expenseApprovals(ctx: BlockSqlContext): boolean {
+  return (
+    !expensesStandalone(ctx) &&
+    ctx.flag("approvals", true) &&
+    ctx.has("reports", "approval")
+  );
+}

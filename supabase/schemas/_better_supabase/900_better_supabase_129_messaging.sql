@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:4d4dc502829f03aee136675914ddff03c276d1da602cde847050dc08d89b6786
+-- @bsb-hash sha256:db5335fd631b1ab6d9c1ecc8defde714d930a83f7afe9daf8eca16d0ae9fc94e
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1762,7 +1762,8 @@ $$;
 revoke execute on function "better_supabase"."publish_due_messages"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."publish_due_messages"(integer) to service_role;
 
--- Edits the caller's own message; the old body goes to
+-- Edits the caller's own message in a conversation
+-- they may still send to, which an archived one isn't; the old body goes to
 -- message_edits. attrs: document (null removes it), mentions, fields.
 create or replace function "better_supabase"."edit_message"(message uuid, body text, attrs jsonb default '{}')
 returns jsonb
@@ -1783,12 +1784,8 @@ begin
   if not found then
     raise exception 'no message of yours has this id' using errcode = 'P0002', hint = 'MESSAGING_NOT_FOUND';
   end if;
-  if exists (
-    select 1 from "better_supabase"."conversations" c
-    where c."id" = v_msg."conversation_id"
-      and c."access" = 'subject' and c."subject_type" in ('drive_node')
-  ) and not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
-    raise exception 'not allowed to comment on this record' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
+  if not "better_supabase"."can_conversation"(v_msg."conversation_id", 'send') then
+    raise exception 'not allowed to send messages here, so not to edit them' using errcode = '42501', hint = 'MESSAGING_FORBIDDEN';
   end if;
   if v_msg."sent_at" is not null and not (true) then
     raise exception 'this message can no longer be edited' using errcode = '55000', hint = 'MESSAGING_EDIT_CLOSED';

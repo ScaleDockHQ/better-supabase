@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:f17a8147f57b0c2680ce43a83167e49ee86061be40e17938bf9c6a6318d83ad3
+-- @bsb-hash sha256:21dc2d50a1d0dc880f750ea15afa741b8bdbacfe432fbe081ff1ee62887c30fc
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,6 +14,23 @@ create trigger bsb_updated_at before update on "large_app"."organization_invitat
   execute function better_supabase.set_updated_at('updated_at');
 create index if not exists invitations_invited_by_idx on "large_app"."organization_invitations" ("invited_by");
 
+
+create or replace function "better_supabase"."revoke_orphaned_invitation"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new."accepted_at" is null and new."declined_at" is null then
+    new."expires_at" := least(new."expires_at", now());
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_orphaned_invitation"() from public, anon, authenticated;
+create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "large_app"."organization_invitations"
+  for each row when (old."invited_by" is not null and new."invited_by" is null)
+  execute function "better_supabase"."revoke_orphaned_invitation"();
 alter table "large_app"."organization_invitations" enable row level security;
 grant select on "large_app"."organization_invitations" to authenticated;
 grant all on "large_app"."organization_invitations" to service_role;
@@ -134,6 +151,9 @@ declare
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
     raise exception 'An invitation is valid for at most %', '30 days' using errcode = '22023', hint = 'INVITATION_VALIDITY';
@@ -273,6 +293,9 @@ begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
     raise exception 'An invitation is valid for at most %', '30 days' using errcode = '22023', hint = 'INVITATION_VALIDITY';
   end if;
@@ -385,6 +408,9 @@ declare
   v_id uuid;
   v_sent jsonb := '[]'::jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if coalesce(cardinality(invitation_ids), 0) > 1000 then
     raise exception 'Resend at most 1000 invitations in one call' using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
@@ -424,6 +450,9 @@ declare
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if invitee_email is not null and btrim(invitee_email) = '' then
     raise exception 'The email address is empty' using errcode = 'P0002', hint = 'INVITATION_INVALID';
@@ -592,6 +621,9 @@ begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   delete from "large_app"."organization_invitations" i where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."organization_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."organization_id"::text into tenant;
   if found then
@@ -636,6 +668,9 @@ declare
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   update "large_app"."organization_invitations" i set "declined_at" = now() where i."token" = token and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."organization_id" is not null
   returning i."id", i."organization_id"::text into declined_id, tenant;
@@ -682,6 +717,9 @@ declare
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select lower(u.email) into invitee_email
   from auth.users u
@@ -805,6 +843,9 @@ declare
 begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if me is null then
     raise exception 'Sign in to accept an invitation' using errcode = '42501', hint = 'INVITATION_SIGN_IN';
@@ -962,6 +1003,9 @@ begin
   if not (large_app.authz_actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if me is null then
     raise exception 'Sign in to accept an invitation' using errcode = '42501', hint = 'INVITATION_SIGN_IN';
   end if;
@@ -1117,6 +1161,9 @@ declare
   invitee_email text;
   result jsonb := '[]'::jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select lower(u.email) into invitee_email
   from auth.users u
   where u.id = auth.uid() and u.email_confirmed_at is not null;

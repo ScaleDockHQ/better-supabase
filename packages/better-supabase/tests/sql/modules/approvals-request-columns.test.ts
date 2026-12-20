@@ -134,6 +134,56 @@ $$;`,
     expect(stack.url).not.toBe("");
   });
 
+  it("lets only the service role set serviceFields", async () => {
+    const files = renderBlocks(["employees", "leave"], {
+      ...LAYOUT,
+      modules: {
+        approvals: {
+          options: {
+            serviceFields: ["employee_id"],
+            policies: {
+              contract: {
+                approve: {
+                  steps: [{ approvers: { permission: "x.approve" } }],
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    await using stack = await stackFor(
+      files,
+      `do $$
+declare
+  v_id uuid;
+begin
+  ${AS_ALICE}
+  begin
+    perform better_supabase.request_approval('${TENANT}', 'contract', 'c-1', 'approve', fields => '{"employee_id": "${ALICE_EMPLOYEE}"}');
+    raise exception 'a member set a service field';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'only the service role sets employee_id' then
+      raise;
+    end if;
+  end;
+  v_id := (better_supabase.request_approval('${TENANT}', 'contract', 'c-2', 'approve', fields => '{"source": "client"}') ->> 'id')::uuid;
+  if (select source from better_supabase.approval_requests where id = v_id) is distinct from 'client' then
+    raise exception 'a member could not set an open field';
+  end if;
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  v_id := (better_supabase.request_approval('${TENANT}', 'contract', 'c-3', 'approve', fields => '{"employee_id": "${ALICE_EMPLOYEE}"}', requested_by => '${ALICE}') ->> 'id')::uuid;
+  if (select employee_id from better_supabase.approval_requests where id = v_id) is distinct from '${ALICE_EMPLOYEE}'::uuid then
+    raise exception 'the service role could not set a service field';
+  end if;
+end;
+$$;`,
+    );
+
+    expect(stack.url).not.toBe("");
+  });
+
   it("refuses a column the app doesn't add", () => {
     expect(() =>
       renderBlocks(["employees", "leave"], {

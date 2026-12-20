@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:6b41ce9013a446e682df5a02c0cd4f7b6d6cbf6aae30eeb938d2b93d111320da
+-- @bsb-hash sha256:ddc3567da5087849054f034e47a199c9b9346ffbc9242bfc35ed0df541c1f670
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -55,7 +55,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;
@@ -2341,7 +2342,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:6a7c1e2557e812c2406c5387d0aa185f51a40ff7f7b6eaa365c3cfb35cf7336c
+-- @bsb-hash sha256:e95c5847bf359335f2066b9fda3c69f8b59cf2bd52aa04e82f6b9fba1a87810b
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2395,7 +2396,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;
@@ -6072,6 +6074,7 @@ as $$
 declare
   v_row "better_supabase"."organization_deletions";
   v_disabled boolean;
+  v_disabled_at timestamptz;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -6086,14 +6089,16 @@ begin
     raise exception 'The organization was already purged' using errcode = 'P0002', hint = 'ORGANIZATION_PURGED';
   end if;
   select "disabled_at" is not null into v_disabled from "better_supabase"."organizations" where "id" = request_organization_deletion.tenant;
-  update "better_supabase"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant;
-  insert into "better_supabase"."organization_deletions" as x ("tenant_id", "requested_by", "purge_at", "previously_disabled")
-  values (request_organization_deletion.tenant, auth.uid(), now() + request_organization_deletion.grace, coalesce(v_disabled, false))
+  update "better_supabase"."organizations" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant
+  returning "disabled_at" into v_disabled_at;
+  insert into "better_supabase"."organization_deletions" as x ("tenant_id", "requested_by", "purge_at", "previously_disabled", "disabled_at")
+  values (request_organization_deletion.tenant, auth.uid(), now() + request_organization_deletion.grace, coalesce(v_disabled, false), v_disabled_at)
   on conflict ("tenant_id") do update set
     "requested_by" = excluded."requested_by",
     "requested_at" = now(),
     "purge_at" = excluded."purge_at",
     "previously_disabled" = case when x."cancelled_at" is null then x."previously_disabled" else excluded."previously_disabled" end,
+    "disabled_at" = case when x."cancelled_at" is null then x."disabled_at" else excluded."disabled_at" end,
     "cancelled_at" = null
   returning * into v_row;
   perform "better_supabase".emit_event('organization.deletion_requested', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/data-lifecycle');
@@ -6137,7 +6142,8 @@ begin
   where x."tenant_id" = v_row."tenant_id"
   returning * into v_row;
   if not v_row."previously_disabled" then
-    update "better_supabase"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant;
+    update "better_supabase"."organizations" set "disabled_at" = null where "id" = cancel_organization_deletion.tenant
+      and (v_row."disabled_at" is null or "disabled_at" = v_row."disabled_at");
   end if;
   perform "better_supabase".emit_event('organization.deletion_cancelled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'userId', auth.uid(), 'purgeAfter', v_row."purge_at"), 'organizations/' || v_row."tenant_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/data-lifecycle');
   perform better_supabase.audit_event(
@@ -6484,7 +6490,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:28cd537d70db18ff9485e4c37669555325ff487843d7c6c8b76536571e61c596
+-- @bsb-hash sha256:a341f12f23f0a1a35192e9af2ee8af43c277d900a06757e88f131d3f9cc156a5
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6543,7 +6549,8 @@ create table "app_private"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "app_private"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "app_private"."organization_deletions" ("requested_by") where "requested_by" is not null;
@@ -8829,7 +8836,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:1b8c8b84a636c6bcf3ffc797858e917df70288d2c2a528245093100d9e48ec8a
+-- @bsb-hash sha256:784729a88680314c9070a92aa01f7f172be714493ab7b40443e2041ed5c9b688
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8883,7 +8890,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;
@@ -11695,7 +11703,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:020f974a17f398b25edd73c59bdd2df31b028fabbc8fdf780ab2d67b0b20a834
+-- @bsb-hash sha256:d0c033868b12356267313a1ec3eb473c2da7af1ebe01728ad28552b725222ad1
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11738,6 +11746,7 @@ alter table "better_supabase"."organization_deletions" add column if not exists 
 alter table "better_supabase"."organization_deletions" add column if not exists "cancelled_at" timestamptz;
 alter table "better_supabase"."organization_deletions" add column if not exists "purged_at" timestamptz;
 alter table "better_supabase"."organization_deletions" add column if not exists "previously_disabled" boolean not null default false;
+alter table "better_supabase"."organization_deletions" add column if not exists "disabled_at" timestamptz;
 create index if not exists organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index if not exists organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;
 create unique index if not exists "bsb_organization_deletions_tenant_key" on "better_supabase"."organization_deletions" ("tenant_id");
@@ -13655,7 +13664,7 @@ begin
     "cancelled_at" = null
   returning * into v_row;
   null;
-  return jsonb_build_object('tenant_id', v_row."tenant_id", 'requested_by', v_row."requested_by", 'requested_at', v_row."requested_at", 'purge_at', v_row."purge_at", 'cancelled_at', v_row."cancelled_at", 'purged_at', v_row."purged_at", 'previously_disabled', v_row."previously_disabled");
+  return jsonb_build_object('tenant_id', v_row."tenant_id", 'requested_by', v_row."requested_by", 'requested_at', v_row."requested_at", 'purge_at', v_row."purge_at", 'cancelled_at', v_row."cancelled_at", 'purged_at', v_row."purged_at", 'previously_disabled', v_row."previously_disabled", 'disabled_at', v_row."disabled_at");
 end;
 $$;
 
@@ -13688,7 +13697,7 @@ begin
   returning * into v_row;
   
   null;
-  return jsonb_build_object('tenant_id', v_row."tenant_id", 'requested_by', v_row."requested_by", 'requested_at', v_row."requested_at", 'purge_at', v_row."purge_at", 'cancelled_at', v_row."cancelled_at", 'purged_at', v_row."purged_at", 'previously_disabled', v_row."previously_disabled");
+  return jsonb_build_object('tenant_id', v_row."tenant_id", 'requested_by', v_row."requested_by", 'requested_at', v_row."requested_at", 'purge_at', v_row."purge_at", 'cancelled_at', v_row."cancelled_at", 'purged_at', v_row."purged_at", 'previously_disabled', v_row."previously_disabled", 'disabled_at', v_row."disabled_at");
 end;
 $$;
 
@@ -13700,7 +13709,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select jsonb_build_object('tenant_id', x."tenant_id", 'requested_by', x."requested_by", 'requested_at', x."requested_at", 'purge_at', x."purge_at", 'cancelled_at', x."cancelled_at", 'purged_at', x."purged_at", 'previously_disabled', x."previously_disabled") from "better_supabase"."organization_deletions" x
+  select jsonb_build_object('tenant_id', x."tenant_id", 'requested_by', x."requested_by", 'requested_at', x."requested_at", 'purge_at', x."purge_at", 'cancelled_at', x."cancelled_at", 'purged_at', x."purged_at", 'previously_disabled', x."previously_disabled", 'disabled_at', x."disabled_at") from "better_supabase"."organization_deletions" x
   where x."tenant_id" = organization_deletion.tenant
     and x."cancelled_at" is null
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
@@ -13731,7 +13740,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('tenant_id', x."tenant_id", 'requested_by', x."requested_by", 'requested_at', x."requested_at", 'purge_at', x."purge_at", 'cancelled_at', x."cancelled_at", 'purged_at', x."purged_at", 'previously_disabled', x."previously_disabled") order by x."purge_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('tenant_id', x."tenant_id", 'requested_by', x."requested_by", 'requested_at', x."requested_at", 'purge_at', x."purge_at", 'cancelled_at', x."cancelled_at", 'purged_at', x."purged_at", 'previously_disabled', x."previously_disabled", 'disabled_at', x."disabled_at") order by x."purge_at"), '[]'::jsonb)
   from (
     select * from "better_supabase"."organization_deletions" y
     where y."purge_at" <= now() and y."cancelled_at" is null and y."purged_at" is null
@@ -14009,7 +14018,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:375fce6d8a11a3787186a864ccde58bac769669b15dfee2970b45db50943ebee
+-- @bsb-hash sha256:ff3a165c2a110e4cbf918103ebbc391f712c65bf67b86cb6cca5506e65b34aa1
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14063,7 +14072,8 @@ create table "better_supabase"."organization_deletions" (
   "purge_at" timestamptz not null,
   "cancelled_at" timestamptz,
   "purged_at" timestamptz,
-  "previously_disabled" boolean not null default false
+  "previously_disabled" boolean not null default false,
+  "disabled_at" timestamptz
 );
 create index organization_deletions_due_idx on "better_supabase"."organization_deletions" ("purge_at") where "cancelled_at" is null and "purged_at" is null;
 create index organization_deletions_requested_by_idx on "better_supabase"."organization_deletions" ("requested_by") where "requested_by" is not null;

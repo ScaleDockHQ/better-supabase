@@ -4020,7 +4020,8 @@
       "BULK_TOO_MANY",
       "ORGANIZATION_ROLE_UNKNOWN",
       "STALE_WRITE",
-      "MISSING_CREDENTIALS"
+      "MISSING_CREDENTIALS",
+      "SESSION_REVOKED"
     ],
     "allowlist": {
       "accounting": [

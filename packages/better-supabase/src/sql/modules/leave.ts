@@ -609,7 +609,8 @@ ${
 -- hours, note or extra columns. What it leaves null keeps its value, and an
 -- empty note clears it. The requester changes a pending request, which goes
 -- back to approval; a manager also changes approved leave, which is booked
--- again for the new amount, so leave can be shortened.`,
+-- again for the new amount, so leave can be shortened. With reapprove, the
+-- requester sends approved leave back to approval only before it starts.`,
     drops: [extra.drop(fn("update_leave_request"), updateBase).trimEnd()],
     name: fn("update_leave_request"),
     args: `request_id uuid, starts_on date default null, ends_on date default null, partial text default null, hours numeric default null, note text default null${parts ? ", start_part text default null, end_part text default null" : ""}${extra.param}`,
@@ -644,6 +645,9 @@ ${reapproves ? `  v_holder := ${reapproveHolder};\n` : ""}  if not (v_manager${r
   v_reapprove := v_status = 'approved' and not v_manager;
   if v_reapprove and not (v_holder${reapproveOwn ? ` or coalesce(${owner.requester("v_row")} = auth.uid(), false)` : ""}) then
     ${forbidden("approved leave is changed by a manager")}
+  end if;
+  if v_reapprove and v_row.${q("startsOn")} <= current_date then
+    ${forbidden("leave that has started can only be changed by a manager")}
   end if;`
       : `
   if v_status = 'approved' and not v_manager then
@@ -796,15 +800,22 @@ end;`,
   });
 
   const workingDaysSql = sqlFunction({
-    comment: `-- The working days (options.workingDays) from one date to another, inclusive.`,
+    comment: `-- The working days (options.workingDays) from one date to another, inclusive.
+-- Whole weeks count at once and only the last part week is walked, so a long
+-- range costs no more than a short one.`,
     name: fn("leave_working_days"),
     args: "starts_on date, ends_on date",
     returns: "integer",
     language: "sql",
     volatility: "immutable",
-    body: `  select count(*)::integer
-  from generate_series(leave_working_days.starts_on, leave_working_days.ends_on, interval '1 day') d
-  where extract(isodow from d)::integer = any (${working})`,
+    body: `  select case
+    when leave_working_days.starts_on is null or leave_working_days.ends_on is null
+      or leave_working_days.ends_on < leave_working_days.starts_on then 0
+    else (leave_working_days.ends_on - leave_working_days.starts_on + 1) / 7 * ${String(workingDaysOf(ctx).length)}
+      + (select count(*)::integer
+        from generate_series(0, (leave_working_days.ends_on - leave_working_days.starts_on + 1) % 7 - 1) d
+        where extract(isodow from leave_working_days.starts_on + d)::integer = any (${working}))
+  end`,
     access: {
       kind: "user",
       signature: `${fn("leave_working_days")}(date, date)`,

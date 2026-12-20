@@ -9,6 +9,23 @@ System templates (no organization) are starters your app ships and keeps by key 
 
 Reading templates needs `templates.read`, applying one needs `templates.apply`, and creating, editing, publishing, forking and attaching workflows needs `templates.manage`. Admins get every permission, and members get `templates.read` and `templates.apply`. Only the service role changes system templates.
 
+`blocks.templates.permissions` can split `manage` by action: `create` checks creating a template (`upsert` without an id), `fork` and unpacking a rows template into a new one; `update` checks renaming, drafts, `pack`, publishing, the default flag and attaching or detaching workflows; and `delete` checks `remove`. An action you leave unset checks the `manage` key, so a config without them behaves as before. Schedules and the template-row policies keep the `manage` key.
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    {
+      block: "templates",
+      permissions: {
+        create: "template.create",
+        update: "template.update",
+        delete: "template.delete",
+      },
+    },
+  ],
+});
+```
+
 ## Record templates
 
 A template is always a row in `templates`. Its content is either a versioned body (an email or a document) or real rows of another table. Turn that on per block with `options.templates`, or tag an app table `@bsb template`. The row's `template_id` points at the templates row. While it is set, numbering, search, pipelines, the state machine and domain events skip the row. Audit still records the edit.
@@ -66,7 +83,7 @@ A `rows` type in `blocks.templates.options.types` lists the child tables a pack 
 
 ### Rows templates
 
-`pack(templateId)` snapshots the template's rows (the root row, the children of its type and its extension) into the draft version, and `versions.publish` publishes it. It needs `templates.manage`, or the service role for a system template.
+`pack(templateId)` snapshots the template's rows (the root row, the children of its type and its extension) into the draft version, and `versions.publish` publishes it. It needs `templates.manage` (or the `update` key), or the service role for a system template.
 
 ```ts
 await templates.pack(template.id).orThrow();

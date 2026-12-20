@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:0c07a861ec25c444962ef4c5fa8da56b15d87c84d9bbfe6ca935e1f606950fe0
+-- @bsb-hash sha256:1f9d715c90bd36e2136cdfa4d31d3bb1370f605780510b50a86263f3928c8a14
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -627,6 +627,24 @@ create trigger bsb_work_item_close_hook after update on "better_supabase"."work_
 for each row when (old."closed_at" is null and new."closed_at" is not null)
 execute function better_supabase.bsb_work_item_close_hook();
 
+create or replace function better_supabase.bsb_work_item_archive_guard()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
+    and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then
+    raise exception 'not allowed to archive or restore work items' using errcode = '42501', hint = 'TASK_FORBIDDEN';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function better_supabase.bsb_work_item_archive_guard() from public, anon, authenticated;
+create trigger bsb_work_item_archive_guard before update on "better_supabase"."work_items"
+for each row when (old."archived_at" is distinct from new."archived_at")
+execute function better_supabase.bsb_work_item_archive_guard();
+
 -- The public part of a task's live claim: who holds it and until when. The
 -- token stays out.
 create or replace function "better_supabase"."work_item_claim"(task uuid)
@@ -1016,7 +1034,7 @@ begin
   end if;
   select x."archived_at" into v_was from "better_supabase"."work_items" x where x."id" = archive_work_item.task;
   update "better_supabase"."work_items" x set "archived_at" = case when archive_work_item.archived then coalesce(x."archived_at", now()) end
-  where x."id" = archive_work_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'work_item', (x."id")::text, 'write'))
+  where x."id" = archive_work_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -1054,7 +1072,7 @@ begin
   for v_row in
     with changed as (
       update "better_supabase"."work_items" x set "archived_at" = case when archive_work_items.archived then coalesce(x."archived_at", now()) end
-      where x."id" = any (coalesce(archive_work_items.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'work_item', (x."id")::text, 'write'))
+      where x."id" = any (coalesce(archive_work_items.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
       returning x.*
     )
     select * from changed

@@ -188,7 +188,7 @@ Expense reports with lines in categories and receipts as attachments, spend poli
 - Client: `expensesBlock` from `better-supabase/blocks/expenses`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `approvals`, `ledger`
-- Works with: `outbox`, `audit`, `attachments`, `employees`, `accounting`, `approvals`
+- Works with: `outbox`, `audit`, `attachments`, `employees`, `accounting`, `sessions`, `approvals`
 - Entities: `expense_report`, `expense_line`, `expense_category`
 - Tables: `expense_reports`, `expense_lines`, `expense_categories`
 - Permission keys: `expenses.read`, `expenses.submit`, `expenses.approve`, `expenses.manage`

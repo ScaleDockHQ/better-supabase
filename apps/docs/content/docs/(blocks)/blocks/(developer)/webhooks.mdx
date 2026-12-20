@@ -263,6 +263,12 @@ rename or a new secret keeps the owner, and the service role keeps the owner
 it sets. The block records the change in `owner_changed_at` and adds the column to
 an app's endpoints table that lacks it.
 
+When the owner's account is deleted, `created_by` becomes null and the
+endpoint would count as a service endpoint. The block turns it off instead,
+with `disabled_reason` `owner_removed`, and dead-letters its queued
+deliveries. Turning it back on makes the caller its owner, or, for the
+service role, a service endpoint on purpose.
+
 A service endpoint declares what it holds in its `permissions` column, for
 example `{invoices.*}`. With the
 [service-accounts](/docs/blocks/service-accounts) module installed, a

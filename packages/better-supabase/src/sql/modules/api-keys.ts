@@ -250,6 +250,15 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const interactiveCheck = interactiveScopeCheck(interactive);
   const mapsScopes = ctx.of("permissions").mode !== "custom";
 
+  // The caller's own keys: an API key, OAuth client or agent reaches them only
+  // when its scopes carry the own-keys permission, as create_api_key requires.
+  const ownKeys = (user: string): string =>
+    `(${user} = auth.uid() and ${
+      mapsScopes
+        ? `better_supabase.cap_allows(${ctx.permission("own", permissions.own)})`
+        : "(auth.jwt() -> 'api_key' is null and coalesce(auth.jwt() ->> 'client_id', '') = '' and auth.jwt() -> 'act' is null)"
+    })`;
+
   const withinToken = (scopes: string): string =>
     tokenScopeCheck(scopes, mapsScopes);
 
@@ -328,7 +337,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     from: t,
     alias: "x",
     where: [
-      `(case when page_api_keys.tenant is null then x.${c("user")} = auth.uid() else x.${c("tenant")} = page_api_keys.tenant and (${SERVICE_CALLER} or ${can("page_api_keys.tenant", "manage")} or x.${c("user")} = auth.uid()) end)`,
+      `(case when page_api_keys.tenant is null then ${ownKeys(`x.${c("user")}`)} else x.${c("tenant")} = page_api_keys.tenant and (${SERVICE_CALLER} or ${can("page_api_keys.tenant", "manage")} or ${ownKeys(`x.${c("user")}`)}) end)`,
       filterAny("userId", `x.${c("user")}::text`),
       filterAny("revoked", `(x.${c("revokedAt")} is not null)::text`),
       `(v_search is null or x.${c("name")} ilike v_search or x.${c("prefix")} ilike v_search)`,
@@ -394,7 +403,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   // Who may change a key: a manager of its tenant, or the user it acts as.
   const mayChange = (alias: string): string =>
-    `((${alias}.${c("tenant")} is not null and ${can(`${alias}.${c("tenant")}`, "manage")}) or coalesce(${alias}.${c("user")} = auth.uid(), false) or ${SERVICE_CALLER})`;
+    `((${alias}.${c("tenant")} is not null and ${can(`${alias}.${c("tenant")}`, "manage")}) or coalesce(${ownKeys(`${alias}.${c("user")}`)}, false) or ${SERVICE_CALLER})`;
 
   const keyEvent = (type: string, row: string, extra = ""): string =>
     ctx.record({
@@ -517,14 +526,14 @@ begin
   -- One plain filter per branch, so each reads through the tenant or user index.
   if list_api_keys.tenant is null then
     return (select coalesce(jsonb_agg(${json("k")} order by k.${c("createdAt")} desc), '[]'::jsonb)
-      from ${t} k where k.${c("user")} = auth.uid());
+      from ${t} k where ${ownKeys(`k.${c("user")}`)});
   end if;
   if ${SERVICE_CALLER} or ${can("list_api_keys.tenant", "manage")} then
     return (select coalesce(jsonb_agg(${json("k")} order by k.${c("createdAt")} desc), '[]'::jsonb)
       from ${t} k where k.${c("tenant")} = list_api_keys.tenant);
   end if;
   return (select coalesce(jsonb_agg(${json("k")} order by k.${c("createdAt")} desc), '[]'::jsonb)
-    from ${t} k where k.${c("tenant")} = list_api_keys.tenant and k.${c("user")} = auth.uid());
+    from ${t} k where k.${c("tenant")} = list_api_keys.tenant and ${ownKeys(`k.${c("user")}`)});
 end;
 $$;
 
@@ -876,7 +885,13 @@ function tokenScopeCheck(scopes: string, mapsScopes: boolean): string {
             when 'array' then array(select jsonb_array_elements_text(auth.jwt() -> 'scope'))
             else '{}'::text[]
           end) t(scope)
-        where t.scope <> ''
+        where t.scope <> ''${
+          mapsScopes
+            ? `
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))`
+            : ""
+        }
           and (t.scope = s${
             mapsScopes
               ? ` or exists (

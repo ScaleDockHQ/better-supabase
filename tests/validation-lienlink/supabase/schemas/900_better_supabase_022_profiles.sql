@@ -1,6 +1,6 @@
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:6bf97099857879770dea3f6d31cb644604ae78773516d6de47a37ec523615133
+-- @bsb-hash sha256:8ec6dbe58aac9d3895e29f6b6ee54cae4bfa66710304250098eb2fe2f565485b
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,6 +67,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."avatar_path" is distinct from old."avatar_path"
+    and (new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\]' or new."avatar_path" ~ '(^|[/\\])\.\.([/\\]|$)') then
+    raise exception 'avatar_path is a Storage object path, not a URL' using errcode = '22023', hint = 'PROFILE_AVATAR_PATH_INVALID';
   end if;
   new."updated_at" := now();
   return new;

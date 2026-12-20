@@ -977,6 +977,7 @@ export const permissions = {
     write: "tasks.write",
     manage: "tasks.manage",
     share: "tasks.share",
+    archive: "tasks.manage",
   },
   tax: {
     read: "tax.read",

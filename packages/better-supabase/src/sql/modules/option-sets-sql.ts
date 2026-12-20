@@ -529,7 +529,8 @@ $$;
 ${userGrant(`${fn("get_option_set")}(uuid)`)}
 
 -- The default option set of a field, created from its template on first use.
--- Returns it with its items.
+-- Returns it with its items. A scope_id needs a field bound with a scope
+-- column. A read-only session reads an existing set but can't create one.
 create or replace function ${fn("ensure_option_set")}(tenant ${idType}, subject_type text, field text, scope_id text default null)
 returns jsonb
 language plpgsql
@@ -540,6 +541,23 @@ declare
   v_set uuid;
 begin
   ${guard("ensure_option_set.tenant", names.read, "OPTION_SET_FORBIDDEN", "not allowed to read option sets")}
+  if ensure_option_set.scope_id is not null and (length(ensure_option_set.scope_id) > 200
+    or not (ensure_option_set.subject_type || '.' || ensure_option_set.field = any (${sqlString(
+      `{${bindings
+        .filter((binding) => binding.scope !== undefined)
+        .map((binding) => `${binding.type}.${binding.field}`)
+        .join(",")}}`,
+    )}::text[]))) then
+    ${fail("OPTION_SET_SCOPE_INVALID", "scope_id is for a field bound with a scope column, in at most 200 characters", "22023")}
+  end if;
+  if not (auth.role() = 'service_role' or better_supabase.actor_may_write()) and not exists (
+    select 1 from ${t("sets")} x
+    where x.${s("tenant")} = ensure_option_set.tenant and x.${s("subjectType")} = ensure_option_set.subject_type
+      and x.${s("field")} = ensure_option_set.field
+      and x.${s("scope")} is not distinct from ensure_option_set.scope_id and x.${s("archivedAt")} is null
+  ) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   v_set := ${fn("default_option_set")}(ensure_option_set.tenant, ensure_option_set.subject_type, ensure_option_set.field, ensure_option_set.scope_id);
   return (select ${setJson("y", "false")} from ${t("sets")} y where y.${s("id")} = v_set);
 end;

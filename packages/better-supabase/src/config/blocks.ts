@@ -511,6 +511,14 @@ export interface AccessBlockConfig<
    */
   readonly scopes?: Readonly<Record<string, readonly string[]>>;
   /**
+   * The OAuth scopes each client may use, by `client_id` (`'*'` for clients not
+   * named): a list, or `true` for every scope. A scope its client may not use
+   * grants nothing. Without an entry and without `'*'`, a client may use only
+   * the scopes `scopes` maps, or every scope when none are mapped. Merged over
+   * `authorization.delegation.clients`.
+   */
+  readonly clients?: Readonly<Record<string, true | readonly string[]>>;
+  /**
    * Permission keys only a signed-in user gets: the access functions refuse
    * them to an API key (`api_key`), an OAuth client (`client_id`) and an `act`
    * chain, whatever its scopes, and `create_api_key` refuses them as scopes.

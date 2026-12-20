@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:12d5a40a286882f81870cf3ca436fe076bb8894fe955d891c0204f6b1d50294b
+-- @bsb-hash sha256:cbae7d5cedd1d0e01848c3b19bdf033ac1960706c552a1d2304fa2b9bda80417
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -97,6 +97,19 @@ as $$
   select array[scope]
 $$;
 
+-- Whether the OAuth client client_id may use scope (authorization.delegation.clients,
+-- blocks.permissions.clients). A client the map doesn't name uses the '*'
+-- entry, or the mapped scopes when there is none, so a raw per-permission
+-- scope grants a client nothing until the app lists it.
+create or replace function better_supabase.client_may_use(client text, scope text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(true, false)
+$$;
+
 -- False when the token is narrower than the permission: an interactive-only
 -- key outside a user's own session, a permission cap (bsb_permission_cap)
 -- without the key, an API key (api_key) or a delegated token whose scopes
@@ -140,6 +153,8 @@ as $$
         end) s(scope)
       cross join lateral unnest(better_supabase.scope_permissions(s.scope)) k(key)
       where s.scope <> ''
+        and (coalesce(jwt ->> 'client_id', '') = ''
+          or better_supabase.client_may_use(jwt ->> 'client_id', s.scope))
         and better_supabase.permission_matches(k.key, cap_allows.permission)
     )
   end
@@ -481,6 +496,8 @@ revoke execute on function better_supabase.permission_matches(text, text) from p
 grant execute on function better_supabase.permission_matches(text, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.scope_permissions(text) from public;
 grant execute on function better_supabase.scope_permissions(text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.client_may_use(text, text) from public;
+grant execute on function better_supabase.client_may_use(text, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.cap_allows(text) from public;
 grant execute on function better_supabase.cap_allows(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.interactive_session() from public;

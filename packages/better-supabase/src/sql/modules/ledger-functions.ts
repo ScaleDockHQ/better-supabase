@@ -379,6 +379,9 @@ declare
   v_id uuid;
   v_row ${transactions}%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
   if not ${allowed("post_ledger_transaction.tenant", post)} then
     ${forbidden("not allowed to post ledger transactions")}
   end if;
@@ -413,6 +416,9 @@ declare
   v_row ${transactions}%rowtype;
   v_id uuid;
 begin
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
   ${loadRecord(`select * into v_old from ${transactions} x where x.${t("id")} = reverse_ledger_transaction.transaction_id;`, fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002"), hidden(`v_old.${t("tenant")}`, seesTransaction("v_old"), fail("LEDGER_TRANSACTION_NOT_FOUND", "ledger transaction not found", "P0002")))}
   if exists (
     select 1 from ${entries} y join ${accounts} x on x.${a("id")} = y.${e("account")}
@@ -500,6 +506,9 @@ declare
   v_account ${accounts}%rowtype;
   v_row ${holds}%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
   select * into v_account from ${accounts} x where x.${a("id")} = place_ledger_hold.account_id;
   if not found or v_account.${a("closedAt")} is not null then
     ${fail("LEDGER_ACCOUNT_NOT_FOUND", "ledger account not found", "P0002")}
@@ -585,6 +594,9 @@ as $$
 declare
   v_row ${holds}%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
   ${loadRecord(`select * into v_row from ${holds} x where x.${h("id")} = capture_ledger_hold.hold_id;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")))}
   if exists (select 1 from ${accounts} x where x.${a("id")} = capture_ledger_hold.to_account and x.${a("managedBy")} is not null) and not ${SERVICE_CALLER} then
     ${fail("LEDGER_ACCOUNT_MANAGED", "this account belongs to another block", "55000")}
@@ -623,6 +635,9 @@ as $$
 declare
   v_row ${holds}%rowtype;
 begin
+  if not (better_supabase.actor_may_write()) then
+    ${fail("ACTOR_READ_ONLY", "This session is read-only")}
+  end if;
   ${loadRecord(`select * into v_row from ${holds} x where x.${h("id")} = release_ledger_hold.hold_id;`, fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002"), hidden(`v_row.${h("tenant")}`, seesHold("v_row"), fail("LEDGER_HOLD_NOT_FOUND", "ledger hold not found", "P0002")))}
   v_row := ${fn("ledger_release")}(v_row.${h("id")});
   return ${holdJson("v_row")};
@@ -667,7 +682,7 @@ ${serviceGrant(`${fn("expire_ledger_holds")}(integer)`)}
 -- The accounts the caller can read, with their balances: every account with
 -- the read permission, else the caller's own and those a read permission of
 -- another block grants. Without a tenant it lists a holder's accounts in
--- every tenant the caller can read them in.
+-- every tenant the caller is a member of and can read them in.
 create or replace function ${fn("list_ledger_accounts")}(tenant ${idType}, kind text default null, holder_type text default null, holder_id text default null, page_size integer default 100)
 returns jsonb
 language sql
@@ -681,6 +696,7 @@ as $$
     from ${accounts} x
     left join ${balances} y on y.${b("account")} = x.${a("id")}
     where (list_ledger_accounts.tenant is null or x.${a("tenant")} = list_ledger_accounts.tenant)
+      and (list_ledger_accounts.tenant is not null or ${SERVICE_CALLER} or x.${a("tenant")} = any(array(select ${ctx.scope.members()})))
       and (list_ledger_accounts.kind is null or ${asText(ctx, "accounts", `x.${a("kind")}`)} = list_ledger_accounts.kind)
       and (list_ledger_accounts.holder_type is null or x.${a("holderType")} = list_ledger_accounts.holder_type)
       and (list_ledger_accounts.holder_id is null or x.${a("holderId")} = list_ledger_accounts.holder_id)

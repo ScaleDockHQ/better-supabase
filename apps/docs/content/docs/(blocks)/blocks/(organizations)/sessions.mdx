@@ -10,6 +10,12 @@ instead of at its expiry. The restrictive policy is written on every table
 by default; set `blocks.sessions.options.policies` to `false` to write your
 own, and list tables to skip in `exclude`.
 
+A `security definer` function skips restrictive policies, so with `policies`
+on, the `tags`, `webhooks`, `invitations`, `hiring` and `expenses` functions a
+user calls check the session themselves. A revoked token gets SQLSTATE `28000` with the hint
+`SESSION_REVOKED`, which the client reports as `unauthorized`. A block's SQL
+module adds the same check with `ctx.refuseEndedSession()`.
+
 The policy calls it once per table per statement. The function keeps its
 answer for the rest of the transaction in the `bsb.session_active` setting,
 keyed on the token's session and user ids, so one request looks the session

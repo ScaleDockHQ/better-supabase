@@ -620,6 +620,11 @@ app already has, and doctor warns about it, BS314):
 
 Accepting checks the inviter again: an inviter who lost the invite permission,
 or a permission the role grants, can no longer bring someone in with it.
+Deleting the inviter's account sets `invited_by` to null, which would leave
+no one to check, so a trigger revokes their open invitations at that moment
+(or expires them when `revokedAt` is mapped to `null`). Accepted, declined and
+revoked invitations keep their state. On a table of your own (custom mode),
+add the same rule yourself.
 
 An invitation with a null organization is a platform invitation. It needs
 `blocks.permissions.model: "catalog"` with a `platformAssignments` table, and lives in

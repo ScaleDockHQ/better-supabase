@@ -7,6 +7,7 @@ import { loadRecord, requireTouched } from "../record-guard.ts";
 import {
   batchFunction,
   dropExpiredPartitions,
+  endedSessionCheck,
   fail,
   notDistinct,
   PARTITION_VARIABLES,
@@ -584,7 +585,7 @@ declare
   v_tenant ${ctx.idType};
   v_enabled boolean;
   v_id uuid;
-begin
+begin${endedSessionCheck(ctx)}
   if coalesce(dispatch_webhook.event_type, '') = '' then
     ${fail("WEBHOOK_TYPE_REQUIRED", "An event type is required", "22023")}
   end if;
@@ -1018,7 +1019,7 @@ declare
     rotate_webhook_secret.secret,
     'whsec_' || encode(extensions.gen_random_bytes(32), 'base64')
   );${n.vault ? "\n  v_vault uuid;" : ""}
-begin
+begin${endedSessionCheck(ctx)}
   ${loadRecord(
     endpointTenant(n, "rotate_webhook_secret.endpoint"),
     fail("WEBHOOK_ENDPOINT_NOT_FOUND", "Webhook endpoint not found", "P0002"),
