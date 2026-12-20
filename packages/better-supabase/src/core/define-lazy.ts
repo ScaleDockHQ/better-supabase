@@ -155,6 +155,30 @@ function missingTargets(
   return missing;
 }
 
+/** A method with no missing targets must keep its synchronous return type. */
+function relatedLoad(
+  meta: SchemaMeta,
+  table: TableMeta,
+  args: unknown,
+  register: (table: TableMeta) => void,
+): (() => Promise<void>) | undefined {
+  const names = argumentNames(args, new Set());
+  let missing = missingTargets(meta, table, names);
+
+  if (missing.length === 0) {
+    return;
+  }
+
+  return async () => {
+    do {
+      await Promise.all(
+        missing.map(([key, load]) => getTable(meta, key, load, register)),
+      );
+      missing = missingTargets(meta, table, names);
+    } while (missing.length > 0);
+  };
+}
+
 /**
  * Wraps a repository method of a lazy schema so the tables its arguments reach
  * through relations (includes, counts, relation filters, orderBy) load before
@@ -167,21 +191,14 @@ export function withRelatedTables(
   register: (table: SchemaMeta["tables"][string]) => void,
 ): (...args: unknown[]) => unknown {
   return function related(this: unknown, ...args: unknown[]): unknown {
-    const names = argumentNames(args, new Set());
+    const load = relatedLoad(meta, table, args, register);
 
-    if (missingTargets(meta, table, names).length === 0) {
+    if (!load) {
       return method.apply(this, args);
     }
 
     return AsyncResult.from(async () => {
-      let missing = missingTargets(meta, table, names);
-
-      while (missing.length > 0) {
-        await Promise.all(
-          missing.map(([key, load]) => getTable(meta, key, load, register)),
-        );
-        missing = missingTargets(meta, table, names);
-      }
+      await load();
 
       // SAFETY: repository methods that take relation arguments return a thenable Result.
       return method.apply(this, args) as Promise<Result<unknown>>;
@@ -207,20 +224,8 @@ export async function getReachedTables(
 
   const table = meta.tables[key];
 
-  if (table === undefined) {
-    return;
-  }
-
-  const names = argumentNames(value, new Set());
-  let missing = missingTargets(meta, table, names);
-
-  while (missing.length > 0) {
-    await Promise.all(
-      missing.map(([target, loader]) =>
-        getTable(meta, target, loader, register),
-      ),
-    );
-    missing = missingTargets(meta, table, names);
+  if (table !== undefined && value !== undefined) {
+    await relatedLoad(meta, table, value, register)?.();
   }
 }
 

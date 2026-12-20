@@ -1,5 +1,5 @@
 import { Result, TaggedError } from "better-result";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { DbError } from "../../src/core/errors.ts";
 
@@ -11,6 +11,7 @@ import {
   defineBetterResultErrors,
 } from "../../src/core/result.ts";
 import { defineListQuery } from "../../src/list/index.ts";
+import { defineSchema } from "../../src/schema/define.ts";
 import { capturingClient } from "../fixtures/client.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
@@ -135,6 +136,57 @@ describe("withBetterResult", () => {
     expect(db.$table("customers")).toBe(db.customers);
     expect(db.customers.$tableName).toBe("customers");
     expect(() => db.$table("nope" as "customers")).toThrow(TypeError);
+  });
+
+  it("sees new tables registered after the first lookup without enumerating the db", async () => {
+    const { client } = capturingClient(() => ({ body: [customer] }));
+    const { customers, ...tables } = schema.meta.tables;
+
+    if (!customers) {
+      throw new Error("Missing fixture table");
+    }
+
+    const lazy = createSupabase(
+      defineSchema({ ...schema.meta, tables, lazyTables: true }),
+    );
+
+    const ownKeys = vi.fn(Reflect.ownKeys);
+    const connected = lazy.connect(client);
+    const plain = new Proxy<typeof connected>(connected, { ownKeys });
+    const view = withBetterResult(plain, toResult);
+
+    expect("customers" in view).toBe(false);
+    expect("tags" in view).toBe(true);
+    lazy.registerTable(customers);
+    expect("customers" in view).toBe(true);
+    expect(view.$table("customers")).toBe(view["customers"]);
+    expect(ownKeys).not.toHaveBeenCalled();
+    expect(Object.keys(view)).toContain("customers");
+    expect(ownKeys).toHaveBeenCalledOnce();
+
+    const found = await view.$table("customers").list();
+    expect(found.isOk() && found.value).toEqual([customer]);
+  });
+
+  it("leaves non-enumerable block clients and unrelated helpers untouched", async () => {
+    const { client } = capturingClient(() => ({ body: [customer] }));
+    const plain = betterSupabase.connect(client);
+
+    const unrelated = vi.fn(() => {
+      throw new Error("Unexpected client or helper");
+    });
+
+    Object.defineProperty(plain, "notifications", { get: unrelated });
+    Object.defineProperty(plain, "$search", { get: unrelated });
+
+    const view = withBetterResult(plain, toResult);
+    expect("notifications" in view).toBe(false);
+    expect(
+      Object.getOwnPropertyDescriptor(view, "notifications"),
+    ).toBeUndefined();
+    expect(view.toString()).toBe("[object Object]");
+    expect((await view.customers.list()).isOk()).toBe(true);
+    expect(unrelated).not.toHaveBeenCalled();
   });
 
   it("converts settled Results, PromiseLike<Result> and rejects invalid $from values", async () => {
