@@ -27,12 +27,14 @@ describe("better-result 3.0.1 round trip", () => {
   it("keeps sync values and DbErrors", () => {
     const value = toBetterResult(ok({ id: "c1" }), BetterResult);
     const real = value as BetterResult<{ id: string }, DbError>;
+
     expect(real.isOk()).toBe(true);
     expect(real.map((row) => row.id).unwrap()).toBe("c1");
     expect(fromBetterResult(value)).toEqual(ok({ id: "c1" }));
 
     const missing = dbError("not_found", "No customer c1");
     const failed = toBetterResult(err(missing), BetterResult);
+
     expect((failed as BetterResult<never, DbError>).isErr()).toBe(true);
     expect(fromBetterResult(failed)).toEqual(err(missing));
   });
@@ -54,6 +56,7 @@ describe("better-result 3.0.1 round trip", () => {
       );
 
     const failed = await load();
+
     expect(failed.isErr()).toBe(true);
     expect(failed.mapError((error) => error.code).unwrapOr(0)).toBe(0);
 
@@ -87,6 +90,7 @@ describe("better-result 3.0.1 round trip", () => {
     });
 
     const value = await toBetterResult(AsyncResult.ok(2), BetterResult);
+
     expect(fromBetterResult(value)).toEqual(ok(2));
   });
 });
@@ -121,6 +125,7 @@ describe("defineBetterResultErrors with TaggedError classes", () => {
     > => toResult(AsyncResult.err(dbError("conflict", "duplicate key")));
 
     const failed = await load();
+
     expect(failed.isErr()).toBe(true);
 
     if (!failed.isErr()) {
@@ -139,6 +144,7 @@ describe("defineBetterResultErrors with TaggedError classes", () => {
 
   it("uses the fallback for kinds without a class", () => {
     const error = toResult.map(dbError("forbidden", "Not yours"));
+
     expect(error).toBeInstanceOf(DbFailure);
     expect(DbFailure.is(error)).toBe(true);
     expect(error.message).toBe("Not yours");
@@ -172,12 +178,14 @@ describe("withBetterResult over the runtime package's db", () => {
     expect(found.unwrap()).toEqual({ id: "c1", name: "Acme" });
 
     const counts = await db.$rpc("customer_note_counts", {});
+
     expect(counts.isOk()).toBe(true);
   });
 
   it("maps a missing row to the NotFound class", async () => {
     const db = withBetterResult(betterSupabase.connect(rowsOf([])), toResult);
     const missing = await db.customers.get("c1");
+
     expect(missing.isErr() && NotFound.is(missing.error)).toBe(true);
   });
 });

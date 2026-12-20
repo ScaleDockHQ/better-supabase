@@ -17,7 +17,7 @@ import {
   parseStatements,
 } from "../../../src/cli/schema-reader/index.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
-import { assertAsyncProperty } from "../../fixtures/property.ts";
+import { assertProperty } from "../../fixtures/property.ts";
 
 /*
  * Metamorphic tests of the doctor's SQL readers: a change to how a file is
@@ -456,8 +456,8 @@ describe("doctor findings under rewrites that keep what the SQL does", () => {
         )),
       );
 
-      await assertAsyncProperty(
-        fc.asyncProperty(
+      await assertProperty(
+        fc.property(
           fc.array(fc.nat(), { minLength: longest, maxLength: longest }),
           async (priority) => {
             const after = await findingsAfter(files, (file, parts) =>

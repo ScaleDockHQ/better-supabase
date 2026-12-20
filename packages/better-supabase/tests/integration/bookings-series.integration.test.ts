@@ -142,6 +142,7 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
 
     await session.asRole(member);
     const read = await bookings.series(booked.series.id).orThrow();
+
     expect(read.bookings.map((booking) => booking.id)).toEqual(
       booked.bookings.map((booking) => booking.id),
     );
@@ -259,12 +260,15 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
     expect(hint(stranger)).toBe("BOOKING_NOT_FOUND");
 
     await session.as(member);
+
     expect(
       await bookings
         .cancelSeries({ bookingId: following[1]!.id, reason: "moving" })
         .orThrow(),
     ).toBe(2);
+
     const read = await bookings.series(first!.seriesId!).orThrow();
+
     expect(read.status).toBe("ended");
     expect(read.endsAt?.toString()).toBe("2030-04-01T09:00:00Z");
     expect(read.bookings.map((booking) => booking.status)).toEqual([
@@ -302,13 +306,16 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
       });
 
     const first = await book("2030-06-03T08:00:00Z").orThrow();
+
     expect(first).toMatchObject({
       passId: pack.id,
       creditsLeft: 1,
       status: "confirmed",
       customerUserId: member.id,
     });
+
     const second = await book("2030-06-04T08:00:00Z").orThrow();
+
     expect(second.creditsLeft).toBe(0);
     expect(hint(await book("2030-06-05T08:00:00Z"))).toBe(
       "PASS_CREDITS_USED_UP",
@@ -321,6 +328,7 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
       })
       .orThrow();
     await bookings.cancel({ bookingId: first.id }).orThrow();
+
     expect(
       (await passes.credits(pack.id).orThrow()).map((entry) => [
         entry.reason,
@@ -345,10 +353,12 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
     await bookings.cancel({ bookingId: second.id }).orThrow();
 
     await session.asRole(member);
+
     expect(await passes.credits(pack.id).orThrow()).toHaveLength(3);
     expect((await passes.get(pack.id).orThrow())?.uses).toBe(1);
 
     await session.as(outsider);
+
     expect(hint(await book("2030-06-06T08:00:00Z"))).toBe("PASS_NOT_FOUND");
     expect(hint(await passes.credits(pack.id))).toBe("PASS_NOT_FOUND");
 
@@ -365,6 +375,7 @@ describe.skipIf(!live)("recurring bookings and class credits", () => {
       .orThrow();
 
     const ticket = await passes.issue({ bookingId: visit.id }).orThrow();
+
     expect(
       hint(
         await passes.bookWithCredit({

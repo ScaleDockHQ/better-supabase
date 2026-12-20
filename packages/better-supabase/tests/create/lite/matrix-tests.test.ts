@@ -283,6 +283,7 @@ describe("access matrix over random projects", () => {
         }
 
         const matrix = accessMatrix(getSecurityCatalog(query.rows));
+
         expect(matrix.length).toBeGreaterThan(0);
 
         const sessions = {

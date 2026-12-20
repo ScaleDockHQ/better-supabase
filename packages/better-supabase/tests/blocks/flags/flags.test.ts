@@ -488,7 +488,9 @@ describe("createFlagsProvider", () => {
     expect(
       await provider.resolveBooleanEvaluation("new_editor", true, {}),
     ).toMatchObject({ value: false, reason: "DEFAULT" });
+
     await provider.resolveBooleanEvaluation("gone", true, {});
+
     expect(seen).toEqual([
       ["new_editor", false, "DEFAULT"],
       ["gone", true, "ERROR"],
@@ -521,6 +523,7 @@ describe("createFlagsProvider", () => {
     });
 
     await provider.initialize();
+
     expect(provider.metadata.name).toBe("better-supabase");
     expect(
       await provider.resolveBooleanEvaluation("new_editor", true, {}),
@@ -647,14 +650,18 @@ describe("createFlagsProvider", () => {
     expect(
       await provider.resolveBooleanEvaluation("new_editor", false, {}),
     ).toMatchObject({ value: true });
+
     clock = 999;
     await provider.resolveBooleanEvaluation("new_editor", false, {});
+
     expect(call).toHaveBeenCalledExactlyOnceWith(
       "flags",
       "flag_definitions",
       {},
     );
+
     provider.refresh();
+
     expect(
       await provider.resolveBooleanEvaluation("new_editor", false, {}),
     ).toEqual({
@@ -701,17 +708,23 @@ describe("createFlagsProvider", () => {
       (await provider.resolveBooleanEvaluation("f", false, {})).value;
 
     expect(await read()).toBe(true);
+
     clock = 1500;
+
     expect(await read()).toBe(true);
     expect(await read()).toBe(true);
     expect(call).toHaveBeenCalledTimes(2);
+
     release([row("off")]);
     await new Promise((done) => {
       setTimeout(done, 0);
     });
+
     expect(await read()).toBe(false);
+
     clock = 20_000;
     call.mockResolvedValueOnce([row("on")]);
+
     expect(await read()).toBe(true);
   });
 

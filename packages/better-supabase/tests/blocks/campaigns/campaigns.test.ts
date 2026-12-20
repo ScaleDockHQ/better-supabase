@@ -154,9 +154,11 @@ describe("createCampaigns", () => {
         campaign: { key: "spring", segmentId: "s1", scheduledAt: AT },
       },
     );
+
     await campaigns
       .upsert({ organizationId: "org", campaign: { name: "Spring" } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "upsert_campaign",
@@ -172,9 +174,11 @@ describe("createCampaigns", () => {
       "launch_campaign",
       { campaign: "c1", at: null, confirmed_count: null },
     );
+
     await campaigns
       .launch({ campaignId: "c1", at: Temporal.Instant.from(AT) })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",
@@ -209,7 +213,9 @@ describe("createCampaigns", () => {
       "list_campaign_recipients",
       { campaign: "c1", status: "sent", max_count: 5, after: "r0" },
     );
+
     await campaigns.recipients({ campaignId: "c1" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_campaign_recipients",
@@ -284,7 +290,9 @@ describe("createCampaigns", () => {
       "preview_campaign_audience",
       { campaign: "c1", sample_size: 2, refresh: true },
     );
+
     await campaigns.previewAudience({ campaignId: "c1" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "preview_campaign_audience",
@@ -294,6 +302,7 @@ describe("createCampaigns", () => {
     await campaigns
       .launch({ campaignId: "c1", confirmedCount: preview.reachable })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "launch_campaign",
@@ -393,6 +402,7 @@ describe("createCampaigns", () => {
     );
 
     await campaigns.testSend({ campaignId: "c1" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "claim_campaign_test_send",
@@ -440,6 +450,7 @@ describe("createCampaigns", () => {
         source: null,
       },
     );
+
     await campaigns
       .addSuppression({
         organizationId: "org",
@@ -449,6 +460,7 @@ describe("createCampaigns", () => {
         source: "import",
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "add_campaign_suppression",
@@ -477,7 +489,9 @@ describe("createCampaigns", () => {
       source: "api",
       campaignId: "c1",
     });
+
     await campaigns.suppressions({ organizationId: "org" }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_campaign_suppressions",
@@ -664,9 +678,11 @@ describe("createCampaigns", () => {
         source: "unsubscribe",
       },
     );
+
     await campaigns
       .unsubscribe({ address: "+1", tenant: "org", channel: "sms" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "unsubscribe_campaign_address",

@@ -249,6 +249,7 @@ describe("listWithin with one row over the budget", () => {
     });
 
     const text = result.content[0]?.text ?? "";
+
     expect(inside(text)).toEqual(page);
     expect(text).toContain("/items/0/body kept");
   });
@@ -306,6 +307,7 @@ describe("listWithin with one row over the budget", () => {
 
     try {
       const result = rowResult({ id: 1, name: "Acme" }, "contacts_get");
+
       expect(spy).toHaveBeenCalledOnce();
       expect(result.structuredContent).toEqual({ id: 1, name: "Acme" });
       expect(result.content[0]?.text).toContain('"name":"Acme"');

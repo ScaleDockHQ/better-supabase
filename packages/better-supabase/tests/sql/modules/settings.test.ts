@@ -17,6 +17,7 @@ const sqlOf = (
 describe("settings module", () => {
   it("writes both tables with their policies and functions", () => {
     const sql = sqlOf(["settings"]);
+
     expect(sql).toMatch(/create table \S+user_settings/);
     expect(sql).toMatch(/create table \S+organization_settings/);
     expect(sql).toContain("'settings.read'");
@@ -38,6 +39,7 @@ describe("settings module", () => {
     });
 
     const sql = sqlOf(["jsonb-schemas", "settings"], { schemas: settings });
+
     expect(sql).toContain('add constraint "bsb_json_value_theme"');
     expect(sql).toContain(
       `check ("key" <> 'theme' or extensions.jsonb_matches_schema(`,
@@ -110,6 +112,7 @@ describe("settings module", () => {
 
   it("reads one organization setting for other security definer functions", () => {
     const sql = sqlOf(["settings"]);
+
     expect(sql).toMatch(
       /create or replace function \S+\."organization_setting"\(tenant uuid, key text\)\nreturns jsonb\nlanguage sql\nstable\nsecurity definer\nset search_path = ''/u,
     );

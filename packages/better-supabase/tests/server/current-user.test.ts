@@ -108,6 +108,7 @@ describe("server.currentUserFor()", () => {
     expect(seed).toHaveBeenCalledWith(USER, 7);
 
     await server.currentUserFor(await signedIn(), { rpc: "home" });
+
     expect(calls).toHaveLength(2);
   });
 
@@ -231,6 +232,7 @@ describe("server.currentUserFor()", () => {
     const request = await signedIn();
 
     await server.currentUserFor(request, { rpc: "home" });
+
     expect(calls).toHaveLength(1);
 
     row = { customers: { rows: null, count: 9 } };

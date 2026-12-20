@@ -142,6 +142,7 @@ describe("useAttachmentUpload", () => {
       "get_attachment",
     ]);
     expect(onUploaded).toHaveBeenCalledWith("a1");
+
     view.unmount();
   });
 
@@ -184,6 +185,7 @@ describe("useAttachmentUpload", () => {
 
     expect(own.result.uploads[0]?.status).toBe("done");
     expect(rpc.calls.map((call) => call.fn)).toEqual(["confirm_attachment"]);
+
     own.unmount();
 
     rpc.calls = [];

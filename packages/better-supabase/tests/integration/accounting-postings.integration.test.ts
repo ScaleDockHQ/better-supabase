@@ -450,7 +450,9 @@ describe.skipIf(!live)("accounting postings", () => {
     const submitted = await expenses.submit(report.id).orThrow();
 
     await s.as(owner);
+
     expect(await booked("expense_report", report.id)).toEqual([]);
+
     await s.value("better_supabase.decide_approval($1, 'approved')", [
       submitted.approvalId,
     ]);

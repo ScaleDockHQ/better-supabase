@@ -12,6 +12,7 @@ function transport(
     calls,
     call(schema: string, fn: string, args: Record<string, unknown>) {
       expect(schema).toBe("better_supabase");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -98,6 +99,7 @@ describe("pipelines block", () => {
     });
 
     const pipelines = createPipelines({ transport: t });
+
     expect(
       (
         await pipelines
@@ -108,12 +110,14 @@ describe("pipelines block", () => {
           .orThrow()
       ).stages,
     ).toEqual([]);
+
     await pipelines
       .saveStage({
         pipelineId: "p1",
         input: { key: "lead", name: "Lead", category: "open" },
       })
       .orThrow();
+
     expect(t.calls).toEqual([
       [
         "upsert_pipeline",
@@ -213,6 +217,7 @@ describe("pipelines block", () => {
     const pipelines = createPipelines({ transport: t });
     const since = Temporal.Instant.from("2026-10-01T00:00:00Z");
     const until = Temporal.Instant.from("2026-11-01T00:00:00Z");
+
     expect(
       await pipelines
         .stats({ pipelineId: "p1", window: { since, until } })
@@ -223,7 +228,9 @@ describe("pipelines block", () => {
       winRate: 0.6667,
       stages: [{ stageId: "s1", key: "lead", entered: 3 }],
     });
+
     const [row] = await pipelines.health("p1").orThrow();
+
     expect(row?.enteredAt.equals(since)).toBe(true);
     expect(t.calls[0]?.[1]).toEqual({
       pipeline: "p1",
@@ -257,6 +264,7 @@ describe("pipelines block", () => {
     });
 
     const pipelines = createPipelines({ transport: t });
+
     expect(
       await pipelines
         .reorderStage({
@@ -307,6 +315,7 @@ describe("pipelines block", () => {
     });
 
     await pipelines.archive("p1").orThrow();
+
     expect(seen).toEqual(["before p1"]);
   });
 });
@@ -410,7 +419,9 @@ describe("pipelines block, optional fields", () => {
       ],
     });
     expect(column?.probability).toBeUndefined();
+
     const since = Temporal.Instant.from("2026-10-01T00:00:00Z");
+
     expect(
       await pipelines
         .stats({ pipelineId: "p1", window: { since, until: since } })

@@ -156,6 +156,7 @@ describe("createIncidents regulatory filings", () => {
     await incidents
       .saveRegulatoryProfile({ incidentId: "i1", input: {} })
       .orThrow();
+
     expect(fake.calls[2]?.[1]).toEqual({ incident_id: "i1", attrs: {} });
 
     const bare = await incidents.regulatoryProfile("i1").orThrow();
@@ -192,6 +193,7 @@ describe("createIncidents regulatory filings", () => {
 
     expect(listed).toHaveLength(2);
     expect(listed[0]?.dueAt?.toString()).toBe(AT);
+
     await incidents
       .filings({ organizationId: "org-1", pending: false })
       .orThrow();
@@ -210,6 +212,7 @@ describe("createIncidents regulatory filings", () => {
       .orThrow();
 
     expect(filed.reference).toBe("REF-1");
+
     await incidents
       .submitFiling({ incidentId: "i1", regime: "cra", stage: "final" })
       .orThrow();
@@ -308,6 +311,7 @@ describe("createIncidents postmortems and public pages", () => {
       .orThrow();
 
     expect(added.dueAt?.toString()).toBe(AT);
+
     await incidents
       .addPostmortemAction({ postmortemId: "p1", input: { title: "Fix" } })
       .orThrow();
@@ -428,6 +432,7 @@ describe("createIncidents postmortems and public pages", () => {
     expect(page?.incidents[1]?.components).toEqual([]);
 
     await incidents.publicStatusPage({ slug: "acme" }).orThrow();
+
     expect(fake.calls.map(([, args]) => args)).toEqual([
       { slug: "acme", days: 30 },
       { slug: "acme", days: null },

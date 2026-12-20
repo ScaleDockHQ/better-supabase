@@ -59,15 +59,19 @@ describe.skipIf(!live)("audit hash chain", () => {
       });
 
       const verdict = await chain.verify({ tenant }).orThrow();
+
       expect(verdict).toMatchObject({ valid: true, checked: 3, seq: 3 });
 
       const heads = await chain.heads().orThrow();
+
       expect(heads).toContainEqual({
         tenant,
         seq: 3,
         hash: verdict.valid ? verdict.hash : "",
       });
+
       const made = await chain.checkpoint().orThrow();
+
       expect(made.find((c) => c.tenant === tenant)).toMatchObject({
         seq: 3,
         keyId: "k1",
@@ -91,6 +95,7 @@ describe.skipIf(!live)("audit hash chain", () => {
       );
       await s.client.query("set local session_replication_role = origin");
       await s.client.query("set local role service_role");
+
       expect(await chain.verify({ tenant }).orThrow()).toEqual({
         valid: false,
         checked: 1,
@@ -187,6 +192,7 @@ describe.skipIf(!live)("audit hash chain", () => {
           });
         },
       );
+
       expect(await verify()).toMatchObject({ valid: true, checked: 4, seq: 4 });
     } finally {
       await s.close();
@@ -207,6 +213,7 @@ describe.skipIf(!live)("audit hash chain", () => {
           },
         },
       });
+
       expect(
         await s.value<string>(
           "(select relkind::text from pg_class where oid = 'better_supabase.audit_events'::regclass)",
@@ -217,6 +224,7 @@ describe.skipIf(!live)("audit hash chain", () => {
           "(select count(*)::integer from pg_inherits where inhparent = 'better_supabase.audit_events'::regclass)",
         ),
       ).toBe(5);
+
       await s.client.query(
         "create table better_supabase.audit_events_p202301 partition of better_supabase.audit_events for values from ('2023-01-01 00:00Z') to ('2023-02-01 00:00Z')",
       );
@@ -244,6 +252,7 @@ describe.skipIf(!live)("audit hash chain", () => {
         .orThrow();
 
       const purge = "better_supabase.purge_audit_log(older_than => '1 year')";
+
       expect(await s.value<number>(purge)).toBe(0);
       expect(
         await s.value<string | null>(
@@ -252,19 +261,24 @@ describe.skipIf(!live)("audit hash chain", () => {
       ).not.toBeNull();
 
       await retention.releaseHold(hold.id).orThrow();
+
       expect(await s.value<number>(purge)).toBe(1);
       expect(
         await s.value<string | null>(
           "to_regclass('better_supabase.audit_events_p202301')::text",
         ),
       ).toBeNull();
+
       await s.client.query("reset role");
+
       expect(
         await s.value<number>(
           "(select count(*)::integer from better_supabase.audit_events_restricted)",
         ),
       ).toBe(0);
+
       await s.client.query("set local role service_role");
+
       expect(
         await s.value<number>("better_supabase.maintain_partitions()"),
       ).toBe(0);

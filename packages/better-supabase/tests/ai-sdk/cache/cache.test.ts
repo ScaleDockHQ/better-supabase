@@ -126,6 +126,7 @@ describe("cacheMiddleware", () => {
 
     const first = await generateText({ model, prompt: "Hi" });
     const second = await generateText({ model, prompt: "Hi" });
+
     expect(second.text).toBe(first.text);
     expect(second.files[0]?.uint8Array).toEqual(new Uint8Array([1, 2, 3]));
     expect(inner.doGenerateCalls).toHaveLength(1);
@@ -135,10 +136,14 @@ describe("cacheMiddleware", () => {
       model: "mock-provider/mock-model-id",
       organizationId: "o1",
     });
+
     const stored = JSON.stringify([...entries.values()]);
+
     expect(stored).not.toContain("secret prompt");
     expect(stored).not.toContain("x-request-id");
+
     await generateText({ model, prompt: "Other" });
+
     expect(inner.doGenerateCalls).toHaveLength(2);
   });
 
@@ -151,6 +156,7 @@ describe("cacheMiddleware", () => {
     });
 
     await generateText({ model, prompt: "Hi" });
+
     expect(sets).toEqual([]);
   });
 
@@ -165,6 +171,7 @@ describe("cacheMiddleware", () => {
 
     const first = await streamText({ model, prompt: "Hi" }).text;
     const replay = streamText({ model, prompt: "Hi" });
+
     expect(await replay.text).toBe(first);
     expect(first).toBe("Hi there");
     expect(inner.doStreamCalls).toHaveLength(1);
@@ -181,6 +188,7 @@ describe("cacheMiddleware", () => {
 
     const result = streamText({ model, prompt: "Hi", onError: () => {} });
     await result.consumeStream();
+
     expect(sets).toEqual([]);
   });
 
@@ -200,9 +208,12 @@ describe("cacheMiddleware", () => {
     });
 
     await generateText({ model, prompt: "A", temperature: 1 });
+
     expect(sets).toEqual([]);
+
     await generateText({ model, prompt: "A" });
     await generateText({ model, prompt: "B" });
+
     expect(inner.doGenerateCalls).toHaveLength(2);
 
     const streaming = wrapLanguageModel({
@@ -271,8 +282,11 @@ describe("cacheMiddleware", () => {
 
     await middleware.wrapGenerate!(call);
     const cached = await middleware.wrapGenerate!(call);
+
     expect(doGenerate).toHaveBeenCalledOnce();
+
     const file = cached.content[0];
+
     expect(
       file?.type === "file" && file.data.type === "url" && file.data.url,
     ).toEqual(new URL("https://cdn.test/a.png"));
@@ -300,9 +314,12 @@ describe("cacheMiddleware", () => {
     });
 
     await generateText({ model, prompt: "A", temperature: 0.7 });
+
     expect(sets).toEqual([]);
+
     await generateText({ model, prompt: "A", temperature: 0.7, seed: 1 });
     await generateText({ model, prompt: "A", temperature: 0 });
+
     expect(sets).toHaveLength(2);
   });
 

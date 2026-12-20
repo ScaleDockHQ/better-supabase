@@ -75,6 +75,7 @@ describe("requestCache()", () => {
     expect(fn).toHaveBeenCalledTimes(2);
 
     mocks.store = { type: "request" };
+
     expect(memo("a", 1)).not.toBe(first);
     expect(fn).toHaveBeenCalledTimes(3);
   });

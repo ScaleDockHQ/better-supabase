@@ -188,6 +188,7 @@ describe.skipIf(!up)("request context on better-supabase", () => {
 
   it("falls back to the cookie session and verifies it the same way", async () => {
     const response = await call(whoami, { cookie: cookieHeader(b.cookies) });
+
     expect(await response.json()).toMatchObject({
       userId: b.id,
       source: "cookie",
@@ -214,6 +215,7 @@ describe.skipIf(!up)("request context on better-supabase", () => {
 
   it("answers MISSING_CREDENTIALS on an empty request", async () => {
     const response = await call(whoami, {});
+
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
       code: "MISSING_CREDENTIALS",
@@ -230,6 +232,7 @@ describe.skipIf(!up)("request context on better-supabase", () => {
 
   it("accepts the cron secret key for cron routes and rejects the default one", async () => {
     const accepted = await call(cron, { apikey: CRON_KEY });
+
     expect(await accepted.json()).toEqual({
       auth: { kind: "secret", keyName: "cron" },
     });
@@ -246,6 +249,7 @@ describe.skipIf(!up)("request context on better-supabase", () => {
     }).env!;
 
     const lazy = createAppServer(publicOnly, "worker");
+
     expect(() => lazy.admin()).toThrow(/SUPABASE_SECRET_KEY/);
   });
 });

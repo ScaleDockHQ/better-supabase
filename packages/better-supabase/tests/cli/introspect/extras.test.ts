@@ -295,7 +295,9 @@ describe("readExtras", () => {
     const extras = await getExtras(db.pg, ["public", "it's"]);
 
     expect(db.texts()[0]).toContain("array['public', 'it''s']::text[]");
+
     const [notes, events] = extras.tables;
+
     expect(notes).toEqual({
       id: 10,
       schema: "public",
@@ -435,6 +437,7 @@ describe("readExtras", () => {
 
   it("reads buckets, realtime, role settings and functions", async () => {
     const extras = await getExtras(catalog().pg, ["public"]);
+
     expect(extras.buckets).toEqual([
       {
         id: "avatars",
@@ -492,6 +495,7 @@ describe("readExtras", () => {
   it("skips service tables that do not exist", async () => {
     const db = catalog({ buckets: false });
     const extras = await getExtras(db.pg, ["public"]);
+
     expect(extras.buckets).toEqual([]);
     expect(
       db.texts().some((text) => text.includes("from storage.buckets")),

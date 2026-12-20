@@ -11,6 +11,7 @@ const KINDS = [
 
 test("the control page renders its content", async ({ page }) => {
   await page.goto("/status/probe/ok");
+
   await expect(page.getByTestId("probe").first()).toHaveText("allowed");
 });
 
@@ -47,6 +48,7 @@ for (const { kind, code } of KINDS) {
       ).next.router.push(href);
     }, `/status/probe/${kind}`);
     await page.waitForURL((url) => url.pathname.endsWith(kind));
+
     await expect(page.getByTestId("probe")).toHaveCount(0);
     await expect(
       page.locator('meta[name="robots"][content="noindex"]'),

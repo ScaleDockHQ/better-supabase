@@ -51,7 +51,9 @@ describe("uploadFromUri", () => {
     );
 
     expect(result.ok).toBe(true);
+
     const call = fake.calls[0];
+
     expect(call?.options).toEqual({ upsert: true, contentType: "image/png" });
     expect(call?.body).toBeInstanceOf(ArrayBuffer);
   });
@@ -70,6 +72,7 @@ describe("uploadFromUri", () => {
       fetch: read,
       contentType: "image/png",
     });
+
     expect(fake.calls.map((call) => call.options?.contentType)).toEqual([
       "text/x-custom",
       "text/plain",

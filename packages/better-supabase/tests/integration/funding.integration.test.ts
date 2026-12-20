@@ -158,6 +158,7 @@ describe.skipIf(!live)("funding", () => {
       ]);
 
       await s.asRole(carer);
+
       expect(
         await funding
           .registerFromTime({
@@ -330,6 +331,7 @@ describe.skipIf(!live)("funding", () => {
       expect(invoiced.invoice).toMatchObject({ currency: "EUR" });
 
       await s.asRole(outsider);
+
       expect(await funding.awards({ organizationId: org }).orThrow()).toEqual(
         [],
       );

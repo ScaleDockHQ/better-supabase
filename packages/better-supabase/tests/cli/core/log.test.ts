@@ -50,6 +50,7 @@ describe("createLog", () => {
 
     log.debug("hidden");
     log.error("failed\n");
+
     expect(await log.progress("Quiet", async () => 2)).toBe(2);
     expect(lines).toEqual(["failed\n"]);
   });

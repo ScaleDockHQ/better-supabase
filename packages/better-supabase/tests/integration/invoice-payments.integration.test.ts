@@ -176,10 +176,13 @@ describe.skipIf(!live)("invoice payments", () => {
       expect(entry?.actorId).toBe(owner.id);
 
       await s.as(outsider);
+
       expect(hint(await invoices.payments(invoice.id))).toBe(
         "INVOICE_NOT_FOUND",
       );
+
       await s.as("anon");
+
       expect(hint(await invoices.payments(invoice.id))).not.toBe("ok");
     } finally {
       await s.close();
@@ -228,6 +231,7 @@ describe.skipIf(!live)("invoice payments", () => {
 
       await s.as(member);
       const refused = await pay();
+
       expect(hint(refused)).toBe("INVOICE_FORBIDDEN");
       expect(refused.ok ? undefined : refused.error.kind).toBe("forbidden");
       expect(
@@ -235,6 +239,7 @@ describe.skipIf(!live)("invoice payments", () => {
       ).toBe("INVOICE_FORBIDDEN");
 
       await s.as(outsider);
+
       expect(hint(await pay())).toBe("INVOICE_NOT_FOUND");
       expect(
         hint(await invoices.void({ invoiceId: invoice.id, reason: "x" })),
@@ -251,6 +256,7 @@ describe.skipIf(!live)("invoice payments", () => {
       const { member, invoices, invoice } = await withMember(s, "quotes.write");
 
       await s.as(member);
+
       expect(
         hint(
           await invoices.recordPayment({

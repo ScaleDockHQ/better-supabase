@@ -169,6 +169,7 @@ describe.skipIf(!live)("messaging", () => {
 
       // member2 isn't in the private channel: no read, no send.
       await s.asRole(member2);
+
       expect(
         await messaging.list({ conversationId: channel.id }).orThrow(),
       ).toEqual([]);
@@ -195,6 +196,7 @@ describe.skipIf(!live)("messaging", () => {
       expect(unread[channel.id]).toMatchObject({ unread: 1, mentions: 1 });
 
       await messaging.markRead({ conversationId: channel.id }).orThrow();
+
       expect(
         (await messaging.unreadCounts().orThrow())[channel.id],
       ).toBeUndefined();
@@ -233,6 +235,7 @@ describe.skipIf(!live)("messaging", () => {
         .orThrow();
 
       await s.service();
+
       expect(
         await s.rows<{ user_id: string }>(
           `select r.user_id from better_supabase.notification_recipients r
@@ -263,6 +266,7 @@ describe.skipIf(!live)("messaging", () => {
 
       // A viewer holds no messages keys.
       await s.asRole(viewer);
+
       expect(
         await messaging.open({ kind: "channel", title: "viewers" }),
       ).toMatchObject({ ok: false });
@@ -312,13 +316,16 @@ describe.skipIf(!live)("messaging", () => {
         .orThrow();
 
       await s.asRole(member);
+
       // A tenant channel is readable before joining, and sending joins it.
       expect(
         await messaging.list({ conversationId: general.id }).orThrow(),
       ).toEqual([]);
+
       await messaging
         .send({ conversationId: general.id, message: { body: "Hello" } })
         .orThrow();
+
       expect(
         (await messaging.conversationPage().orThrow()).items.map(
           (entry) => entry.id,
@@ -345,6 +352,7 @@ describe.skipIf(!live)("messaging", () => {
       ).toEqual(["Hello", "Later"]);
 
       await s.asRole(owner);
+
       expect(
         (await messaging.list({ conversationId: general.id }).orThrow()).map(
           (m) => m.body,
@@ -356,6 +364,7 @@ describe.skipIf(!live)("messaging", () => {
         "update better_supabase.messages set scheduled_at = now() - interval '1 minute' where id = $1",
         [later.id],
       );
+
       expect(await messaging.publishDue().orThrow()).toBe(1);
 
       await s.asRole(owner);
@@ -438,6 +447,7 @@ describe.skipIf(!live)("messaging", () => {
 
       // The member reads the channel but not the memo.
       await s.asRole(member);
+
       expect(
         await messaging.recordMentions({ subject: memoRef }).orThrow(),
       ).toEqual([]);
@@ -446,6 +456,7 @@ describe.skipIf(!live)("messaging", () => {
       await messaging
         .edit({ messageId: message.id, edition: { body: "Never mind" } })
         .orThrow();
+
       expect(
         await messaging.recordMentions({ subject: memoRef }).orThrow(),
       ).toEqual([]);
@@ -544,6 +555,7 @@ describe.skipIf(!live)("messaging", () => {
       await messaging
         .summarize({ target: { conversationId: channel.id }, summarizer })
         .orThrow();
+
       expect(seen).toEqual([]);
 
       const thread = await messaging
@@ -558,11 +570,13 @@ describe.skipIf(!live)("messaging", () => {
 
       caller = member;
       await s.asRole(member);
+
       expect(
         (await messaging.summary({ threadId: root.id }).orThrow())?.summary,
       ).toBe("2 messages");
 
       await s.asRole(outsider);
+
       expect(
         await messaging.summary({ conversationId: channel.id }).orThrow(),
       ).toBeUndefined();
@@ -577,6 +591,7 @@ describe.skipIf(!live)("messaging", () => {
       await messaging
         .send({ conversationId: channel.id, message: { body: "Or Monday" } })
         .orThrow();
+
       expect(
         (await messaging.summary({ conversationId: channel.id }).orThrow())
           ?.stale,

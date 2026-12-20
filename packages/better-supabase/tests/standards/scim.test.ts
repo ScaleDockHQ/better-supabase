@@ -328,7 +328,9 @@ describe("SCIM 2.0 (RFC 7643, RFC 7644)", () => {
     );
 
     expect(error.status).toBe(400);
+
     const body = (await error.json()) as Record<string, unknown>;
+
     expect(body).toMatchObject({
       schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
       status: "400",

@@ -63,7 +63,9 @@ describe("createWorkflowAgentRuntime", () => {
     expect(runtime.id).toBe("a1");
     expect(Object.keys(runtime.tools)).toEqual(["a", "b"]);
     expect(runtime.tools["b"]).not.toHaveProperty("needsApproval");
+
     const check = approvalOf(runtime) as (options: unknown) => Promise<unknown>;
+
     expect(typeof check).toBe("function");
     expect(await check({ toolCall: { toolName: "a", input: {} } })).toBe(
       "not-applicable",

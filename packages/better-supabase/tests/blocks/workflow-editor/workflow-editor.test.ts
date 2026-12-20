@@ -217,6 +217,7 @@ describe("createWorkflowEditor", () => {
     await builder.definitions
       .upsert({ tenant: "t1", slug: "onboard", name: "Onboard" })
       .orThrow();
+
     expect(
       await builder.definitions.list({ tenant: "t1" }).orThrow(),
     ).toHaveLength(1);
@@ -230,9 +231,11 @@ describe("createWorkflowEditor", () => {
       ).version,
     ).toBe(1);
     expect(await builder.versions.list("d1").orThrow()).toHaveLength(1);
+
     await builder.triggers
       .upsert({ definition: "d1", kind: "webhook" })
       .orThrow();
+
     expect(await builder.triggers.list("d1").orThrow()).toHaveLength(1);
     expect(await builder.triggers.remove("tr1").orThrow()).toBe(true);
     expect(await builder.triggers.rotateToken("tr1").orThrow()).toBe("wfh_abc");
@@ -260,9 +263,11 @@ describe("createWorkflowEditor", () => {
           .orThrow()
       ).threshold,
     ).toBe(60);
+
     await builder.alerts
       .upsert({ definition: "d1", onEvent: "failed" })
       .orThrow();
+
     expect((await builder.alerts.list("d1").orThrow())[0]?.onEvent).toBe(
       "slow",
     );
@@ -333,6 +338,7 @@ describe("createWorkflowEditor", () => {
       .orThrow();
 
     expect(set).toMatchObject({ purpose: "lifecycle", isDefault: true });
+
     await builder.definitions
       .setPurpose({ id: "d1", purpose: "automation" })
       .orThrow();
@@ -410,14 +416,17 @@ describe("createWorkflowEditor", () => {
     expect(service.calls.map((c) => c.args)).toEqual([
       { version: "v1", compiled: { compiled: true } },
     ]);
+
     status = "published";
     await builder.versions.publish({ version: "v1" }).orThrow();
+
     expect(compile).toHaveBeenCalledOnce();
     expect(calls.at(-1)?.args).toEqual({ version: "v1", compiled: null });
     expect(service.calls).toHaveLength(1);
 
     status = "draft";
     const userOnly = createWorkflowEditor({ transport, compile });
+
     expect(
       (await userOnly.versions.publish({ version: "v1" }).orThrow()).compiled,
     ).toBeUndefined();
@@ -433,6 +442,7 @@ describe("createWorkflowEditor", () => {
 
     status = "draft";
     const result = await failing.versions.publish({ version: "v1" });
+
     expect(!result.ok && [result.error.kind, result.error.message]).toEqual([
       "invalid_input",
       "too big",
@@ -447,6 +457,7 @@ describe("createWorkflowEditor", () => {
     });
 
     const thrown = await plain.versions.publish({ version: "v1" });
+
     expect(!thrown.ok && thrown.error.message).toBe("nope");
   });
 
@@ -477,6 +488,7 @@ describe("createWorkflowEditor", () => {
     });
 
     const claims = { sub: "u1", role: "authenticated" };
+
     expect(
       (await builder.versions.publish({ version: "v1", claims }).orThrow())
         .status,
@@ -502,13 +514,16 @@ describe("createWorkflowEditor", () => {
     expect(await hint(builder.versions.publish({ version: "v1" }))).toBe(
       "WORKFLOW_PUBLISHER_FORBIDDEN",
     );
+
     answer = () => false;
     const refused = await builder.versions.publish({ version: "v1", claims });
+
     expect(!refused.ok && refused.error).toMatchObject({
       kind: "forbidden",
       hint: "WORKFLOW_PUBLISHER_FORBIDDEN",
       permissions: ["crm.read", "workflow_editor.run"],
     });
+
     answer = () => {
       throw new Error("provider down");
     };
@@ -516,11 +531,13 @@ describe("createWorkflowEditor", () => {
     expect(
       await hint(builder.versions.publish({ version: "v1", claims })),
     ).toBe("WORKFLOW_PUBLISHER_FORBIDDEN");
+
     answer = async () => true;
     await builder.versions.publish({
       version: "v1",
       claims: { role: "service_role" },
     });
+
     expect(seen.at(-1)).toMatchObject({ publisher: null });
     expect(
       calls.filter((c) => c.fn === "publish_workflow_version"),
@@ -528,6 +545,7 @@ describe("createWorkflowEditor", () => {
 
     status = "published";
     answer = () => false;
+
     expect(
       (await builder.versions.publish({ version: "v1" }).orThrow()).status,
     ).toBe("published");
@@ -546,6 +564,7 @@ describe("createWorkflowEditor", () => {
     });
 
     const broken = await failing.versions.publish({ version: "v1", claims });
+
     expect(!broken.ok && broken.error.message).toContain("boom");
   });
 
@@ -598,22 +617,28 @@ describe("createWorkflowEditor", () => {
     };
 
     claims = () => null;
+
     expect(await refusal()).toEqual([
       "forbidden",
       "The user who published this workflow can no longer run it",
     ]);
+
     claims = () => {
       throw new Error("down");
     };
 
     expect((await refusal())?.[0]).toBe("forbidden");
+
     principal = { publisher: null, tenant: "t1", owner: "organization" };
     claims = () => null;
+
     expect(await refusal()).toEqual([
       "forbidden",
       "The app has no service principal for this organization's workflow",
     ]);
+
     claims = () => ({ role: "service_principal" });
+
     expect(await builder.versions.runAs({ version: "v1" }).orThrow()).toEqual({
       role: "service_principal",
     });
@@ -622,7 +647,9 @@ describe("createWorkflowEditor", () => {
       tenant: "t1",
       permissions: [],
     });
+
     const unversioned = await builder.versions.runAs({ version: undefined });
+
     expect(!unversioned.ok && unversioned.error.kind).toBe("invalid_request");
 
     const unhooked = createWorkflowEditor({
@@ -630,15 +657,18 @@ describe("createWorkflowEditor", () => {
     });
 
     const missing = await unhooked.versions.runAs({ version: "v1" });
+
     expect(!missing.ok && missing.error.hint).toBe(
       "WORKFLOW_PUBLISHER_REVOKED",
     );
+
     principal = {
       publisher: "sp1",
       tenant: "t1",
       owner: "organization",
       permissions: ["crm.read"],
     };
+
     expect(await unhooked.versions.runAs({ version: "v1" }).orThrow()).toEqual({
       role: "authenticated",
       sub: "sp1",
@@ -668,8 +698,11 @@ describe("createWorkflowEditor", () => {
 
     const builder = createWorkflowEditor({ transport });
     const missing = await builder.versions.publish({ version: "missing" });
+
     expect(!missing.ok && missing.error.kind).toBe("not_found");
+
     const noDiff = await builder.versions.diff({ from: "v1", to: "missing" });
+
     expect(!noDiff.ok && noDiff.error.kind).toBe("not_found");
 
     const diff = await builder.versions
@@ -737,6 +770,7 @@ describe("createWorkflowEditor", () => {
     await builder
       .run({ definition: "d1", subject: { type: "deal", id: "x" } })
       .orThrow();
+
     expect(calls[0]).toEqual({
       fn: "workflow_subject_start_target",
       args: {
@@ -750,7 +784,9 @@ describe("createWorkflowEditor", () => {
       tenant: "t1",
       subject: { type: "deal", id: "x" },
     });
+
     await builder.run({ definition: "d1", tenant: "t2" }).orThrow();
+
     expect(calls[1]?.args).toEqual({ definition: "d1", tenant: "t2" });
     expect(starts[1]?.tenant).toBe("t2");
     expect(starts[1]?.definition.scope).toBe("system");
@@ -871,6 +907,7 @@ describe("createWorkflowEditor", () => {
     });
 
     const builder = createWorkflowEditor({ transport });
+
     expect(
       await builder.definitions
         .fork({ source: "d1", tenant: "t1", slug: "mine" })
@@ -979,13 +1016,16 @@ describe("createWorkflowEditor", () => {
     await builder.triggers
       .fire({ type: "task.created", id: "evt-9" })
       .orThrow();
+
     expect(starts[1]?.idempotencyKey).toBe("event:ev1:evt-9");
     expect(starts[1]?.input).toMatchObject({ data: null, tenant: null });
 
     await builder.triggers.fire({ type: "task.created" }).orThrow();
+
     expect(starts[2]?.idempotencyKey).toMatch(/^event:ev1:task\.created:/);
 
     targets = [];
+
     expect(await builder.triggers.fire({ type: "x.y" }).orThrow()).toEqual([]);
   });
 
@@ -1044,7 +1084,9 @@ describe("createWorkflowEditor", () => {
         await builder.triggers.webhook(new Request("https://a.test/wfh_x"))
       ).headers.get("allow"),
     ).toBe("POST");
+
     const anonymous = await post("https://a.test/hooks");
+
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -1059,15 +1101,21 @@ describe("createWorkflowEditor", () => {
         })
       ).status,
     ).toBe(401);
+
     const text = await post("https://a.test/hooks/wfh_x", { body: "plain" });
+
     expect(text.status).toBe(202);
     expect(starts[0]?.input).toEqual({ body: "plain" });
     expect(starts[0]?.idempotencyKey).toMatch(/^webhook:tr1:/);
+
     await post("https://a.test/hooks/wfh_x", {
       headers: { "idempotency-key": "" },
     });
+
     expect(starts[1]?.input).toEqual({});
+
     found = false;
+
     expect((await post("https://a.test/hooks/wfh_x")).status).toBe(404);
 
     const failing = createWorkflowEditor({
@@ -1165,9 +1213,11 @@ describe("createWorkflowEditor", () => {
       workflow: "builder:d1",
       tenant: "t1",
     });
+
     await builder.triggers
       .syncSchedule({ trigger: { ...schedule, config: { cron: "@daily" } } })
       .orThrow();
+
     expect(
       calls.filter((c) => c.fn === "create_workflow_schedule"),
     ).toHaveLength(2);
@@ -1239,7 +1289,9 @@ describe("createWorkflowEditor", () => {
 
     const { memory, revoke, set } = provider();
     const builder = createWorkflowEditor({ transport, credentials: [memory] });
+
     expect(await builder.credentials.list("t1").orThrow()).toHaveLength(1);
+
     await builder.credentials
       .create({
         kind: "crm",
@@ -1248,11 +1300,13 @@ describe("createWorkflowEditor", () => {
         secret: "s",
       })
       .orThrow();
+
     expect(set).toHaveBeenCalledWith(
       { provider: "memory", secret: "crm" },
       "s",
       { subject: { type: "app" } },
     );
+
     await builder.credentials
       .create({ kind: "crm", name: "CRM", ref: { provider: "memory" } })
       .orThrow();
@@ -1307,8 +1361,10 @@ describe("createWorkflowEditor", () => {
     });
 
     expect(!foreign.ok && foreign.error.hint).toBe("CREDENTIAL_REF_FOREIGN");
+
     row = { ...CREDENTIAL, ref: foreignRef };
     const stolen = await builder.credentials.resolve("c1");
+
     expect(!stolen.ok && stolen.error.hint).toBe("CREDENTIAL_REF_FOREIGN");
     expect(await builder.credentials.revoke("c1").orThrow()).toBe(true);
     expect(revoke).toHaveBeenCalledOnce();

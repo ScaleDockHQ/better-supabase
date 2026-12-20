@@ -169,15 +169,18 @@ describe.skipIf(!live)("courses", () => {
       ).toBe("COURSE_NOT_FOUND");
 
       await s.asRole(owner);
+
       expect(
         await s.hint("better_supabase.enroll_in_course($1, $2)", [
           course.id,
           member.id,
         ]),
       ).toBe("COURSE_NOT_PUBLISHED");
+
       await courses.upsert({ id: course.id, status: "published" }).orThrow();
 
       await s.asRole(member);
+
       expect(
         (await learner.list().orThrow()).map((listed) => listed.id),
       ).toEqual([course.id]);
@@ -265,6 +268,7 @@ describe.skipIf(!live)("courses", () => {
       expect(await anon.verifyCertificate("0".repeat(32)).orThrow()).toBeNull();
 
       await s.asRole(outsider);
+
       expect(
         await s.hint("better_supabase.course_outline($1)", [course.id]),
       ).toBe("COURSE_NOT_FOUND");
@@ -273,6 +277,7 @@ describe.skipIf(!live)("courses", () => {
       ).toBe("COURSE_NOT_FOUND");
 
       await s.asRole(member);
+
       expect(
         await s.hint("better_supabase.upsert_course($1, $2)", [
           tenant,
@@ -305,6 +310,7 @@ describe.skipIf(!live)("courses", () => {
       ).toMatchObject({ status: "active", totalLessons: 3 });
 
       await s.asRole(member);
+
       expect((await learner.complete(added.id).orThrow()).status).toBe(
         "completed",
       );
@@ -314,6 +320,7 @@ describe.skipIf(!live)("courses", () => {
       ).toBe(certificate.code);
 
       await s.asRole(owner);
+
       expect(await courses.revokeCertificate(certificate.id).orThrow()).toBe(
         true,
       );
@@ -328,6 +335,7 @@ describe.skipIf(!live)("courses", () => {
       ).toBe("COURSE_INVALID");
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           `select distinct type from better_supabase.outbox_events
@@ -358,6 +366,7 @@ describe.skipIf(!live)("courses", () => {
       );
 
       await s.asRole(owner);
+
       expect(await courses.purge(course.id).orThrow()).toBe(true);
     } finally {
       await s.close();
@@ -409,6 +418,7 @@ describe.skipIf(!live)("courses", () => {
         .orThrow();
 
       await courses.enroll({ courseId: course.id }).orThrow();
+
       expect(
         (await courses.unenroll({ courseId: course.id }).orThrow()).status,
       ).toBe("cancelled");

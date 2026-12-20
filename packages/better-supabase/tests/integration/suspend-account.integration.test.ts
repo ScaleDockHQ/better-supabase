@@ -80,6 +80,7 @@ describe.skipIf(!(await reachable()))("suspendAccount", () => {
 
   it("keeps the sessions, so Auth reports the user as banned", async () => {
     const { userId, token } = await signedIn();
+
     expect(await status(token)).toBe("active");
 
     expect(
@@ -99,6 +100,7 @@ describe.skipIf(!(await reachable()))("suspendAccount", () => {
 
   it("ends the sessions on suspension with endSessions", async () => {
     const { userId, token } = await signedIn();
+
     expect(
       await suspendAccount(service, postgres.admin, userId, {
         suspended: true,

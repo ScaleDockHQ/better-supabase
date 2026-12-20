@@ -315,6 +315,7 @@ describe("BS408", () => {
 
   it("reports a mode the provider can't back", async () => {
     const { memberIds: _, ...functions } = stubProvider.functions;
+
     expect(
       await findings(
         "BS408",
@@ -340,6 +341,7 @@ describe("BS408", () => {
       });
 
     const snapshot = withAuthz(ALL);
+
     expect(
       await findings(
         "BS408",
@@ -383,6 +385,7 @@ describe("BS408", () => {
 
   it("reports memberships that don't cover the tenant scope", async () => {
     const snapshot = withAuthz(ALL);
+
     expect(
       await findings(
         "BS408",
@@ -828,6 +831,7 @@ describe("BS411", () => {
   it("warns without canAssign, even with the tenant module", async () => {
     const { canAssign: _, ...functions } = stubProvider.functions;
     const noAssign = withProvider({ functions });
+
     expect(
       await findings("BS411", config(noAssign), { snapshot }),
     ).toMatchObject([

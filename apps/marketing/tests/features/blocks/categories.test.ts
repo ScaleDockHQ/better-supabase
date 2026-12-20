@@ -18,6 +18,7 @@ describe("block categories", () => {
 
   it("slugs are unique and link to the blocks index", () => {
     const slugs = CATEGORY_NAMES.map((name) => categoryStyle(name).slug);
+
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(categoryHref("CRM & sales")).toBe("/blocks#crm-sales");
   });

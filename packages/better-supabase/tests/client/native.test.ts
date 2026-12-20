@@ -36,6 +36,7 @@ describe("better-supabase/client/native", () => {
   it("binds repositories to a client the app created", async () => {
     const { client } = capturingClient(() => ({ body: [] }));
     const bsb = createNativeClient(createSupabase(schema), client);
+
     expect(bsb.supabase).toBe(client);
     expect(bsb.auth.current().status).toBe("loading");
     expect(await bsb.db.tags.list({ select: ["id"] })).toMatchObject({
@@ -60,19 +61,23 @@ describe("secureStorage", () => {
     const store = memoryStore();
     const storage = secureStorage(store, { chunkSize: 4 });
     await storage.setItem("sb-ref-auth-token", "abcdefghij");
+
     expect(store.values.get("sb-ref-auth-token.chunks")).toBe("3");
     expect(await storage.getItem("sb-ref-auth-token")).toBe("abcdefghij");
 
     await storage.setItem("sb-ref-auth-token", "xy");
+
     expect(store.values.get("sb-ref-auth-token.chunks")).toBe("1b");
     expect(store.values.has("sb-ref-auth-token.0")).toBe(false);
     expect(store.values.has("sb-ref-auth-token.2")).toBe(false);
     expect(await storage.getItem("sb-ref-auth-token")).toBe("xy");
 
     await storage.setItem("a b:c", "");
+
     expect(await storage.getItem("a b:c")).toBe("");
 
     await storage.removeItem("sb-ref-auth-token");
+
     expect(await storage.getItem("sb-ref-auth-token")).toBeNull();
     expect(
       [...store.values.keys()].every((key) => key.startsWith("a_b_c")),
@@ -85,6 +90,7 @@ describe("secureStorage", () => {
     await storage.setItem("a:b", "colon");
     await storage.setItem("a/b", "slash");
     await storage.setItem("a_b", "plain");
+
     expect(await storage.getItem("a:b")).toBe("colon");
     expect(await storage.getItem("a/b")).toBe("slash");
     expect(await storage.getItem("a_b")).toBe("plain");
@@ -118,6 +124,7 @@ describe("secureStorage", () => {
     await storage.setItem("k", "v");
     await storage.getItem("k");
     await storage.removeItem("k");
+
     expect(calls.length).toBeGreaterThan(4);
     expect(calls.every((options) => options === storeOptions)).toBe(true);
   });
@@ -127,6 +134,7 @@ describe("secureStorage", () => {
     const storage = secureStorage(store);
     await storage.setItem("k", "x".repeat(4000));
     store.values.delete("k.1");
+
     expect(await storage.getItem("k")).toBeNull();
     expect(() => secureStorage(store, { chunkSize: 0 })).toThrow(/chunkSize/);
   });
@@ -166,8 +174,11 @@ describe("secureStorage", () => {
 
     store.setItemAsync = set;
     await storage.setItem("k", "12345678");
+
     expect(await storage.getItem("k")).toBe("12345678");
+
     await storage.removeItem("k");
+
     expect(await storage.getItem("k")).toBeNull();
     expect(store.values.size).toBe(0);
   });
@@ -178,8 +189,11 @@ describe("secureStorage", () => {
     store.values.set("k.0", "ab");
     store.values.set("k.1", "cd");
     const storage = secureStorage(store);
+
     expect(await storage.getItem("k")).toBe("abcd");
+
     await storage.setItem("k", "ef");
+
     expect(await storage.getItem("k")).toBe("ef");
     expect(store.values.has("k.1")).toBe(false);
   });

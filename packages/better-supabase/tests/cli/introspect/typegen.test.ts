@@ -111,6 +111,7 @@ describe("readGeneratorMetadata", () => {
     ]);
 
     const metadata = await getGeneratorMetadata(db.pg, ["public"]);
+
     expect(
       metadata.types.map((entry) => entry.id).toSorted((a, b) => a - b),
     ).toEqual([23, 25, 100, 200, 300, 1009]);
@@ -189,12 +190,15 @@ describe("stabilizeMetadata", () => {
   it("hashes every id from its object's name and pairs the relation ids", () => {
     const { metadata: stable, ids } = stabilizeMetadata(metadata);
     const view = stable.views[0]!.id;
+
     expect(ids.get(40_001)).toBe(view);
     expect(ids.get(40_002)).toBe(stable.foreignTables[0]!.id);
     expect(ids.get(40_003)).toBe(stable.materializedViews[0]!.id);
     expect([...ids.values()]).not.toContain(40_001);
+
     const rowType = stable.types.find((entry) => entry.name === "b_view")!;
     const addr = stable.types.find((entry) => entry.name === "addr")!;
+
     expect(rowType.type_relation_id).toBe(view);
     expect(rowType.attributes[1]!.type_id).toBe(addr.id);
     expect(stable.types.find((entry) => entry.name === "int4")!.id).not.toBe(
@@ -209,8 +213,11 @@ describe("stabilizeMetadata", () => {
 
   it("resolves rpcFunctions before it hashes the json, jsonb and text oids", () => {
     const { metadata: stable } = stabilizeMetadata(metadata);
+
     expect(stable.rpcFunctions?.map((fn) => fn.name)).toEqual(["f", "hook"]);
+
     const hook = stable.functions.find((fn) => fn.name === "hook")!;
+
     expect(
       stable.rpcFunctions?.find((fn) => fn.name === "hook")?.overloads[0]
         ?.function_id,
@@ -231,6 +238,7 @@ describe("stabilizeMetadata", () => {
     shifted.types[0]!.type_relation_id = 40_008;
     shifted.functions[0]!.return_type_relation_id = 40_008;
     shifted.functions[0]!.id = 99_999;
+
     expect(stabilizeMetadata(shifted).metadata).toEqual(
       stabilizeMetadata(metadata).metadata,
     );
@@ -242,6 +250,7 @@ describe("stabilizeMetadata", () => {
     table.bytes = 8192;
     table.live_rows_estimate = 12;
     const { metadata: stable } = stabilizeMetadata(shifted);
+
     expect(
       stable.tables.every(
         (entry) =>
@@ -255,6 +264,7 @@ describe("stabilizeMetadata", () => {
   it("refuses a reference to an object the document does not contain", () => {
     const dangling = structuredClone(metadata);
     dangling.functions[0]!.return_type_id = 77_777;
+
     expect(() => stabilizeMetadata(dangling)).toThrow(
       /stabilizeGeneratorMetadata: type 77777/u,
     );
@@ -262,6 +272,7 @@ describe("stabilizeMetadata", () => {
 
   it("keeps rpcFunctions through restrictSchemas and restrictTables", () => {
     const { metadata: stable } = stabilizeMetadata(metadata);
+
     expect(restrictSchemas(stable, ["public"]).rpcFunctions).toEqual(
       stable.rpcFunctions,
     );
@@ -279,6 +290,7 @@ describe("stabilizeMetadata", () => {
 describe("restrictSchemas", () => {
   it("keeps only the listed schemas", () => {
     const only = restrictSchemas(generator, ["public"]);
+
     expect(only.schemas.map((schema) => schema.name)).toEqual(["public"]);
 
     for (const list of [
@@ -380,6 +392,7 @@ describe("generator documents", () => {
   it("serializes metadata that validates again", async () => {
     const text = await serializeGenerator(generator);
     const parsed = await validateGeneratorMetadata(JSON.parse(text));
+
     expect(await serializeGenerator(parsed)).toBe(text);
     expect(parsed.tables).toHaveLength(generator.tables.length);
   });
@@ -392,6 +405,7 @@ describe("generator documents", () => {
 
   it("embeds the contract's JSON Schema without its dialect", async () => {
     const schema = await generatorJsonSchema();
+
     expect(schema).not.toHaveProperty("$schema");
     expect(schema["type"]).toBe("object");
   });

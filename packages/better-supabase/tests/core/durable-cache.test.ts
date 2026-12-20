@@ -169,6 +169,7 @@ describe("createDurableCache", () => {
 
     expect(stale).toEqual({ outcome: "stale", value: 1 });
     expect(background).toHaveLength(1);
+
     await Promise.all(background);
 
     expect(await cache.serve(call(() => Promise.resolve(3)))).toEqual({
@@ -315,10 +316,12 @@ describe("memoryDurableCacheStore", () => {
     await store.set("a", 1, { ttl: 10, tags: [] });
     await store.set("b", 2, { ttl: 10, tags: [] });
     await store.delete?.("b");
+
     expect(await store.get("a")).toBe(1);
     expect(await store.get("b")).toBeUndefined();
 
     time.tick(10_000);
+
     expect(await store.get("a")).toBeUndefined();
   });
 

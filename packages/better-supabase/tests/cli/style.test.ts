@@ -49,6 +49,7 @@ describe("fileDiff", () => {
 
   it("diffs a missing file against nothing and colors the lines", () => {
     const diff = fileDiff("b.ts", undefined, "new\n", tag);
+
     expect(diff).toContain(tag("bold", "--- b.ts\tmissing"));
     expect(diff).toContain(tag("cyan", "@@ -0,0 +1,1 @@"));
     expect(diff).toContain(tag("green", "+new"));
@@ -58,6 +59,7 @@ describe("fileDiff", () => {
   it("caps each file at DIFF_LINES", () => {
     const next = Array.from({ length: 100 }, (_, index) => `line ${index}`);
     const lines = fileDiff("c.ts", "", `${next.join("\n")}\n`).split("\n");
+
     expect(lines).toHaveLength(DIFF_LINES + 1);
     expect(lines.at(-1)).toBe(`... ${103 - DIFF_LINES} more diff lines`);
   });

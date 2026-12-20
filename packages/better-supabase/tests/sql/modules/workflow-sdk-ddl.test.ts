@@ -12,7 +12,9 @@ import {
 describe("workflow-sdk DDL", () => {
   it("matches the installed @workflow/world-postgres migrations", async () => {
     expect(await worldPostgresVersion()).toBe(WORLD_POSTGRES_VERSION);
+
     const installed = await getMigrations();
+
     expect(installed.map(({ tag, sha256 }) => ({ tag, sha256 }))).toEqual(
       WORLD_POSTGRES_MIGRATIONS,
     );

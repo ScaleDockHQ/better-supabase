@@ -212,6 +212,7 @@ describe("createUploadConnector", () => {
     });
 
     await connector.uploadData(db);
+
     expect(limits).toEqual([10]);
     expect(calls).toEqual([
       ["upsert", { name: "A", id: "1" }],
@@ -219,6 +220,7 @@ describe("createUploadConnector", () => {
       ["delete", "1"],
     ]);
     expect(complete).toHaveBeenCalledOnce();
+
     await connector.uploadData(queue([]).db);
   });
 
@@ -258,11 +260,14 @@ describe("createUploadConnector", () => {
 
     await connector.uploadData(db);
     await Promise.resolve();
+
     expect(seen).toEqual([crud]);
+
     release();
 
     const failing = repository("network");
     const onUploaded = vi.fn();
+
     await expect(
       createUploadConnector({
         endpoint: "e",
@@ -271,7 +276,9 @@ describe("createUploadConnector", () => {
         onUploaded,
       }).uploadData(queue([put("2")]).db),
     ).rejects.toThrow("network");
+
     await Promise.resolve();
+
     expect(onUploaded).not.toHaveBeenCalled();
   });
 
@@ -294,6 +301,7 @@ describe("createUploadConnector", () => {
     });
 
     await dead.uploadData(db);
+
     expect(complete).not.toHaveBeenCalled();
   });
 
@@ -320,8 +328,11 @@ describe("createUploadConnector", () => {
     const listener = vi.fn();
     const unsubscribe = connector.rejected.subscribe(listener);
     await connector.uploadData(db);
+
     expect(complete).toHaveBeenCalledOnce();
+
     const changes = connector.rejected.current();
+
     expect(
       changes.map((change) => [
         change.entry.id,
@@ -335,11 +346,16 @@ describe("createUploadConnector", () => {
     ]);
     expect(onConflict).toHaveBeenCalledOnce();
     expect(onDiscard).toHaveBeenCalledTimes(2);
+
     connector.rejected.dismiss(changes[0]);
+
     expect(connector.rejected.current()).toHaveLength(2);
+
     connector.rejected.dismiss();
+
     expect(connector.rejected.current()).toEqual([]);
     expect(listener).toHaveBeenCalledTimes(5);
+
     unsubscribe();
   });
 
@@ -367,6 +383,7 @@ describe("createUploadConnector", () => {
     });
 
     await custom.uploadData(db);
+
     expect(route).toHaveBeenCalledWith(put("1"));
     expect(custom.rejected.current()[0]?.outcome).toBe("discard");
   });
@@ -405,8 +422,10 @@ describe("uploadRoute", () => {
     const route = uploadRoute(repo);
 
     expect((await route(put("1", { name: "A" }))).ok).toBe(true);
+
     await route({ op: "PATCH", table: "customers", id: "1", opData: {} });
     await route({ op: "DELETE", table: "customers", id: "1" });
+
     expect(calls).toEqual([
       ["upsert", { name: "A", id: "1" }],
       ["update", "1", {}],
@@ -446,6 +465,7 @@ describe("uploadRoute", () => {
     });
 
     await connector.uploadData(replayed.db);
+
     expect(replayed.complete).toHaveBeenCalledOnce();
     expect(onConflict).not.toHaveBeenCalled();
     expect(connector.rejected.current()).toEqual([]);

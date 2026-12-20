@@ -14,6 +14,7 @@ describe("supabaseMcp", () => {
     });
 
     const url = new URL(supabase.url);
+
     expect(url.origin + url.pathname).toBe(SUPABASE_MCP_URL);
     expect(Object.fromEntries(url.searchParams)).toEqual({
       project_ref: "abcdefghijklmnopqrst",
@@ -27,7 +28,9 @@ describe("supabaseMcp", () => {
       "list_tables",
       "search_docs",
     ]);
+
     const listTables = supabase.schemas["list_tables"];
+
     expect(listTables?.outputSchema).toBeDefined();
   });
 

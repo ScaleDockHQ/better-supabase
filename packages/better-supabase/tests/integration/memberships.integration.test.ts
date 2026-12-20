@@ -59,6 +59,7 @@ describe.skipIf(!live)("tenant sameTenant", () => {
       );
 
       await s.service();
+
       expect(
         await s.hint(
           `insert into ${tasks} (organization_id, project_id) values ($1, $2)`,
@@ -98,6 +99,7 @@ describe.skipIf(!live)("tenant sameTenant", () => {
 
       const user = await s.user("member");
       await s.asRole(user);
+
       expect(
         await s.hint(
           `insert into ${tasks} (organization_id, project_id) values ($1, $2)`,
@@ -172,6 +174,7 @@ describe.skipIf(!live)("tenant sameTenant", () => {
       expect(await s.hint(insert, [a, alice, aliceAsset!.id])).toBe("no error");
 
       await s.service();
+
       expect(await s.hint(insert, [a, alice, bobAsset!.id])).toBe(
         "TENANT_MISMATCH",
       );
@@ -198,6 +201,7 @@ describe.skipIf(!live)("tenant sameTenant", () => {
 
       const user = await s.user("member");
       await s.asRole(user);
+
       expect(await s.hint(insert, [a, bob, aliceAsset!.id])).toBe(
         "TENANT_MISMATCH",
       );
@@ -266,6 +270,7 @@ describe.skipIf(!live)("tenant sameTenant", () => {
       const insert = `insert into ${lines} (organization_id, quote_id, asset_id) values ($1, $2, $3)`;
 
       await s.service();
+
       expect(await s.hint(insert, [a, aliceQuote!.id, bobAsset!.id])).toBe(
         "TENANT_MISMATCH",
       );

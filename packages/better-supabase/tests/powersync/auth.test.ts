@@ -75,11 +75,14 @@ describe("syncWithAuth", () => {
     set(signedIn("b"));
     set(SIGNED_OUT);
     await flush();
+
     expect(steps).toEqual(["connect", "clear", "connect", "clear"]);
     expect(db.connect).toHaveBeenCalledWith("connector");
+
     stop();
     set(signedIn("c"));
     await flush();
+
     expect(steps.at(-1)).toBe("disconnect");
     expect(listeners.size).toBe(0);
   });
@@ -97,6 +100,7 @@ describe("syncWithAuth", () => {
     set(signedIn("a"));
     await flush();
     await sync.reconnect();
+
     expect(db.connect).toHaveBeenCalledTimes(2);
     expect(db.connect).toHaveBeenNthCalledWith(1, "connector", options);
     expect(db.connect).toHaveBeenNthCalledWith(2, "connector", options);
@@ -107,6 +111,7 @@ describe("syncWithAuth", () => {
     const { db, steps } = fakeDb();
     syncWithAuth(db, auth, { connector: null });
     await flush();
+
     expect(steps).toEqual(["clear"]);
   });
 
@@ -118,14 +123,17 @@ describe("syncWithAuth", () => {
     syncWithAuth(db, auth, { connector: null, clearOnSignOut: false, onError });
     set(SIGNED_OUT);
     await flush();
+
     expect(onError).toHaveBeenCalledWith(new Error("offline"));
     expect(steps).toEqual(["disconnect"]);
+
     const fresh = fakeDb();
     syncWithAuth(fresh.db, fakeAuth(SIGNED_OUT).auth, {
       connector: null,
       clearOnSignOut: false,
     });
     await flush();
+
     expect(fresh.steps).toEqual([]);
   });
 });
@@ -146,12 +154,17 @@ describe("syncWithAuth reconnects", () => {
     syncWithAuth(db, auth, { connector: null });
     set(withClaims("a", { authz_ver: 1, email: "a@x.test" }));
     await flush();
+
     expect(steps).toEqual(["connect"]);
+
     set(withClaims("a", { authz_ver: 2 }));
     await flush();
+
     expect(steps).toEqual(["connect", "disconnect", "connect"]);
+
     set(withClaims("a", { authz_ver: 2, app_metadata: { tenant_id: "t2" } }));
     await flush();
+
     expect(steps.slice(3)).toEqual(["disconnect", "connect"]);
   });
 
@@ -164,6 +177,7 @@ describe("syncWithAuth reconnects", () => {
     });
     renamed.set(withClaims("a", { org_id: "o2" }));
     await flush();
+
     expect(first.steps).toEqual(["connect", "disconnect", "connect"]);
 
     const custom = fakeAuth(withClaims("a", { plan: "free" }));
@@ -175,6 +189,7 @@ describe("syncWithAuth reconnects", () => {
     custom.set(withClaims("a", { plan: "free", authz_ver: 9 }));
     custom.set(withClaims("a", { plan: "pro" }));
     await flush();
+
     expect(second.steps).toEqual(["connect", "disconnect", "connect"]);
   });
 
@@ -184,21 +199,28 @@ describe("syncWithAuth reconnects", () => {
     const sync = syncWithAuth(db, auth, { connector: null });
     const first = sync.reconnect();
     const second = sync.reconnect();
+
     expect(second).toBe(first);
+
     await first;
+
     expect(steps).toEqual(["connect", "disconnect", "connect"]);
 
     const overtaken = sync.reconnect();
     set(SIGNED_OUT);
     await overtaken;
     await flush();
+
     expect(steps.slice(3)).toEqual(["clear"]);
 
     await sync.reconnect();
+
     expect(steps.slice(3)).toEqual(["clear"]);
+
     sync();
     await sync.reconnect();
     await flush();
+
     expect(steps.slice(3)).toEqual(["clear", "disconnect"]);
   });
 });

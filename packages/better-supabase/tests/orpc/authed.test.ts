@@ -39,6 +39,7 @@ const failureOf = (promise: Promise<unknown>) =>
 describe("bsb.authed()", () => {
   it("adds the caller's context", async () => {
     const request = await requestAs({ role: "member" });
+
     expect(await call(me, undefined, { context: { request } })).toBe(USER);
   });
 

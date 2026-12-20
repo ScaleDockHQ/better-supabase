@@ -86,6 +86,7 @@ describe.each([
 
   it("the schema rejects an operation with an unknown action", () => {
     const document = minimal(pin);
+
     expect(
       problems(validatorFor(file), {
         ...document,

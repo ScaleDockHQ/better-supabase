@@ -30,6 +30,7 @@ describe("query option types", () => {
   it("flows payload types into useQuery and the cache", () => {
     const options = q.customers.list({ select: ["id", "status"] });
     const { data, error } = useQuery(options);
+
     expectTypeOf(data).toEqualTypeOf<
       { id: string; status: CustomersStatus }[] | undefined
     >();
@@ -47,12 +48,15 @@ describe("query option types", () => {
     );
 
     expectTypeOf(data).toEqualTypeOf<
-      InfiniteData<CursorPage<{ id: string }>> | undefined
+      InfiniteData<CursorPage<{ id: string }>, string | null> | undefined
     >();
 
     const create = useMutation(q.customers.create({ select: ["id"] }));
+
     expectTypeOf(create.data).toEqualTypeOf<{ id: string } | undefined>();
+
     const update = useMutation(q.customers.update());
+
     expectTypeOf(update.mutate).parameter(0).toHaveProperty("patch");
   });
 
@@ -78,7 +82,7 @@ describe("query option types", () => {
     );
 
     expectTypeOf(data).toEqualTypeOf<
-      InfiniteData<OffsetPage<{ id: string }>> | undefined
+      InfiniteData<OffsetPage<{ id: string }>, number> | undefined
     >();
 
     const fromSpec = useQuery(

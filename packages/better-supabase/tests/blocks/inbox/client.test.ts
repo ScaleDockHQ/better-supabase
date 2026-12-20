@@ -38,13 +38,17 @@ describe("createInboxController", () => {
     );
 
     await flush();
+
     expect(view().items).toEqual(["a"]);
     expect(topic.open()).toEqual(["support:org:org-1"]);
+
     rows = ["a", "b"];
     topic.emit("support:org:org-1", "message", { id: "m1" });
     await flush();
+
     expect(onMessage).toHaveBeenCalledWith("message", { id: "m1" });
     expect(view().items).toEqual(["a", "b"]);
+
     topic.rejoin("support:org:org-1");
     unmount();
   });
@@ -59,6 +63,7 @@ describe("createInboxController", () => {
         load,
       }),
     ).unmount();
+
     expect(load).not.toHaveBeenCalled();
 
     const { view, unmount } = mount(
@@ -71,7 +76,9 @@ describe("createInboxController", () => {
     );
 
     await flush();
+
     expect(view().error).toEqual(new Error("offline"));
+
     unmount();
   });
 });
@@ -95,36 +102,50 @@ describe("createConversationController", () => {
     );
 
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().items).toEqual([{ id: "m1" }]);
     expect(topic.open()).toEqual(["messages:c1"]);
+
     topic.emit("messages:c1", "typing", { userId: OTHER });
     topic.emit("messages:c1", "typing", { userId: USER });
     topic.emit("messages:c1", "typing", "junk");
     topic.emit("messages:c1", "typing", {});
+
     expect(view().typing).toEqual([OTHER]);
+
     topic.emit("messages:c1", "typing", { userId: OTHER, typing: false });
+
     expect(view().typing).toEqual([]);
+
     topic.emit("messages:c1", "typing", { userId: OTHER, typing: true });
     topic.emit("messages:c1", "typing", { userId: OTHER });
     await vi.advanceTimersByTimeAsync(25);
+
     expect(view().typing).toEqual([]);
 
     view().setTyping(true);
+
     expect(topic.joined[0]?.sent).toEqual([
       {
         event: "typing",
         payload: { conversationId: "c1", userId: USER, typing: true },
       },
     ]);
+
     rows = [{ id: "m1" }, { id: "m2" }];
     topic.rejoin("messages:c1");
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().items).toEqual(rows);
     expect(load).toHaveBeenCalledTimes(2);
+
     topic.emit("messages:c1", "typing", { userId: OTHER });
     unmount();
+
     expect(view().typing).toEqual([]);
+
     view().setTyping(false);
+
     expect(topic.joined[0]?.sent).toHaveLength(1);
   });
 
@@ -162,22 +183,30 @@ describe("createConversationController", () => {
     await flush();
     topic.emit("support:c1", "message", { messageId: "m1" });
     await flush();
+
     expect(view().items).toEqual([{ id: "m1", body: "edited" }]);
+
     topic.emit("support:c1", "message", { messageId: "m2" });
     topic.emit("support:c1", "message", { messageId: "gone" });
     await flush();
+
     expect(view().items).toEqual([
       { id: "m1", body: "edited" },
       { id: "m2", body: "new" },
     ]);
+
     topic.emit("support:c1", "read", { conversation_id: "c1" });
     topic.emit("support:c1", "conversation");
+
     expect(onEvent).toHaveBeenCalledWith("read", { conversation_id: "c1" });
     expect(onEvent).toHaveBeenCalledWith("conversation", {});
+
     topic.emit("support:c1", "message", { messageId: "boom" });
     await flush();
+
     expect(view().error).toEqual(new Error("offline"));
     expect(load).toHaveBeenCalledOnce();
+
     unmount();
   });
 
@@ -200,7 +229,9 @@ describe("createConversationController", () => {
 
     topic.emit("messages:c1", "message", { messageId: "m9" });
     await flush();
+
     expect(view().items).toEqual([{ id: "m9" }]);
+
     release([{ id: "m1" }]);
     await flush();
     unmount();
@@ -227,6 +258,7 @@ describe("createConversationController", () => {
       }),
     ).unmount();
     await flush();
+
     expect(topic.joined).toEqual([]);
   });
 });
@@ -252,31 +284,44 @@ describe("createInboxWidgetController", () => {
     );
 
     await flush();
+
     expect(view()).toMatchObject({ conversationId: null, items: undefined });
+
     await view().submit("hello");
     await flush();
+
     expect(await storage.get("better-supabase:inbox-widget")).toBe("c9");
     expect(view()).toMatchObject({
       conversationId: "c9",
       items: [{ id: "c9:m" }],
     });
     expect(topic.open()).toEqual(["messages:c9"]);
+
     view().setTyping(true);
+
     expect(topic.joined.at(-1)?.sent).toHaveLength(1);
+
     await view().submit("again");
+
     expect(send).toHaveBeenCalledWith("c9", "again");
     expect(load).toHaveBeenCalledOnce();
+
     topic.emit("messages:c9", "message", { messageId: "m2" });
     await flush();
+
     expect(view().items).toEqual([{ id: "c9:m" }, { id: "m2" }]);
+
     await view().refresh();
+
     expect(load).toHaveBeenCalledTimes(2);
 
     view().reset();
     await flush();
+
     expect(await storage.get("better-supabase:inbox-widget")).toBeNull();
     expect(view().conversationId).toBeNull();
     expect(topic.open()).toEqual([]);
+
     unmount();
   });
 
@@ -302,11 +347,14 @@ describe("createInboxWidgetController", () => {
 
     const first = mount(controller);
     await flush();
+
     expect(controller.getSnapshot().conversationId).toBe("c3");
     expect(load).toHaveBeenCalledWith("c3");
     expect(topic.open()).toEqual(["support:c3"]);
+
     first.unmount();
     mount(controller).unmount();
+
     expect(topic.joined).toHaveLength(2);
 
     const bare = mount(
@@ -318,11 +366,16 @@ describe("createInboxWidgetController", () => {
     );
 
     await flush();
+
     expect(bare.view().conversationId).toBeNull();
+
     await bare.view().submit("hi");
+
     expect(bare.view().conversationId).toBe("c4");
+
     bare.view().reset();
     bare.unmount();
+
     expect(await storage.get("widget")).toBe("c3");
 
     const none = mount(
@@ -330,7 +383,9 @@ describe("createInboxWidgetController", () => {
     );
 
     await none.view().submit("hey");
+
     expect(none.view().conversationId).toBe("c4");
+
     none.unmount();
   });
 });

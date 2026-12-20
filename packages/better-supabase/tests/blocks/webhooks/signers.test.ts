@@ -79,6 +79,7 @@ describe("standardWebhooks", () => {
 
   it("passes the signer conformance kit", async () => {
     const report = await testWebhookSigner(standardWebhooks(), { verify });
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
   });
 });
@@ -198,7 +199,9 @@ describe("standardWebhooksAsymmetric", () => {
     expect(await verify({ headers, body }, publicKey)).toBe(true);
     expect(await verify({ headers, body: `${body} ` }, publicKey)).toBe(false);
     expect(await verify({ headers, body }, SECRET)).toBe(false);
+
     const malformed = await verifyWebhook({ headers, body }, "whpk_AAAA");
+
     expect(!malformed.ok && malformed.error.code).toBe(
       "WEBHOOK_INVALID_SECRET",
     );

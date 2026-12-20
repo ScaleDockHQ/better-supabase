@@ -17,6 +17,7 @@ describe("factories generator", () => {
   it("fills required columns with defaults that pass the checks", () => {
     const first = fixture.organizations();
     const second = fixture.organizations({ name: "Acme" });
+
     expect(first).toEqual({ name: "name-1", slug: "slug-1" });
     expect(second).toEqual({ name: "Acme", slug: "slug-2" });
     expect(fixture.contacts({ organizationId: ORG }).email).toMatch(
@@ -27,6 +28,7 @@ describe("factories generator", () => {
   it("takes a parent row or its id for a foreign key", () => {
     const customer = { id: "c1", organizationId: ORG, name: "Acme" };
     const note = fixture.notes({ organizationId: ORG, customerId: customer });
+
     expect(note).toMatchObject({ organizationId: ORG, customerId: "c1" });
     expect(note.body).toMatch(/^body-\d+$/);
     expect(
@@ -37,9 +39,11 @@ describe("factories generator", () => {
   it("requires foreign keys without a default and types the rows", () => {
     // @ts-expect-error organizationId has no default
     fixture.tags();
+
     expectTypeOf(fixture.tags({ organizationId: ORG })).toEqualTypeOf<
       InsertOf<"tags">
     >();
+
     expect(fixture.plans.many(2).map((plan) => plan.key)).toHaveLength(2);
   });
 

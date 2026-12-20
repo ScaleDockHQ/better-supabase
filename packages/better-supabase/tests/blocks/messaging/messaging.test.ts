@@ -144,6 +144,7 @@ describe("createMessaging", () => {
     await messaging.openDirect(["u2"]).orThrow();
     await messaging.openDirect(["u2", "u3"]).orThrow();
     await messaging.openSubject({ type: "customer", id: "cu1" }).orThrow();
+
     expect(
       await messaging
         .addMembers({ conversationId: "c1", userIds: ["u2", "u3"] })
@@ -182,6 +183,7 @@ describe("createMessaging", () => {
           .orThrow()
       ).equals(at),
     ).toBe(true);
+
     await messaging.markRead({ conversationId: "c1" }).orThrow();
     await messaging
       .setNotify({ conversationId: "c1", level: "none" })
@@ -191,6 +193,7 @@ describe("createMessaging", () => {
     await messaging
       .follow({ target: { threadId: "m1" }, following: false })
       .orThrow();
+
     expect(
       await messaging.can({ conversationId: "c1", action: "send" }).orThrow(),
     ).toBe(true);
@@ -223,6 +226,7 @@ describe("createMessaging", () => {
       reactions: [{ emoji: "👍", count: 1, reacted: true }],
       fields: { priority: "high" },
     });
+
     await messaging
       .send({ conversationId: "c1", message: { body: "plain" } })
       .orThrow();
@@ -235,6 +239,7 @@ describe("createMessaging", () => {
     await messaging
       .edit({ messageId: "m1", edition: { body: "edited" } })
       .orThrow();
+
     expect(await messaging.remove("m1").orThrow()).toBe(true);
     expect((await messaging.pin({ messageId: "m1" }).orThrow()).pinnedBy).toBe(
       "u1",
@@ -248,7 +253,9 @@ describe("createMessaging", () => {
         .list({ conversationId: "c1", before: cursor, limit: 20 })
         .orThrow(),
     ).toHaveLength(1);
+
     await messaging.list({ conversationId: "c1", after: cursor }).orThrow();
+
     expect(
       (
         await messaging
@@ -265,6 +272,7 @@ describe("createMessaging", () => {
     });
     expect(await messaging.pinned("c1").orThrow()).toEqual([]);
     expect(await messaging.publishDue(10).orThrow()).toBe(4);
+
     await messaging.publishDue().orThrow();
 
     expect(call.mock.calls.map(([, fn, args]) => [fn, args])).toMatchSnapshot();

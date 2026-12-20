@@ -155,6 +155,7 @@ describe("createModeration notices and statements", () => {
       .orThrow();
 
     expect(decided.decidedBy).toBe("u3");
+
     await moderation
       .decideNotice({ noticeId: "n1", decision: "reject" })
       .orThrow();
@@ -389,6 +390,7 @@ describe("createModeration flaggers, appeals and reports", () => {
       status: "reversed",
     });
     expect(decided.decidedAt?.toString()).toBe(AT);
+
     await moderation
       .decideAppeal({ appealId: "ap1", outcome: "upheld" })
       .orThrow();

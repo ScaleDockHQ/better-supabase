@@ -48,6 +48,7 @@ describe("kicker", () => {
     fire("a");
     await Promise.resolve();
     await Promise.resolve();
+
     expect(run).toHaveBeenCalledOnce();
 
     fire("a");

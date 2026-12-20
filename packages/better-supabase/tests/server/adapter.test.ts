@@ -91,6 +91,7 @@ describe("handle", () => {
   it("refuses callers the guard rejects without running the handler", async () => {
     const run = vi.fn();
     const response = await handle(server, request(), run);
+
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
       instance: "/notes",
@@ -121,7 +122,9 @@ describe("handle", () => {
     );
 
     expect(thrown.status).toBe(500);
+
     const body = await thrown.text();
+
     expect(body).not.toContain("secret detail");
     expect(body).toContain("/custom");
 
@@ -139,6 +142,7 @@ describe("handle", () => {
 
   it("lets rethrow see thrown errors before they become a 500", async () => {
     const control = new Error("NEXT_REDIRECT");
+
     await expect(
       handle(
         server,
@@ -162,6 +166,7 @@ describe("handle", () => {
     const control = new Error("NEXT_REDIRECT");
     const waitUntil = vi.fn();
     let release = (): void => undefined;
+
     await expect(
       handle(
         server,
@@ -186,6 +191,7 @@ describe("handle", () => {
       ),
     ).rejects.toBe(control);
     expect(waitUntil).toHaveBeenCalledOnce();
+
     release();
   });
 
@@ -212,6 +218,7 @@ describe("handle", () => {
     expect(response.status).toBe(201);
     expect(response.headers.get("set-cookie")).toContain(`${PRIMARY_COOKIE}=`);
     expect(waitUntil).toHaveBeenCalledOnce();
+
     release();
   });
 });
@@ -224,8 +231,11 @@ describe("ctx.cookies", () => {
     });
 
     const ctx = await server.context(new Request("https://api.test/"));
+
     expect(ctx.cookies()).toEqual([]);
+
     ctx.replica?.pin();
+
     expect(ctx.cookies()).toEqual([
       expect.objectContaining({
         name: PRIMARY_COOKIE,
@@ -240,11 +250,15 @@ describe("flushEvents", () => {
     const betterSupabase = createSupabase(schema);
     const waitUntil = vi.fn();
     flushEvents(betterSupabase, waitUntil);
+
     expect(waitUntil).not.toHaveBeenCalled();
+
     betterSupabase.events.track(Promise.resolve());
     flushEvents(betterSupabase, waitUntil);
     flushEvents(betterSupabase, undefined);
+
     expect(waitUntil).toHaveBeenCalledOnce();
+
     await betterSupabase.events.settled();
   });
 });
@@ -254,17 +268,21 @@ describe("withFlush", () => {
     const betterSupabase = createSupabase(schema);
     const waitUntil = vi.fn();
     betterSupabase.events.track(Promise.resolve());
+
     await expect(withFlush(betterSupabase, waitUntil, () => 7)).resolves.toBe(
       7,
     );
     expect(waitUntil).toHaveBeenCalledOnce();
+
     betterSupabase.events.track(Promise.resolve());
+
     await expect(
       withFlush(betterSupabase, waitUntil, () =>
         Promise.reject(new Error("x")),
       ),
     ).rejects.toThrow("x");
     expect(waitUntil).toHaveBeenCalledTimes(2);
+
     await betterSupabase.events.settled();
   });
 });
@@ -277,6 +295,7 @@ describe("resolveToken", () => {
 
   it("verifies a bare token and treats a missing one as anon", async () => {
     const auth = await resolveToken(server, await signer.sign({ sub: USER }));
+
     expect(auth.kind === "user" && auth.user.id).toBe(USER);
     expect((await resolveToken(server, undefined)).kind).toBe("none");
     expect((await resolveToken(server, "not-a-jwt")).kind).toBe("invalid");

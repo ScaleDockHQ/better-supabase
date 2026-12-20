@@ -174,6 +174,7 @@ describe("testAuthorizer", () => {
     });
 
     const report = await testAuthorizer(reading, { permissions: ["read"] });
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
   });
 
@@ -215,6 +216,7 @@ describe("testAuthorizer", () => {
 
     // SAFETY: the kit checks adapters written in JavaScript too.
     const subject = vague as unknown as Authorizer;
+
     expect(await failures(subject, ["read"])).toEqual([
       "targets API v1",
       "answers every request with a known outcome, without mutating it",

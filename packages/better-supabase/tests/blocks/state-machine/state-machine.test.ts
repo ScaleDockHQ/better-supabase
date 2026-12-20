@@ -27,6 +27,7 @@ describe("state machine block", () => {
 
     const machine = createStateMachine<"quote">({ transport });
     const until = Temporal.Instant.from("2026-11-01T00:00:00Z");
+
     expect(
       await machine
         .pause({

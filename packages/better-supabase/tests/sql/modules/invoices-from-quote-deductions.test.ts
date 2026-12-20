@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 import type { LiteLayout } from "../../support/lite-layouts.ts";
 
-import { assertAsyncProperty } from "../../fixtures/property.ts";
+import { assertProperty } from "../../fixtures/property.ts";
 import { liteLayouts } from "../../support/lite-layouts.ts";
 import { renderBlocks } from "../app-columns.ts";
 
@@ -354,11 +354,8 @@ describe("deposit deductions, property", BOOT, () => {
       rate: fc.constantFrom(0, 900, 2100),
     });
 
-    await assertAsyncProperty(
-      fc.asyncProperty(
-        fc.array(charged, { minLength: 2, maxLength: 6 }),
-        deducts,
-      ),
+    await assertProperty(
+      fc.property(fc.array(charged, { minLength: 2, maxLength: 6 }), deducts),
       { numRuns: 15 },
     );
   });
@@ -372,8 +369,8 @@ describe("deposit deductions, property", BOOT, () => {
       rate: fc.constantFrom(0, 1000, 2100),
     });
 
-    await assertAsyncProperty(
-      fc.asyncProperty(
+    await assertProperty(
+      fc.property(
         fc.tuple(credit, fc.array(line, { maxLength: 4 })),
         ([first, rest]) => deducts([first, ...rest]),
       ),

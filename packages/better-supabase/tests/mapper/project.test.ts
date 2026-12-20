@@ -65,6 +65,7 @@ describe("getProject", () => {
     ).not.toBe(project.configIdentity);
 
     await configure(snapshot, "snake");
+
     expect((await getProject(tsconfig, {}, {})).configIdentity).not.toBe(
       project.configIdentity,
     );

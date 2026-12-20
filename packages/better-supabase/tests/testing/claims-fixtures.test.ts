@@ -34,7 +34,9 @@ describe("supabaseClaimFixtures", () => {
       expect(impersonatorOf(fixture.claims)).toEqual(
         fixture.expect.impersonator,
       );
+
       const session = toSession(user(fixture.claims));
+
       expect(session).toMatchObject({ actor: fixture.expect.actor });
 
       if (session.kind !== "user") {
@@ -53,6 +55,7 @@ describe("supabaseClaimFixtures", () => {
     for (const fixture of [supportSession, supportSessionReadOnly]) {
       const act = fixture.claims["act"] as Record<string, unknown>;
       const { act: _act, ...target } = fixture.claims;
+
       expect(
         supportClaims(
           {
@@ -108,6 +111,7 @@ describe("supabaseInvalidClaimFixtures", () => {
     });
 
     const session = toSession(user(fixture.claims));
+
     expect(session).toMatchObject({
       kind: fixture.expect.kind,
       reason: fixture.expect.reason,

@@ -23,6 +23,7 @@ describe("postgresDurableCacheStore", () => {
     );
 
     const entry = tables.entries.get("kept:a");
+
     expect(entry?.tags).toEqual(["bsb:invoices"]);
     expect(entry?.meta).toEqual({ kind: "durable" });
     // The entry counts as stored when its fill started, the envelope's time.
@@ -68,6 +69,7 @@ describe("postgresDurableCacheStore", () => {
     ).toMatchObject({ outcome: "miss", value: 2 });
 
     await postgresDurableCacheStore({ client: tables }).delete?.("kept:a");
+
     expect(tables.entries.has("kept:a")).toBe(false);
   });
 

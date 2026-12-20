@@ -917,9 +917,11 @@ describe("sync block", () => {
       })
       .orThrow();
     w.failComplete = true;
+
     expect((await sync.run({ connectionId: CONN, provider, load })).ok).toBe(
       false,
     );
+
     w.failComplete = false;
 
     await sync
@@ -931,6 +933,7 @@ describe("sync block", () => {
       })
       .orThrow();
     w.failFail = true;
+
     expect(
       (
         await sync.run({
@@ -942,9 +945,11 @@ describe("sync block", () => {
         })
       ).ok,
     ).toBe(false);
+
     w.failFail = false;
 
     w.failClaim = true;
+
     expect((await sync.run({ connectionId: CONN, provider, load })).ok).toBe(
       false,
     );
@@ -975,6 +980,7 @@ describe("sync block", () => {
       })
       .orThrow();
     w.failComplete = true;
+
     expect(
       (await sync.run({ connectionId: CONN, provider: remote.provider, load }))
         .ok,

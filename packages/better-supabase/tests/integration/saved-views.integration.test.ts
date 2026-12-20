@@ -87,8 +87,10 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     expect(saved.rank).toBe("V");
     expect((await views(member)).map((v) => v.name)).toEqual(["Mine"]);
     expect(await views(outsider)).toEqual([]);
+
     // Another member doesn't see it, so it answers as missing.
     await db.as(outsider);
+
     expect(await db.hint(`sv_it.delete_view('${saved.id}')`)).toBe(
       "SAVED_VIEW_NOT_FOUND",
     );
@@ -96,22 +98,28 @@ describe.skipIf(!live)("saved views in Postgres", () => {
 
   it("needs views.share to share with the tenant", async () => {
     await db.as(member);
+
     expect(await db.hint(save("tenant", "Everyone"))).toBe(
       "SAVED_VIEW_FORBIDDEN",
     );
+
     await db.as(owner);
     await db.value(save("tenant", "Everyone"));
+
     expect((await views(outsider)).map((v) => v.name)).toEqual(["Everyone"]);
   });
 
   it("shows a team view only to the team's members", async () => {
     await db.as(owner);
     await db.value(save("team", "Design board", { team }));
+
     expect((await views(member)).map((v) => v.name)).toContain("Design board");
     expect((await views(outsider)).map((v) => v.name)).not.toContain(
       "Design board",
     );
+
     await db.as(owner);
+
     expect(await db.hint(save("team", "No team"))).toBe("SAVED_VIEW_INVALID");
   });
 
@@ -122,6 +130,7 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     await db.value(`sv_it.set_default_view('${a}', true)`);
     await db.value(`sv_it.set_default_view('${b}', true)`);
     const defaults = (await views(member)).filter((v) => v.isDefault);
+
     expect(defaults.map((v) => v.id)).toEqual([b]);
   });
 
@@ -149,6 +158,7 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     await db.as(member);
     const id = (await db.value<{ id: string }>(save("user", "First"))).id;
     await db.value(`sv_it.rank_view('${id}', '0V')`);
+
     expect((await views(member))[0]?.name).toBe("First");
     expect(await db.hint(`sv_it.rank_view('${id}', 'bad!')`)).toBe(
       "SAVED_VIEW_RANK_INVALID",
@@ -163,9 +173,11 @@ describe.skipIf(!live)("saved views in Postgres", () => {
 
     const other = (await db.value<{ id: string }>(save("tenant", "Other"))).id;
     await db.as(member);
+
     expect(await db.hint(`sv_it.set_default_view('${shared}', true)`)).toBe(
       "SAVED_VIEW_FORBIDDEN",
     );
+
     await db.value(`sv_it.set_view_preference('${other}', true, null, null)`);
 
     const pref = await db.value<Record<string, unknown>>(
@@ -178,6 +190,7 @@ describe.skipIf(!live)("saved views in Postgres", () => {
       hidden: false,
       pinned: true,
     });
+
     await db.value(`sv_it.set_view_preference('${shared}', null, true, null)`);
 
     const mine = (await views(member)) as (View & {
@@ -206,6 +219,7 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     await db.as(member);
     const own = (await db.value<{ id: string }>(save("user", "Private"))).id;
     await db.as(outsider);
+
     expect(
       await db.hint(`sv_it.set_view_preference('${own}', true, null, null)`),
     ).toBe("SAVED_VIEW_NOT_FOUND");
@@ -227,11 +241,14 @@ describe.skipIf(!live)("saved views in Postgres", () => {
     );
 
     const mine = await views(member);
+
     expect(mine.find((v) => v.id === copy.id)).toMatchObject({
       name: "My copy",
       scope: "user",
     });
+
     await db.as(member);
+
     expect(
       await db.hint(
         `sv_it.duplicate_view('${source}', 'tenant', 'Again', null)`,
@@ -268,6 +285,7 @@ describe.skipIf(!live)("saved views in Postgres", () => {
       ownerId: member.id,
       state: { grouping: ["stage"], query: { q: "acme" } },
     });
+
     await db.service();
   });
 

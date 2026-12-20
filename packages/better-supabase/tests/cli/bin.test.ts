@@ -33,6 +33,7 @@ function spawn(args: readonly string[], cwd: string): Promise<Spawned> {
 
 describe("the built bin", () => {
   let dir: string;
+
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "better-supabase-bin-"));
   });
@@ -47,13 +48,16 @@ describe("the built bin", () => {
       stdout: `${VERSION}\n`,
       stderr: "",
     });
+
     const usage = await spawn(["--help"], dir);
+
     expect(usage.code).toBe(0);
     expect(usage.stdout).toContain("Usage: better-supabase");
   });
 
   it("exits 2 with an error document on stderr for a mistyped command under --json", async () => {
     const result = await spawn(["genn", "--json"], dir);
+
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
       status: "error",
@@ -64,6 +68,7 @@ describe("the built bin", () => {
 
   it("reads the connection string from stdin", async () => {
     const result = await spawn(["db", "seed", "--db-url-stdin", "--json"], dir);
+
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
       reason: "missing_value",

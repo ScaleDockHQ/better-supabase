@@ -136,6 +136,7 @@ describe("ai-chat run evidence", () => {
         },
       })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({
       run: "r1",
       fields: {
@@ -147,6 +148,7 @@ describe("ai-chat run evidence", () => {
     });
 
     await runs.update({ runId: "r1", patch: {} }).orThrow();
+
     expect(lastArgs(server)).toEqual({ run: "r1", fields: {} });
   });
 
@@ -213,6 +215,7 @@ describe("ai-chat run evidence", () => {
     await runs.events
       .record({ runId: "r1", event: { kind: "status" } })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({ run: "r1", event: { kind: "status" } });
   });
 
@@ -236,6 +239,7 @@ describe("ai-chat run evidence", () => {
     });
 
     await runs.events.list({ runId: "r1" }).orThrow();
+
     expect(lastArgs(user)).toEqual({
       run: "r1",
       after: undefined,
@@ -277,6 +281,7 @@ describe("ai-chat run evidence", () => {
     await runs.handoffs
       .record({ runId: "r1", handoff: { toAgentId: "a3" } })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({
       run: "r1",
       handoff: { to_agent_id: "a3" },

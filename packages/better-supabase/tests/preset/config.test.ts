@@ -56,6 +56,7 @@ describe("presetOf", () => {
 describe("expandPreset", () => {
   it("leaves a config without a preset alone", () => {
     const config = { blocks: ["tags"] };
+
     expect(expandPreset(config)).toBe(config);
   });
 
@@ -137,10 +138,13 @@ describe("expandPreset", () => {
 
   it("throws on what can't install", () => {
     const code: PresetSpec = { blocks: ["organizations"], scope: "user" };
+
     expect(() => expandPreset({ preset: code })).toThrow(
       `preset: organizations (it needs tenants, and scope "user" has none) can't install.`,
     );
+
     const expo: PresetSpec = { framework: "expo", blocks: [] };
+
     expect(() => expandPreset({ preset: expo })).toThrow(
       "preset: platforms (Expo builds a native app: choose native or both) can't install.",
     );
@@ -173,8 +177,11 @@ describe("conventions", () => {
 describe("defineConfig and resolveConfig", () => {
   it("expand the preset", () => {
     const config = defineConfig({ preset: "minimal" });
+
     expect(config.blocks).toEqual({ profiles: {} });
+
     const resolved = resolveConfig({ preset: "minimal" }, "/app");
+
     expect(resolved.blockNames).toEqual(["profiles"]);
     expect(resolveConfig(config, "/app").blockNames).toEqual(["profiles"]);
   });
@@ -184,6 +191,7 @@ describe("preset instances", () => {
   it("write a selected block's names and another instance of a block", () => {
     const resolved = resolveConfig({ preset: "property" }, "/app");
     const maintenance = resolved.instances["maintenance"];
+
     expect(maintenance?.block).toBe("tasks");
     expect(maintenance?.config.entities).toEqual({
       task: "maintenance_request",
@@ -191,6 +199,7 @@ describe("preset instances", () => {
     expect(resolved.instances["tasks"]).toBeUndefined();
 
     const helpdesk = resolveConfig({ preset: "helpdesk" }, "/app");
+
     expect(helpdesk.instances["tasks"]?.config.entities).toEqual({
       task: "ticket",
       project: "issue",
@@ -204,6 +213,7 @@ describe("preset instances", () => {
     };
 
     const spec = presetSpec(preset);
+
     expect(spec).toMatchObject({ instances: { labels: { block: "tags" } } });
     expect(presetFromSpec(spec)).toEqual(preset);
   });

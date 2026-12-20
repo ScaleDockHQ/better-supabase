@@ -110,6 +110,7 @@ describe("BS208 temporary files", () => {
     ]);
 
     const [denied] = await check("BS208", { database: failing });
+
     expect(denied!.message).not.toContain("Top statements");
     expect(failing.texts().at(-1)).toContain('from "ext".pg_stat_statements');
 
@@ -218,6 +219,7 @@ describe("BS209 slow statements", () => {
 
   it("runs only with --stats and a live database", async () => {
     const db = database([extension]);
+
     expect(await check("BS209", { database: db })).toEqual([]);
     expect(await check("BS209", { stats: true })).toEqual([]);
     expect(
@@ -408,6 +410,7 @@ describe("BS212 --explain", () => {
 
   it("needs a direct session", async () => {
     const explain = { tables: ["notes"], claims: {} };
+
     expect(await check("BS212", { explain })).toMatchObject([
       {
         severity: "warning",
@@ -441,7 +444,9 @@ describe("BS212 --explain", () => {
     expect(finding!.message).toBe(
       "public.notes as authenticated u1: 2.00 ms, 0 InitPlans. Plan: Seq Scan on notes 1.50 ms ×1 > SubPlan 1: Index Scan 0.01 ms ×40. Per-row SubPlans: SubPlan 1: Index Scan ×40; wrap the policy's function calls in `(select ...)` so they run once as an InitPlan. Function time: private.is_member 1.00 ms over 40 calls (50%), public.other 0.20 ms over 1 call (10%).",
     );
+
     const texts = db.texts();
+
     expect(texts.slice(0, 4)).toEqual([
       "begin",
       "set local statement_timeout = '30s'",

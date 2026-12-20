@@ -73,22 +73,27 @@ describe("acknowledgements module", () => {
 
   it("assigns teams and checks signatures only when those modules are installed", () => {
     const base = sqlOf(BASE);
+
     expect(base).toContain("team assignments need the teams module");
     expect(base).toContain(
       "acknowledging with a signature needs the signatures module",
     );
 
     const teams = sqlOf(["teams", ...BASE]);
+
     expect(teams).toContain(`from "better_supabase"."team_members" tm`);
 
     const signatures = sqlOf(["signatures", ...BASE]);
+
     expect(signatures).toContain(`from "better_supabase"."signatures" sg`);
     expect(signatures).toContain("'completed'");
   });
 
   it("notifies the overdue once per version through notifications", () => {
     expect(sqlOf(BASE)).not.toContain("'type', 'acknowledgement.reminded'");
+
     const notified = sqlOf(["notifications", ...BASE]);
+
     expect(notified).toContain("'type', 'acknowledgement.reminded'");
     expect(notified).toContain(`"better_supabase"."acknowledgement_notices"`);
   });
@@ -105,6 +110,7 @@ describe("acknowledgements module", () => {
     };
 
     const sql = sqlOf(BASE, layout);
+
     expect(sql).toContain(
       `select s."version_id"::uuid from "public"."policies" s`,
     );
@@ -133,7 +139,9 @@ describe("acknowledgements module", () => {
     };
 
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["acknowledgements"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "assign_acknowledgement",
       "unassign_acknowledgement",

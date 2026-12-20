@@ -818,6 +818,7 @@ describe("queueDynamicSchedules", () => {
     expect((await t.provider.get(t.ctx, "job"))?.state).toBe("inactive");
 
     t.due();
+
     expect(await t.fire()).toEqual([]);
   });
 
@@ -869,12 +870,14 @@ describe("queueDynamicSchedules", () => {
     });
 
     early.due();
+
     expect(await early.fire()).toEqual([]);
     expect((await early.provider.get(early.ctx, "job"))?.state).toBe("active");
 
     const t = await tick({ expression });
 
     t.due();
+
     expect(await t.fire()).toHaveLength(1);
     expect((await t.provider.get(t.ctx, "job"))?.state).toBe("completed");
     expect(t.def.events[0]?.scheduledAt).toBe(
@@ -895,6 +898,7 @@ describe("queueDynamicSchedules", () => {
       const t = await tick({ collection: definition({ auth: () => result }) });
 
       t.due();
+
       expect(await t.fire()).toEqual([]);
       expect(t.def.run).not.toHaveBeenCalled();
       expect(t.failures).toEqual([]);
@@ -908,6 +912,7 @@ describe("queueDynamicSchedules", () => {
     const t = await tick({ collection: definition({ auth: () => creator }) });
 
     t.due();
+
     expect((await t.fire())[0]?.options.auth).toEqual(creator);
   });
 
@@ -921,6 +926,7 @@ describe("queueDynamicSchedules", () => {
 
     t.due();
     await t.fire();
+
     expect(t.def.events).toMatchObject([
       {
         type: "occurrence.failed",
@@ -938,6 +944,7 @@ describe("queueDynamicSchedules", () => {
 
     prepared.due();
     await prepared.fire();
+
     expect(prepared.def.events).toMatchObject([
       { type: "occurrence.dispatched" },
     ]);
@@ -946,6 +953,7 @@ describe("queueDynamicSchedules", () => {
 
     broken.due();
     await broken.fire();
+
     expect(broken.def.events).toMatchObject([
       {
         type: "occurrence.failed",
@@ -965,6 +973,7 @@ describe("queueDynamicSchedules", () => {
 
     t.due();
     await t.fire();
+
     expect(t.failures).toMatchObject([{ message: "directory down" }]);
     expect(t.def.events).toEqual([]);
 
@@ -1133,7 +1142,9 @@ describe("queueScheduleProvider scopes and expression checks", () => {
       error: { kind: "validation", message: "nights are reserved" },
     });
     expect(scheduler.rows.size).toBe(0);
+
     await create(provider, "a", [ORG]);
+
     await expect(
       provider.update(context(), "a", { expression: cron("0 3 * * *") }),
     ).rejects.toBeInstanceOf(DbException);
@@ -1187,6 +1198,7 @@ describe("queueDynamicSchedules failure notice", () => {
 
     t.due();
     await t.fire();
+
     expect(sent).toEqual([]);
   });
 
@@ -1208,6 +1220,7 @@ describe("queueDynamicSchedules failure notice", () => {
     });
 
     t.due();
+
     expect(await t.fire()).toEqual([]);
     expect(t.def.run).not.toHaveBeenCalled();
     expect(t.def.events).toMatchObject([
@@ -1289,6 +1302,7 @@ describe("queueScheduleProvider mirror", () => {
 
     t.due();
     await t.fire();
+
     expect(mirror.calls.at(-1)).toMatchObject({
       fn: "recordRun",
       input: { status: "failed", error: expect.any(String) },
@@ -1308,6 +1322,7 @@ describe("queueScheduleProvider mirror", () => {
     });
 
     t.due();
+
     await expect(t.fire()).resolves.toBeDefined();
   });
 
@@ -1317,6 +1332,7 @@ describe("queueScheduleProvider mirror", () => {
     const t = await tick({ providerOptions: options(mirror) });
 
     await t.provider.delete(context(), "job");
+
     expect(mirror.calls.at(-1)).toMatchObject({
       fn: "unmirror",
       input: { source: "eve", externalId: "eve:requests:eve-ns-user:job" },
@@ -1329,6 +1345,7 @@ describe("queueScheduleProvider mirror", () => {
     await tick({
       providerOptions: { mirror: { schedules: mirror.schedules } },
     });
+
     expect(mirror.calls).toEqual([]);
   });
 });

@@ -16,15 +16,20 @@ describe("createUndoController", () => {
     view().push({ token: token("a"), label: "A" });
     view().push({ token: token("b") });
     view().push({ token: token("c"), label: "C" });
+
     expect(view().entries.map((entry) => entry.label)).toEqual(["", "C"]);
     expect(view().canUndo).toBe(true);
+
     const undoing = view().undo();
+
     expect(view()).toMatchObject({ pending: true, canUndo: false });
     expect(await view().undo()).toBe(false);
     expect(await undoing).toBe(true);
     expect(apply).toHaveBeenCalledWith(token("c"));
     expect(view().entries).toHaveLength(1);
+
     view().clear();
+
     expect(await view().undo()).toBe(false);
   });
 
@@ -36,12 +41,15 @@ describe("createUndoController", () => {
     );
 
     view().push({ token: token("a") });
+
     expect(await view().undo()).toBe(false);
     expect(view()).toMatchObject({
       entries: [],
       error: new Error("changed since"),
     });
+
     view().push({ token: token("b") });
+
     expect(view().error).toBeUndefined();
   });
 });

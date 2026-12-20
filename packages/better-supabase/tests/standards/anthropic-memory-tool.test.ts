@@ -48,6 +48,7 @@ describe(`Anthropic memory tool ${SPEC_PINS.anthropicMemoryTool}`, () => {
   it("anthropicMemory asks the provider for the pinned tool version", () => {
     const memory_20250818 = vi.fn(() => ({}) as never);
     anthropicMemory({ memory_20250818 }, memory, "org");
+
     expect(SPEC_PINS.anthropicMemoryTool).toBe("20250818");
     expect(memory_20250818).toHaveBeenCalledOnce();
   });

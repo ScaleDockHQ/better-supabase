@@ -74,6 +74,7 @@ describe("deals fields", () => {
 
     expect(refused.ok ? undefined : refused.error.kind).toBe("validation");
     expect(t.calls).toEqual([]);
+
     await deals
       .update({
         changes: [
@@ -82,6 +83,7 @@ describe("deals fields", () => {
         ],
       })
       .orThrow();
+
     expect(t.calls[0]?.[0]).toBe("update_deals");
   });
 

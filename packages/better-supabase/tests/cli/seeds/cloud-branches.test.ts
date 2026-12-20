@@ -74,11 +74,17 @@ describe("saved login", () => {
     const path = await tempPath();
 
     await expect(getLogin(path)).resolves.toBeUndefined();
+
     await writeFile(path, "{bad");
+
     await expect(getLogin(path)).resolves.toBeUndefined();
+
     await writeFile(path, JSON.stringify({ accessToken: "a" }));
+
     await expect(getLogin(path)).resolves.toBeUndefined();
+
     await writeFile(path, "null");
+
     await expect(getLogin(path)).resolves.toBeUndefined();
   });
 
@@ -291,6 +297,7 @@ describe("activeLogin", () => {
       const path = await tempPath();
 
       await writeFile(path, JSON.stringify(expired));
+
       await expect(
         activeLogin(path, reply(status, {}), BASE, NOW),
       ).resolves.toBeUndefined();

@@ -54,14 +54,18 @@ describe("createApiKeysController", () => {
     const { list, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(list).toHaveBeenCalledWith("org-1");
     expect(view().keys?.map((each) => each.id)).toEqual(["k2", "k1"]);
+
     unmount();
 
     const personal = setup(null);
     const personalView = mount(personal.controller);
     await flush();
+
     expect(personal.list).toHaveBeenCalledWith(undefined);
+
     personalView.unmount();
   });
 
@@ -70,6 +74,7 @@ describe("createApiKeysController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     const creating = view().create({ name: "CI", personal: true });
+
     expect(view().creating).toBe(true);
     expect((await creating).ok).toBe(true);
     expect(create).toHaveBeenCalledWith({
@@ -84,12 +89,16 @@ describe("createApiKeysController", () => {
       key: expect.objectContaining({ id: "CI" }),
     });
     expect(list).toHaveBeenCalledTimes(2);
+
     view().dismiss();
+
     expect(view().created).toBeUndefined();
 
     create.mockReturnValueOnce(failed("no api_keys.own"));
+
     expect((await view().create({ name: "x" })).ok).toBe(false);
     expect(view().error?.message).toBe("no api_keys.own");
+
     unmount();
   });
 
@@ -98,7 +107,9 @@ describe("createApiKeysController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     await view().create({ name: "Mine", personal: true });
+
     expect(create).toHaveBeenCalledWith({ name: "Mine", personal: true });
+
     unmount();
   });
 
@@ -109,23 +120,30 @@ describe("createApiKeysController", () => {
     const write = held(true);
     revoke.mockReturnValueOnce(write.result);
     const revoking = view().revoke("k1");
+
     expect(view().revoking).toEqual(["k1"]);
+
     write.release();
+
     expect((await revoking).ok).toBe(true);
     expect(view().revoking).toEqual([]);
     expect(onChanged).toHaveBeenCalledWith({ kind: "revoked", id: "k1" });
 
     revoke.mockReturnValueOnce(failed("not yours"));
+
     expect((await view().revoke("k2")).ok).toBe(false);
     expect(view().error?.message).toBe("not yours");
 
     onChanged.mockRejectedValueOnce(new Error("step failed"));
     await view().revoke("k2");
+
     expect(view().error?.message).toBe("step failed");
 
     list.mockReturnValueOnce(failed("forbidden"));
     await view().refresh();
+
     expect(view().error?.message).toBe("forbidden");
+
     unmount();
   });
 });

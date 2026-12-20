@@ -150,6 +150,7 @@ describe("createPermissions", () => {
       .orThrow();
 
     expect(role.permissions).toEqual(["teams.manage"]);
+
     await access
       .setOverride({
         role: "member",
@@ -158,6 +159,7 @@ describe("createPermissions", () => {
         tenant: "org-2",
       })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "better_supabase",

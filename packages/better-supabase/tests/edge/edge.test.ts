@@ -99,6 +99,7 @@ describe("createEdge", () => {
 
     expect(response.status).toBe(204);
     expect(kept).toHaveLength(1);
+
     let done = false;
     void kept[0]!.then(() => {
       done = true;
@@ -106,15 +107,19 @@ describe("createEdge", () => {
       return true;
     });
     await Promise.resolve();
+
     expect(done).toBe(false);
+
     release();
     await kept[0];
+
     expect(done).toBe(true);
 
     const quiet = bsb.handler(() => undefined);
     await quiet(await request("/x", { token }), undefined, {
       waitUntil: (promise) => void kept.push(promise),
     });
+
     expect(kept).toHaveLength(1);
 
     const global: Promise<unknown>[] = [];
@@ -132,7 +137,9 @@ describe("createEdge", () => {
     });
 
     await deno(await request("/x", { token }));
+
     expect(global).toHaveLength(1);
+
     await global[0];
   });
 
@@ -150,6 +157,7 @@ describe("createEdge", () => {
     });
 
     const response = await crash(await request("/x", { token }));
+
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("secret detail");
   });
@@ -157,6 +165,7 @@ describe("createEdge", () => {
   it("routes resources under a base path", async () => {
     const serve = bsb.resources({ customers: true }, { basePath: "/api" });
     const token = await signer.sign({ sub: USER });
+
     expect((await serve(await request("/api/nope", { token }))).status).toBe(
       404,
     );

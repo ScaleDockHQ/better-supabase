@@ -340,6 +340,7 @@ describe("createWopiHost", () => {
       "fetch",
       vi.fn(async () => new Response("no", { status: 500 })),
     );
+
     expect((await put(setup(lock).host)).status).toBe(500);
 
     const small = setup(lock);

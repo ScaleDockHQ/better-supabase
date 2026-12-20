@@ -95,15 +95,20 @@ describe.skipIf(!live)("approvals with the provider's isApprover", () => {
 
       await s.asRole(outsider);
       const hidden = await approvals.get(request.id);
+
       expect(hidden.ok ? "ok" : hidden.error.hint).toBe("APPROVAL_NOT_FOUND");
+
       await s.service();
       await s.client.query(
         "update better_supabase.approval_requests set requested_by = $1 where id = $2",
         [requester.id, request.id],
       );
       await s.asRole(requester);
+
       expect(await canDecide()).toBe(false);
+
       await s.asRole(reviewer);
+
       expect(await canDecide()).toBe(true);
       expect(
         (await approvals.approve({ id: request.id }).orThrow()).status,

@@ -62,6 +62,7 @@ describe("createModuleContext", () => {
 
   it("resolves default names in the module schema", () => {
     const ctx = createModuleContext("demo", () => names);
+
     expect(ctx.mode).toBe("managed");
     expect(ctx.manages).toBe(true);
     expect(ctx.table("items")).toBe('"better_supabase"."items"');
@@ -139,7 +140,9 @@ describe("createModuleContext", () => {
         modules: { bare: { options: { size: 1 } } },
       }),
     ).toThrow('blocks.bare.options: unknown option "size". Options: none');
+
     const ctx = createModuleContext("demo", () => names);
+
     expect(() => ctx.table("nope")).toThrow(/no table/);
     expect(() => ctx.col("items", "nope")).toThrow(/no column/);
     expect(() => ctx.hasTable("nope")).toThrow(/no table/);
@@ -192,6 +195,7 @@ describe("hooks and events", () => {
 
   it("calls the app's hook function when it exists", () => {
     const ctx = createModuleContext("demo", () => hooked);
+
     expect(
       ctx.hook("after_item_create", [
         ["uuid", "new_id"],
@@ -364,6 +368,7 @@ describe("module modes", () => {
         webhooks: { options: { eventIdType: "bigint" } },
       });
     }).toThrow(/eventIdType/);
+
     const invitations = { invitations: { options: { tokenStorage: "plain" } } };
     checkMigrationOptions(invitations, ownTablesOf(invitations));
     checkMigrationOptions({
@@ -389,6 +394,7 @@ describe("module modes", () => {
     );
 
     const file = tenant.find((module) => module.kind === "schema");
+
     expect(file!.contents).toContain("-- @bsb-block memberships@3 managed\n");
     expect(moduleFileVersion(file!.contents)).toEqual({
       module: "memberships",
@@ -401,7 +407,9 @@ describe("module modes", () => {
         (module) => module.module === "prelude",
       )!.contents,
     ).toContain("create table better_supabase.blocks");
+
     const data = tenant.find((module) => module.kind === "data");
+
     expect(data).toMatchObject({
       kind: "data",
       path: "supabase/better-supabase-data/900_better_supabase_004_memberships.sql",
@@ -433,7 +441,9 @@ describe("module modes", () => {
     expect(dataPath({ dir: "db/module" })).toBe(
       "db/better-supabase-data/900_better_supabase_004_memberships.sql",
     );
+
     const pgtap = renderBlocks(["pgtap"]);
+
     expect(pgtap.map((entry) => entry.kind)).toEqual(["test"]);
     expect(pgtap[0]!.contents).not.toContain("better_supabase.blocks");
   });
@@ -441,11 +451,14 @@ describe("module modes", () => {
   it("writes no file in custom mode and lists the contract instead", () => {
     const layout = { modules: { memberships: { mode: "custom" as const } } };
     const files = renderBlocks(["invitations"], layout);
+
     expect(
       files.filter((file) => file.kind === "schema").map((file) => file.module),
     ).toEqual(["prelude", "updated-at", "invitations", "permissions"]);
     expect(moduleBody("memberships", layout)).toBeUndefined();
+
     const [contract] = customContracts(["invitations"], layout);
+
     expect(contract).toMatchObject({
       module: "memberships",
       schema: "better_supabase",
@@ -484,6 +497,7 @@ describe("module modes", () => {
 
   it("keeps the managed tenant module's names and takes roles from blocks.permissions", () => {
     const sql = SQL_MODULES["memberships"]!.sql;
+
     expect(sql).toContain(
       'create table if not exists "better_supabase"."memberships"',
     );
@@ -515,7 +529,9 @@ describe("module modes", () => {
     expect(claim).not.toContain("bsb-tenant");
     expect(claim).toContain('and m."user_id" = auth.uid() limit 1');
     expect(claim).toContain("raw_app_meta_data - 'tenant_id'");
+
     const resolver = moduleBody("memberships", {})!;
+
     expect(resolver).not.toContain("clear_tenant_claim");
     expect(resolver).toContain(
       "current_setting('better_supabase.tenant', true)",
@@ -641,6 +657,7 @@ describe("statement helpers", () => {
 
   it("returns a statement whatever is installed", () => {
     const bare = all();
+
     expect(bare.record({ ...event, audit: false })).toBe(NOTHING);
     expect(bare.record({ ...event, audit: { category: "data" } })).toBe(
       NOTHING,
@@ -702,6 +719,7 @@ describe("statement helpers", () => {
     });
 
     const statement = text.record({ ...event, audit: { category: "data" } });
+
     expect(statement).toContain("category => 'data'");
     expect(statement).toContain("tenant => (organization)::text");
   });
@@ -829,6 +847,7 @@ describe("statement helpers", () => {
 describe("integrates", () => {
   it("lets a module read only what it requires or integrates", () => {
     const ctx = moduleContext("inbox", {}, ["inbox", "queue", "outbox"]);
+
     expect(ctx.installed("queue")).toBe(true);
     expect(() => ctx.installed("billing")).toThrow(
       'Module "inbox" reads module "billing", which it neither requires nor lists in integrates',
@@ -842,6 +861,7 @@ describe("integrates", () => {
     expect(() => {
       checkModules({ queue: { schema: "better_supabase" } });
     }).not.toThrow();
+
     const layout = { modules: { permissions: { schema: "app" } } };
 
     const support = moduleContext("impersonation", layout, [
@@ -867,6 +887,7 @@ describe("fixed functions", () => {
     );
 
     const tenant = flags.of("memberships");
+
     expect(tenant.fn("member_organization_ids")).toBe(
       "better_supabase.member_organization_ids",
     );

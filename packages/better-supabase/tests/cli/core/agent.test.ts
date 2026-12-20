@@ -359,6 +359,7 @@ describe("agent mode in run()", () => {
 
   it("keeps --help and --version as text in agent mode", async () => {
     const version = await cli.run(["--version"], { env: { CLAUDECODE: "1" } });
+
     expect(version.stdout).toMatch(/^\d+\.\d+\.\d+/);
 
     const help = await cli.run(["mode", "--help"], {
@@ -423,6 +424,7 @@ describe("agent mode in run()", () => {
     expect(agreed.code).toBe(0);
 
     const yes = await cli.run([...argv, "--yes"], { env: { CLAUDECODE: "1" } });
+
     expect(yes.code).toBe(2);
 
     const confirm = await cli.run([...argv, "--confirm", "abc"], {
@@ -435,6 +437,7 @@ describe("agent mode in run()", () => {
     });
 
     const person = await cli.run(argv, { env: {} });
+
     expect(person.code).toBe(0);
   });
 

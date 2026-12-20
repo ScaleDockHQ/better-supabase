@@ -101,6 +101,7 @@ describe("asUser", () => {
     );
 
     const header: unknown = JSON.parse(atob(user.token.split(".")[0] ?? ""));
+
     expect(header).toMatchObject({ alg: "ES256", kid: "local-test" });
   });
 
@@ -157,6 +158,7 @@ describe("asUser tracing and request context", () => {
       );
 
       await user.supabase.from("customers").select();
+
       expect(warn).not.toHaveBeenCalled();
 
       const traced = await asUser(
@@ -170,6 +172,7 @@ describe("asUser tracing and request context", () => {
       );
 
       await traced.supabase.from("customers").select();
+
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining("tracePropagation is enabled"),
       );

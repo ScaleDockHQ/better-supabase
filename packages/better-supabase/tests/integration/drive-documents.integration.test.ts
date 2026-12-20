@@ -162,6 +162,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
       ]);
 
       await s.as(owner);
+
       expect(
         (await drive.saveDocument({ id: file, document: { type: "form" } }))
           .error?.hint,
@@ -187,6 +188,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
       );
 
       await s.as(owner);
+
       expect(
         (
           await drive
@@ -196,6 +198,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
       ).toBe("POL-001");
 
       await s.asRole(reader);
+
       expect(
         await s.value<{ document: { effectiveOnly: boolean } }>(
           "better_supabase.drive_get($1)",
@@ -230,9 +233,11 @@ describe.skipIf(!live)("drive controlled documents", () => {
       await s.as(first);
       await approvals.approve({ id: pending }).orThrow();
       await s.as(owner);
+
       expect((await drive.get(file).orThrow()).document?.status).toBe(
         "in_review",
       );
+
       await s.as(second);
       await approvals.approve({ id: pending }).orThrow();
       await s.as(owner);
@@ -263,7 +268,9 @@ describe.skipIf(!live)("drive controlled documents", () => {
       expect(mine.map((each) => each.versionId)).toEqual([
         released?.effectiveVersionId,
       ]);
+
       await s.value("better_supabase.acknowledge('drive_node', $1)", [file]);
+
       expect(
         await s.value<unknown[]>(
           "better_supabase.list_my_acknowledgements($1)",
@@ -279,6 +286,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
       );
 
       await upload(file, revision.attachment.id);
+
       expect(await readable(revision.attachment)).toBe(false);
       expect(await readable(created.attachment)).toBe(true);
 
@@ -288,6 +296,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
         [file],
       );
       await s.as(owner);
+
       expect(
         (
           await drive
@@ -314,9 +323,12 @@ describe.skipIf(!live)("drive controlled documents", () => {
           tenant,
         ]),
       ).toBe("DRIVE_DOCUMENT_FILTER_INVALID");
+
       await s.service();
+
       expect(await drive.notifyDueReviews().orThrow()).toBe(1);
       expect(await drive.notifyDueReviews().orThrow()).toBe(0);
+
       await s.as(owner);
 
       const revise = await drive
@@ -330,6 +342,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
         .orThrow();
 
       expect(resubmitted.document?.status).toBe("effective");
+
       await approveRelease();
 
       const current = (await drive.get(file).orThrow()).document;
@@ -350,6 +363,7 @@ describe.skipIf(!live)("drive controlled documents", () => {
       ).toEqual(["superseded", "effective"]);
 
       await s.asRole(reader);
+
       expect(
         await s.value<unknown[]>(
           "better_supabase.list_my_acknowledgements($1)",

@@ -106,9 +106,11 @@ describe("listenForWork", () => {
     await vi.waitFor(() => {
       expect(emails).toHaveBeenCalledOnce();
     });
+
     expect(inbox).toHaveBeenCalledOnce();
 
     await listener.close();
+
     expect(client.released).toBe(true);
     expect(client.queries.at(-1)).toBe("unlisten better_supabase_work");
   });
@@ -142,6 +144,7 @@ describe("listenForWork", () => {
     await vi.waitFor(() => {
       expect(emails).toHaveBeenCalledOnce();
     });
+
     expect(inbox).toHaveBeenCalledOnce();
     expect(first.released).toBe(true);
 

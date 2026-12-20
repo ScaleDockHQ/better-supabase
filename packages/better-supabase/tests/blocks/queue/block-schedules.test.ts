@@ -88,6 +88,7 @@ describe("blockTickHandler", () => {
     });
 
     await handle({ block: "sla", name: "check" });
+
     expect(ran).toEqual(["sla"]);
     await expect(
       handle({ block: "sequences", name: "run-due" }),

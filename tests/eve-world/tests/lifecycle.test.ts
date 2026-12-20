@@ -108,6 +108,7 @@ describe("eve start on the Supabase World keeps its state in Postgres", () => {
        where id = $1`,
       [runs[0]?.id],
     );
+
     expect(stamped.rows[0]?.version).toEqual(expect.any(String));
     expect(stamped.rows[0]?.version).not.toBe("");
     expect(existsSync(LOCAL_WORLD_DIR)).toBe(false);
@@ -142,6 +143,7 @@ describe("a parked hook survives a restart", () => {
         "turn.settled",
         parked.at(-1)?.line ?? 0,
       );
+
       expect(JSON.stringify(events)).toContain("rec_1");
     } finally {
       await second?.stop();

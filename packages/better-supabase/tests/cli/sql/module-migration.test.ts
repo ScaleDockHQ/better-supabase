@@ -129,6 +129,7 @@ describe("writeLatestMigration", () => {
       wrote: false,
       line: expect.stringMatching(/^Would create /),
     });
+
     await mkdir(join(root, "supabase/migrations"), { recursive: true });
     await writeFile(
       join(root, "supabase/migrations/20260102030405_init.sql"),
@@ -136,6 +137,7 @@ describe("writeLatestMigration", () => {
     );
 
     const first = await write("select 1;\n");
+
     expect(first).toMatchObject({
       wrote: true,
       path: expect.stringMatching(

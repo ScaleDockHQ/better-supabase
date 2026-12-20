@@ -27,6 +27,7 @@ describe("gen helpers", () => {
 
   it("prefers the schema-qualified config entry", () => {
     const entries = { tags: 1, "crm.tags": 2 };
+
     expect(configFor(entries, "crm", "tags")).toBe(2);
     expect(configFor(entries, "public", "tags")).toBe(1);
     expect(configFor(entries, "public", "notes")).toBeUndefined();

@@ -175,6 +175,7 @@ describe("product relations", () => {
     expect(calls[3]?.args["kind"]).toBe("alternative");
 
     await catalog.variantRelations({ variantId: "a" }).orThrow();
+
     expect(calls[4]?.args["kind"]).toBeNull();
 
     await expect(catalog.replacementVariant("a").orThrow()).resolves.toBe("v9");
@@ -295,6 +296,7 @@ describe("supplier items", () => {
     await catalog
       .searchSupplierItems({ organizationId: "o", query: "x" })
       .orThrow();
+
     expect(calls[2]?.args).toMatchObject({ supplier: null, row_limit: null });
 
     await expect(

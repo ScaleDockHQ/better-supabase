@@ -126,6 +126,7 @@ describe("WinterTC runtime entries", async () => {
 
   it("testing does use Node built-ins, so the walk sees them", async () => {
     const { externals } = await closure("testing/index");
+
     expect([...externals.keys()].some((name) => BUILTINS.has(name))).toBe(true);
   });
 });

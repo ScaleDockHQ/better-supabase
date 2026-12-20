@@ -93,6 +93,7 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       const { requester, approver, outsider, target } = await setUp(s);
       const third = await s.user("third");
       await s.asRole(requester, staff);
+
       expect(await s.hint(START, [target.id, "ticket 1"])).toBe(
         "IMPERSONATION_APPROVAL_REQUIRED",
       );
@@ -107,6 +108,7 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       }
 
       const request = await s.value<Request>(REQUEST, [target.id, "ticket 1"]);
+
       expect(request).toMatchObject({
         admin_id: requester.id,
         approved_by: null,
@@ -119,11 +121,13 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       );
 
       await s.asRole(outsider);
+
       expect(await s.hint(APPROVE, [request.id])).toBe(
         "IMPERSONATION_FORBIDDEN",
       );
 
       await s.asRole(approver, staff);
+
       expect(await s.value<Request>(APPROVE, [request.id])).toMatchObject({
         approved_by: approver.id,
       });
@@ -147,7 +151,9 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       expect(await s.hint(START, [target.id, "ticket 1"])).toBe(
         "IMPERSONATION_APPROVAL_REQUIRED",
       );
+
       await s.asRole(third, staff);
+
       expect(await s.hint(APPROVE, [request.id])).toBe(
         "IMPERSONATION_REQUEST_DECIDED",
       );
@@ -180,6 +186,7 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       ).toBe("IMPERSONATION_FORBIDDEN");
 
       const request = await s.value<Request>(REQUEST, [target.id, "ticket"]);
+
       expect(
         await s.hint(
           "update better_supabase.support_requests set approved_by = $1, approved_at = now() where id = $2",
@@ -195,13 +202,16 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       expect(
         await s.rows("select id from better_supabase.support_requests"),
       ).toHaveLength(1);
+
       await s.asRole(approver);
+
       expect(
         await s.rows("select id from better_supabase.support_requests"),
       ).toHaveLength(0);
 
       // Even the service role and the table owner can't record a self-approval.
       await s.service();
+
       expect(
         await s.hint(
           "better_supabase.request_support_session($1, $2, true, '{}', null, $3, $3)",
@@ -221,6 +231,7 @@ describe.skipIf(!live)("support session approvals as real users", () => {
         [target.id, "ticket 2", requester.id, approver.id],
       );
       await s.asRole(requester, staff);
+
       expect(
         await s.value<{ admin_id: string }>(START, [target.id, "ticket 2"]),
       ).toMatchObject({ admin_id: requester.id });
@@ -238,11 +249,14 @@ describe.skipIf(!live)("support session approvals as real users", () => {
       await reinstall(s, ["impersonation"], "impersonation", layout);
       await s.asRole(requester, staff);
       const request = await s.value<Request>(REQUEST, [target.id, "ticket"]);
+
       expect(await s.hint(APPROVE, [request.id])).toBe(
         "IMPERSONATION_SELF_APPROVAL",
       );
+
       // The outsider holds no platform permission; isApprover alone decides.
       await s.asRole(outsider);
+
       expect(await s.value<Request>(APPROVE, [request.id])).toMatchObject({
         approved_by: outsider.id,
       });
@@ -285,10 +299,13 @@ describe.skipIf(!live)("ai-chat tool approvals through isApprover", () => {
         { approval_id: "ap1", tool: "send_email", tool_call_id: "tc1" },
       ]);
       await s.asRole(owner);
+
       expect(
         await s.hint("better_supabase.decide_ai_tool_approval('ap1', true)"),
       ).toBe("AI_APPROVAL_NOT_FOUND");
+
       await s.asRole(member);
+
       expect(
         await s.value("better_supabase.decide_ai_tool_approval('ap1', true)"),
       ).toMatchObject({ decision: "approved", decided_by: member.id });

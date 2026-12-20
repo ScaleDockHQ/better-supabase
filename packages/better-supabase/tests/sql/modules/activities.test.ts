@@ -21,6 +21,7 @@ const sqlOf = (
 describe("activities module", () => {
   it("checks every subject's tenant and readability", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `when 'deal' then exists (select 1 from "public"."deals" s where s."id" = better_supabase.try_column_type((v_item ->> 'id'), (null::"public"."deals")."id") and s."organization_id" = better_supabase.try_column_type(v_tenant::text, (null::"public"."deals")."organization_id"))`,
     );
@@ -66,12 +67,14 @@ describe("activities module, layouts", () => {
 describe("activities module, recordings", () => {
   it("adds nothing by default", () => {
     const sql = sqlOf();
+
     expect(sql).not.toContain("activity_recordings");
     expect(sql).not.toContain("upsert_activity_notes");
   });
 
   it("stores recordings on ai-files with transcripts and notes", () => {
     const sql = sqlOf({ recordings: true });
+
     expect(sql).toContain(
       'create table "better_supabase"."activity_recordings"',
     );
@@ -88,6 +91,7 @@ describe("activities module, recordings", () => {
 
   it("emits recording events with outbox installed", () => {
     const sql = sqlOf({ recordings: true }, ["outbox"]);
+
     expect(sql).toContain("'activity.recorded'");
     expect(sql).toContain("'activity.transcribed'");
     expect(sql).toContain("'activity.summarized'");

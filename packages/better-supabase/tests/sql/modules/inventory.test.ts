@@ -38,6 +38,7 @@ describe("inventory module", () => {
 
   it("references catalog variants and derives available stock", () => {
     const sql = sqlOf("inventory");
+
     expect(sql).toContain(
       `references "better_supabase"."product_variants" ("id") on delete cascade`,
     );
@@ -48,6 +49,7 @@ describe("inventory module", () => {
 
   it("posts every stock movement to the ledger through move_stock", () => {
     const sql = sqlOf("inventory");
+
     expect(sql).toContain(
       `"better_supabase"."ledger_post"(move_stock.tenant, 'stock.' || move_stock.reason`,
     );
@@ -57,6 +59,7 @@ describe("inventory module", () => {
 
   it("lets only the service role expire reservations", () => {
     const sql = sqlOf("inventory");
+
     expect(sql).toMatch(
       /grant execute on function "better_supabase"\."expire_reservations"\([^)]*\) to service_role;/,
     );

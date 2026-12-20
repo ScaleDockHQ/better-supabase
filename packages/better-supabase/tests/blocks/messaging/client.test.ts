@@ -115,6 +115,7 @@ describe("createMessagesController", () => {
     );
 
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().messages?.map((each) => each.id)).toEqual(["m1", "m2"]);
     expect(view().hasOlder).toBe(true);
     expect(topic.open()).toEqual(["messages:c1"]);
@@ -123,8 +124,11 @@ describe("createMessagesController", () => {
     topic.emit("messages:c1", "typing", { userId: OTHER });
     topic.emit("messages:c1", "typing", { userId: USER });
     topic.emit("messages:c1", "typing", {});
+
     expect(view().typing).toEqual([OTHER]);
+
     await vi.advanceTimersByTimeAsync(25);
+
     expect(view().typing).toEqual([]);
 
     store.set("m3", message("m3", 3));
@@ -137,16 +141,19 @@ describe("createMessagesController", () => {
     topic.emit("messages:c1", "message", "junk");
     topic.emit("messages:c1", "updated", { messageId: "x1" });
     await vi.advanceTimersByTimeAsync(0);
+
     expect(view().messages?.map((each) => each.id)).toEqual(["m1", "m2", "m3"]);
     expect(view().typing).toEqual([]);
 
     await view().loadOlder();
+
     expect(view().messages?.[0]?.id).toBe("m0");
     expect(view().hasOlder).toBe(false);
 
     view().setTyping(true);
     view().setTyping(true);
     view().setTyping(false);
+
     expect(topic.joined[0]?.sent).toEqual([
       {
         event: "typing",
@@ -167,15 +174,20 @@ describe("createMessagesController", () => {
     expect((await view().pin({ id: "m1" })).ok).toBe(true);
     expect((await view().resolve({ id: "m1" })).ok).toBe(true);
     expect((await view().remove("m1")).ok).toBe(true);
+
     client.remove.mockReturnValueOnce(failed("denied"));
+
     expect((await view().remove("m1")).ok).toBe(false);
 
     topic.rejoin("messages:c1");
     topic.emit("messages:c1", "typing", { userId: OTHER });
     await vi.advanceTimersByTimeAsync(0);
     unmount();
+
     expect(view().typing).toEqual([]);
+
     view().setTyping(true);
+
     expect(topic.joined[0]?.sent).toHaveLength(3);
   });
 
@@ -190,20 +202,28 @@ describe("createMessagesController", () => {
     );
 
     await flush();
+
     expect(view().messages?.map((each) => each.id)).toEqual(["r1"]);
     expect(view().hasOlder).toBe(false);
+
     await view().loadOlder();
+
     expect(client.list).not.toHaveBeenCalled();
+
     await view().send({ body: "reply" });
+
     expect(client.send).toHaveBeenCalledWith({
       conversationId: "c1",
       message: { parentId: "m1", body: "reply" },
     });
+
     await view().markRead();
+
     expect(client.markRead).toHaveBeenCalledWith({
       conversationId: "c1",
       threadId: "m1",
     });
+
     unmount();
   });
 
@@ -218,6 +238,7 @@ describe("createMessagesController", () => {
     );
 
     expect((await idle.view().send({ body: "x" })).ok).toBe(false);
+
     await idle.view().refresh();
     await idle.view().markRead();
     await idle.view().loadOlder();
@@ -228,6 +249,7 @@ describe("createMessagesController", () => {
         options(client, topic, { auth: fakeAuth(SIGNED_OUT) }),
       ),
     ).unmount();
+
     expect(topic.joined).toEqual([]);
 
     client.list.mockReturnValue(failed("offline"));
@@ -237,7 +259,9 @@ describe("createMessagesController", () => {
     );
 
     await flush();
+
     expect(view().error?.message).toBe("offline");
+
     unmount();
   });
 });
@@ -268,6 +292,7 @@ describe("createConversationsController", () => {
     );
 
     await flush();
+
     expect(view().conversations?.map((each) => each.id)).toEqual(["c1", "c2"]);
     expect(conversationPage).toHaveBeenCalledWith({
       filters: { kind: ["channel"] },
@@ -279,9 +304,12 @@ describe("createConversationsController", () => {
     topic.emit("messages:c1", "typing");
     topic.emit("messages:c1", "message");
     await flush();
+
     expect(topic.open()).toEqual(["messages:c2"]);
+
     topic.rejoin("messages:c2");
     unmount();
+
     expect(topic.open()).toEqual([]);
   });
 
@@ -304,7 +332,9 @@ describe("createConversationsController", () => {
     );
 
     await idle.view().refresh();
+
     expect(conversationPage).not.toHaveBeenCalled();
+
     idle.unmount();
 
     const { view, unmount } = mount(
@@ -317,7 +347,9 @@ describe("createConversationsController", () => {
     );
 
     await flush();
+
     expect(view().error?.message).toBe("nope");
+
     unmount();
   });
 });

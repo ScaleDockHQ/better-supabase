@@ -124,6 +124,7 @@ describe(`Overlay ${SPEC_PINS.overlay12}`, () => {
 
   it("expands reusable actions into a valid 1.1 overlay", () => {
     const { overlay: expanded, diagnostics } = expandReusableActions(overlay);
+
     expect(diagnostics).toEqual([]);
     expect(expanded.overlay).toBe(SPEC_PINS.overlay11);
     expect(valid(expanded)).toEqual([]);

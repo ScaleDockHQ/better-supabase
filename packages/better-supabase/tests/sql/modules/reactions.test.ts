@@ -130,8 +130,11 @@ describe("reactions module", () => {
 describe("reactions module with the inbox", () => {
   it("stores the inbox's reactions on the message only when installed", () => {
     const alone = sqlOf(["messaging", "inbox"], "inbox");
+
     expect(alone).toContain("INBOX_REACTIONS_MISSING");
+
     const together = sqlOf(["messaging", "inbox", "reactions"], "inbox");
+
     expect(together).toContain(`insert into "better_supabase"."reactions"`);
     expect(together).not.toContain("INBOX_REACTIONS_MISSING");
   });

@@ -89,6 +89,7 @@ describe("meterTelemetry", () => {
       providerOptions: gatewayOptions({ organizationId: "o1" }),
       telemetry: { integrations: meterTelemetry({ usage }) },
     });
+
     expect(rows).toHaveLength(1);
     expect(rows[0]?.organizationId).toBe("o1");
     expect(rows[0]?.entries).toEqual([
@@ -127,6 +128,7 @@ describe("meterTelemetry", () => {
       providerOptions: gatewayOptions({ organizationId: "o1" }),
       telemetry: { integrations: meterTelemetry({ usage }) },
     });
+
     expect(rows[0]?.entries).toEqual([
       { meter: "ai.input_tokens", quantity: 20 },
       { meter: "ai.output_tokens", quantity: 5 },
@@ -154,6 +156,7 @@ describe("meterTelemetry", () => {
         }),
       },
     });
+
     expect(rows[0]?.options).toMatchObject({
       source: "ai:inbox.suggest-actions",
       idempotencyKey: expect.stringMatching(/^message:m1:.+$/),
@@ -196,6 +199,7 @@ describe("meterTelemetry", () => {
       query: "a",
       telemetry,
     });
+
     expect(rows.map((row) => row.entries)).toEqual([
       [{ meter: "emb", quantity: 4 }],
       [{ meter: "rr", quantity: 1 }],
@@ -209,7 +213,9 @@ describe("meterTelemetry", () => {
       prompt: "Hi",
       telemetry: { integrations: meterTelemetry({ usage: quiet.usage }) },
     });
+
     expect(quiet.rows).toEqual([]);
+
     const errors: DbError[] = [];
     await generateText({
       model: languageModel(),
@@ -222,6 +228,7 @@ describe("meterTelemetry", () => {
         }),
       },
     });
+
     expect(errors).toHaveLength(1);
   });
 });
@@ -312,6 +319,7 @@ describe("spendReconciliation", () => {
     });
 
     const report = await handler(undefined, job, signal);
+
     expect(params).toEqual([
       {
         startDate: "2026-03-01",
@@ -337,6 +345,7 @@ describe("spendReconciliation", () => {
         },
       },
     ]);
+
     await spendReconciliation({
       usage,
       meter: "cost",

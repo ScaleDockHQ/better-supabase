@@ -231,11 +231,13 @@ describe("createSupabaseState", () => {
   it("passes the StateAdapter kit", async () => {
     const state = createSupabaseState({ transport: memoryTransport() });
     const report = await testChatState(state, { message, ttlMs: 60 });
+
     expect(report.checks.filter((check) => !check.ok)).toEqual([]);
   });
 
   it("rejects a setMax value that isn't a finite number", async () => {
     const state = createSupabaseState({ transport: memoryTransport() });
+
     await expect(state.setMax?.("k", Number.NaN)).rejects.toThrow("finite");
     await expect(state.setMax?.("k", Infinity)).rejects.toBeInstanceOf(
       RangeError,
@@ -267,6 +269,7 @@ describe("createSupabaseState", () => {
 
     await state.set("k", 1, 2_592_000_000);
     await state.appendToList("k", 1, { ttlMs: 2_592_000_000 });
+
     expect(sent).toEqual([2_592_000_000, 2_592_000_000]);
   });
 
@@ -274,12 +277,17 @@ describe("createSupabaseState", () => {
     const transport = memoryTransport();
     const a = createSupabaseState({ transport, keyPrefix: "a" });
     const b = createSupabaseState({ transport });
+
     expect(a.keyPrefix).toBe("a");
     expect(b.keyPrefix).toBe("chat-sdk");
+
     await a.set("k", 1);
+
     expect(await b.get("k")).toBeNull();
+
     await a.connect();
     await a.disconnect();
+
     expect(await a.purge({ batch: 10 })).toBe(3);
     expect(transport.calls).toContain("purge_chat_state");
   });
@@ -299,6 +307,7 @@ describe("createSupabaseState", () => {
     };
 
     const state = createSupabaseState({ transport });
+
     expect(await state.get("k")).toBe("bare");
     expect(await state.getList("k")).toEqual([]);
     expect(await state.dequeue("t")).toBeNull();
@@ -309,6 +318,7 @@ describe("createSupabaseState", () => {
 describe("testChatState", () => {
   it("throws for a state that loses values", async () => {
     const broken = createSupabaseState({ transport: memoryTransport() });
+
     await expect(
       testChatState(
         { ...broken, get: async () => null },

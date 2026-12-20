@@ -102,6 +102,7 @@ describe.skipIf(!live)("legal-entities module in Postgres", () => {
     const result = await entities.create({ code: "FR01", name: "Acme SARL" });
 
     expect(result.ok).toBe(false);
+
     await session.as(owner);
   });
 

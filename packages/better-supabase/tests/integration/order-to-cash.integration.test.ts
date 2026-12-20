@@ -255,6 +255,7 @@ describe("order to cash", () => {
         expect(
           (await seller.invoices.get(invoice.id).orThrow()).balance,
         ).toEqual(eur(0n));
+
         await t.expectTrace({ type: "payment", id: payment.id }, [
           "invoice",
           "order",

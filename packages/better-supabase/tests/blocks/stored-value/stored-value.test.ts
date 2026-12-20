@@ -195,6 +195,7 @@ describe("createStoredValue", () => {
     });
 
     await stored.issue({ walletId: WALLET_ID, quantity: 1n }).orThrow();
+
     expect(calls[1]?.[1]["item"]).toEqual({
       walletId: WALLET_ID,
       quantity: "1",
@@ -325,6 +326,7 @@ describe("createStoredValue", () => {
     });
 
     await stored.refund({ walletId: WALLET_ID }).orThrow();
+
     expect(calls[1]?.[1]["item"]).toEqual({ walletId: WALLET_ID });
 
     const restored = await stored
@@ -338,6 +340,7 @@ describe("createStoredValue", () => {
     ]);
 
     await stored.restore({ movementId: MOVE_ID }).orThrow();
+
     expect(calls[3]?.[1]["note"]).toBeNull();
 
     const expired = await stored
@@ -350,6 +353,7 @@ describe("createStoredValue", () => {
     expect(calls[4]?.[1]).toEqual({ tenant: "org-1", as_of: AT });
 
     await stored.expire().orThrow();
+
     expect(calls[5]?.[1]["as_of"]).toBeNull();
   });
 
@@ -424,11 +428,13 @@ describe("createStoredValue", () => {
     });
 
     await stored.list().orThrow();
+
     expect((await stored.lots(WALLET_ID).orThrow())[0]?.remaining).toBe(7n);
     expect(
       (await stored.movements({ walletId: WALLET_ID, limit: 5 }).orThrow())[0]
         ?.kind,
     ).toBe("consume");
+
     await stored.movements({ walletId: WALLET_ID }).orThrow();
 
     const balances = await stored

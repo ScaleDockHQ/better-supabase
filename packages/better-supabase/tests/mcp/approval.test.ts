@@ -81,6 +81,7 @@ describe("approvalElicitor request", () => {
     });
 
     const [, payload = ""] = asked?.requestState.split(".") ?? [];
+
     expect(atob(payload)).not.toContain(USER);
   });
 
@@ -128,6 +129,7 @@ describe("approvalElicitor request", () => {
         URL_CLIENT,
       ),
     ).toBeDefined();
+
     warn.mockRestore();
   });
 
@@ -216,6 +218,7 @@ describe("approvalElicitor resume", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const state = await mint(create({ ttlSeconds: 60 }));
     vi.advanceTimersByTime(61_000);
+
     expect(await create().resume(call(), state, undefined)).toEqual({
       kind: "none",
     });
@@ -249,6 +252,7 @@ describe("approvalElicitor resume", () => {
     });
 
     const state = await mint(elicitor);
+
     expect(await elicitor.resume(call(), state, undefined)).toMatchObject({
       kind: "resume",
     });
@@ -429,13 +433,16 @@ describe("createMcp approval elicitation", async () => {
     expect(result.structuredContent).toEqual({ sent: true });
     expect(opened).toEqual(["https://crm.test/approvals/apr_1"]);
     expect(sent).toEqual([{ amount: 5 }]);
+
     await client.close();
   });
 
   it("refuses a state with other arguments, another user or a changed byte", async () => {
     const { result } = await post({});
+
     expect(result?.["resultType"]).toBe("input_required");
     expect(result).not.toHaveProperty("isError");
+
     const requestState = result?.requestState;
     sent.length = 0;
     decisions.length = 0;

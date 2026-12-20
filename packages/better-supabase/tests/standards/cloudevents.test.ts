@@ -87,6 +87,7 @@ describe("CloudEvents 1.0", () => {
 
   it("structured mode uses application/cloudevents+json and round-trips (HTTP binding 3.2)", async () => {
     const [message] = toHttp(events[0]!);
+
     expect(message!.headers["content-type"]).toBe(
       "application/cloudevents+json",
     );
@@ -104,6 +105,7 @@ describe("CloudEvents 1.0", () => {
 
   it("batch mode uses application/cloudevents-batch+json and round-trips (HTTP binding 3.3)", async () => {
     const [message] = toHttp(events, "batch");
+
     expect(message!.headers["content-type"]).toBe(
       "application/cloudevents-batch+json",
     );
@@ -121,6 +123,7 @@ describe("CloudEvents 1.0", () => {
 
   it("binary mode maps attributes to ce- headers, percent-encoded, data in the body (HTTP binding 3.1)", async () => {
     const [message] = toHttp(events[1]!, "binary");
+
     expect(message!.headers["content-type"]).toBe("application/json");
     expect(message!.headers["ce-specversion"]).toBe("1.0");
     expect(message!.headers["ce-subject"]).toBe("customers%2Fc%25202");
@@ -141,6 +144,7 @@ describe("CloudEvents 1.0", () => {
 
   it("isCloudEvent rejects envelopes without the required attributes", () => {
     const { type: _type, ...missing } = events[0]!;
+
     expect(isCloudEvent(events[0])).toBe(true);
     expect(isCloudEvent(missing)).toBe(false);
     expect(isCloudEvent({ ...events[0], specversion: "0.3" })).toBe(false);
@@ -208,13 +212,16 @@ describe("CloudEvents 1.0 from webhooks", () => {
   it("structured mode: one application/cloudevents+json event per delivery that validates against the official schema", async () => {
     const validate = validatorFor("cloudevents-1.0.2.json");
     const sent = await send(false);
+
     expect(sent).toHaveLength(2);
 
     for (const request of sent) {
       expect(request.headers["content-type"]).toBe(
         "application/cloudevents+json",
       );
+
       const event = JSON.parse(request.body);
+
       expect(problems(validate, event)).toEqual([]);
       expect(event).toMatchObject({
         specversion: "1.0",
@@ -244,11 +251,14 @@ describe("CloudEvents 1.0 from webhooks", () => {
   it("batch mode: one application/cloudevents-batch+json array per endpoint, each entry valid", async () => {
     const validate = validatorFor("cloudevents-1.0.2.json");
     const [request, ...rest] = await send(true);
+
     expect(rest).toEqual([]);
     expect(request!.headers["content-type"]).toBe(
       "application/cloudevents-batch+json",
     );
+
     const events = JSON.parse(request!.body);
+
     expect(Array.isArray(events)).toBe(true);
     expect(events.map((event: { id: string }) => event.id)).toEqual([
       "del-1",

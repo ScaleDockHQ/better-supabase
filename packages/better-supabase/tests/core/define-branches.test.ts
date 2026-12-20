@@ -52,6 +52,7 @@ describe("definition clock", () => {
       .use(clock)
       .connect({ name: "fake", execute: async (op) => answer(op) })
       .tags.count();
+
     expect(seen).toEqual([fixed]);
   });
 });
@@ -141,6 +142,7 @@ describe("$many over an executor with batch", () => {
     await betterSupabase
       .connect(executor)
       .$many(external, {}, { signal: controller.signal });
+
     expect(calls).toHaveLength(1);
     expect(calls[0]?.schema).toBe("extras");
     expect(calls[0]?.signal).toBeDefined();

@@ -194,6 +194,7 @@ describe("doctor rules", () => {
 
     const only = RULES.filter((rule) => rule.code === "BS106");
     const plain = await runRules(context(snap), only);
+
     expect(plain.map((finding) => finding.target)).toEqual([
       "public.tags:authenticated",
     ]);
@@ -349,6 +350,7 @@ describe("doctor rules", () => {
 
     const only = RULES.filter((rule) => rule.code === "BS107");
     const findings = await runRules(context(snap), only);
+
     expect(findings.map((finding) => finding.target)).toEqual(["public.tags"]);
     expect(findings[0]!.message).toContain("no update, delete policy");
 
@@ -403,13 +405,16 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings).toHaveLength(1);
       expect(findings[0]).toMatchObject({
         code: "BS213",
         severity: "warning",
         target: "better_supabase.memberships",
       });
+
       const message = findings[0]!.message;
+
       expect(message).toContain(
         "authenticated may update org_id, role, user_id",
       );
@@ -454,6 +459,7 @@ describe("doctor rules", () => {
 
     it("leaves out a column a before update trigger marks as guarded", async () => {
       const findings = await runRules(context(guarded(guard)), only);
+
       expect(findings[0]?.message).toContain(
         "authenticated may update org_id, user_id.",
       );
@@ -472,6 +478,7 @@ describe("doctor rules", () => {
       ["an update of other columns", { ...guard, updateOf: ["user_id"] }],
     ])("keeps the column for %s", async (_, trigger) => {
       const findings = await runRules(context(guarded(trigger)), only);
+
       expect(findings[0]?.message).toContain(
         "authenticated may update org_id, role",
       );
@@ -490,6 +497,7 @@ describe("doctor rules", () => {
 
     it("guards an insert only when the trigger fires on insert", async () => {
       const updateOnly = await runRules(context(guarded(guard, true)), only);
+
       expect(updateOnly[0]?.message).toContain(
         "authenticated may insert org_id, role, user_id; authenticated may update org_id, user_id.",
       );
@@ -520,6 +528,7 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings[0]?.message).toContain("authenticated may update role.");
       expect(findings[0]?.message).toContain(
         "grant update (org_id, user_id, created_at) on better_supabase.memberships to authenticated;",
@@ -547,6 +556,7 @@ describe("doctor rules", () => {
         });
 
         const findings = await runRules(context(snap), only);
+
         expect(findings[0]?.message).toContain(
           "authenticated may update role.",
         );
@@ -633,6 +643,7 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings[0]?.message).toContain(
         "authenticated may update org_id, role, user_id",
       );
@@ -766,6 +777,7 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings[0]?.message).toContain(
         "authenticated may insert role; authenticated may update role, user_id",
       );
@@ -794,6 +806,7 @@ describe("doctor rules", () => {
         });
 
         const findings = await runRules(context(snap), only);
+
         expect(findings[0]?.message).toContain(
           `authenticated may update ${flagged}`,
         );
@@ -815,6 +828,7 @@ describe("doctor rules", () => {
       const softDelete = { config: resolveConfig({ recordTypes }, "/project") };
 
       const findings = await runRules(context(snap, softDelete), only);
+
       expect(findings[0]?.message).toContain(
         "authenticated may update org_id, user_id.",
       );
@@ -834,6 +848,7 @@ describe("doctor rules", () => {
       };
 
       const kept = await runRules(context(snap, listed), only);
+
       expect(kept[0]?.message).toContain(
         "authenticated may update org_id, role, user_id",
       );
@@ -853,6 +868,7 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings[0]?.message).toContain("authenticated may update role.");
       expect(findings[0]?.message).toContain(
         "revoke update (role) on better_supabase.memberships from authenticated;",
@@ -868,6 +884,7 @@ describe("doctor rules", () => {
       });
 
       const findings = await runRules(context(snap), only);
+
       expect(findings[0]?.message).toContain("authenticated may update role.");
       expect(findings[0]?.message).toContain(
         "revoke update (role) on better_supabase.memberships from authenticated, public;",
@@ -912,6 +929,7 @@ describe("doctor rules", () => {
       };
 
       const findings = await runRules(context(base, provider), only);
+
       expect(findings.map((finding) => finding.target)).toEqual([
         "public.contacts",
       ]);
@@ -1050,6 +1068,7 @@ describe("doctor rules", () => {
     );
 
     const findings = await runRules(context(base, { advisors }), advisorRules);
+
     expect(requested).toEqual(["security", "performance"]);
     expect(findings).toEqual([
       {
@@ -1227,7 +1246,9 @@ describe("doctor rules", () => {
     expect(
       await codes(context(withSettings({}), { sources: lists }), "BS210"),
     ).toEqual(["BS210"]);
+
     const on = withSettings({ "pgrst.db_aggregates_enabled": "true" });
+
     expect(await codes(context(on, { sources }), "BS210")).toEqual([]);
     // Older snapshots carry no role settings, so there is nothing to check.
     expect(await codes(context(base, { sources }), "BS210")).toEqual([]);
@@ -1299,8 +1320,10 @@ describe("doctor rules", () => {
       ]);
 
       expect(await codes(context(sql), "BS205")).toEqual([]);
+
       // Postgres never inlines security definer functions or ones with `set`.
       const definer = withFunctions(snap, [helper({ language: "sql" })]);
+
       expect(
         await runRules(
           context(definer),
@@ -1380,6 +1403,7 @@ describe("doctor rules", () => {
       });
 
       const five = withFunctions(snap, [helper({})]);
+
       expect(await codes(context(five), "BS206")).toEqual([]);
 
       const tight = context(five, {
@@ -1648,6 +1672,7 @@ describe("doctor rules", () => {
         ),
         RULES.filter((rule) => ["BS200", "BS207", "BS216"].includes(rule.code)),
       );
+
       expect(calls).toBe(1);
     });
 
@@ -1817,6 +1842,7 @@ describe("doctor rules", () => {
       );
 
       const withoutStats = await runRules(context(base, { database }), live);
+
       expect(withoutStats).toMatchObject([
         {
           code: "BS208",
@@ -2014,7 +2040,9 @@ uri = "https://example.com/hook"
         severity: "error",
         object: { kind: "function", name: "custom_access_token_hook" },
       });
+
       const message = findings[0]!.message;
+
       expect(message).toContain(
         "grant usage on schema rbac to supabase_auth_admin;",
       );
@@ -2225,6 +2253,7 @@ uri = "https://example.com/hook"
 
     it("flags a hook function that does not exist, located in config.toml", async () => {
       const findings = await runRules(hookContext(withHook([])), only("BS404"));
+
       expect(findings).toMatchObject([
         {
           message: expect.stringContaining("does not exist"),
@@ -2314,6 +2343,7 @@ uri = "https://example.com/hook"
       };
 
       const big = await run(4096);
+
       expect(big.findings).toMatchObject([
         {
           severity: "warning",
@@ -2765,7 +2795,9 @@ describe("doctor formats", () => {
     };
 
     expect(sarif.version).toBe("2.1.0");
+
     const [runEntry] = sarif.runs;
+
     expect(runEntry!.tool.driver.rules.map((rule) => rule.id)).toEqual(
       RULE_CODES,
     );
@@ -3064,14 +3096,17 @@ describe("doctor command", () => {
     const args = ["doctor", "--snapshot", "snapshot.json", "--only", "BS103"];
 
     const text = await run([...args, "--cwd", cwd]);
+
     expect(text.stdout).toContain("../../supabase/migrations/001_init.sql");
 
     const github = await run([...args, "--format", "github", "--cwd", cwd]);
+
     expect(github.stdout).toMatch(
       /^::error file=supabase\/migrations\/001_init\.sql,line=1,/,
     );
 
     const sarif = await run([...args, "--format", "sarif", "--cwd", cwd]);
+
     expect(sarif.stdout).toContain('"uri": "supabase/migrations/001_init.sql"');
   });
 

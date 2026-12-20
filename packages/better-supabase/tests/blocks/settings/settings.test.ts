@@ -48,6 +48,7 @@ describe("defineSettings", () => {
     }));
 
     const client = createSettings({ settings, transport });
+
     expect(await client.getUser().orThrow()).toEqual({
       theme: "dark",
       digest: undefined,
@@ -59,6 +60,7 @@ describe("defineSettings", () => {
   it("reads a stored value that fails its schema as the default", async () => {
     const { transport } = fakeTransport(() => ({ seats: -1 }));
     const client = createSettings({ settings, transport, schema: "app" });
+
     expect(
       await client
         .getOrganization({ organizationId: "org-1", key: "seats" })
@@ -74,6 +76,7 @@ describe("defineSettings", () => {
     const client = createSettings({ settings, transport });
     // @ts-expect-error not one of the enum values
     const bad = await client.setUser({ key: "theme", value: "neon" });
+
     expect(bad).toMatchObject({ ok: false, error: { kind: "validation" } });
     expect(calls).toHaveLength(0);
 
@@ -150,6 +153,7 @@ describe("defineSettings", () => {
 
   it("works with an empty spec", async () => {
     const empty = defineSettings({});
+
     expect(empty.schemas).toEqual({ user: {}, organization: {}, platform: {} });
 
     const client = createSettings({
@@ -181,6 +185,7 @@ describe("defineSettings", () => {
     );
 
     const client = createSettings({ settings: platform, transport });
+
     expect(await client.getPlatform("fee").orThrow()).toBe(2);
     expect(await client.setPlatform({ key: "fee", value: 3 }).orThrow()).toBe(
       3,
@@ -191,6 +196,7 @@ describe("defineSettings", () => {
       ["set_platform_setting", { key: "fee", value: { value: 3 } }],
       ["reset_platform_setting", { key: "fee" }],
     ]);
+
     expectTypeOf<
       Parameters<typeof client.setPlatform<"fee">>[0]["value"]
     >().toEqualTypeOf<number>();

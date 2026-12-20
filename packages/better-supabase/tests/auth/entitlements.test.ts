@@ -37,6 +37,7 @@ describe("hasEntitlement", () => {
   it("reads short codes from a renamed claim", () => {
     const compact = session({ plan: { [ACME]: ["x"] } });
     const options = { claim: "plan", keys: { exports: "x" } };
+
     expect(hasEntitlement(compact, ACME, "exports", options)).toBe(true);
     expect(hasEntitlement(compact, ACME, "sso", options)).toBe(false);
     expect(hasEntitlement(compact, ACME, "x", { claim: "plan" })).toBe(true);
@@ -69,11 +70,13 @@ describe("hasEntitlement", () => {
 
   it("ignores inherited keys", () => {
     const tricky = session({ features: {} });
+
     expect(hasEntitlement(tricky, "constructor", "exports")).toBe(false);
   });
 
   it("reads a configured claim name", () => {
     const plans = session({ plans: { [ACME]: ["sso"] } });
+
     expect(hasEntitlement(plans, ACME, "sso", "plans")).toBe(true);
     expect(hasEntitlement(plans, ACME, "sso")).toBe(false);
   });
@@ -81,6 +84,7 @@ describe("hasEntitlement", () => {
   it("types keys from the claims schema", () => {
     expectTypeOf<EntitlementKey<Claims>>().toEqualTypeOf<"exports" | "sso">();
     expectTypeOf<EntitlementKey<unknown>>().toEqualTypeOf<string>();
+
     // @ts-expect-error: not an entitlement of the claims schema
     hasEntitlement(user, ACME, "billing");
   });

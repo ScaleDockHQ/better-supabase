@@ -58,8 +58,11 @@ test("packs large RPC catalogues without losing arguments, codecs or overloads",
     const file = join(folder, "generated.functions.mjs");
     await writeFile(file, source);
     const loaded: unknown = createRequire(import.meta.url)(file);
+
     expect(loaded).toHaveProperty("default", functions);
+
     const json = JSON.stringify(functions);
+
     expect(source.length).toBeLessThan(json.length);
     expect(gzipSync(source).length).toBeLessThan(gzipSync(json).length);
   } finally {

@@ -16,8 +16,10 @@ describe("audit pgTAP files", () => {
     expect(tests.map((entry) => entry.path)).toEqual([
       "supabase/tests/900_better_supabase_audit_tables.test.sql",
     ]);
+
     const customers = tests[0]!.contents;
     const deals = customers;
+
     expect(customers).toContain("-- @bsb-block-test audit");
     expect(customers).toContain("select extensions.plan(16);");
     expect(customers).toContain(`like "public"."customers" including defaults`);

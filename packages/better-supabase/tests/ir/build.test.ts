@@ -666,6 +666,7 @@ describe("IrBuilder.where relation filters", () => {
 describe("IrBuilder.selection", () => {
   it("selects every column by default", () => {
     const selection = ir.selection(organizations, undefined, undefined);
+
     expect(selection).toEqual({
       columns: [
         { alias: "id", column: "id" },
@@ -1115,6 +1116,7 @@ describe("IrBuilder.orderBy", () => {
 
   it("orders by a to-one relation's columns", () => {
     const organization = customers.relations["organization"]!;
+
     expect(
       ir.orderBy(customers, [
         { organization: { name: "desc", id: "asc" } },

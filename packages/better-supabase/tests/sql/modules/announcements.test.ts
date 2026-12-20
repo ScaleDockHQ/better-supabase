@@ -16,6 +16,7 @@ const sqlOf = (
 describe("announcements module", () => {
   it("writes the tables, the functions and the broadcast", () => {
     const sql = sqlOf(["announcements"]);
+
     expect(sql).toMatch(/create table \S+announcements" \(/);
     expect(sql).toMatch(/create table \S+announcement_dismissals/);
     expect(sql).toContain("'announcements.manage'");
@@ -27,6 +28,7 @@ describe("announcements module", () => {
 
   it("adds the plan audience with entitlements", () => {
     const sql = sqlOf(["organizations", "entitlements", "announcements"]);
+
     expect(sql).toContain("in ('all', 'tenant', 'role', 'plan')");
     expect(sql).toContain("better_supabase.tenant_entitlements(v_tenant)");
   });

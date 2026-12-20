@@ -15,6 +15,7 @@ const body = (
 describe("quotes module", () => {
   it("opens the public link to anon and keeps the token hash out of reads", () => {
     const sql = body("quotes");
+
     expect(sql).toContain(
       'grant execute on function "better_supabase"."public_quote"(text) to anon, authenticated, service_role;',
     );
@@ -25,6 +26,7 @@ describe("quotes module", () => {
 
   it("quotes deals and links them when deals and relations are installed", () => {
     const sql = body("quotes", {}, ["deals", "relations"]);
+
     expect(sql).toContain("quote_from_deal");
     expect(sql).toContain("'created_from'");
     expect(
@@ -45,6 +47,7 @@ describe("quotes module", () => {
 describe("invoices module", () => {
   it("numbers invoices and credit notes apart, with numbering when configured", () => {
     const sql = body("invoices");
+
     expect(sql).toContain("'INV-' || v_seq::text");
     expect(sql).toContain("'CN-' || v_seq::text");
     expect(sql).not.toContain("invoice_from_quote");
@@ -83,7 +86,9 @@ describe("invoices module", () => {
 
   it("prices a line that names a catalog variant from the catalog", () => {
     expect(body("quotes")).not.toContain("variant_price");
+
     const sql = body("quotes", {}, ["catalog"]);
+
     expect(sql).toContain(
       `coalesce((x.value ->> 'unitAmount')::bigint, (select ("better_supabase"."variant_price"(v."id", v_currency) ->> 'amount')::bigint`,
     );

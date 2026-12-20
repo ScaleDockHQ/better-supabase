@@ -62,6 +62,7 @@ describe("ai-files module", () => {
 
   it("only accepts the upload a pending record of the caller expects", () => {
     const sql = body();
+
     expect(sql).toContain(
       `when 'insert' then a."status" = 'pending' and a."owner_id" = auth.uid()`,
     );
@@ -87,7 +88,9 @@ describe("ai-files module", () => {
 
   it("lets chat readers see a chat's files only with ai-chat installed", () => {
     expect(body()).not.toContain("ai_chat_can_read");
+
     const both = rendered(["ai-chat"], { "ai-chat": {} });
+
     expect(both).toContain('"better_supabase"."ai_chat_can_read"("chat_id")');
     expect(both).toContain(
       'not exists (select 1 from "better_supabase"."ai_chats"',
@@ -138,6 +141,7 @@ describe("ai-files module", () => {
 
   it("records provenance and marks stored generated files", () => {
     const sql = body();
+
     expect(sql).toContain('"ai_generated" boolean not null default false');
     expect(sql).toContain(
       `check ("digital_source_type" ~ '^http://cv\\.iptc\\.org/newscodes/digitalsourcetype/[A-Za-z]+$')`,
@@ -163,6 +167,7 @@ describe("ai-files module", () => {
     ).find((entry) => entry.module === "ai-files");
 
     const names = contract?.functions.map((fn) => fn.name) ?? [];
+
     expect(names).toContain("reserve_ai_file");
     expect(names).toContain("confirm_ai_file");
     expect(names).toContain("get_ai_file_by_path");

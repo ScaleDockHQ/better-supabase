@@ -8,7 +8,7 @@ export function JsonLd({ data }: { data: { readonly "@context": string } }) {
       type="application/ld+json"
       // oxlint-disable-next-line react/no-danger -- The data is built from the page's frontmatter, and escaped above.
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify(data).replaceAll("<", String.raw`\u003c`),
+        __html: JSON.stringify(data).replaceAll("<", "\\u003c"),
       }}
     />
   );

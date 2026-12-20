@@ -86,6 +86,7 @@ describe("acknowledgements client", () => {
     });
 
     const removed = await acks.unassign("a1").orThrow();
+
     expect(removed.dueInDays).toBeUndefined();
     expect(removed.createdAt).toBeUndefined();
     expect(await acks.assignments(POLICY).orThrow()).toHaveLength(1);
@@ -99,15 +100,19 @@ describe("acknowledgements client", () => {
       method: "signature",
       signatureId: "s1",
     });
+
     await acks.acknowledge({ record: POLICY });
 
     const [mine] = await acks.mine({ organizationId: "o" }).orThrow();
+
     expect(mine?.title).toBe("Security policy");
     expect(mine?.dueOn?.toString()).toBe("2026-10-15");
     expect(mine?.acknowledgedAt).toBeUndefined();
+
     await acks.mine({ organizationId: "o", pendingOnly: false });
 
     const status = await acks.status(POLICY).orThrow();
+
     expect(status.required).toBe(2);
     expect(status.pending[0]?.overdue).toBe(true);
 

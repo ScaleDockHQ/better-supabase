@@ -84,6 +84,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
         .orThrow();
 
       const quote = await quotes.fromDeal(deal.id).orThrow();
+
       expect(quote).toMatchObject({
         identifier: "Q-1",
         status: "draft",
@@ -134,6 +135,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
 
       await s.as("anon");
       const seen = await quotes.view(token).orThrow();
+
       expect(seen).toMatchObject({
         identifier: "Q-1",
         status: "viewed",
@@ -158,6 +160,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
 
       await s.as(rep);
       const revised = await quotes.revise({ quoteId: quote.id }).orThrow();
+
       expect(revised).toMatchObject({
         identifier: "Q-1",
         id: quote.id,
@@ -171,6 +174,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
         .orThrow();
 
       await s.as("anon");
+
       expect(
         hint(
           await quotes.respond({
@@ -193,9 +197,11 @@ describe.skipIf(!live)("quotes and invoices", () => {
       ).toBe("accepted");
 
       await s.as(rep);
+
       expect(hint(await invoices.fromQuote({ quoteId: revised.id }))).toBe(
         "INVOICE_ORIGIN_NOT_FOUND",
       );
+
       await s.as(owner);
 
       const deposit = await invoices
@@ -226,6 +232,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
       });
 
       const final = await invoices.fromQuote({ quoteId: revised.id }).orThrow();
+
       expect(final.totals).toMatchObject({
         subtotal: eur(728_000n),
         taxTotal: eur(152_880n),
@@ -272,6 +279,7 @@ describe.skipIf(!live)("quotes and invoices", () => {
       ).toBe("INVOICE_REFUND_TOO_LARGE");
 
       const refund = { amount: eur(-500_000n), reference: "refund-1" };
+
       expect(
         (
           await invoices
@@ -353,9 +361,11 @@ describe.skipIf(!live)("quotes and invoices", () => {
       });
 
       await s.as(rep);
+
       expect(hint(await invoices.void({ invoiceId: issuedDeposit.id }))).toBe(
         "INVOICE_FORBIDDEN",
       );
+
       await s.as(owner);
 
       const written = await invoices
@@ -507,8 +517,10 @@ describe.skipIf(!live)("quotes and invoices", () => {
       expect(hint(await invoices.fromQuote({ quoteId: quote.id }))).toBe(
         "INVOICE_QUOTE_NOT_ACCEPTED",
       );
+
       const { token } = await quotes.send({ quoteId: quote.id }).orThrow();
       await s.as("anon");
+
       expect(
         (
           await quotes
@@ -516,7 +528,9 @@ describe.skipIf(!live)("quotes and invoices", () => {
             .orThrow()
         ).status,
       ).toBe("expired");
+
       await s.as(owner);
+
       expect(
         hint(
           await quotes.send({
@@ -542,7 +556,9 @@ describe.skipIf(!live)("quotes and invoices", () => {
 
       await quotes.send({ quoteId: other.id }).orThrow();
       await s.service();
+
       expect(await quotes.expire().orThrow()).toBe(1);
+
       await s.as(owner);
 
       const draft = await invoices

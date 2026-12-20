@@ -263,12 +263,14 @@ describe("peopleDataLabsEnrichment", () => {
     });
 
     const down = await answering(json({}, 503)).company({ name: "Acme" });
+
     expect(down.error?.kind).toBe("network");
     expect(down.error).not.toHaveProperty("retryAfter");
 
     const unreadable = new Response("", { status: 502 });
     vi.spyOn(unreadable, "text").mockRejectedValue(new Error("reset"));
     const lost = await answering(unreadable).company({ name: "Acme" });
+
     expect(lost.error?.message).toBe("peopledatalabs answered 502");
   });
 });

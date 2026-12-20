@@ -569,6 +569,7 @@ describe("createPayments reads and edge paths", () => {
     expect(methods).toHaveLength(1);
 
     await payments.methods().orThrow();
+
     expect(transport.calls.at(-1)?.[1]).toMatchObject({
       payer_type: null,
       payer_id: null,
@@ -579,6 +580,7 @@ describe("createPayments reads and edge paths", () => {
     await payments
       .payments({ payable: INVOICE, status: "succeeded", pageSize: 5 })
       .orThrow();
+
     expect(transport.calls.at(-1)?.[1]).toMatchObject({
       filters: {
         subjectType: INVOICE.type,
@@ -589,6 +591,7 @@ describe("createPayments reads and edge paths", () => {
     });
 
     await payments.payments().orThrow();
+
     expect(transport.calls.at(-1)?.[1]).toMatchObject({ filters: {} });
   });
 

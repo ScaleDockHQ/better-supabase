@@ -24,6 +24,7 @@ describe("bucket types", () => {
     expectTypeOf(logos.params).toEqualTypeOf<
       readonly ("organizationId" | "customerId" | "version")[]
     >();
+
     logos.path({ organizationId: "o", customerId: "c", version: 1 });
     // @ts-expect-error missing customerId
     logos.path({ organizationId: "o", version: 1 });
@@ -51,6 +52,7 @@ describe("bucket variants", () => {
     expectTypeOf<Parameters<typeof storage.renderUrl>[1]>().toEqualTypeOf<
       "thumb" | "hero" | TransformOptions
     >();
+
     storage.renderUrl("u/a.png", "thumb");
     storage.renderUrl("u/a.png", { width: 10 });
     storage.signedUrl("u/a.png", { transform: "hero" });
@@ -64,6 +66,7 @@ describe("bucket variants", () => {
 
     // @ts-expect-error a bucket without variants takes inline transforms only
     plain.renderUrl("a.png", "thumb");
+
     expectTypeOf<
       Parameters<typeof plain.renderUrl>[1]
     >().toEqualTypeOf<TransformOptions>();
@@ -94,10 +97,12 @@ describe("bucket layouts", () => {
     expectTypeOf<TemplateParams<"{organizationId}/{...rest}">>().toEqualTypeOf<
       "organizationId" | "rest"
     >();
+
     files.path({ organizationId: "o", fileId: "f", ext: "pdf" });
     files.path({ organizationId: "o", rest: "a/b.pdf" });
     // @ts-expect-error fileId belongs to the first template, ext is missing
     files.path({ organizationId: "o", fileId: "f" });
+
     expectTypeOf(files.match("x")).toEqualTypeOf<
       | {
           readonly organizationId: string | number;

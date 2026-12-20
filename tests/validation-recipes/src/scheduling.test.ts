@@ -95,7 +95,9 @@ describe.skipIf(!live)("scheduling recipe", () => {
         "subject.moved",
       ]);
       expect(await received(s, owner, subjectId)).toEqual(["reminder.due"]);
+
       await s.as(owner);
+
       expect(
         await stateMachine.transition({
           subject: { type: "booking", id: subjectId },

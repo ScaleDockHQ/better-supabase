@@ -129,6 +129,7 @@ describe("private-cache scopes", () => {
     const token = await signer.sign({ sub: USER, expiresIn: 120 });
     mocks.headers = new Headers({ authorization: `Bearer ${token}` });
     const ctx = await bsb.cached({ life: { expire: 3600 } });
+
     expect(ctx.session).toMatchObject({ kind: "user", user: { id: USER } });
     expect(ctx.auth.kind).toBe("user");
     expect(mocks.cacheLife).toHaveBeenLastCalledWith({
@@ -139,10 +140,12 @@ describe("private-cache scopes", () => {
 
     await bsb.cached({ life: { capToToken: true } });
     const [life] = mocks.cacheLife.mock.lastCall! as [{ stale: number }];
+
     expect(life.stale).toBeGreaterThan(100);
     expect(life.stale).toBeLessThanOrEqual(120);
 
     await bsb.evictSession(USER);
+
     expect(mocks.updateTag).toHaveBeenCalledWith(`bsb:session:${USER}`);
   });
 
@@ -151,21 +154,27 @@ describe("private-cache scopes", () => {
     mocks.headers = new Headers({ authorization: `Bearer ${token}` });
     const tags = [`authz:${USER}`, "organization:acme"];
     await bsb.cached({ tags, life: { stale: 45 } });
+
     expect(mocks.cacheLife).toHaveBeenLastCalledWith({ stale: 45 });
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(sessionTag(USER), ...tags);
 
     await bsb.cached({ life: { stale: 900 } });
+
     expect(mocks.cacheLife).toHaveBeenLastCalledWith({ stale: 900 });
 
     mocks.headers = new Headers();
     await bsb.cached({ tags: ["public:pricing"] });
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith("public:pricing");
+
     mocks.cacheTag.mockReset();
     await bsb.cached();
+
     expect(mocks.cacheTag).not.toHaveBeenCalled();
 
     mocks.updateTag.mockReset();
     await bsb.evictSession(USER, { tags: [`authz:${USER}`] });
+
     expect(mocks.updateTag.mock.calls).toEqual([
       [sessionTag(USER)],
       [`authz:${USER}`],
@@ -177,10 +186,13 @@ describe("private-cache scopes", () => {
       authorization: `Bearer ${await signer.sign({ sub: USER })}`,
     });
     const snapshot = await bsb.getClaims();
+
     expect(snapshot?.userId).toBe(USER);
+
     const verified = mocks.verifications;
 
     const ctx = await bsb.contextFromSession(snapshot);
+
     expect(ctx.auth).toMatchObject({ kind: "user", user: { id: USER } });
     expect(mocks.verifications).toBe(verified);
 
@@ -207,6 +219,7 @@ describe("private-cache scopes", () => {
 
     try {
       const result = await deleteAccount(admin, USER);
+
       expect(result).toMatchObject({
         ok: true,
         data: { userId: USER, removed: {} },
@@ -218,6 +231,7 @@ describe("private-cache scopes", () => {
       expect(mocks.updateTag).toHaveBeenCalledWith(sessionTag(USER));
 
       mocks.updateTag.mockReset();
+
       expect(await deleteAccount(bsb, USER)).toMatchObject({
         ok: false,
         error: { kind: "unexpected" },
@@ -259,7 +273,9 @@ describe("suspending accounts", () => {
         data: { userId: USER, ended: 2 },
       });
       expect(mocks.updateTag).toHaveBeenCalledWith(sessionTag(USER));
+
       mocks.updateTag.mockReset();
+
       expect(
         await suspendAccount(bsb, USER, { suspended: true }),
       ).toMatchObject({
@@ -310,6 +326,7 @@ describe("explicit tenants", () => {
     );
 
     const explicit = await bsb.context({ tenant: TENANT });
+
     expect(explicit.db.$context).toEqual({
       ...resolved.db.$context,
       requestId: expect.any(String),
@@ -321,7 +338,9 @@ describe("explicit tenants", () => {
 
   it("falls back to the resolver, even when an async one finds no tenant", async () => {
     expect((await bsb.context()).db.$context.tenant).toBeUndefined();
+
     mocks.headers.set("x-organization", OTHER_TENANT);
+
     expect((await bsb.context()).db.$context.tenant).toBe(OTHER_TENANT);
     expect((await bsb.context({ tenant: TENANT })).db.$context.tenant).toBe(
       TENANT,
@@ -330,6 +349,7 @@ describe("explicit tenants", () => {
 
   it("scopes bsb.cached() and actions to the tenant passed in", async () => {
     const ctx = await bsb.cached({ tenant: TENANT });
+
     expect(ctx.db.$context.tenant).toBe(TENANT);
     expect(ctx.session).toMatchObject({ kind: "user" });
 
@@ -448,6 +468,7 @@ describe("cachedLife", () => {
 
   it("caps stale to the token with capToToken, and drops its last 30 seconds", () => {
     const capped = { capToToken: true } as const;
+
     expect(
       cachedLife(user(now / 1000 + 90), "private", capped, { now }),
     ).toEqual({ stale: 90 });
@@ -500,6 +521,7 @@ describe("cachedLife", () => {
     cachedLife(user(null), "private", { stale: 120 }, { warn });
     cachedLife(user(null), "private", { stale: 10 }, { warn });
     cachedLife(user(null), "private", { stale: 300 }, { warn });
+
     expect(warn.mock.calls).toEqual([
       [expect.stringMatching(/below 300 seconds/)],
       [expect.stringMatching(/below 30 seconds/)],
@@ -524,6 +546,7 @@ describe("authorization provider session tags", () => {
     mocks.headers = new Headers({ authorization: `Bearer ${token}` });
     mocks.cacheTag.mockReset();
     await bsb.cached();
+
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       sessionTag(USER),
       `provider:${USER}`,
@@ -532,6 +555,7 @@ describe("authorization provider session tags", () => {
 
     mocks.updateTag.mockReset();
     await bsb.evictSession(USER);
+
     expect(mocks.updateTag.mock.calls).toEqual([
       [sessionTag(USER)],
       [`provider:${USER}`],
@@ -539,6 +563,7 @@ describe("authorization provider session tags", () => {
 
     mocks.updateTag.mockReset();
     await bsb.refreshSessionCache();
+
     expect(mocks.updateTag.mock.calls).toEqual([
       [sessionTag(USER)],
       [`provider:${USER}`],
@@ -548,6 +573,7 @@ describe("authorization provider session tags", () => {
     mocks.updateTag.mockReset();
     mocks.headers = new Headers();
     await bsb.refreshSessionCache();
+
     expect(mocks.updateTag).not.toHaveBeenCalled();
   });
 });

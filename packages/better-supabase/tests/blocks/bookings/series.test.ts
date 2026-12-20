@@ -214,6 +214,7 @@ describe("bookings series client", () => {
         .reschedule({ bookingId: "b1", startsAt: at("2030-03-18T10:00:00Z") })
         .orThrow(),
     ).toHaveLength(1);
+
     await bookings
       .reschedule({
         bookingId: "b1",
@@ -221,11 +222,14 @@ describe("bookings series client", () => {
         scope: "following",
       })
       .orThrow();
+
     expect(await bookings.cancelSeries({ bookingId: "b1" }).orThrow()).toBe(3);
+
     await bookings
       .cancelSeries({ bookingId: "b1", scope: "one", reason: "ill" })
       .orThrow();
     const series = await bookings.series("sr1").orThrow();
+
     expect(series.bookings.map((booking) => booking.id)).toEqual(["b1"]);
     expect(series.tz).toBe("Europe/Amsterdam");
 

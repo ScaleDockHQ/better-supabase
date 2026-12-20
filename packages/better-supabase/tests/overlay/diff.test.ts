@@ -83,6 +83,7 @@ const versions: readonly OverlayVersion[] = ["1.0.0", "1.1.0", "1.2.0"];
 describe("overlayFromDiff", () => {
   it.each(versions)("round-trips base into enriched (%s)", (version) => {
     const overlay = overlayFromDiff(base, enriched, { version });
+
     expect(overlay.overlay).toBe(version);
 
     const { document, diagnostics } = applyOverlay(base, overlay, { jsonpath });
@@ -93,12 +94,16 @@ describe("overlayFromDiff", () => {
 
   it("uses stable-key targets and one update per object", () => {
     const overlay = overlayFromDiff(base, enriched);
+
     expectTypeOf(overlay).toEqualTypeOf<Overlay11>();
+
     expect(overlay.info).toEqual({
       title: "better-supabase changes",
       version: "1.0.0",
     });
+
     const targets = overlay.actions.map((a) => a.target);
+
     expect(targets).toContain("$.paths['/orders'].get.deprecated");
     expect(targets).toContain("$.paths['/customers'].get");
     expect(targets).toContain("$.info['x-old']");
@@ -128,6 +133,7 @@ describe("overlayFromDiff", () => {
     );
 
     expectTypeOf(overlay).toEqualTypeOf<Overlay10>();
+
     expect(overlay).toEqual({
       overlay: "1.0.0",
       info: { title: "x", version: "2" },
@@ -141,7 +147,9 @@ describe("overlayFromDiff", () => {
 
   it("is typed per version and deterministic", () => {
     const v12 = overlayFromDiff(base, enriched, { version: "1.2.0" });
+
     expectTypeOf(v12).toEqualTypeOf<Overlay12>();
+
     expect(JSON.stringify(overlayFromDiff(base, enriched))).toBe(
       JSON.stringify(overlayFromDiff(base, enriched)),
     );
@@ -174,6 +182,7 @@ describe("overlayFromDiff", () => {
     const from = { a: [1, 2, 3], b: [[1]], c: [{ x: 1 }, 2] };
     const to = { a: [3, 2, 1], b: [[2]], c: [{ x: 2 }, 3] };
     const overlay = overlayFromDiff(from, to);
+
     expect(overlay.actions).toEqual([
       { target: "$.a", remove: true },
       { target: "$.b", remove: true },

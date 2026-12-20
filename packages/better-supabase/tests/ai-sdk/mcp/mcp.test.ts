@@ -269,9 +269,11 @@ describe("vaultOAuthProvider", () => {
       logo_uri: "https://x/logo.png",
     });
     expect(await provider.tokens()).toBeUndefined();
+
     await provider.saveTokens({ access_token: "at", token_type: "Bearer" });
     await provider.saveCodeVerifier("v1");
     await provider.saveState?.("st");
+
     expect(await provider.codeVerifier()).toBe("v1");
     expect(await provider.storedState?.()).toBe("st");
     expect(typeof (await provider.state?.())).toBe("string");
@@ -291,18 +293,24 @@ describe("vaultOAuthProvider", () => {
     expect((await fresh.tokens())?.access_token).toBe("at");
 
     await provider.redirectToAuthorization(new URL("https://auth.test/x"));
+
     expect(provider.authorizationUrl?.toString()).toBe("https://auth.test/x");
 
     expect(await provider.clientInformation()).toBeUndefined();
+
     await provider.saveClientInformation?.({ client_id: "c1" });
+
     expect(await provider.clientInformation()).toEqual({ client_id: "c1" });
     expect(provider.isClientInformationDynamicallyRegistered?.()).toBe(true);
 
     await provider.invalidateCredentials?.("tokens");
     await provider.invalidateCredentials?.("verifier");
+
     await expect(provider.codeVerifier()).rejects.toThrow("No PKCE");
     expect(await provider.tokens()).toBeUndefined();
+
     await provider.invalidateCredentials?.("all");
+
     expect(secrets.size).toBe(0);
   });
 
@@ -402,6 +410,7 @@ describe("authorizeConnector and completeConnector", () => {
       ...options,
       callback: `${redirectUrl}?code=c&state=st&iss=https://auth.test`,
     }).orThrow();
+
     expect(mcp.auth.mock.calls[1]?.[1]).toEqual({
       serverUrl: "https://mcp.example.com/mcp",
       authorizationCode: "c",
@@ -428,6 +437,7 @@ describe("authorizeConnector and completeConnector", () => {
     const { vault } = fakeVault();
     const fake = fakeConnectors();
     mcp.auth.mockResolvedValueOnce("AUTHORIZED");
+
     expect(
       await authorizeConnector({
         connectors: fake.connectors,
@@ -461,6 +471,7 @@ describe("authorizeConnector and completeConnector", () => {
 
     mcp.auth.mockRejectedValue(new Error("discovery failed"));
     const started = await authorizeConnector(options);
+
     expect(started.ok ? undefined : started.error.hint).toBe(
       "CONNECTOR_AUTHORIZATION_FAILED",
     );
@@ -522,11 +533,17 @@ describe("connectTools", () => {
         },
       },
     ]);
+
     await elicit.handler?.({ params: {} });
+
     expect(elicitAnswer).toHaveBeenCalledWith({ params: {} });
+
     await connected.close();
+
     expect(close).toHaveBeenCalledWith();
+
     const options = mcp.createMCPClient.mock.calls[0]?.[0];
+
     expect(options.capabilities.elicitation).toEqual({});
     expect(options.transport.headers).toEqual({});
   });
@@ -648,6 +665,7 @@ describe("connectTools", () => {
       userId: "u1",
     }).orThrow();
     const options = mcp.createMCPClient.mock.calls[0]?.[0];
+
     expect(options.transport.initialSessionId).toBe("old");
     expect(options.initialInitializeResult).toEqual({
       protocolVersion: "2025-06-18",
@@ -716,6 +734,7 @@ describe("connectTools", () => {
       "CREDENTIAL_REF_FOREIGN",
     );
     expect(tokens).toHaveLength(1);
+
     const otherRef = { provider: "fake", connector: "gh" };
     await connectTools({
       connectors: fake.connectors,
@@ -723,6 +742,7 @@ describe("connectTools", () => {
       userId: "u1",
       credentials,
     }).orThrow();
+
     expect(
       mcp.createMCPClient.mock.calls.map(
         ([options]) => options.transport.headers,
@@ -813,6 +833,7 @@ describe("connectTools", () => {
       vault,
     }).orThrow();
     const options = mcp.createMCPClient.mock.calls[0]?.[0];
+
     expect(options.transport.authProvider.redirectUrl).toBe(
       "http://localhost/",
     );
@@ -873,6 +894,7 @@ describe("connectTools", () => {
     expect(refused.ok ? undefined : refused.error.hint).toBe(
       "CONNECTOR_UNREACHABLE",
     );
+
     const { client, close } = fakeClient();
     client.listTools.mockRejectedValueOnce(new Error("boom"));
 
@@ -941,6 +963,7 @@ describe("watch", () => {
 
     const note = { jsonrpc: "2.0", method: "notifications/message" };
     await notify.raw?.(note);
+
     expect(seen).toHaveBeenCalledWith(note);
   });
 
@@ -979,9 +1002,11 @@ describe("watch", () => {
     };
 
     await notify.listen?.(updated);
+
     expect(seen).toHaveBeenCalledWith(updated);
 
     await connected.watch().orThrow();
+
     expect(client.subscribe.mock.calls[1]?.[0].notifications).toEqual({
       toolsListChanged: true,
     });
@@ -1002,6 +1027,7 @@ describe("watch", () => {
 
     // The same list again: nothing changes.
     await notify.listen?.(changed);
+
     expect(onToolsChanged).not.toHaveBeenCalled();
     expect(await run(connected)).toBe("ok");
 
@@ -1022,10 +1048,12 @@ describe("watch", () => {
     fake.setStatus("approved");
     client.listTools.mockResolvedValueOnce(renamed);
     await notify.listen?.(changed);
+
     await expect(run(connected)).rejects.toBeInstanceOf(DbException);
 
     // Back to the list first approved.
     await notify.listen?.(changed);
+
     expect(await run(connected)).toBe("ok");
   });
 
@@ -1055,6 +1083,7 @@ describe("watch", () => {
 
     failCheck = true;
     await notify.listen?.(changed);
+
     expect(onError).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: "down" }),
     );
@@ -1063,11 +1092,13 @@ describe("watch", () => {
     failCheck = false;
     client.listTools.mockRejectedValueOnce(new Error("gone"));
     await notify.listen?.(changed);
+
     expect(onError).toHaveBeenLastCalledWith(
       expect.objectContaining({ hint: "CONNECTOR_UNREACHABLE" }),
     );
 
     await notify.listen?.(changed);
+
     expect(await run(connected)).toBe("ok");
   });
 
@@ -1113,6 +1144,7 @@ describe("watch", () => {
     }).orThrow();
 
     const result = await connected.watch();
+
     expect(result.ok ? undefined : result.error.message).toBe("no listen");
   });
 });
@@ -1134,7 +1166,9 @@ describe("connectAll", () => {
     expect(
       all.skipped.map(({ server: skipped, error }) => [skipped.id, error.hint]),
     ).toEqual([["s2", "CONNECTOR_DISABLED"]]);
+
     await all.close();
+
     expect(close).toHaveBeenCalledOnce();
   });
 

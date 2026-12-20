@@ -74,6 +74,7 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
 
     await session.as("anon");
     const resolved = await links.resolve({ token: link.token }).orThrow();
+
     expect(resolved).toMatchObject({
       id: link.id,
       organizationId: org,
@@ -104,6 +105,7 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
       [link.id],
     );
     await session.as("anon");
+
     expect(await links.resolve({ token: link.token }).orThrow()).toBeNull();
   });
 
@@ -137,6 +139,7 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
       .orThrow();
 
     await session.as("anon");
+
     expect(await links.resolve({ token: link.token }).orThrow()).toMatchObject({
       maxUses: 2,
     });
@@ -227,8 +230,11 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
 
     await session.as(outsider);
     const refused = await links.revoke(link.id);
+
     expect(refused.ok ? undefined : refused.error.hint).toBe("SHARE_NOT_FOUND");
+
     await session.as(owner);
+
     expect(await links.revoke(link.id).orThrow()).toBe(true);
   });
 
@@ -236,10 +242,13 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
     const d3 = await doc("d3");
     await session.as(owner);
     await links.create({ subject: { type: "doc", id: d3 } }).orThrow();
+
     expect(
       await links.list({ subject: { type: "doc", id: d3 } }).orThrow(),
     ).toHaveLength(1);
+
     await session.as(outsider);
+
     expect(
       await links.list({ subject: { type: "doc", id: d3 } }).orThrow(),
     ).toEqual([]);
@@ -255,7 +264,9 @@ describe.skipIf(!live)("share-links block in Postgres", () => {
     });
 
     expect(refused.ok ? undefined : refused.error.hint).toBe("SHARE_FORBIDDEN");
+
     await session.as(owner);
+
     expect(
       await links
         .recordView({

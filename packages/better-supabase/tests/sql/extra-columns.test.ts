@@ -86,6 +86,7 @@ describe("extraColumns", () => {
     "$module adds, writes and returns the extra columns of $table",
     ({ module, writes, reads }) => {
       const sql = body(module, { extraColumns: { region: "text" } });
+
       expect(sql).not.toContain('add column "region"');
 
       for (const write of writes) {

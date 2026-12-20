@@ -220,8 +220,11 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
 
     await codes(fixed, ["save5"]);
     const id = await cart(shopper);
+
     expect(await apply(id, " Save5 ")).toMatchObject({ code: "SAVE5" });
+
     const totals = await price(id);
+
     expect(totals).toMatchObject({
       subtotal: "5000",
       discountTotal: "950",
@@ -270,6 +273,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     await apply(id, "VIP");
     await apply(id, "WELCOME");
     const totals = await price(id);
+
     expect(totals.discountTotal).toBe("1000");
     expect(totals.promotions.map((entry) => entry.code)).toEqual(["VIP"]);
     expect(totals.problems).toEqual([
@@ -285,13 +289,17 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
         id,
       ]),
     ).toBe("ORDERS_FORBIDDEN");
+
     await session.service();
+
     expect(
       await session.hint("better_supabase.place_order($1, null, null, null)", [
         id,
       ]),
     ).toBe("ORDERS_CART_INVALID");
+
     await session.as(shopper);
+
     expect(
       await call("better_supabase.remove_promotion_code($1, 'welcome')", [id]),
     ).toBe(true);
@@ -349,10 +357,12 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     });
     const id = await cart(shopper);
     const totals = await price(id);
+
     expect(discounts(totals)).toEqual([
       ["PMUG", "100", "900"],
       ["PTEE", "2000", "2000"],
     ]);
+
     await session.as(owner);
     await call("better_supabase.upsert_promotion($1, $2, $3)", [
       tenant,
@@ -368,6 +378,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
         priority: 1,
       }),
     ]);
+
     expect(discounts(await price(id))).toEqual([
       ["PMUG", "225", "775"],
       ["PTEE", "0", "4000"],
@@ -393,13 +404,16 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     await codes(free, ["SHIPFREE"]);
     const id = await cart(shopper);
     await apply(id, "SHIPFREE");
+
     expect(await price(id)).toMatchObject({
       shippingTotal: "0",
       total: "5000",
       promotions: [{ kind: "free_shipping", amount: "0" }],
     });
+
     await session.as(shopper);
     await call("better_supabase.set_cart_line($1, $2, 1)", [id, tee.variant]);
+
     expect((await price(id)).problems).toEqual([
       {
         problem: "promotion_unavailable",
@@ -426,7 +440,9 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     await codes(once, ["SINGLE"], 1);
     const first = await cart(shopper);
     await apply(first, "SINGLE");
+
     expect((await price(first)).discountTotal).toBe("1000");
+
     const order = await place(first);
 
     const redemptions = await session.rows<{
@@ -457,32 +473,42 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
 
     const second = await cart(shopper);
     await session.as(shopper);
+
     expect(
       await session.hint("better_supabase.apply_promotion_code($1, 'SINGLE')", [
         second,
       ]),
     ).toBe("PROMOTIONS_LIMIT_REACHED");
+
     await apply(second, "ONCE");
+
     expect((await price(second)).problems).toMatchObject([
       { code: "ONCE", reason: "limit_reached" },
     ]);
+
     const anonymous = await cart(other, shopper.email);
     await apply(anonymous, "ONCE");
+
     expect((await price(anonymous)).problems).toMatchObject([
       { code: "ONCE", reason: "limit_reached" },
     ]);
 
     await session.as(owner);
     await call("better_supabase.cancel_order($1, 'changed mind')", [order.id]);
+
     expect(
       await session.value(
         "(select status from better_supabase.promotion_redemptions where order_id = $1)",
         [order.id],
       ),
     ).toBe("released");
+
     await session.as(shopper);
+
     expect((await price(second)).problems).toEqual([]);
+
     await apply(second, "SINGLE");
+
     expect(
       await session.value(
         "(select redemptions from better_supabase.promotions where id = $1)",
@@ -505,10 +531,13 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     await apply(anonymous, "MERGE10");
     const target = await cart(shopper);
     await session.service();
+
     expect(
       await call("better_supabase.merge_carts($1, $2)", [other.id, shopper.id]),
     ).toBe(1);
+
     await session.as(shopper);
+
     expect(await price(target)).toMatchObject({
       discountTotal: "1000",
       promotions: [{ code: "MERGE10" }],
@@ -518,12 +547,14 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
   it("checks who manages promotions and what they save", async () => {
     await reset();
     await session.as(member);
+
     expect(
       await session.hint("better_supabase.upsert_promotion($1, null, $2)", [
         tenant,
         JSON.stringify({ name: "x", kind: "percentage", discountBps: 500 }),
       ]),
     ).toBe("PROMOTIONS_FORBIDDEN");
+
     await session.as(owner);
 
     const invalid = async (data: Record<string, unknown>): Promise<string> =>
@@ -583,13 +614,17 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
         [ended, ["a"]],
       ),
     ).toBe("PROMOTIONS_CODE_FORMAT");
+
     const id = await cart(shopper);
+
     expect(
       await session.hint("better_supabase.apply_promotion_code($1, 'ENDED')", [
         id,
       ]),
     ).toBe("PROMOTIONS_CODE_INVALID");
+
     await session.as(other);
+
     expect(
       await session.hint("better_supabase.apply_promotion_code($1, 'ENDED')", [
         id,
@@ -597,6 +632,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     ).toBe("ORDERS_CART_NOT_FOUND");
 
     await session.as(owner);
+
     expect(
       await call("better_supabase.delete_promotion_code($1)", [
         (
@@ -626,6 +662,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     ).toBe("PROMOTIONS_IN_USE");
 
     await session.asRole(shopper);
+
     expect(
       await session.rows("select id from better_supabase.promotions", []),
     ).toEqual([]);
@@ -637,6 +674,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
         )
       ).length,
     ).toBeGreaterThan(0);
+
     await session.as(owner);
   });
 });

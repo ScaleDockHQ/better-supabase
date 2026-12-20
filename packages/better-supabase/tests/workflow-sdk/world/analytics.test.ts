@@ -44,7 +44,9 @@ describe("createAnalytics", () => {
         JSON.stringify(["2026-01-01 00:00:00.2", "b"]),
       ).toString("base64url"),
     });
+
     const [sql, params] = lastCall(query);
+
     expect(sql).toContain("r.attributes @> $3::jsonb");
     expect(sql).toContain("and (r.created_at, r.id) > ($6, $7)");
     expect(sql).toContain("order by r.created_at asc");
@@ -61,12 +63,14 @@ describe("createAnalytics", () => {
     ]);
 
     const last = await analytics.runs.list();
+
     expect(last.hasMore).toBe(false);
     expect(last.cursor).toBeNull();
     expect(lastCall(query)[1]).toEqual([101]);
     expect(lastCall(query)[0]).toContain("order by r.created_at desc");
 
     await analytics.runs.list({ pagination: { cursor } });
+
     expect(lastCall(query)[0]).toContain("(r.created_at, r.id) < ($1, $2)");
     await expect(
       analytics.runs.list({ pagination: { cursor: "4" } }),
@@ -76,6 +80,7 @@ describe("createAnalytics", () => {
   it("rejects pages, windows and filters past the limits", async () => {
     const { pool } = fakePool();
     const analytics = createAnalytics(pool);
+
     await expect(
       analytics.runs.list({ pagination: { limit: 101 } }),
     ).rejects.toThrow("page limit is 100");
@@ -104,6 +109,7 @@ describe("createAnalytics", () => {
   it("throws when a single entity is missing", async () => {
     const { pool } = fakePool();
     const analytics = createAnalytics(pool);
+
     await expect(analytics.runs.get("r")).rejects.toThrow(
       'workflow run "r" not found',
     );
@@ -127,41 +133,60 @@ describe("createAnalytics", () => {
       startTime: "a",
       endTime: "b",
     });
+
     expect(lastCall(query)[1]).toEqual(["w", "a", "b", 101]);
+
     await analytics.attributes.list();
+
     expect(lastCall(query)[1]).toEqual([101]);
 
     await analytics.steps.get("r", "s");
+
     expect(lastCall(query)[1]).toEqual(["r", "s"]);
+
     await analytics.steps.list({ runId: "r" });
+
     expect(lastCall(query)[1]).toEqual(["r", 1001]);
 
     await analytics.events.list({ runId: "r", eventType: "step_created" });
+
     expect(lastCall(query)[0]).toContain("e.type = $2");
+
     // oxlint-disable-next-line typescript/no-deprecated -- covers the method the World interface still requires.
     await analytics.events.listByCorrelationId({
       runId: "r",
       correlationId: "c",
       pagination: { limit: 5 },
     });
+
     expect(lastCall(query)[1]).toEqual(["r", "c", 6]);
+
     // oxlint-disable-next-line typescript/no-deprecated -- covers the method the World interface still requires.
     await analytics.events.listByCorrelationId({
       runId: "r",
       correlationId: "c",
     });
+
     expect(lastCall(query)[1]).toEqual(["r", "c", 1001]);
+
     await analytics.events.getMany("r", ["e1", "e1", "e2"]);
+
     expect(lastCall(query)[1]).toEqual(["r", ["e1", "e2"]]);
 
     await analytics.hooks.get("h", { runId: "r" });
+
     expect(lastCall(query)[1]).toEqual(["h", "r"]);
+
     await analytics.hooks.list({ runId: "r" });
+
     expect(lastCall(query)[1]).toEqual(["r", 101]);
 
     await analytics.waits.list({ runId: "r", status: "waiting" });
+
     expect(lastCall(query)[1]).toEqual(["r", "waiting", 1001]);
+
     await analytics.waits.list({ runId: "r" });
+
     expect(lastCall(query)[1]).toEqual(["r", 1001]);
   });
 });

@@ -101,6 +101,7 @@ describe.skipIf(!live)("attachments", () => {
         .orThrow();
 
       const { attachment } = upload;
+
       expect(attachment).toMatchObject({
         organizationId: organization,
         status: "pending",
@@ -118,6 +119,7 @@ describe.skipIf(!live)("attachments", () => {
       ).not.toBe("no error");
 
       const early = await attachments.confirm(attachment.id);
+
       expect(early.ok ? undefined : early.error.hint).toBe(
         "ATTACHMENT_NOT_UPLOADED",
       );
@@ -132,17 +134,23 @@ describe.skipIf(!live)("attachments", () => {
       expect(
         await store(`${organization}/attachments/${crypto.randomUUID()}`),
       ).not.toBe("no error");
+
       await s.asRole(owner);
+
       expect(await store(attachment.path)).not.toBe("no error");
+
       await s.asRole(member);
+
       expect(await store(attachment.path)).toBe("no error");
 
       const confirmed = await attachments.confirm(attachment.id).orThrow();
+
       expect(confirmed).toMatchObject({ status: "pending", size: 2048 });
       expect(confirmed.uploadedAt).toBeDefined();
       expect(
         (await attachments.confirm(attachment.id).orThrow()).uploadedAt,
       ).toEqual(confirmed.uploadedAt);
+
       await s.service();
 
       const events = await s.rows<{ type: string }>(
@@ -161,23 +169,31 @@ describe.skipIf(!live)("attachments", () => {
         );
 
       expect(await visible()).toBe(1);
+
       await s.asRole(owner);
+
       expect(await visible()).toBe(1);
+
       await s.asRole(reader);
+
       expect(await visible()).toBe(0);
+
       const notScanned = await attachments.download({ id: attachment.id });
+
       expect(notScanned.ok ? undefined : notScanned.error.hint).toBe(
         "ATTACHMENT_NOT_SCANNED",
       );
 
       for (const stranger of [viewer, outsider]) {
         await s.asRole(stranger);
+
         expect(await visible()).toBe(0);
         expect((await attachments.get(attachment.id)).ok).toBe(false);
         expect(await attachments.list().orThrow()).toEqual([]);
       }
 
       await s.asRole(member);
+
       expect(
         await s.hint("better_supabase.set_attachment_status($1, 'clean')", [
           attachment.id,
@@ -196,6 +212,7 @@ describe.skipIf(!live)("attachments", () => {
       });
 
       const scanned = await scanner.scan({ id: attachment.id }).orThrow();
+
       expect(scanned).toMatchObject({ status: "clean", scanDetail: "eicar" });
       expect(scanned.scannedAt).toBeDefined();
       expect(await scanner.scan({ id: attachment.id }).orThrow()).toEqual(
@@ -203,6 +220,7 @@ describe.skipIf(!live)("attachments", () => {
       );
 
       await s.asRole(reader);
+
       expect(await visible()).toBe(1);
 
       const download = await attachments
@@ -221,6 +239,7 @@ describe.skipIf(!live)("attachments", () => {
       expect(await attachments.remove(attachment.id).orThrow()).toBe(false);
 
       await s.asRole(member);
+
       expect(await attachments.remove(attachment.id).orThrow()).toBe(true);
       expect((await attachments.get(attachment.id)).ok).toBe(false);
     } finally {
@@ -263,10 +282,12 @@ describe.skipIf(!live)("attachments", () => {
         .orThrow();
 
       expect(attachment.metadata).toEqual({ source: "camera", pages: 2 });
+
       await s.rows(
         "insert into storage.objects (bucket_id, name, owner_id, metadata) values ($1, $2, auth.uid()::text, '{}')",
         [BUCKET, attachment.path],
       );
+
       expect(await attachments.confirm(attachment.id).orThrow()).toMatchObject({
         status: "clean",
         size: 3,
@@ -306,6 +327,7 @@ describe.skipIf(!live)("attachments", () => {
       });
 
       const failed = await failing.scan({ id: second.id });
+
       expect(failed.ok ? undefined : failed.error.hint).toBe(
         "ATTACHMENT_SCAN_FAILED",
       );
@@ -347,6 +369,7 @@ describe.skipIf(!live)("attachments", () => {
       ]);
       await s.asRole(member);
       const blocked = await attachments.download({ id: second.id });
+
       expect(blocked.ok ? undefined : blocked.error.hint).toBe(
         "ATTACHMENT_NOT_SCANNED",
       );
@@ -423,17 +446,24 @@ describe.skipIf(!live)("attachments", () => {
         );
 
       await s.asRole(owner);
+
       expect(await objects()).toBe(1);
+
       await s.asRole(stranger);
+
       expect(await objects()).toBe(0);
+
       await s.service();
       await s.rows(
         "update public.bsb_test_cases set private = true where id = $1",
         [entry!.id],
       );
       await s.asRole(owner);
+
       expect(await objects()).toBe(0);
+
       await s.asRole(member);
+
       expect(await objects()).toBe(0);
     } finally {
       await s.close();
@@ -488,15 +518,19 @@ describe.skipIf(!live)("attachments", () => {
 
       expect(attachment.organizationId).toBeUndefined();
       expect(attachment.path).toBe(`-/attachments/${attachment.id}`);
+
       await s.rows(
         "insert into storage.objects (bucket_id, name, owner_id, metadata) values ($1, $2, auth.uid()::text, '{}')",
         [BUCKET, attachment.path],
       );
       await attachments.confirm(attachment.id).orThrow();
+
       expect(
         await attachments.list({ type: "note", id: note!.id }).orThrow(),
       ).toHaveLength(1);
+
       await s.asRole(bob);
+
       expect(
         await attachments.list({ type: "note", id: note!.id }).orThrow(),
       ).toEqual([]);
@@ -514,7 +548,9 @@ describe.skipIf(!live)("attachments", () => {
           })
         ).ok,
       ).toBe(false);
+
       await s.service();
+
       expect(
         await s.hint(
           `insert into better_supabase.attachments (name, mime_type, size) values ('x', 'text/plain', 1)`,
@@ -631,15 +667,18 @@ describe.skipIf(!live)("attachments", () => {
       ).toBe(false);
 
       await s.service();
+
       expect(
         await s.value<boolean>(
           "exists (select 1 from storage.buckets where id = $1)",
           [DOCS],
         ),
       ).toBe(true);
+
       await s.rows("delete from public.bsb_test_tickets where id = $1", [
         open!.id,
       ]);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.attachments where subject_id = $1)",
@@ -651,6 +690,7 @@ describe.skipIf(!live)("attachments", () => {
         `insert into storage.objects (bucket_id, name, metadata) values ($1, 'a/report.pdf', '{}')`,
         [DRIVE],
       );
+
       expect(
         await s.value<string>(
           "(select status from better_supabase.scanned_objects where bucket = $1 and object_path = 'a/report.pdf')",
@@ -669,6 +709,7 @@ describe.skipIf(!live)("attachments", () => {
           [DRIVE],
         ),
       ).toBe(false);
+
       const scanned: string[] = [];
 
       const scanner = createObjectScanner({
@@ -684,9 +725,13 @@ describe.skipIf(!live)("attachments", () => {
       expect(
         await scanner.scan({ bucket: DRIVE, path: "a/report.pdf" }).orThrow(),
       ).toMatchObject({ status: "clean", bucket: DRIVE });
+
       await scanner.scan({ bucket: DRIVE, path: "a/report.pdf" }).orThrow();
+
       expect(scanned).toEqual(["a/report.pdf"]);
+
       await s.asRole(member);
+
       expect(
         await s.value<boolean>(
           "better_supabase.object_clean($1, 'a/report.pdf')",
@@ -807,6 +852,7 @@ describe.skipIf(!live)("attachments", () => {
       );
 
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.outbox_events where type in ('attachment.replaced', 'attachment.restored') and payload ->> 'attachmentId' = $1)",

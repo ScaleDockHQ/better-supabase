@@ -69,25 +69,33 @@ describe("createOnboardingController", () => {
     );
 
     await flush();
+
     expect(calls.progress).toHaveBeenCalledWith({
       checklist: team,
       organizationId: "org-1",
     });
     expect(view().progress?.completed).toBe(0);
+
     calls.progress.mockReturnValue(resolved(progress(1)));
     await view().complete("invite");
+
     expect(calls.complete).toHaveBeenCalledWith({
       checklist: team,
       step: "invite",
       organizationId: "org-1",
     });
     expect(view().progress?.completed).toBe(1);
+
     calls.reset.mockReturnValue(failed("denied"));
     await view().reset("invite");
+
     expect(view().error?.message).toBe("denied");
+
     calls.progress.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 
@@ -100,6 +108,7 @@ describe("createOnboardingController", () => {
         auth: fakeAuth(),
       }),
     ).unmount();
+
     expect(user.progress).toHaveBeenCalledWith({ checklist: profile });
 
     const waiting = client();
@@ -111,6 +120,7 @@ describe("createOnboardingController", () => {
         organizationId: null,
       }),
     ).unmount();
+
     expect(waiting.progress).not.toHaveBeenCalled();
 
     const slow = client();
@@ -128,6 +138,7 @@ describe("createOnboardingController", () => {
     mounted.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().progress).toBeUndefined();
   });
 });

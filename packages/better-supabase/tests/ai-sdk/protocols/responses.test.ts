@@ -153,6 +153,7 @@ describe("createResponsesHandler", () => {
   it("names the event in the SSE frame", async () => {
     const { handler } = make(runWith(scripted([textParts("Hi")])));
     const response = await handler(postJson(body({ stream: true })));
+
     expect(await response.text()).toMatch(
       /^event: response\.created\ndata: \{"type":"response\.created"/,
     );
@@ -176,6 +177,7 @@ describe("createResponsesHandler", () => {
     });
     expect(fake.raw.size).toBe(1);
     expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain("One");
+
     await settle();
 
     const stale = await handler(
@@ -269,6 +271,7 @@ describe("createResponsesHandler", () => {
     const { handler, fake, settle } = make(runWith(scripted([textParts("A")])));
     const first = await jsonOf(await handler(postJson(body({ store: false }))));
     await settle();
+
     expect([...fake.raw.values()]).toMatchObject([{ temporary: true }]);
 
     const next = await handler(
@@ -403,6 +406,7 @@ describe("createResponsesHandler", () => {
       for (const session of [keySession, userSession()]) {
         as(session);
         const response = await handler(postJson(answer));
+
         expect(response.status).toBe(409);
       }
 
@@ -431,6 +435,7 @@ describe("createResponsesHandler", () => {
 
     const plain = await make(failing()).handler(postJson(body()));
     const text = await plain.text();
+
     expect(plain.status).toBe(500);
     expect(text).toContain('"type":"model_error"');
     expect(text).not.toContain("secret-host");
@@ -453,7 +458,9 @@ describe("createResponsesHandler", () => {
     ) => {
       const { handler, made } = make(runWith(scripted([])), over);
       const response = await handler(request);
+
       expect(made.run).not.toHaveBeenCalled();
+
       const { error } = await response.json();
 
       return { status: response.status, headers: response.headers, error };
@@ -489,6 +496,7 @@ describe("createResponsesHandler", () => {
       });
 
       const response = await handler(postJson(body()));
+
       expect(response.status).toBe(429);
       expect(response.headers.get("retry-after")).toBe("3");
       expect(await response.json()).toEqual({

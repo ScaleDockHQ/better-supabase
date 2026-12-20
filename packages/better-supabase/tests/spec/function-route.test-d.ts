@@ -14,6 +14,7 @@ describe("functionRoute", () => {
     expectTypeOf(
       functionRoute("send-invite", typed),
     ).toEqualTypeOf<RouteSpec>();
+
     // @ts-expect-error a plain handler carries no schemas
     functionRoute("plain", plain);
   });

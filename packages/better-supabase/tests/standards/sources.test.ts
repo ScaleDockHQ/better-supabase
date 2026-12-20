@@ -21,6 +21,7 @@ describe("vendored schemas", () => {
     );
 
     expect(files.toSorted()).toEqual([...pinned.keys()].toSorted());
+
     const digests = new Map<string, string>();
 
     for (const file of files) {

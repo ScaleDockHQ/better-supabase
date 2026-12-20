@@ -83,8 +83,10 @@ describe("framework adapters", () => {
     expectTypeOf<LoadEvent>().toExtend<SvelteKitDepends>();
     expectTypeOf<Kit["handle"]>().toExtend<Handle>();
     expectTypeOf<Kit["handleError"]>().toExtend<HandleServerError>();
+
     // oxlint-disable-next-line typescript/no-deprecated -- one finding: the lint flags `error` itself because one overload is deprecated; the adapter calls the `(status, message)` one.
     const helpers: SvelteKitHelpers = { error, redirect, fail };
+
     expectTypeOf(helpers).toExtend<SvelteKitHelpers>();
   });
 
@@ -100,6 +102,7 @@ describe("framework adapters", () => {
 
   it("SolidStart takes the middleware and passes its FetchEvent", () => {
     expectTypeOf<FetchEvent>().toExtend<SolidFetchEvent>();
+
     createSolidMiddleware({});
   });
 
@@ -111,6 +114,7 @@ describe("framework adapters", () => {
 
   it("H3 takes the middleware", () => {
     expectTypeOf<H3EventV2>().toExtend<Parameters<H3Middleware<object>>[0]>();
+
     new H3().use({} as H3Middleware<object>);
   });
 

@@ -63,9 +63,11 @@ describe.skipIf(!live)("comments", () => {
         "create temporary table bsb_probe (x int) on commit drop",
       );
       await client.query("savepoint probe");
+
       await expect(client.query("delete from bsb_probe")).rejects.toThrow(
         /DELETE requires a WHERE clause/,
       );
+
       await client.query("rollback to savepoint probe");
       await client.query("set local role service_role");
       await client.query(
@@ -81,6 +83,7 @@ describe.skipIf(!live)("comments", () => {
 
       expect((await copy()).rows).toEqual([{ copied: 0 }]);
       expect((await copy()).rows).toEqual([{ copied: 0 }]);
+
       await client.query("rollback");
     } finally {
       await client.end();
@@ -215,6 +218,7 @@ describe.skipIf(!live)("comments", () => {
 
       // A viewer holds no messages keys: no comments to read, none to post.
       await s.asRole(viewer);
+
       expect(await comments.list({ subject }).orThrow()).toEqual([]);
       expect(
         await comments.create({ subject, comment: { body: "Viewer" } }),
@@ -222,6 +226,7 @@ describe.skipIf(!live)("comments", () => {
 
       // The owner moderates: the comment stays as a placeholder.
       await s.asRole(owner);
+
       expect(await comments.remove(first.id).orThrow()).toBe(true);
       expect(await comments.remove(first.id).orThrow()).toBe(false);
 
@@ -243,6 +248,7 @@ describe.skipIf(!live)("comments", () => {
       );
 
       await s.asRole(outsider);
+
       expect(await comments.list({ subject }).orThrow()).toEqual([]);
 
       await s.service();
@@ -320,7 +326,9 @@ describe.skipIf(!live)("comments", () => {
         );
 
       expect(await visible()).toBe(2);
+
       await s.asRole(member);
+
       expect(await visible()).toBe(1);
       expect(
         await comments
@@ -446,6 +454,7 @@ describe.skipIf(!live)("comments", () => {
           edit: { body: `Team @[Team](${team}) and @[Member](${member.id})` },
         })
         .orThrow();
+
       expect(await recipients()).toEqual([member.id]);
     } finally {
       await s.close();
@@ -477,6 +486,7 @@ describe.skipIf(!live)("comments", () => {
       const subject = { type: "deal", id: deal!.id };
 
       await s.asRole(member);
+
       expect(
         await comments.create({
           subject,
@@ -494,6 +504,7 @@ describe.skipIf(!live)("comments", () => {
       await comments.create({ subject, comment: { body: "Third" } }).orThrow();
 
       await s.asRole(member);
+
       expect((await comments.get(created.id)).ok).toBe(false);
       expect(await comments.list({ subject }).orThrow()).toEqual([]);
       expect(await comments.counts([subject]).orThrow()).toEqual({
@@ -502,6 +513,7 @@ describe.skipIf(!live)("comments", () => {
 
       await s.asRole(owner);
       const all = await comments.list({ subject }).orThrow();
+
       expect(all.map((comment) => comment.body).toSorted()).toEqual([
         "First",
         "Second",
@@ -535,6 +547,7 @@ describe.skipIf(!live)("comments", () => {
       ).toEqual({ [`deal:${deal!.id}`]: 3, "deal:missing": 0 });
 
       await comments.remove(created.id).orThrow();
+
       expect(await comments.counts([subject]).orThrow()).toEqual({
         [`deal:${deal!.id}`]: 2,
       });
@@ -581,6 +594,7 @@ describe.skipIf(!live)("comments", () => {
 
       expect(root.document).toEqual(document);
       expect(root.mentionIds).toEqual([owner.id]);
+
       await comments
         .create({
           subject: { type: "quote", id: from!.id },
@@ -609,6 +623,7 @@ describe.skipIf(!live)("comments", () => {
       ).toBe(false);
 
       await s.service();
+
       expect(
         await comments
           .copy({
@@ -617,6 +632,7 @@ describe.skipIf(!live)("comments", () => {
           })
           .orThrow(),
       ).toBe(2);
+
       await s.asRole(member);
 
       const copied = await comments
@@ -747,6 +763,7 @@ describe.skipIf(!live)("comments", () => {
         })
         .orThrow();
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.notification_subscriptions where subject_type = 'quote' and subject_id = $1)",
@@ -841,6 +858,7 @@ describe.skipIf(!live)("comments", () => {
 
       // A viewer reads nothing, so resolves and pins nothing.
       await s.asRole(viewer);
+
       expect((await comments.resolve({ id: root.id })).ok).toBe(false);
       expect((await comments.pin({ id: root.id })).ok).toBe(false);
       expect(await comments.edits(root.id).orThrow()).toHaveLength(0);
@@ -848,6 +866,7 @@ describe.skipIf(!live)("comments", () => {
       // Deleting a comment drops its history.
       await s.asRole(member);
       await comments.remove(root.id).orThrow();
+
       expect(await comments.edits(root.id).orThrow()).toEqual([]);
 
       await s.service();
@@ -936,6 +955,7 @@ describe.skipIf(!live)("comments", () => {
       });
 
       await s.asRole(member);
+
       expect(
         await comments.conversation({ subject }).orThrow(),
       ).toBeUndefined();
@@ -981,6 +1001,7 @@ describe.skipIf(!live)("comments", () => {
       ).toMatchObject({ ok: false });
 
       await s.service();
+
       expect(
         await s.rows(
           "select subject_type, subject_id from better_supabase.attachments where id = $1",
@@ -1106,6 +1127,7 @@ describe.skipIf(!live)("comments", () => {
       expect((await comments.get(comment.id).orThrow()).taskId).toBe(task);
 
       await s.service();
+
       expect(
         await s.rows(
           "select title, body from better_supabase.tasks where id = $1",
@@ -1119,6 +1141,7 @@ describe.skipIf(!live)("comments", () => {
       ]);
 
       await s.asRole(member);
+
       expect(await comments.assign({ id: crypto.randomUUID() })).toMatchObject({
         ok: false,
         error: { hint: "COMMENT_NOT_FOUND" },

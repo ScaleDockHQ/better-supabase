@@ -34,9 +34,12 @@ describe("refreshRealtimeAuth", () => {
     });
 
     await refreshRealtimeAuth(client);
+
     expect(calls).toEqual([]);
+
     manual = false;
     await refreshRealtimeAuth(client);
+
     expect(calls).toEqual([undefined]);
   });
 
@@ -45,6 +48,7 @@ describe("refreshRealtimeAuth", () => {
     await refreshRealtimeAuth(client);
     const odd = clientWith({ _isManualToken: "yes" });
     await refreshRealtimeAuth(odd.client);
+
     expect([...calls, ...odd.calls]).toEqual([undefined, undefined]);
   });
 });
@@ -84,11 +88,13 @@ describe("memoizeRealtimeToken", () => {
     );
 
     await client.realtime.accessToken!();
+
     expect(new Set(tokens)).toEqual(new Set(["t1"]));
     expect(reads.count).toBe(1);
 
     clock = 1000;
     await client.realtime.accessToken!();
+
     expect(reads.count).toBe(2);
   });
 
@@ -102,6 +108,7 @@ describe("memoizeRealtimeToken", () => {
     await client.realtime.accessToken!();
     token = "t2";
     realtime.accessTokenValue = "t2";
+
     expect(await client.realtime.accessToken!()).toBe("t2");
     expect(reads.count).toBe(2);
   });
@@ -123,6 +130,7 @@ describe("memoizeRealtimeToken", () => {
 
     memoizeRealtimeToken(client, { now: () => 0 });
     await realtime.setAuth();
+
     expect(realtime.accessTokenValue).toBe("t1");
 
     token = null;
@@ -130,6 +138,7 @@ describe("memoizeRealtimeToken", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
+
     expect(setAuths).toHaveLength(2);
     expect(realtime.accessTokenValue).toBeNull();
     expect(reads.count).toBe(2);

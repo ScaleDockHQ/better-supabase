@@ -54,6 +54,7 @@ test("an API key opens instantly and rotates with a grace period", async ({
   ).toBeVisible();
 
   await main.getByRole("button", { name: /Rotate, keep the old key/ }).click();
+
   await expect(main.getByTestId("rotated-token")).toBeVisible();
 });
 
@@ -90,6 +91,7 @@ test("a webhook endpoint opens instantly with its deliveries", async ({
 for (const path of ["/settings/api-keys", "/settings/webhooks"]) {
   test(`${path} shows its KPI band`, async ({ page }) => {
     await page.goto(path);
+
     await expect(
       page.getByRole("main").getByTestId("kpi-band").filter({ visible: true }),
     ).toBeVisible();
@@ -178,6 +180,7 @@ test("the signing keys page links the public JWK Set, which answers without a se
   expect((await response.json()) as unknown).toMatchObject({
     keys: expect.any(Array) as unknown,
   });
+
   await anonymous.dispose();
 });
 

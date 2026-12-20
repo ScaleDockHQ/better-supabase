@@ -26,6 +26,7 @@ describe(`shadcn registry (shadcn ${VERSION})`, () => {
 
   it("packages/registry/registry.json validates against registry.json", () => {
     const registry = json(REGISTRY);
+
     expect(registry["$schema"]).toBe(
       "https://ui.shadcn.com/schema/registry.json",
     );
@@ -54,6 +55,7 @@ describe(`shadcn registry (shadcn ${VERSION})`, () => {
   it.each(items)("%s names catalog blocks in meta.block", (_file, item) => {
     const meta = item["meta"] as { block: string | string[] };
     const blocks = typeof meta.block === "string" ? [meta.block] : meta.block;
+
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.filter((name) => !(name in SQL_MODULES))).toEqual([]);
   });

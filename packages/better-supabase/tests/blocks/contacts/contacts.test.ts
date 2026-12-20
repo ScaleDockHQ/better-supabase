@@ -163,7 +163,9 @@ describe("parties block", () => {
       tenant: "o",
       filters: { search: "acme", limit: 2, paged: true },
     });
+
     const [person] = await parties.peopleOf("c1").orThrow();
+
     expect(person).toMatchObject({
       name: "Ada",
       role: "Champion",
@@ -201,6 +203,7 @@ describe("parties block", () => {
     await parties.unlinkPerson({ companyId: "c1", personId: "p1" }).orThrow();
     await parties.archivePerson({ id: "p1" }).orThrow();
     await parties.mergeCompanies({ keep: "c1", drop: "c2" }).orThrow();
+
     expect(
       (await parties.mergePeople({ keep: "p1", drop: "p2" }).orThrow()).email,
     ).toBe("ada@acme.com");
@@ -426,6 +429,7 @@ describe("parties block, optional fields", () => {
       })
       .orThrow();
     await parties.archiveCompany({ id: "c1", archived: false }).orThrow();
+
     expect(t.calls[0]?.[1]).toMatchObject({
       filters: {
         lifecycle: ["customer"],
@@ -459,6 +463,7 @@ describe("person identities", () => {
 
     const parties = createContacts({ transport: t });
     const [listed] = await parties.identities("p1").orThrow();
+
     expect(listed).toMatchObject({
       id: "i1",
       organizationId: "o",

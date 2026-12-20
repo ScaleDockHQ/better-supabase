@@ -201,6 +201,7 @@ describe("drive file requests", () => {
     ]);
 
     await drive.createFileRequest({ folderId: "f1" }).orThrow();
+
     expect(fake.calls[1]?.[1]).toEqual({
       folder: "f1",
       expires_at: null,
@@ -284,6 +285,7 @@ describe("drive file requests", () => {
         options: { name: "notes", mimeType: "text/plain" },
       })
       .orThrow();
+
     expect(fake.calls[1]?.[1]).toMatchObject({ mime_type: "text/plain" });
   });
 

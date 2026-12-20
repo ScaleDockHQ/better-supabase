@@ -485,7 +485,9 @@ describe("stack", () => {
     await expect(
       timer.step("fails", () => Promise.reject(new Error("boom"))),
     ).rejects.toThrow("boom");
+
     await timer.step("fails", () => Promise.resolve());
+
     expect(Object.keys(timer.timings)).toEqual(["fails"]);
   });
 

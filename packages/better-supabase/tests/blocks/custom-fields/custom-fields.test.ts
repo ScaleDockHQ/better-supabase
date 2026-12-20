@@ -90,6 +90,7 @@ describe("createCustomFields", () => {
     await fields
       .setValue({ subject: EMPLOYEE, definitionId: "d1", value: "gold" })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "get_field_values",
@@ -136,7 +137,9 @@ describe("createCustomFields", () => {
     expect(await fields.purgeDefinition("d1").orThrow()).toBe(true);
     expect((await fields.archiveDefinition("d1").orThrow()).id).toBe("d1");
     expect((await fields.restoreDefinition("d1").orThrow()).id).toBe("d1");
+
     session.tenant = "org-2";
+
     expect(
       (await fields.page({ filters: { entity: ["customer"] } }).orThrow())
         .items,
@@ -400,6 +403,7 @@ describe("createCustomFields", () => {
     });
 
     expect(await fields.installPacks().orThrow()).toEqual([]);
+
     await fields
       .saveDefinition({
         entity: "person",
@@ -408,6 +412,7 @@ describe("createCustomFields", () => {
         type: "text",
       })
       .orThrow();
+
     expect(fake.calls[0]?.[1]["sensitive"]).toBe(false);
   });
 

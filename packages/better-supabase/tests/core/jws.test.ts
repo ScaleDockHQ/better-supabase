@@ -65,6 +65,7 @@ describe("jws", () => {
     const jwks = keySet(key.kid, key.publicKey);
     const [header, , signature] = token.split(".");
     const forged = `${header}.${btoa('{"a":2}').replaceAll("=", "")}.${signature}`;
+
     await expect(verifyCompact(forged, jwks)).rejects.toMatchObject({
       code: "JWS_SIGNATURE",
     });

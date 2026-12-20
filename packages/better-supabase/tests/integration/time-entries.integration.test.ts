@@ -48,10 +48,13 @@ describe.skipIf(!live)("time-entries", () => {
       });
 
       await s.as(stranger);
+
       expect(await time.start().then(hint)).toBe("TIME_FORBIDDEN");
 
       await s.as(ada);
+
       expect(await time.running().orThrow()).toBeUndefined();
+
       await smokeList({
         surface: timeEntryListSurface,
         page: (options) => time.page(options),
@@ -60,6 +63,7 @@ describe.skipIf(!live)("time-entries", () => {
         get: (id) => time.get(id),
       });
       const first = await time.start({ note: "Inbox" }).orThrow();
+
       expect(first.endedAt).toBeUndefined();
 
       const second = await time
@@ -71,8 +75,11 @@ describe.skipIf(!live)("time-entries", () => {
         .orThrow();
 
       const running = await time.running().orThrow();
+
       expect(running?.id).toBe(second.id);
+
       const stopped = await time.stop().orThrow();
+
       expect(stopped.seconds).toBeGreaterThanOrEqual(0);
       expect(stopped).toMatchObject({
         billable: true,
@@ -203,9 +210,11 @@ describe.skipIf(!live)("time-entries", () => {
         [submitted.approvalId],
       );
       await s.as(ada);
+
       expect((await time.timesheet({ week: WEEK }).orThrow()).status).toBe(
         "rejected",
       );
+
       await time
         .log({
           startedAt: at("2026-10-09T09:00:00Z"),
@@ -231,6 +240,7 @@ describe.skipIf(!live)("time-entries", () => {
       expect(approved[0]?.approvedAt).toBeDefined();
 
       await s.as(ada);
+
       expect(
         await time
           .update({
@@ -257,20 +267,24 @@ describe.skipIf(!live)("time-entries", () => {
 
       await s.as(owner);
       const reopened = await time.reopen(again.id!).orThrow();
+
       expect(reopened.status).toBe("open");
       expect(await time.reopen(again.id!).then(hint)).toBe(
         "TIME_ENTRIES_TIMESHEET_NOT_APPROVED",
       );
+
       await s.as(ada);
       await time.purge(logged.id).orThrow();
 
       await time.start().orThrow();
       const today = Temporal.Now.plainDateISO("UTC");
+
       expect(await time.submit({ week: today }).then(hint)).toBe(
         "TIME_ENTRIES_TIMESHEET_TIMER_RUNNING",
       );
 
       await s.service();
+
       await expect(
         s.client.query(
           `insert into better_supabase.time_entries (tenant_id, user_id, started_at, ended_at)
@@ -499,6 +513,7 @@ create table tt_status_it.zones (id uuid primary key, timezone text);`);
         "tt_status_it.log_time($1, '2026-03-01T11:30:00Z', '2026-03-01T12:30:00Z')",
         [tenant],
       );
+
       expect(
         await s.value<string>(
           "to_char(tt_status_it.time_week('2026-03-01T11:30:00Z', $1::uuid), 'YYYY-MM-DD')",
@@ -596,7 +611,9 @@ create table tt_status_it.zones (id uuid primary key, timezone text);`);
       );
 
       expect(started.employeeId).toBe(adaEmployee);
+
       await s.value("tt_employee_it.stop_timer($1)", [tenant]);
+
       expect(
         await s.hint(
           "select tt_employee_it.log_time($1, '2026-03-02T09:00:00Z', '2026-03-02T10:00:00Z', employee_id => $2)",
@@ -644,6 +661,7 @@ create table tt_status_it.zones (id uuid primary key, timezone text);`);
       expect(approved.status).toBe("approved");
 
       await s.as(ada);
+
       expect(
         await s.hint(
           "select tt_employee_it.get_timesheet($1, '2026-03-02', employee_id => $2)",

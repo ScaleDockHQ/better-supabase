@@ -229,14 +229,19 @@ describe("createMailSync", () => {
         },
       })
       .orThrow();
+
     expect(
       await mail
         .update({ accountId: "a1", input: { share: "private", paused: true } })
         .orThrow(),
     ).toMatchObject({ share: "private", status: "paused" });
+
     await mail.update({ accountId: "a1", input: {} }).orThrow();
+
     expect(await mail.disconnect({ accountId: "a1" }).orThrow()).toBe(true);
+
     await mail.disconnect({ accountId: "a1", purge: true }).orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "disconnect_mail_account",
@@ -277,6 +282,7 @@ describe("createMailSync", () => {
 
     expect(of[0]?.subjects).toEqual([]);
     expect(of[0]?.activityId).toBeUndefined();
+
     await mail
       .threadsOf({
         subject: { type: "person", id: "p1" },
@@ -402,6 +408,7 @@ describe("createMailSync", () => {
         draft: { to: [{ address: "bob@globex.test" }], subject: "New" },
       })
       .orThrow();
+
     expect(gmail.send).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ reply: expect.anything() }),
     );

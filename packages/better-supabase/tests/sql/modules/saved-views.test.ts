@@ -18,6 +18,7 @@ const sqlOf = (
 describe("saved-views module", () => {
   it("creates the table with scope, kind and state checks", () => {
     const sql = sqlOf();
+
     expect(unnamedChecks(sql)).toContain(
       `"scope" text not null default 'user' check ("scope" in ('user', 'team', 'tenant'))`,
     );
@@ -31,6 +32,7 @@ describe("saved-views module", () => {
 
   it("needs views.share for a team or tenant view", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `if upsert_view.scope <> 'user' and not (v_service or coalesce(better_supabase.can('tenant', upsert_view.tenant, 'saved_views.share'), false)) then`,
     );
@@ -38,12 +40,14 @@ describe("saved-views module", () => {
 
   it("hides team views without the teams module", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(`("scope" = 'team' and false)`);
     expect(sql).not.toContain("team_ids_of");
   });
 
   it("shows team views to the team's members with the teams module", () => {
     const sql = sqlOf(["saved-views", "teams"]);
+
     expect(sql).toContain(
       `"team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t)`,
     );
@@ -54,11 +58,13 @@ describe("saved-views module", () => {
 
   it("guards definer writes against read-only actors", () => {
     const sql = sqlOf();
+
     expect(sql).toMatch(/upsert_view[\s\S]*actor_may_write/);
   });
 
   it("keeps per-user preferences that only their user reads", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `"view_id" uuid not null references "better_supabase"."saved_views" ("id") on delete cascade`,
     );
@@ -80,6 +86,7 @@ describe("saved-views module", () => {
 
   it("duplicates a visible view through upsert_view", () => {
     const sql = sqlOf();
+
     expect(sql).toMatch(
       /duplicate_view"\(view_id uuid, scope text, name text, team text\)[\s\S]*SAVED_VIEW_NOT_FOUND[\s\S]*return "better_supabase"\."upsert_view"\(v_row\."tenant_id", v_row\."list",/,
     );
@@ -126,6 +133,7 @@ describe("saved-views module with the provider's teamIdsOf", () => {
 
   it("shares team views through the template without the teams module", () => {
     const sql = sqlOf(["saved-views"], provider);
+
     expect(sql).toContain(
       `"team_id" in (select t.id::text from authz.team_ids_of((select auth.uid())) as t(id))`,
     );

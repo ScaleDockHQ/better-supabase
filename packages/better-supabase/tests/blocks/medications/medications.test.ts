@@ -761,6 +761,7 @@ describe("createMedications", () => {
     });
 
     await medications.archiveMedication("m1").orThrow();
+
     expect(seen).toEqual(["before"]);
   });
 });

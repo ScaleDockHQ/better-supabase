@@ -78,6 +78,7 @@ describe("createAiChat sandboxes", () => {
         },
       })
       .orThrow();
+
     expect(calls[0]?.args).toEqual({
       tenant: "o1",
       provider: "vercel",
@@ -92,12 +93,14 @@ describe("createAiChat sandboxes", () => {
         expires_at: AT,
       },
     });
+
     await sandboxes
       .register({
         organizationId: "o1",
         sandbox: { provider: "vercel", sandboxId: "sbx_2" },
       })
       .orThrow();
+
     expect(calls[1]?.args["fields"]).toEqual({});
     expect(await sandboxes.touch("s1").orThrow()).toBe(true);
     expect(

@@ -160,6 +160,7 @@ describe("blindApplication", () => {
       fields: { portfolio: "https://example.com" },
       blind: true,
     });
+
     const { fields: _fields, ...withoutFields } = application;
 
     expect(blindApplication(withoutFields)).not.toHaveProperty("fields");

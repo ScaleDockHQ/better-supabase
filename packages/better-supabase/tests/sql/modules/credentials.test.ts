@@ -31,6 +31,7 @@ describe("credentials module", () => {
 
   it("guards refs to the row's tenant for every caller but the service role", () => {
     const guard = tenantRefGuard("r", "t");
+
     expect(guard).toContain(
       "jsonb_typeof(r -> 'tenant') is distinct from 'string'",
     );
@@ -41,6 +42,7 @@ describe("credentials module", () => {
 
   it("names Vault secrets under bs:cred and checks the caller and the name", () => {
     const sql = body();
+
     expect(sql).toContain(
       "'bs:cred:' || credential_get.provider || ':' || credential_get.name",
     );
@@ -70,6 +72,7 @@ describe("credentials module", () => {
 
     it("reads the app's table through each row's Vault secret", () => {
       const sql = overApp();
+
       expect(sql).toContain(
         'join vault.decrypted_secrets ds on ds.id = s."vault_id"',
       );

@@ -43,6 +43,7 @@ async function failures(
 describe("testDocumentFormat", () => {
   it("passes openapiFormat on the sample model, in every version", async () => {
     const report = await testDocumentFormat(openapiFormat);
+
     expect(report.subject).toBe('DocumentFormat "openapi"');
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(report.checks.map((check) => check.name)).toContain(
@@ -63,6 +64,7 @@ describe("testDocumentFormat", () => {
 
   it("passes a text format without lint", async () => {
     const report = await testDocumentFormat(operationList);
+
     expect(report.checks.map((check) => check.name)).not.toContain(
       "finds no error in its own output",
     );

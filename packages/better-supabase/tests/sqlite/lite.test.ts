@@ -81,10 +81,12 @@ describe("sqliteEngine on Supabase Lite", () => {
   it("runs writes in a transaction and rolls a failed one back", async () => {
     const { db, statements } = setup();
     await db.tags.create({ organizationId: ORG, name: "dup" }).orThrow();
+
     expect(statements).toContain("begin");
     expect(statements).toContain("commit");
 
     const again = await db.tags.create({ organizationId: ORG, name: "dup" });
+
     expect(again).toMatchObject({ ok: false, error: { kind: "conflict" } });
     expect(statements).toContain("rollback");
     expect(await db.tags.count().orThrow()).toBe(1);
@@ -102,16 +104,20 @@ describe("sqliteEngine on Supabase Lite", () => {
     const list = createDataList(target, { select: ["name"] });
     const stop = list.subscribe(() => undefined);
     await tick();
+
     expect(list.getSnapshot().data).toEqual([]);
 
     await db.tags.create({ organizationId: ORG, name: "a" }).orThrow();
     await tick();
+
     expect(list.getSnapshot().data).toEqual([{ name: "a" }]);
 
     await db.customers.create({ organizationId: ORG, name: "A" }).orThrow();
     await db.tags.list().orThrow();
     await tick();
+
     expect(list.getSnapshot().data).toEqual([{ name: "a" }]);
+
     stop();
   });
 });

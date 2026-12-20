@@ -167,6 +167,7 @@ describe.skipIf(!live)("observations", () => {
       expect(critical).toMatchObject({ flag: "critical_high", value: 135 });
 
       await s.service();
+
       expect(
         await s.value<number>(
           `(select count(*)::int from better_supabase.notification_events e
@@ -203,6 +204,7 @@ describe.skipIf(!live)("observations", () => {
       ).toEqual([amended.id]);
 
       await s.asRole(outsider);
+
       expect(
         await observations
           .list({ subjectType: "patient", subjectId: patient })
@@ -268,6 +270,7 @@ describe.skipIf(!live)("observations", () => {
       ).toEqual([]);
 
       await s.asRole(nurse);
+
       expect(
         await smokeList({
           surface: observationListSurface,

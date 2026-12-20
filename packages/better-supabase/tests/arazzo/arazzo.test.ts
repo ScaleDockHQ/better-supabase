@@ -90,11 +90,13 @@ describe("defineWorkflow", () => {
     expectTypeOf<ResourceOperationIds<"a-b">>().toEqualTypeOf<
       "listAB" | "getAB" | "createAB" | "updateAB" | "deleteAB"
     >();
+
     defineWorkflow<ResourceOperationIds<"customers">>({
       id: "typed",
       // @ts-expect-error: not an operation of customers
       steps: [{ id: "a", operationId: "listNotes" }],
     });
+
     expect(onboarding.inputs).toEqual({
       type: "object",
       properties: { row: { type: "object" } },
@@ -179,7 +181,9 @@ describe("arazzoFormat", () => {
 
   it("validates against the official 1.0 and 1.1 schemas", () => {
     expect(problems(validatorFor("arazzo-1.0.json"), doc)).toEqual([]);
+
     const v11 = api.render(arazzoFormat, { version: "1.1" }).document;
+
     expect(v11.arazzo).toBe(SPEC_PINS.arazzo11);
     expect(problems(validatorFor("arazzo-1.1.json"), v11)).toEqual([]);
     expect(problems(validatorFor("arazzo-1.1.json"), {})).not.toEqual([]);
@@ -201,6 +205,7 @@ describe("arazzoFormat", () => {
 
   it("builds a pagination workflow per cursor list", () => {
     const ids = doc.workflows.map((workflow) => workflow.workflowId);
+
     expect(ids).toContain("paginateCustomers");
     expect(ids).not.toContain("paginateNotes");
     expect(step(doc, "paginateCustomers", "nextPage")?.parameters).toEqual([
@@ -215,6 +220,7 @@ describe("arazzoFormat", () => {
 
   it("builds create-then-get only where both exist", () => {
     const ids = doc.workflows.map((workflow) => workflow.workflowId);
+
     expect(ids).toContain("createThenGetCustomers");
     expect(ids).not.toContain("createThenGetNotes");
     expect(step(doc, "createThenGetCustomers", "create")?.outputs).toEqual({
@@ -224,6 +230,7 @@ describe("arazzoFormat", () => {
 
   it("builds the auth workflow with the approval branch", () => {
     const call = step(doc, "signInThenGetCustomers", "call");
+
     expect(call?.parameters).toEqual([
       {
         name: "Authorization",
@@ -299,6 +306,7 @@ describe("arazzoFormat: findings", () => {
     ];
 
     const v10 = render(workflows, "1.0", { events: {} });
+
     expect(codes(v10.diagnostics)).toContain("arazzo-channel-step-unsupported");
     expect(v10.document.workflows[0]?.steps.map((each) => each.stepId)).toEqual(
       ["list"],
@@ -306,6 +314,7 @@ describe("arazzoFormat: findings", () => {
     expect(v10.document.sourceDescriptions).toHaveLength(1);
 
     const v11 = render(workflows, "1.1", { events: {} });
+
     expect(v11.document.sourceDescriptions).toEqual([
       { name: "api", url: "openapi.json", type: "openapi" },
       { name: "events", url: "asyncapi.json", type: "asyncapi" },
@@ -366,6 +375,7 @@ describe("arazzoFormat: findings", () => {
     ];
 
     const v10 = render(workflows);
+
     expect(codes(v10.diagnostics)).toEqual([
       "arazzo-action-parameters-unsupported",
       "arazzo-action-parameters-unsupported",
@@ -373,7 +383,9 @@ describe("arazzoFormat: findings", () => {
     expect(
       v10.document.workflows[0]?.steps[0]?.onSuccess?.[0],
     ).not.toHaveProperty("parameters");
+
     const v11 = render(workflows, "1.1");
+
     expect(v11.diagnostics).toEqual([]);
     expect(v11.document.workflows[0]?.steps[0]?.onSuccess?.[0]).toHaveProperty(
       "parameters",

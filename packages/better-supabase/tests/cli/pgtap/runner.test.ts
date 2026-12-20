@@ -229,6 +229,7 @@ describe("runPgtap", () => {
     const { ctx, timings } = await project(new FakeCluster(), byFile({}));
 
     await writeFile(timings, "not json");
+
     expect(
       (await runPgtap(ctx, { shards: 1, timingsFile: timings })).failed,
     ).toBe(0);
@@ -237,6 +238,7 @@ describe("runPgtap", () => {
       timings,
       JSON.stringify({ "supabase/tests/c.sql": 900, x: "y" }),
     );
+
     expect(
       (await runPgtap(ctx, { shards: 1, timingsFile: timings })).failed,
     ).toBe(0);

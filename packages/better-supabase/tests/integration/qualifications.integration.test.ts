@@ -82,6 +82,7 @@ describe.skipIf(!live)("qualifications", () => {
       ]);
 
       await s.as(driver);
+
       expect(
         await qualifications
           .grant({
@@ -134,6 +135,7 @@ describe.skipIf(!live)("qualifications", () => {
       ).toEqual([]);
 
       await s.as(driver);
+
       expect(
         await qualifications
           .gaps({ organizationId: org, holderId: driver.id })
@@ -149,6 +151,7 @@ describe.skipIf(!live)("qualifications", () => {
       // The example seed holds expiring qualifications of other organizations,
       // so the count is the test's one plus whatever the seed adds.
       const notified = await qualifications.notifyExpiring().orThrow();
+
       expect(notified).toBeGreaterThanOrEqual(1);
       expect(await qualifications.notifyExpiring().orThrow()).toBe(0);
 
@@ -169,6 +172,7 @@ describe.skipIf(!live)("qualifications", () => {
       ).toHaveLength(1);
 
       await s.asRole(outsider);
+
       expect(
         (await qualifications.typePage({ organizationId: org }).orThrow())
           .items,
@@ -423,6 +427,7 @@ describe.skipIf(!live)("qualifications", () => {
         })
         .orThrow();
       await s.asRole(ada);
+
       expect(
         await qualifications
           .of({ holderType: "employee", holderId: adaEmployee })

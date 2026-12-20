@@ -94,6 +94,7 @@ describe("useAssistant", () => {
     });
 
     expect(chatOptions.resume).toBe(true);
+
     await chatOptions.transport.sendMessages({
       chatId: "c1",
       messages: [user, answer],
@@ -101,6 +102,7 @@ describe("useAssistant", () => {
       messageId: "a1",
       abortSignal: undefined,
     });
+
     expect(calls[0]?.url).toBe("/api/chat");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
       projectId: "p",
@@ -125,6 +127,7 @@ describe("useAssistant", () => {
     });
 
     expect(chatOptions.resume).toBe(false);
+
     await chatOptions.transport.sendMessages({
       chatId: "c 1",
       messages: [user],
@@ -132,13 +135,17 @@ describe("useAssistant", () => {
       messageId: undefined,
       abortSignal: undefined,
     });
+
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
       id: "c 1",
       message: user,
       trigger: "submit-message",
     });
+
     await chatOptions.transport.reconnectToStream({ chatId: "c 1" });
+
     expect(calls[1]?.url).toBe("/chat/c%201/stream");
+
     let requestsWhenStopped = 0;
 
     stopLocal.mockImplementation(async () => {
@@ -146,6 +153,7 @@ describe("useAssistant", () => {
     });
 
     await state.stop();
+
     expect(stopLocal).toHaveBeenCalledOnce();
     expect(requestsWhenStopped).toBe(3);
     expect(calls[2]).toEqual({
@@ -163,6 +171,7 @@ describe("useAssistant", () => {
     });
 
     await state.stop();
+
     expect(calls[0]?.init).toEqual({
       method: "POST",
       headers: { authorization: "x" },
@@ -223,12 +232,14 @@ describe("useAssistant", () => {
 describe("useAssistantCompletion", () => {
   it("reads a text stream from the completion route", () => {
     useAssistantCompletion();
+
     expect(completionHook).toHaveBeenLastCalledWith({
       api: "/api/completion",
       streamProtocol: "text",
     });
 
     useAssistantCompletion({ api: "/c", body: { a: 1 } });
+
     expect(completionHook).toHaveBeenLastCalledWith({
       api: "/c",
       body: { a: 1 },
@@ -242,9 +253,11 @@ describe("useAssistantObject", () => {
     const schema = { "~standard": {} } as never;
 
     useAssistantObject({ schema });
+
     expect(objectHook).toHaveBeenLastCalledWith({ schema, api: "/api/object" });
 
     useAssistantObject({ schema, api: "/o" });
+
     expect(objectHook).toHaveBeenLastCalledWith({ schema, api: "/o" });
   });
 });

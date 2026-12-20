@@ -125,16 +125,20 @@ describe("custom objects client", () => {
       changes: { icon: null },
       expectedVersion: version,
     });
+
     expect(
       (await objects.archiveObject({ objectId: "obj" }).orThrow()).archivedAt,
     ).toEqual(version);
+
     await objects.restoreObject({ objectId: "obj" });
+
     expect(
       await objects.getObject({ organizationId: "o", key: "boat" }).orThrow(),
     ).toBeUndefined();
     expect(
       await objects.listObjects({ organizationId: "o" }).orThrow(),
     ).toHaveLength(1);
+
     await objects.addField({
       objectId: "obj",
       field: { key: "vin", label: "VIN", type: "text", unique: true },

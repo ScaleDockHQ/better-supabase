@@ -73,11 +73,14 @@ describe("createClients", () => {
   it("shares one lazy admin client for the primary URL", async () => {
     const { clients, fetch, sent } = build();
     const admin = clients.contextClient({ kind: "secret", keyName: "default" });
+
     expect(admin).toBe(
       clients.contextClient({ kind: "secret", keyName: "default" }),
     );
     expect(fetch).not.toHaveBeenCalled();
+
     await admin.from("items").select("id");
+
     expect(sent(0).headers.get("apikey")).toBe("sk");
     expect(sent(0).headers.get("authorization")).toBe("Bearer sk");
   });
@@ -85,8 +88,11 @@ describe("createClients", () => {
   it("builds a context client per user with the token on REST and Realtime", async () => {
     const { clients, sent } = build();
     const first = clients.contextClient(user("a"), { "x-request-id": "r1" });
+
     expect(first).not.toBe(clients.contextClient(user("a")));
+
     await first.from("items").select("id");
+
     expect(sent(0).headers.get("authorization")).toBe("Bearer a");
     expect(sent(0).headers.get("apikey")).toBe("pk");
     expect(sent(0).headers.get("x-request-id")).toBe("r1");
@@ -98,6 +104,7 @@ describe("createClients", () => {
     const client = clients.contextClient(user("a"));
 
     const listed = await client.auth.oauth.listGrants();
+
     expect(listed.error).toBeNull();
     expect(listed.data).toEqual([]);
     expect(sent(0).method).toBe("GET");
@@ -107,6 +114,7 @@ describe("createClients", () => {
 
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
     const revoked = await client.auth.oauth.revokeGrant({ clientId: "c 1" });
+
     expect(revoked).toEqual({ data: {}, error: null });
     expect(sent(1).method).toBe("DELETE");
     expect(sent(1).url).toBe(
@@ -120,6 +128,7 @@ describe("createClients", () => {
       ),
     );
     const refused = await client.auth.oauth.listGrants();
+
     expect(refused.data).toBeNull();
     expect(refused.error).toMatchObject({
       name: "AuthApiError",
@@ -132,15 +141,21 @@ describe("createClients", () => {
   it("shares the anon client for the primary only", async () => {
     const { clients, sent } = build();
     const anon: AuthState = { kind: "none", reason: "none" };
+
     expect(clients.contextClient(anon)).toBe(clients.contextClient(anon));
+
     const other = clients.restAt("http://replica:54321", anon);
+
     expect(other).not.toBe(clients.contextClient(anon));
+
     await clients.contextClient(anon).from("items").select("id");
+
     expect(sent(0).headers.get("authorization")).toBe("Bearer pk");
   });
 
   it("refuses clients for API keys", () => {
     const { clients } = build();
+
     expect(() =>
       clients.restAt("http://x", { kind: "apiKey" } as never),
     ).toThrow(/API key/);
@@ -181,8 +196,11 @@ describe("lazyClient", () => {
   it("builds once, on first use, and binds methods to the instance", () => {
     const build = vi.fn(() => new Counter());
     const client = lazyClient(build);
+
     expect(build).not.toHaveBeenCalled();
+
     const increment = client.increment.bind(undefined);
+
     expect(increment()).toBe(1);
     expect(client.increment()).toBe(2);
     expect(build).toHaveBeenCalledOnce();
@@ -191,6 +209,7 @@ describe("lazyClient", () => {
   it("forwards writes, checks, prototypes and keys", () => {
     const client = lazyClient(() => new Counter());
     client.label = "renamed";
+
     expect(client.label).toBe("renamed");
     expect("increment" in client).toBe(true);
     expect(client).toBeInstanceOf(Counter);

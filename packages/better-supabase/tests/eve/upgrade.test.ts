@@ -15,6 +15,7 @@ function seeded() {
 describe("openSessions", () => {
   it("lists the open sessions of other versions", async () => {
     const list = await openSessions({ store: seeded(), notVersion: "2.0.0" });
+
     expect(list.map((session) => session.sessionId)).toEqual(["old"]);
   });
 });

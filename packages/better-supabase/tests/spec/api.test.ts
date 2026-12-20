@@ -19,6 +19,7 @@ describe("defineApi", () => {
   it("builds the model once per options object", () => {
     const first = defineApi(betterSupabase, options);
     const second = defineApi(betterSupabase, options);
+
     expect(second.model).toBe(first.model);
     expect(first.diagnostics).toEqual([]);
     expect(first.model.operations.map((operation) => operation.id)).toEqual([
@@ -41,11 +42,14 @@ describe("defineApi", () => {
 
   it("renders 3.2 by default and every version on request", () => {
     const api = defineApi(betterSupabase, options);
+
     expect(api.openapi().document.openapi).toBe("3.2.1");
     expect(api.openapi().version).toBe("3.2");
     expect(api.openapi({ version: "3.0" }).document.openapi).toBe("3.0.4");
     expect(api.openapi({ version: "3.1" }).document.openapi).toBe("3.1.2");
+
     const preview = api.openapi({ version: "3.3-preview" });
+
     expect(preview.document.openapi).toBe("3.3.0");
     expect(preview.fileName).toBe("openapi.json");
     expect(preview.diagnostics).toContainEqual(
@@ -57,6 +61,7 @@ describe("defineApi", () => {
     const api = defineApi(betterSupabase, options);
     const first = api.openapi().document;
     const second = api.openapi().document;
+
     expect(second).not.toBe(first);
     expect(second).toEqual(first);
   });
@@ -134,6 +139,7 @@ describe("defineApi", () => {
     });
 
     const result = api.openapi({ overlays: [{}, {}] });
+
     expect(result.document["x-overlays"]).toBe(2);
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({ code: "overlay-noop" }),
@@ -188,13 +194,16 @@ describe("defineApi", () => {
 
     const api = defineApi(betterSupabase, options);
     const result = api.render(counter);
+
     expect(result).toMatchObject({
       format: "count",
       version: "1",
       document: { operations: 14 },
       fileName: "count-1.json",
     });
+
     const preview = api.render(counter, { version: "2-preview" });
+
     expect(preview.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
       "preview-version",
       "c",

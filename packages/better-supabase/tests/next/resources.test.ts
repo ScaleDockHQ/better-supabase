@@ -45,6 +45,7 @@ const signer = await createTestSigner();
 describe("resourceRoutes", () => {
   it("exports one handler for every method", () => {
     const serve = async (): Promise<Response> => new Response(null);
+
     expect(resourceRoutes(serve)).toEqual({
       GET: serve,
       POST: serve,
@@ -117,9 +118,12 @@ describe("createResources(bsb)", () => {
 
   it("serves actions under the base path as the caller", async () => {
     const exported = await call("/api/customers/export");
+
     expect(exported.status).toBe(200);
     expect(await exported.json()).toEqual({ table: "customers" });
+
     const sent = await call("/api/customers/c1/send", "POST", { note: "hi" });
+
     expect(sent.status).toBe(202);
     expect(await sent.json()).toEqual({
       id: "c1",
@@ -136,6 +140,7 @@ describe("createResources(bsb)", () => {
 
   it("refuses an action whose permission needs an approval", async () => {
     const response = await call("/api/customers/invite", "POST");
+
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
       code: "APPROVAL_REQUIRED",
@@ -153,12 +158,17 @@ describe("createResources(bsb)", () => {
 
     const segment = { params: Promise.resolve({}) };
     const byRole = bsb.route(() => ({ ok: true }), { roles: ["admin"] });
+
     expect((await byRole(request(), segment)).status).toBe(403);
+
     const exporting = bsb.route(() => ({ ok: true }), { permission: "export" });
+
     expect(await (await exporting(request(), segment)).json()).toEqual({
       ok: true,
     });
+
     const inviting = bsb.route(() => ({ ok: true }), { permission: "invite" });
+
     expect(await (await inviting(request(), segment)).json()).toMatchObject({
       code: "APPROVAL_REQUIRED",
     });

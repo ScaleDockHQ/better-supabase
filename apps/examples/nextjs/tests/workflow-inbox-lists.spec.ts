@@ -54,23 +54,29 @@ test("the inbox queue filters by priority and first response state", async ({
 
   // The channel filter lists the inboxes `inboxes.page` returns.
   await queue.getByRole("combobox", { name: "Channel" }).click();
+
   await expect(page.getByRole("option").nth(1)).toBeVisible();
+
   await page.keyboard.press("Escape");
 
   await queue.getByRole("combobox", { name: "Priority" }).click();
   await page.getByRole("option", { name: "Urgent" }).click();
+
   await expect(page).toHaveURL(/priority=urgent/u);
 
   await queue.getByRole("combobox", { name: "SLA" }).click();
   await page.getByRole("option", { name: "Breached" }).click();
+
   await expect(page).toHaveURL(/sla=breached/u);
 
   await page.waitForTimeout(1200);
+
   await expect(failed).toHaveCount(0);
 
   // Everything urgent and breached is a subset, never an error.
   await queue.getByRole("combobox", { name: "Priority" }).click();
   await page.getByRole("option", { name: "All priorities" }).click();
+
   await expect(page).not.toHaveURL(/priority=/u);
   await expect(failed).toHaveCount(0);
 });
@@ -85,5 +91,6 @@ test("the composer lists the macros of the organization", async ({ page }) => {
 
   await first.click();
   await page.waitForURL(/\/inbox\/[0-9a-f-]{36}/u);
+
   await expect(page.getByText("didn't load")).toHaveCount(0);
 });

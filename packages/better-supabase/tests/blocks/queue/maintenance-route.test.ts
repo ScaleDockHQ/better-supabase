@@ -48,6 +48,7 @@ describe("maintenanceRoute", () => {
     const t = transport();
     const route = maintenanceRoute({ secret: "s", transport: t.transport });
     const response = await route(request());
+
     expect(await response.json()).toEqual({
       scheduler: "none",
       jobs: [{ job: "purge" }],
@@ -63,6 +64,7 @@ describe("maintenanceRoute", () => {
   it("skips while another run holds the lease", async () => {
     const t = transport(true);
     const route = maintenanceRoute({ secret: "s", transport: t.transport });
+
     expect(await (await route(request())).json()).toEqual({
       skipped: "overlap",
     });
@@ -97,6 +99,7 @@ describe("maintenanceRoute", () => {
     });
 
     const response = await route(request());
+
     expect(response.status).toBe(500);
     expect(onError).toHaveBeenCalledOnce();
   });

@@ -86,6 +86,7 @@ describe("tyre hotel client", () => {
     await createWarehouse({ transport: t, tenant: "org-1" })
       .saveTyreSet({ id: "s1", swapDueOn: null, stored: false })
       .orThrow();
+
     expect(t.calls[0]?.[1]).toEqual({
       tenant: "org-1",
       input: { id: "s1", swapDueOn: null, stored: false },

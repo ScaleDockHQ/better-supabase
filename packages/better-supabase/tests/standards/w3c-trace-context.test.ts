@@ -90,6 +90,7 @@ describe("W3C Trace Context", () => {
     context.setGlobalContextManager(stackContextManager());
     propagation.setGlobalPropagator(w3c);
   });
+
   afterEach(() => {
     context.disable();
     propagation.disable();
@@ -110,6 +111,7 @@ describe("W3C Trace Context", () => {
   it("sends a version 00 traceparent of the active span (section 3.2)", async () => {
     const { fetch, seen } = capture();
     await inSpan(() => fetch("https://abc.supabase.co/rest/v1/customers"));
+
     expect(seen[0]!.get("traceparent")).toMatch(TRACEPARENT);
     expect(seen[0]!.get("traceparent")).toBe(`00-${TRACE_ID}-${SPAN_ID}-01`);
   });
@@ -120,6 +122,7 @@ describe("W3C Trace Context", () => {
       () => fetch("https://abc.supabase.co/rest/v1/x"),
       TraceFlags.NONE,
     );
+
     expect(seen[0]!.get("traceparent")).toBe(`00-${TRACE_ID}-${SPAN_ID}-00`);
   });
 
@@ -135,6 +138,7 @@ describe("W3C Trace Context", () => {
         }),
       ),
     );
+
     expect(seen[0]!.get("apikey")).toBe("k");
     expect(seen[1]!.get("prefer")).toBe("count=exact");
     expect(seen[1]!.get("traceparent")).toMatch(TRACEPARENT);
@@ -143,6 +147,7 @@ describe("W3C Trace Context", () => {
   it("adds no traceparent outside a trace", async () => {
     const { fetch, seen } = capture();
     await fetch("https://abc.supabase.co/rest/v1/x");
+
     expect(seen[0]!.has("traceparent")).toBe(false);
   });
 });

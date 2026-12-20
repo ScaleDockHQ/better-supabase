@@ -286,6 +286,7 @@ describe("verifyPassport", () => {
     expect((await verify({ environment: "*" })).ok).toBe(true);
 
     const { environment: _, ...withoutEnvironment } = optionsFor();
+
     expect(
       (await verifyPassport(withHeader(token), withoutEnvironment)).ok,
     ).toBe(true);

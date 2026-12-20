@@ -56,6 +56,7 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
 
       // Anyone holding the token reads the active branch, signed in or not.
       await s.as("anon");
+
       expect(
         (
           await s.value<{ messages: { id: string }[] }>(
@@ -73,6 +74,7 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
         [chat.id, { id: "a1", role: "assistant", parts: text("Hello") }],
       );
       await s.as(outsider);
+
       expect(
         (
           await s.value<{ messages: { id: string }[] }>(
@@ -86,6 +88,7 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
       expect(
         await s.hint("better_supabase.rotate_ai_chat_link($1)", [chat.id]),
       ).toBe("AI_CHAT_NOT_FOUND");
+
       await s.as(owner);
 
       const rotated = await s.value<{ token: string }>(
@@ -155,25 +158,31 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
 
       // Everyone who takes part reads the chat; an outsider does not.
       await s.as(viewer);
+
       expect(
         await s.value<{ title: string }>("better_supabase.get_ai_chat($1)", [
           chat.id,
         ]),
       ).toMatchObject({ title: "Team plan" });
+
       await s.as(outsider);
+
       expect(await s.hint("better_supabase.get_ai_chat($1)", [chat.id])).toBe(
         "AI_CHAT_NOT_FOUND",
       );
 
       // A viewer may not write; an editor may.
       await s.as(viewer);
+
       expect(
         await s.hint("better_supabase.append_ai_user_message($1, $2)", [
           chat.id,
           { id: "v1", role: "user", parts: text("Can I?") },
         ]),
       ).not.toBe("");
+
       await s.as(editor);
+
       expect(
         await s.value("better_supabase.append_ai_user_message($1, $2)", [
           chat.id,
@@ -188,7 +197,9 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
           outsider.id,
         ]),
       ).toBe("AI_CHAT_NOT_FOUND");
+
       await s.as(viewer);
+
       expect(
         await s.value("better_supabase.delete_ai_chat_participant($1, $2)", [
           chat.id,
@@ -216,13 +227,16 @@ describe.skipIf(!live)("ai-chat sharing and modes", () => {
           [tenant, { title: "Ok", mode: "support" }],
         ),
       ).toMatchObject({ mode: "support" });
+
       await s.client.query("savepoint mode_check");
+
       await expect(
         s.value("better_supabase.create_ai_chat($1, $2)", [
           tenant,
           { title: "Bad", mode: "sales" },
         ]),
       ).rejects.toMatchObject({ code: "23514" });
+
       await s.client.query("rollback to savepoint mode_check");
     } finally {
       await s.close();

@@ -105,6 +105,7 @@ describe.skipIf(!live)("db diff against the Supabase platform baseline", () => {
     expect(stored.cache === "miss").toBe(!SHADOW_HAS_BASELINE);
     expect(served.cache).toBe("hit");
     expect(served.sql).toBe(stored.sql);
+
     residue = own(stored);
 
     const kinds = new Set(stored.platform.map((statement) => statement.kind));

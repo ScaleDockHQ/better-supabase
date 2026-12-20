@@ -38,6 +38,7 @@ describe("fixedRates", () => {
     });
 
     expect(report.checks.every((check) => check.ok)).toBe(true);
+
     await testTaxProvider(provider, {
       address: { country: "US" },
       currency: "USD",
@@ -47,6 +48,7 @@ describe("fixedRates", () => {
 
   it("quotes each line with its category's rate", async () => {
     const quote = await provider.quote(cart()).orThrow();
+
     expect(quote.provider).toBe("fixed-rates");
     expect(quote.id).toMatch(/^fixed_/);
     expect(quote.lines).toEqual([
@@ -107,6 +109,7 @@ describe("fixedRates", () => {
 
   it("refuses an unknown region or category, unless told to quote zero", async () => {
     const abroad = await provider.quote(cart({ address: { country: "DE" } }));
+
     expect(abroad.ok ? undefined : abroad.error.hint).toBe(
       "TAX_REGION_UNKNOWN",
     );
@@ -125,8 +128,10 @@ describe("fixedRates", () => {
       kind: "not_found",
       hint: "TAX_RATE_UNKNOWN",
     });
+
     const lenient = fixedRates({ rates: {}, unknownRegion: "zero" });
     const zero = await lenient.quote(cart()).orThrow();
+
     expect(zero.totalTax).toEqual(eur(0n));
     expect(zero.lines.map((line) => line.rate)).toEqual(["0", "0"]);
   });
@@ -147,7 +152,9 @@ describe("fixedRates", () => {
     expect(mixed.ok ? undefined : mixed.error.hint).toBe(
       "TAX_CURRENCY_MISMATCH",
     );
+
     const lower = await provider.quote(cart({ address: { country: "nl" } }));
+
     expect(lower.ok ? undefined : lower.error.hint).toBe("TAX_ADDRESS_INVALID");
   });
 
@@ -217,7 +224,9 @@ describe("reversalOf", () => {
 describe("taxProviderOf", () => {
   it("accepts API 1 and refuses another", () => {
     expect(taxProviderOf(provider)).toBe(provider);
+
     const future = { ...provider, apiVersion: 2 } as unknown as TaxProvider;
+
     expect(() => taxProviderOf(future)).toThrow(/tax provider API 2/);
   });
 });

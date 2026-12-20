@@ -85,9 +85,11 @@ describe("createSegments", () => {
       tenant: "org",
       subject_type: null,
     });
+
     await segments
       .list({ organizationId: "org", subjectType: "company" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "segments_list", {
       tenant: "org",
       subject_type: "company",
@@ -108,9 +110,11 @@ describe("createSegments", () => {
       "list_segment_members",
       { segment: "s1", after: null, max_count: null, after_id: null },
     );
+
     await segments
       .members({ segmentId: "s1", after: Temporal.Instant.from(AT), limit: 10 })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_segment_members",
@@ -136,9 +140,11 @@ describe("createSegments", () => {
       "refresh_due_segments",
       { max_count: null, stale_after: null },
     );
+
     await segments
       .refreshDue({ segments: 2, staleAfter: "5 minutes" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "refresh_due_segments",

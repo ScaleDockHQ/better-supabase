@@ -83,9 +83,12 @@ describe("rate_limited", () => {
 
   it("sends Retry-After and round-trips through Problem Details", async () => {
     const response = problemResponse(error);
+
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("12");
+
     const problem = toProblem(error);
+
     expect(problem).toMatchObject({
       type: "https://iana.org/assignments/http-problem-types#quota-exceeded",
       title: "Quota Exceeded",
@@ -135,6 +138,7 @@ describe("quota_exceeded", () => {
 
   it("sends Retry-After and round-trips through Problem Details", async () => {
     const response = problemResponse(error);
+
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3600");
     expect(toProblem(error)).toMatchObject({
@@ -161,6 +165,7 @@ describe("max_affected", () => {
 
   it("answers 400 and round-trips the limit through Problem Details", async () => {
     const response = problemResponse(error);
+
     expect(response.status).toBe(400);
     expect(toProblem(error)).toMatchObject({
       type: "https://bettersupabase.com/problems/max-affected",
@@ -173,10 +178,13 @@ describe("max_affected", () => {
 
   it("adds the operation's limit only when the error lacks one", () => {
     const bare = dbError("max_affected", "too many rows");
+
     expect(withMaxAffected(bare, 3)).toEqual({ ...bare, maxAffected: 3 });
     expect(withMaxAffected(error, 3)).toBe(error);
     expect(withMaxAffected(bare, undefined)).toBe(bare);
+
     const other = dbError("timeout", "slow");
+
     expect(withMaxAffected(other, 3)).toBe(other);
   });
 });
@@ -189,6 +197,7 @@ describe("forbidden permissions", () => {
     });
 
     const response = problemResponse(error);
+
     expect(toProblem(error)).toMatchObject({ permissions: ["crm.read"] });
     expect(fromProblem(await response.json())).toEqual(error);
   });

@@ -98,10 +98,12 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     );
 
     expect(added).toMatchObject({ onHand: 10, available: 10 });
+
     await call("better_supabase.adjust_stock($1, $2, -2, 'damage', null)", [
       tee,
       warehouse,
     ]);
+
     expect(await level(tee, warehouse)).toMatchObject({
       on_hand: 8,
       available: 8,
@@ -118,10 +120,12 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
         [tee, warehouse],
       ),
     ).toBe("INVENTORY_REASON_INVALID");
+
     await call("better_supabase.adjust_stock($1, $2, -3, 'adjustment', null)", [
       preorder,
       warehouse,
     ]);
+
     expect(await level(preorder, warehouse)).toMatchObject({ on_hand: -3 });
     expect((await events("stock.adjusted")).at(-1)).toMatchObject({
       quantity: "-3",
@@ -160,12 +164,14 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
 
   it("keeps the ledger append-only", async () => {
     await session.service();
+
     expect(
       await session.hint(
         "update better_supabase.ledger_entries set amount = 100 where account_id in (select id from better_supabase.ledger_accounts where holder_id = $1::text)",
         [tee],
       ),
     ).toBe("LEDGER_APPEND_ONLY");
+
     await session.as(owner);
   });
 
@@ -257,11 +263,13 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     );
 
     expect(next.available).toBe(0);
+
     await session.service();
     await session.rows(
       "update better_supabase.stock_reservations set expires_at = now() - interval '1 second' where id = $1",
       [next.id],
     );
+
     expect(
       await call<number>("better_supabase.expire_reservations(null)"),
     ).toBe(1);
@@ -272,6 +280,7 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     expect(
       (await events("reservation.released")).map((data) => data["reason"]),
     ).toEqual(["released", "expired"]);
+
     await session.as(owner);
   });
 
@@ -289,11 +298,14 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
       mug,
       warehouse,
     ]);
+
     expect(await events("stock.reorder_point_reached")).toEqual([]);
+
     await call("better_supabase.reserve_stock($1, $2, 1, 'cart', 'c6', null)", [
       mug,
       warehouse,
     ]);
+
     expect(await events("stock.reorder_point_reached")).toEqual([
       expect.objectContaining({
         subjectType: "product_variant",
@@ -329,12 +341,14 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
       "better_supabase.set_reorder_supplier($1, $2, 'company', 'supplier-1')",
       [box, warehouse],
     );
+
     expect(
       await session.hint(
         "select better_supabase.set_reorder_supplier($1, $2, 'company', null)",
         [box, warehouse],
       ),
     ).toBe("INVENTORY_SUPPLIER_INVALID");
+
     await call("better_supabase.adjust_stock($1, $2, -5, 'loss', null)", [
       box,
       warehouse,
@@ -398,12 +412,16 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
         ],
       ),
     ).toBe("INVENTORY_LINES_INVALID");
+
     await call("better_supabase.ship_transfer($1)", [transfer.id]);
+
     expect(await level(mug, warehouse)).toMatchObject({ on_hand: 3 });
     expect(
       await session.hint("better_supabase.ship_transfer($1)", [transfer.id]),
     ).toBe("INVENTORY_TRANSFER_STATUS");
+
     await call("better_supabase.receive_transfer($1)", [transfer.id]);
+
     expect(await level(mug, store)).toMatchObject({ on_hand: 2 });
 
     const back = await call<{ id: string }>(
@@ -418,6 +436,7 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
 
     await call("better_supabase.ship_transfer($1)", [back.id]);
     await call("better_supabase.cancel_transfer($1)", [back.id]);
+
     expect(await level(mug, store)).toMatchObject({ on_hand: 2 });
   });
 
@@ -446,7 +465,9 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
         [tenant, warehouse, lines],
       ),
     ).toBe("INVENTORY_CURRENCY_INVALID");
+
     await call("better_supabase.place_purchase_order($1)", [order.id]);
+
     expect(await level(tee, warehouse)).toMatchObject({ incoming: 10 });
     expect(
       await session.hint(
@@ -513,8 +534,11 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     );
 
     await call("better_supabase.place_purchase_order($1)", [cancelled.id]);
+
     expect(await level(tee, store)).toMatchObject({ incoming: 5 });
+
     await call("better_supabase.cancel_purchase_order($1)", [cancelled.id]);
+
     expect(await level(tee, store)).toMatchObject({ incoming: 0 });
     expect(
       (await events("purchase_order.received")).map((data) => data["status"]),
@@ -523,6 +547,7 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
 
   it("stops catalog from deleting a variant with stock history", async () => {
     await session.as(owner);
+
     expect(await session.hint("better_supabase.purge_variant($1)", [tee])).toBe(
       "CATALOG_VARIANT_IN_USE",
     );
@@ -577,6 +602,7 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     // The member can't read the organization's inventory, so its location
     // answers as one that doesn't exist.
     await session.as(member);
+
     expect(
       await session.hint(
         "better_supabase.adjust_stock($1, $2, 1, 'receipt', null)",
@@ -589,14 +615,19 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
         [tee, warehouse],
       ),
     ).toBe("INVENTORY_LOCATION_NOT_FOUND");
+
     await session.asRole(member);
+
     expect(
       await session.rows("select 1 from better_supabase.stock_levels"),
     ).toEqual([]);
+
     await session.asRole(owner);
+
     expect(
       (await session.rows("select 1 from better_supabase.stock_levels")).length,
     ).toBeGreaterThan(0);
+
     await session.as(owner);
   });
 });

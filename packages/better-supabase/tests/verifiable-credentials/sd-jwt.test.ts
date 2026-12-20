@@ -208,6 +208,7 @@ describe("signerFromSigningKeys", () => {
     expect(await signer.sign(new Uint8Array([1]))).toHaveLength(64);
 
     kid = "k2";
+
     await expect(signer.sign(new Uint8Array([1]))).rejects.toMatchObject({
       code: "CREDENTIAL_KEY_ROTATED",
     });

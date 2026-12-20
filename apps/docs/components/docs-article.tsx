@@ -31,7 +31,7 @@ export async function DocsArticle({
     notFound();
   }
 
-  const MDX = page.data.body;
+  const { body: MDX, toc } = await page.data.load();
   const markdownUrl = getPagePublicMarkdownUrl(page);
   const { lastModified } = page.data;
 
@@ -53,7 +53,7 @@ export async function DocsArticle({
   };
 
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full}>
+    <DocsPage toc={toc} full={page.data.full}>
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">
         {page.data.description}

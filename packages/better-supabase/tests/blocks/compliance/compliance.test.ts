@@ -354,6 +354,7 @@ describe("createCompliance", () => {
     expect(
       await controls.controls({ organizationId: "org-1" }).orThrow(),
     ).toHaveLength(2);
+
     await controls
       .controls({
         organizationId: "org-1",

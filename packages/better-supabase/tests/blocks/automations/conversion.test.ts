@@ -100,6 +100,7 @@ describe("defineConversionAction", () => {
     });
 
     link.mockResolvedValueOnce(err(dbError("forbidden", "no")));
+
     expect((await convert(false)).ok).toBe(false);
   });
 
@@ -118,6 +119,7 @@ describe("defineConversionAction", () => {
     expect(fromQuote).toHaveBeenCalledWith({ quoteId: "t1" });
 
     fromQuote.mockResolvedValueOnce(err(dbError("forbidden", "no")));
+
     expect((await action.run(call())).ok).toBe(false);
   });
 

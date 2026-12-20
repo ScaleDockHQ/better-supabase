@@ -74,7 +74,9 @@ describe("contact-scoped and staff reads", () => {
 
     expect(quotes).toEqual([]);
     expect(invoices).toBe(7);
+
     const stats = ctx.db.$stats();
+
     expect(stats.calls).toBeLessThanOrEqual(2);
     expect(stats.waves).toBe(1);
 
@@ -84,6 +86,7 @@ describe("contact-scoped and staff reads", () => {
     }
 
     const rejected = await server.context(await request({ sub: USER }));
+
     expect(rejected.auth).toMatchObject({ kind: "invalid", reason: "claims" });
   });
 
@@ -118,7 +121,9 @@ describe("contact-scoped and staff reads", () => {
     ]);
 
     expect([quotes, invoices]).toEqual([[], []]);
+
     const stats = ctx.db.$stats();
+
     expect(stats.calls).toBeLessThanOrEqual(2);
     expect(stats.waves).toBe(1);
     expect(urls().map((url) => url.pathname)).toEqual([

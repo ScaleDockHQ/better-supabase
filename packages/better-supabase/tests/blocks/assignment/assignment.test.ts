@@ -183,9 +183,11 @@ describe("createAssignment", () => {
       "list_assignment_queues",
       { tenant: "org", subject_type: null },
     );
+
     await assignment
       .queues({ organizationId: "org", subjectType: "company" })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_assignment_queues",
@@ -200,9 +202,11 @@ describe("createAssignment", () => {
         })
         .orThrow(),
     ).toEqual({ queueId: "q1", userId: "u1", strategy: "weighted" });
+
     await assignment
       .assign({ organizationId: "org", subject: { type: "company", id: "c2" } })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith("better_supabase", "assign_subject", {
       tenant: "org",
       subject_type: "company",
@@ -235,6 +239,7 @@ describe("createAssignment", () => {
         max_count: null,
       },
     );
+
     await assignment
       .history({
         organizationId: "org",
@@ -242,6 +247,7 @@ describe("createAssignment", () => {
         limit: 5,
       })
       .orThrow();
+
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "assignment_history",

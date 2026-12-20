@@ -37,6 +37,7 @@ describe("useRecordForm", () => {
     );
 
     await view.result.submit();
+
     expect(view.result.errors["title"]).toEqual(expect.any(String));
     expect(view.result.pending).toBe(false);
     expect(submitted).toEqual([]);
@@ -44,6 +45,7 @@ describe("useRecordForm", () => {
     view.result.set("title", "Ship it");
     view.result.set("priority", "1");
     view.result.set("region", "eu");
+
     expect(view.result.values).toEqual({
       title: "Ship it",
       priority: "1",
@@ -55,6 +57,7 @@ describe("useRecordForm", () => {
         prevented = true;
       },
     });
+
     expect(prevented).toBe(true);
     expect(view.result.errors).toEqual({});
     expect(view.result.pending).toBe(false);
@@ -63,6 +66,7 @@ describe("useRecordForm", () => {
     ]);
 
     view.result.reset();
+
     expect(view.result.values).toEqual({ title: "" });
   });
 

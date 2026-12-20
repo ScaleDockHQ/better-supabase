@@ -119,6 +119,7 @@ describe.skipIf(!live)("number sequences", () => {
       await (first.side === "left" ? left : right).query("commit");
       const second = await (first.side === "left" ? rightResult : leftResult);
       await (first.side === "left" ? right : left).query("commit");
+
       expect(new Set([first.result.rows[0]!.n, second.rows[0]!.n])).toEqual(
         new Set(["1", "2"]),
       );
@@ -136,8 +137,11 @@ describe.skipIf(!live)("number sequences", () => {
 
     try {
       await client.query("begin");
+
       expect(await allocate(client, tenant, "invoice")).toBe("1");
+
       await client.query("rollback");
+
       expect(await allocate(client, tenant, "invoice")).toBe("1");
     } finally {
       await client.query("rollback").catch(() => undefined);

@@ -118,6 +118,7 @@ describe.skipIf(!live)("state machine", () => {
       };
 
       await s.asRole(outsider);
+
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
           quote,
@@ -128,6 +129,7 @@ describe.skipIf(!live)("state machine", () => {
       );
 
       await s.asRole(viewer);
+
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
           quote,
@@ -139,12 +141,15 @@ describe.skipIf(!live)("state machine", () => {
       expect((await machine.state(subject).orThrow()).status).toBe("draft");
 
       await s.asRole(member);
+
       expect(
         await machine
           .transition({ subject, to: "sent", reason: "ready" })
           .orThrow(),
       ).toBe(true);
+
       const sent = await machine.state(subject).orThrow();
+
       expect(sent).toMatchObject({
         status: "sent",
         step: 2,
@@ -181,22 +186,28 @@ describe.skipIf(!live)("state machine", () => {
       ]);
 
       const history = await machine.history({ subject }).orThrow();
+
       expect(history.map((change) => [change.from, change.to])).toEqual([
         ["draft", "sent"],
       ]);
       expect(history[0]?.reason).toBe("ready");
+
       const stages = await machine.stages(subject).orThrow();
+
       expect(stages.map((stage) => stage.label)).toEqual(["draft", "sent"]);
       expect(stages[0]?.clearedAt).toBeDefined();
 
       await s.asRole(viewer);
+
       expect(await machine.history({ subject }).orThrow()).toHaveLength(1);
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.subject_lifecycles)",
         ),
       ).toBe(1);
+
       await s.asRole(outsider);
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.status_history)",
@@ -220,6 +231,7 @@ describe.skipIf(!live)("state machine", () => {
       );
 
       await s.asRole(member);
+
       expect(
         await s.hint(
           "better_supabase.transition('quote', $1, 'accepted', null)",
@@ -239,6 +251,7 @@ describe.skipIf(!live)("state machine", () => {
       await s.asRole(owner);
       await approvals.approve({ id: request.id }).orThrow();
       await s.service();
+
       expect(
         await s.value<string>(
           "(select status from sm_it.quotes where id = $1)",
@@ -268,16 +281,19 @@ describe.skipIf(!live)("state machine", () => {
       )[0]!.id;
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           "better_supabase.pause_lifecycle('quote', $1, now() - interval '1 minute', null)",
           [quote],
         ),
       ).toBe("STATE_PAUSE_INVALID");
+
       await s.value(
         "better_supabase.pause_lifecycle('quote', $1, null, 'hold')",
         [quote],
       );
+
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
           quote,
@@ -290,6 +306,7 @@ describe.skipIf(!live)("state machine", () => {
         [quote],
       );
       await s.asRole(owner);
+
       expect(
         await s.value<boolean>(
           "better_supabase.transition('quote', $1, 'sent', null)",
@@ -360,6 +377,7 @@ language sql stable set search_path = '' as $$ select quote.line_count > 0 $$;`)
       const next = async () => (await machine.state(subject).orThrow()).next;
 
       await s.asRole(member);
+
       expect(await next()).toEqual(["void"]);
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
@@ -374,8 +392,11 @@ language sql stable set search_path = '' as $$ select quote.line_count > 0 $$;`)
       );
 
       await s.asRole(member);
+
       expect(await next()).toEqual(["sent", "void"]);
+
       await machine.transition({ subject, to: "sent" }).orThrow();
+
       expect(
         await s.value<boolean>(
           "(select sent_at is not null from sm_it.quotes where id = $1)",
@@ -392,11 +413,15 @@ language sql stable set search_path = '' as $$ select quote.line_count > 0 $$;`)
       ).toBe("STATE_TRANSITION_FORBIDDEN");
 
       await s.asRole(owner);
+
       expect(await next()).toEqual(["accepted"]);
+
       await machine.transition({ subject, to: "accepted" }).orThrow();
+
       expect((await machine.state(subject).orThrow()).status).toBe("accepted");
 
       await s.service();
+
       expect(
         await s.rows(
           "insert into sm_it.quotes (organization_id, status) values ($1, 'sent') returning sent_at is not null as stamped",
@@ -459,6 +484,7 @@ grant select on sm_it.quote_history to authenticated;`);
       )[0]!.id;
 
       await s.asRole(owner);
+
       expect(
         await s.value<boolean>(
           "better_supabase.transition('quote', $1, 'sent', 'ready')",
@@ -472,6 +498,7 @@ grant select on sm_it.quote_history to authenticated;`);
       ).toBe("STATE_TRANSITION_INVALID");
 
       await s.service();
+
       expect(
         await s.rows(
           "select status::text as status from sm_it.quotes where id = $1",
@@ -530,6 +557,7 @@ grant select on sm_it.quote_history to authenticated;`);
       )[0]!.id;
 
       await s.asRole(owner);
+
       expect(
         await s.hint("update sm_it.quotes set status = 'sent' where id = $1", [
           quote,
@@ -548,17 +576,20 @@ grant select on sm_it.quote_history to authenticated;`);
         "update sm_it.quotes set status = 'sent' where id = $1",
         [quote],
       );
+
       // Unlocked, the edges still apply.
       expect(
         await s.hint("update sm_it.quotes set status = 'draft' where id = $1", [
           quote,
         ]),
       ).toBe("STATE_TRANSITION_INVALID");
+
       await s.client.query(
         "select set_config('app.quote_transition', '', true)",
       );
 
       await s.service();
+
       expect(
         await s.hint(
           "update sm_it.quotes set status = 'accepted' where id = $1",
@@ -574,6 +605,7 @@ grant select on sm_it.quote_history to authenticated;`);
         "update sm_it.quotes set status = 'draft' where id = $1",
         [quote],
       );
+
       expect(
         await s.rows<{ status: string }>(
           "select status::text as status from sm_it.quotes where id = $1",

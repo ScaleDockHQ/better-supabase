@@ -48,11 +48,16 @@ describe("createConnectionBridge", () => {
     const bridge = createConnectionBridge(client, { onOnline });
 
     bridge.setOffline(false);
+
     expect(calls).toEqual([]);
+
     bridge.setOffline(true);
     bridge.setOffline(true);
+
     expect(calls).toEqual(["stop", "disconnect"]);
+
     bridge.setOffline(false);
+
     expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
     expect(onOnline).toHaveBeenCalledOnce();
   });
@@ -66,19 +71,24 @@ describe("createConnectionBridge", () => {
     bridge.setOffline(true);
     doc.visibilityState = "hidden";
     doc.dispatchEvent(new Event("visibilitychange"));
+
     expect(calls).toEqual(["stop", "disconnect"]);
 
     // Back online while hidden: no refresh, and no socket without channels.
     bridge.setOffline(false);
+
     expect(calls).toEqual(["stop", "disconnect"]);
+
     doc.visibilityState = "visible";
     doc.dispatchEvent(new Event("visibilitychange"));
     doc.visibilityState = "hidden";
     doc.dispatchEvent(new Event("visibilitychange"));
+
     expect(calls).toEqual(["stop", "disconnect", "start", "stop"]);
 
     bridge.dispose();
     doc.dispatchEvent(new Event("visibilitychange"));
+
     expect(calls).toHaveLength(4);
   });
 
@@ -88,6 +98,7 @@ describe("createConnectionBridge", () => {
 
     bridge.setOffline(true);
     bridge.dispose();
+
     expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
   });
 

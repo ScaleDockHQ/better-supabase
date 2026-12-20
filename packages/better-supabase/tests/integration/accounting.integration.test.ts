@@ -261,6 +261,7 @@ describe.skipIf(!live)("accounting", () => {
       expect(ledger.closing).toBe(12_100n);
 
       await s.asRole(clerk);
+
       expect(
         (await books.accountPage({ organizationId: org, limit: 200 }).orThrow())
           .items,
@@ -275,6 +276,7 @@ describe.skipIf(!live)("accounting", () => {
       ).toBe("ACCOUNTING_ACCOUNT_FORBIDDEN");
 
       await s.asRole(outsider);
+
       expect(
         (await books.trialBalance({ organizationId: org }).orThrow()).accounts,
       ).toEqual([]);
@@ -351,6 +353,7 @@ describe.skipIf(!live)("accounting", () => {
       );
 
       await books.postEntry(late.id).orThrow();
+
       expect(await books.closeBlockers(january.id).orThrow()).toEqual([]);
 
       const closed = await books.closePeriod(january.id).orThrow();
@@ -377,6 +380,7 @@ describe.skipIf(!live)("accounting", () => {
         .orThrow();
 
       expect(reopened.status).toBe("open");
+
       await books.postEntry(tooLate.id).orThrow();
 
       const year = await books

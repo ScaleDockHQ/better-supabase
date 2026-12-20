@@ -103,6 +103,7 @@ describe("createComments", () => {
       editedAt: undefined,
     });
     expect(comment.sentAt?.toString()).toBe("2026-10-06T12:00:00Z");
+
     await comments
       .create({
         subject: PROJECT,
@@ -115,6 +116,7 @@ describe("createComments", () => {
         },
       })
       .orThrow();
+
     expect(fake.calls).toEqual([
       [
         "app",
@@ -204,9 +206,11 @@ describe("createComments", () => {
     expect(
       (await comments.resolve({ id: "c1" }).orThrow()).resolvedAt?.toString(),
     ).toBe("2026-10-06T13:00:00Z");
+
     await comments.resolve({ id: "c1", resolved: false }).orThrow();
     await comments.pin({ id: "c1" }).orThrow();
     await comments.pin({ id: "c1", pinned: false }).orThrow();
+
     expect(await comments.edits("c1").orThrow()).toMatchObject([
       { id: "e1", messageId: "c1", body: "Helo", editedBy: ADA },
     ]);
@@ -242,7 +246,9 @@ describe("createComments", () => {
         })
         .orThrow(),
     ).toBe("w1");
+
     await comments.assign({ id: "c1" }).orThrow();
+
     expect(fake.calls.map(([, , args]) => args)).toEqual([
       {
         message: "c1",
@@ -253,6 +259,7 @@ describe("createComments", () => {
     ]);
 
     const empty = fakeTransport({ assign_comment: null });
+
     expect(
       await createComments({ transport: empty.transport }).assign({ id: "c1" }),
     ).toMatchObject({ ok: false });
@@ -315,6 +322,7 @@ describe("createComments", () => {
     ]);
 
     const none = fakeTransport({ comment_conversation: null });
+
     expect(
       await createComments({ transport: none.transport, tenant: "org-1" })
         .markRead({ subject: PROJECT })
@@ -373,6 +381,7 @@ describe("createComments", () => {
     });
 
     await comments.list({ subject: PROJECT, includeDeleted: false }).orThrow();
+
     expect(fake.calls[0]![2]).toMatchObject({ include_deleted: false });
   });
 
@@ -389,6 +398,7 @@ describe("createComments", () => {
     });
 
     await comments.list({ subject: PROJECT, limit: 20 });
+
     expect(fake.calls[0]![2]).toMatchObject({ max_rows: 20 });
     expect(fake.calls[0]![2]).not.toHaveProperty("skip");
     expect(
@@ -441,8 +451,10 @@ describe("createComments", () => {
       error: { kind: "invalid_request", hint: "TENANT_REQUIRED" },
     });
     expect(fake.calls).toHaveLength(0);
+
     session.tenant = "org-2";
     const [comment] = await comments.list({ subject: PROJECT }).orThrow();
+
     expect(comment?.author).toEqual({
       id: ADA,
       name: "Ada",
@@ -586,6 +598,7 @@ describe("comments.page", () => {
     const exact500Transport = {
       call: (_schema: string, _fn: string, args: Record<string, unknown>) => {
         calls += 1;
+
         expect(Number(args["max_rows"])).toBeLessThanOrEqual(500);
 
         return Promise.resolve(calls === 1 ? fiveHundred : []);
@@ -609,6 +622,7 @@ describe("comments.page", () => {
     const over500Transport = {
       call: (_schema: string, _fn: string, args: Record<string, unknown>) => {
         calls += 1;
+
         expect(Number(args["max_rows"])).toBeLessThanOrEqual(500);
 
         return Promise.resolve(calls === 1 ? fiveHundred : [makeRow(500)]);

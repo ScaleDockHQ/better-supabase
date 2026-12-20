@@ -44,6 +44,7 @@ describe("catalog block", () => {
         input: { allowBackorder: true },
       })
       .orThrow();
+
     expect(calls).toEqual([
       {
         fn: "upsert_product",
@@ -82,6 +83,7 @@ describe("catalog block", () => {
     });
 
     const catalog = createCatalog({ transport });
+
     expect(
       await catalog
         .createProduct({
@@ -90,6 +92,7 @@ describe("catalog block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "p1", slug: "linen-shirt", status: "draft" });
+
     await catalog
       .updateProduct({
         organizationId: "org",
@@ -97,6 +100,7 @@ describe("catalog block", () => {
         input: { title: "Linen Shirt", slug: "linen" },
       })
       .orThrow();
+
     expect(calls).toEqual([
       {
         fn: "upsert_product",
@@ -141,6 +145,7 @@ describe("catalog block", () => {
         },
       })
       .orThrow();
+
     expect(
       await catalog
         .createVariant({
@@ -204,6 +209,7 @@ describe("catalog block", () => {
     );
 
     const catalog = createCatalog({ transport });
+
     expect(
       await catalog
         .saveOption({ productId: "p1", input: { name: "Size", values: ["S"] } })
@@ -298,6 +304,7 @@ describe("catalog block", () => {
     );
 
     const catalog = createCatalog({ transport });
+
     expect(
       await catalog
         .variantPrice({ variantId: "x1", currency: "JPY", priceListId: "l1" })
@@ -318,6 +325,7 @@ describe("catalog block", () => {
   it("computes rank keys for variants, categories and collections", async () => {
     const { calls, transport } = recorder(true, true, "k");
     const catalog = createCatalog({ transport });
+
     expect(
       await catalog
         .reorderVariant({
@@ -357,6 +365,7 @@ describe("catalog block", () => {
   it("writes whole-number ranks with rankType integer", async () => {
     const { calls, transport } = recorder(true, true, true, "7");
     const catalog = createCatalog({ transport, rankType: "integer" });
+
     expect(
       await catalog
         .reorderVariant({
@@ -457,6 +466,7 @@ describe("catalog block", () => {
         input: { title: "Physical", kind: "rule", rule },
       })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({ kind: "rule", rule });
   });
 
@@ -481,6 +491,7 @@ describe("catalog block", () => {
     });
 
     await catalog.purgeProduct("p1").orThrow();
+
     expect(seen).toEqual(["before p1", "after catalog true"]);
   });
 
@@ -598,6 +609,7 @@ describe("catalog block", () => {
     for (const [fn, result, run] of cases) {
       const { calls, transport } = recorder(result);
       await run(createCatalog({ transport }));
+
       expect(calls.map((call) => call.fn)).toEqual([fn]);
     }
   });
@@ -606,6 +618,7 @@ describe("catalog block", () => {
     const { calls, transport } = recorder(true);
     const catalog = createCatalog({ transport });
     const backwards = { previous: "V", next: "A" };
+
     expect(
       (
         await catalog.moveCategory({
@@ -744,6 +757,7 @@ describe("catalog block", () => {
     await catalog
       .setVariantTranslation({ variantId: "x1", locale: "de", title: "Klein" })
       .orThrow();
+
     expect(
       await catalog.productText({ productId: "p1", locale: "de" }).orThrow(),
     ).toEqual({
@@ -789,6 +803,7 @@ describe("catalog block", () => {
         input: { description: null, slug: null },
       })
       .orThrow();
+
     expect(
       await catalog
         .updateVariant({
@@ -798,9 +813,11 @@ describe("catalog block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "v1", rank: "a" });
+
     await catalog
       .reorderOptions({ productId: "p1", optionIds: ["o2", "o1"] })
       .orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       expect.objectContaining({ title: null, clear: ["slug", "description"] }),
       expect.objectContaining({ sku: null, clear: ["sku", "barcode"] }),
@@ -841,6 +858,7 @@ describe("catalog block", () => {
         input: { title: "Drill 2" },
       })
       .orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       expect.objectContaining({
         product: null,
@@ -919,9 +937,11 @@ describe("catalog block", () => {
         })
         .orThrow(),
     ).toEqual({ id: "m1", position: 0 });
+
     await catalog
       .reorderProductMedia({ productId: "p1", mediaIds: ["m1"] })
       .orThrow();
+
     expect(await catalog.productMedia({ productId: "p1" }).orThrow()).toEqual([
       {
         id: "m1",
@@ -1037,6 +1057,7 @@ describe("catalog block", () => {
         },
       })
       .orThrow();
+
     expect(
       await catalog.variantRelations({ variantId: "v1" }).orThrow(),
     ).toEqual([
@@ -1083,6 +1104,7 @@ describe("catalog block", () => {
         input: { supplierId: "sup", code: "GV-1", price: 1250n },
       })
       .orThrow();
+
     expect(
       (
         await catalog
@@ -1127,6 +1149,7 @@ describe("catalog block", () => {
     await catalog
       .setVariantTradeCode({ variantId: "v1", tradeCode: null })
       .orThrow();
+
     expect(calls).toEqual([
       {
         fn: "set_variant_trade_code",

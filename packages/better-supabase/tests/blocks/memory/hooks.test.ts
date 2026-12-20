@@ -28,6 +28,7 @@ describe("createMemory hooks", () => {
     });
 
     const rendered = await memory.render({ organizationId: "o1" });
+
     expect(rendered.ok).toBe(false);
     expect(
       await memory.core.view({ organizationId: "o1" }).orThrow(),

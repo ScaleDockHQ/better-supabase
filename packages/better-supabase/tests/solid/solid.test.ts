@@ -106,12 +106,17 @@ describe("BetterSupabaseProvider", () => {
     );
 
     await flush();
+
     expect(view.result.auth().user?.id).toBe(USER);
     expect(view.result.supabase).toBe(browser.supabase);
+
     setAuth(signedIn(OTHER));
+
     expect(view.result.auth().user?.id).toBe(OTHER);
     expect(reset).toHaveBeenCalledOnce();
+
     view.dispose();
+
     expect(listeners.size).toBe(0);
   });
 
@@ -119,6 +124,7 @@ describe("BetterSupabaseProvider", () => {
     expect(() => mount(null, () => useAuth())).toThrow(
       /<BetterSupabaseProvider client=\{bsb\}>/,
     );
+
     const { browser } = fakeBrowser(SIGNED_OUT);
     const bindings = createBindings<typeof browser>();
 
@@ -129,6 +135,7 @@ describe("BetterSupabaseProvider", () => {
 
     expect(view.result.db).toBe(browser.db);
     expect(view.result.queries).toBe(browser.queries);
+
     view.dispose();
   });
 
@@ -144,6 +151,7 @@ describe("BetterSupabaseProvider", () => {
 
     expect(view.result.session()).toBe(session);
     expect(view.result.support()).toBeUndefined();
+
     view.dispose();
 
     const loading = mount(browser, () => useSupportSession(), {
@@ -183,20 +191,31 @@ describe("useBroadcast", () => {
     );
 
     await flush();
+
     expect(client.channel).not.toHaveBeenCalled();
+
     setAuth(signedIn(USER));
+
     expect(client.channel).toHaveBeenCalledOnce();
+
     await flush();
+
     expect(view.result()).toBe("subscribed");
+
     emit("room:r1", "created", {});
     await flush();
+
     expect(created).toHaveBeenCalledOnce();
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
 
     setAuth(signedIn(OTHER));
+
     expect(client.channel).toHaveBeenCalledTimes(2);
+
     setRoomId(null);
+
     expect(view.result()).toBe("closed");
+
     view.dispose();
   });
 
@@ -211,8 +230,11 @@ describe("useBroadcast", () => {
 
     await flush();
     emitAuth({ user: { id: USER }, access_token: "x" });
+
     expect(client.channel).toHaveBeenCalledOnce();
+
     view.dispose();
+
     expect(() =>
       mount(null, () => useBroadcast(room, { roomId: "r" })),
     ).toThrow(/useBroadcast needs/);
@@ -225,6 +247,7 @@ describe("useLiveQuery", () => {
   it("needs a query client for a spec", async () => {
     const { browser } = fakeBrowser(signedIn(USER));
     const paused = mount(browser, () => useLiveQuery(null));
+
     expect(paused.result()).toBe("closed");
     expect(() => mount(browser, () => useLiveQuery(spec))).toThrow(
       /useLiveQuery needs/,
@@ -244,21 +267,31 @@ describe("useLiveQuery", () => {
 
     await flush();
     setAuth(signedIn(USER, { app_metadata: { tenant_id: "org-1" } }));
+
     expect(client.channel.mock.calls.map(([topic]) => topic)).toEqual([
       "bsb:t:public.customers:org-1",
       "bsb:t:public.notes",
     ]);
+
     await flush();
+
     expect(view.result()).toBe("subscribed");
+
     emit("bsb:t:public.customers:org-1", "change");
     await wait(10);
+
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
     expect(cache.invalidated(["bsb", "organizations"])).toBe(false);
+
     setCurrent(null);
     await wait(5);
+
     expect(client.removeChannel).toHaveBeenCalledTimes(2);
+
     setCurrent(spec);
+
     expect(client.channel).toHaveBeenCalledTimes(4);
+
     view.dispose();
   });
 });
@@ -275,14 +308,20 @@ describe("useLiveCount", () => {
     const run = vi.fn(() => answers.shift() ?? AsyncResult.ok(0));
     const { browser, emit } = fakeBrowser(signedIn(USER), { $run: run });
     const counted = mount(browser, () => useLiveCount(spec, { debounceMs: 1 }));
+
     expect(counted.result.count).toBeUndefined();
+
     await flush();
+
     expect(counted.result.count).toBe(4);
     expect(counted.result.status).toBe("subscribed");
+
     emit("bsb:t:public.notes", "change");
     await wait(10);
+
     expect(counted.result.count).toBe(4);
     expect(counted.result.error?.kind).toBe("network");
+
     counted.dispose();
 
     const seeded = mount(browser, () =>
@@ -290,7 +329,9 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(seeded.result.count).toBe(3);
+
     seeded.dispose();
   });
 });
@@ -321,6 +362,7 @@ describe("usePresence", () => {
     );
 
     await flush();
+
     expect(joins).toHaveLength(0);
     expect(await view.result.track({ name: "x" })).toMatchObject({
       kind: "invalid_request",
@@ -328,29 +370,39 @@ describe("usePresence", () => {
     expect(await view.result.untrack()).toMatchObject({
       kind: "invalid_request",
     });
+
     setAuth(signedIn(USER));
+
     expect(joins).toHaveLength(1);
     expect(view.result.status).toBe("subscribed");
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }]);
+
     joins[0]!.options.onPresence?.([{ key: "k", state: { name: "Ada" } }]);
+
     expect(view.result.members).toEqual([{ key: "k", state: { name: "Ada" } }]);
 
     setName("Grace");
+
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }, { name: "Grace" }]);
+
     setName(null);
+
     expect(joins[0]!.untracked).toBe(1);
     expect(await view.result.track({ name: "Z" })).toBeUndefined();
     expect(await view.result.untrack()).toMatchObject({ kind: "network" });
 
     setRoomId(null);
+
     expect(joins[0]!.left).toBe(true);
     expect(view.result.members).toEqual([]);
     expect(view.result.status).toBe("closed");
+
     view.dispose();
   });
 
   it("needs a client", () => {
     const { topic } = fakePresenceTopic();
+
     expect(() =>
       mount(null, () => usePresence(topic, { roomId: "r" })),
     ).toThrow(/usePresence needs/);
@@ -370,17 +422,26 @@ describe("useAction", () => {
 
     const view = mount(null, () => useAction(action));
     const pending = view.result.run({ id: 2 });
+
     expect(view.result.pending).toBe(true);
     expect(view.result.pendingInput).toEqual({ id: 2 });
     expect(view.result.pendingInputs).toEqual([{ id: 2 }]);
+
     await pending;
+
     expect(view.result.data).toBe(4);
+
     fail = true;
     await view.result.run({ id: 3 });
+
     expect(view.result.error?.kind).toBe("conflict");
+
     view.result.reset();
+
     expect(view.result.error).toBeUndefined();
+
     view.dispose();
+
     expectTypeOf(view.result.run).parameter(0).toEqualTypeOf<{ id: number }>();
   });
 });

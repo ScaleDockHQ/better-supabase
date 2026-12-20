@@ -45,6 +45,7 @@ describe("withBetterResult", () => {
     const db = withBetterResult(betterSupabase.connect(client), toResult);
 
     const found = await db.customers.list({ select: ["id", "name"] });
+
     expect(found.isOk() && found.value).toEqual([customer]);
 
     const created = await db.customers.create({
@@ -61,6 +62,7 @@ describe("withBetterResult", () => {
     const db = withBetterResult(betterSupabase.connect(client), toResult);
 
     const missing = await db.customers.get("c1");
+
     expect(missing.isErr() && missing.error).toBeInstanceOf(NotFound);
 
     const { client: failing } = capturingClient(() => ({
@@ -85,6 +87,7 @@ describe("withBetterResult", () => {
     });
 
     const missing = await db.customers.get("c1");
+
     expect(missing.isErr() && missing.error).toBe("not_found");
   });
 
@@ -99,11 +102,13 @@ describe("withBetterResult", () => {
     const db = withBetterResult(plain, toResult);
 
     const organizations = await db.$rpc("my_organizations");
+
     expect(organizations.isOk() && organizations.value).toEqual([
       { id: "o1", name: "Acme" },
     ]);
 
     const counted = await db.$table("customers").list({ limit: 1 });
+
     expect(counted.isOk() && counted.value).toEqual([customer]);
 
     const list = defineListQuery(betterSupabase, "customers", {
@@ -113,6 +118,7 @@ describe("withBetterResult", () => {
     });
 
     const page = await db.$list(list, list.defaults);
+
     expect(page.isOk() && page.value.items).toEqual([customer]);
 
     const converted = await db.$from(
@@ -133,6 +139,7 @@ describe("withBetterResult", () => {
   it("wraps each repository once and passes plain values through", () => {
     const { client } = capturingClient();
     const db = withBetterResult(betterSupabase.connect(client), toResult);
+
     expect(db.$table("customers")).toBe(db.customers);
     expect(db.customers.$tableName).toBe("customers");
     expect(() => db.$table("nope" as "customers")).toThrow(TypeError);
@@ -157,7 +164,9 @@ describe("withBetterResult", () => {
 
     expect("customers" in view).toBe(false);
     expect("tags" in view).toBe(true);
+
     lazy.registerTable(customers);
+
     expect("customers" in view).toBe(true);
     expect(view.$table("customers")).toBe(view["customers"]);
     expect(ownKeys).not.toHaveBeenCalled();
@@ -165,6 +174,7 @@ describe("withBetterResult", () => {
     expect(ownKeys).toHaveBeenCalledOnce();
 
     const found = await view.$table("customers").list();
+
     expect(found.isOk() && found.value).toEqual([customer]);
   });
 
@@ -180,6 +190,7 @@ describe("withBetterResult", () => {
     Object.defineProperty(plain, "$search", { get: unrelated });
 
     const view = withBetterResult(plain, toResult);
+
     expect("notifications" in view).toBe(false);
     expect(
       Object.getOwnPropertyDescriptor(view, "notifications"),
@@ -194,6 +205,7 @@ describe("withBetterResult", () => {
     const db = withBetterResult(betterSupabase.connect(client), toResult);
 
     const okSettled = await db.$from({ ok: true, data: "hello", error: null });
+
     expect(okSettled.isOk() && okSettled.value).toBe("hello");
 
     const errSettled = await db.$from({
@@ -283,9 +295,11 @@ describe("withBetterResult", () => {
     expect(await db.custom.thenablePlain()).toBe("plain-promise");
 
     const fromPromise = await db.custom.thenableResult();
+
     expect(fromPromise.isOk() && fromPromise.value).toBe("from-promise");
 
     const fromLike = await db.custom.asyncLike();
+
     expect(fromLike.isOk() && fromLike.value).toBe("async-like");
   });
 });

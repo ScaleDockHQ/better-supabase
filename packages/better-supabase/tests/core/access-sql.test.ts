@@ -140,6 +140,7 @@ describe("fillTemplate", () => {
 describe("tokenizeTemplate", () => {
   it("round-trips the source", () => {
     const source = `select 'a' || "b" from {x}.t -- c`;
+
     expect(
       tokenizeTemplate(source)
         .map((token) =>

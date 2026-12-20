@@ -84,6 +84,7 @@ describe(`OpenAPI ${SPEC_PINS.openapi30} (3.0, legacy)`, () => {
 
   it("uses 3.0 Schema Objects: no type arrays, no null type", () => {
     const text = JSON.stringify(document);
+
     expect(text).not.toMatch(/"type":\[/);
     expect(text).not.toContain('"null"');
   });
@@ -179,7 +180,9 @@ describe(`OpenAPI 3.3-preview (v3.3-dev at ${SPEC_PINS.openapi33Preview})`, () =
 
   it(`follows the Security Profiles proposal (${SPEC_PINS.securityProfiles})`, () => {
     expect(SPEC_PINS.securityProfiles).toMatch(/^sig-security#50@/);
+
     const components = document["components"] as Json;
+
     expect((components["securitySchemes"] as Json)["agents"]).toMatchObject({
       type: "profile",
     });
@@ -203,6 +206,7 @@ describe(`OpenAPI 3.3-preview (v3.3-dev at ${SPEC_PINS.openapi33Preview})`, () =
     stripped["security"] = (stripped["security"] as Json[]).filter(
       (requirement) => !("agents" in requirement),
     );
+
     expect(valid(stripped, "openapi-3.2.json")).toEqual([]);
   });
 });

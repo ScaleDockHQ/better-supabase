@@ -63,6 +63,7 @@ describe("next.route for bearer callers", () => {
 
   it("answers 401 with a Bearer challenge without a valid token", async () => {
     const missing = await call(read);
+
     expect(missing.status).toBe(401);
     expect(missing.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase"',
@@ -72,6 +73,7 @@ describe("next.route for bearer callers", () => {
     );
 
     const broken = await call(read, "not-a-jwt");
+
     expect(broken.status).toBe(401);
     expect(broken.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase", error="invalid_token"',
@@ -81,6 +83,7 @@ describe("next.route for bearer callers", () => {
   it("answers 401 for a malformed act chain", async () => {
     const token = await signer.sign({ sub, act: { act: { sub: "x" } } });
     const response = await call(read, token);
+
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
       kind: "unauthorized",
@@ -96,6 +99,7 @@ describe("next.route for bearer callers", () => {
     });
 
     const response = await call(read, token);
+
     expect(response.status).toBe(403);
     expect(response.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase", error="insufficient_scope", scope="customers:read"',
@@ -119,10 +123,12 @@ describe("next.route for bearer callers", () => {
     });
 
     const hidden = await call(read, delegated);
+
     expect(hidden.status).toBe(404);
     expect(await hidden.json()).toMatchObject({ kind: "not_found" });
 
     const own = await signer.sign({ sub });
+
     expect((await call(read, own)).status).toBe(404);
   });
 });

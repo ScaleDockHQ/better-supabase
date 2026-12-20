@@ -263,6 +263,7 @@ describe("binary updates", () => {
 
     const fraction = new Uint8Array(encodeBinaryUpdate(1, update));
     new DataView(fraction.buffer).setFloat64(0, 1.5);
+
     expect(decodeBinaryUpdate(fraction)).toBeUndefined();
   });
 
@@ -294,6 +295,7 @@ describe("binary updates", () => {
     await two.connect().orThrow();
     a.getText("t").insert(0, "hi");
     await one.flush();
+
     expect(b.getText("t").toString()).toBe("hi");
     expect(binary.channel.send).toHaveBeenCalledWith({
       type: "broadcast",
@@ -303,16 +305,19 @@ describe("binary updates", () => {
 
     b.getText("t").insert(2, "!");
     await two.flush();
+
     expect(a.getText("t").toString()).toBe("hi!");
 
     // Not joined: send() would fall back to JSON over REST.
     binary.channel.state = "joining";
     a.getText("t").insert(0, ">");
     await one.flush();
+
     expect(binary.channel.send).toHaveBeenLastCalledWith(
       expect.objectContaining({ event: "update" }),
     );
     expect(b.getText("t").toString()).toBe(">hi!");
+
     await one.destroy();
     await two.destroy();
   });
@@ -336,6 +341,7 @@ describe("createDocumentProvider", () => {
     await one.connect().orThrow();
     a.getText("t").insert(0, "hello");
     await one.flush();
+
     expect(server.count()).toBe(1);
 
     const two = createDocumentProvider({
@@ -347,15 +353,19 @@ describe("createDocumentProvider", () => {
     });
 
     await two.connect().orThrow();
+
     expect(b.getText("t").toString()).toBe("hello");
     expect(two.status).toBe("synced");
 
     b.getText("t").insert(5, " world");
     await two.flush();
+
     expect(a.getText("t").toString()).toBe("hello world");
     expect(server.count()).toBe(2);
+
     await one.destroy();
     await two.destroy();
+
     expect(one.status).toBe("closed");
   });
 
@@ -380,8 +390,10 @@ describe("createDocumentProvider", () => {
     doc.getText("t").insert(0, "a");
     doc.getText("t").insert(1, "b");
     await provider.flush();
+
     expect(provider.status).toBe("offline");
     expect(errors.length).toBeGreaterThan(0);
+
     server.setOffline(false);
     entry.report?.("CHANNEL_ERROR");
     entry.report?.("SUBSCRIBED");
@@ -399,6 +411,7 @@ describe("createDocumentProvider", () => {
     }
 
     expect(copy.getText("t").toString()).toBe("ab");
+
     await provider.destroy();
   });
 
@@ -417,7 +430,9 @@ describe("createDocumentProvider", () => {
     await provider.connect().orThrow();
     doc.getText("t").insert(0, "x");
     await provider.flush();
+
     expect(server.push).not.toHaveBeenCalled();
+
     await provider.destroy();
   });
 
@@ -437,16 +452,22 @@ describe("createDocumentProvider", () => {
     });
 
     expect((await suggester.submitSuggestion()).ok).toBe(false);
+
     await suggester.connect().orThrow();
+
     expect(suggester.mode).toBe("suggest");
     expect(suggester.hasDraft).toBe(false);
     expect((await suggester.submitSuggestion()).ok).toBe(false);
+
     draft.getText("t").insert(0, "new ");
     draft.getText("t").insert(4, "text");
     await suggester.flush();
+
     expect(server.push).not.toHaveBeenCalled();
     expect(suggester.hasDraft).toBe(true);
+
     const suggestion = await suggester.submitSuggestion("Intro").orThrow();
+
     expect(suggestion.summary).toBe("Intro");
     expect(suggester.hasDraft).toBe(false);
     expect(server.count()).toBe(0);
@@ -468,16 +489,25 @@ describe("createDocumentProvider", () => {
     });
 
     expect((await editor.acceptSuggestion(suggestion.id)).ok).toBe(false);
+
     await editor.connect().orThrow();
+
     expect(edited.getText("t").toString()).toBe("");
+
     const missing = await editor.acceptSuggestion("nope");
+
     expect(missing.ok).toBe(false);
+
     const decided = await editor.acceptSuggestion(suggestion.id).orThrow();
+
     expect(decided.seq).toBe(1);
     expect(edited.getText("t").toString()).toBe("new text");
     expect(server.count()).toBe(1);
+
     await editor.flush();
+
     expect(server.push).not.toHaveBeenCalled();
+
     await suggester.destroy();
     await editor.destroy();
   });
@@ -511,13 +541,19 @@ describe("createDocumentProvider", () => {
 
     await provider.connect().orThrow();
     doc.getText("t").insert(0, "one");
+
     expect((await provider.submitSuggestion()).ok).toBe(false);
     expect(provider.hasDraft).toBe(true);
+
     failing = false;
     const suggestion = await provider.submitSuggestion().orThrow();
+
     expect(provider.hasDraft).toBe(false);
+
     const decided = await provider.acceptSuggestion(suggestion.id).orThrow();
+
     expect(decided.seq).toBe(5);
+
     await provider.destroy();
   });
 
@@ -536,9 +572,13 @@ describe("createDocumentProvider", () => {
     await provider.connect().orThrow();
     provider.setMode("suggest");
     doc.getText("t").insert(0, "x");
+
     expect(provider.hasDraft).toBe(false);
+
     provider.setMode("edit");
+
     expect(provider.mode).toBe("edit");
+
     await provider.destroy();
   });
 
@@ -569,8 +609,10 @@ describe("createDocumentProvider", () => {
 
     await provider.connect().orThrow();
     await provider.acceptSuggestion("s1").orThrow();
+
     expect(doc.getText("t").toString()).toBe("late");
     expect(bus.channel.send).not.toHaveBeenCalled();
+
     await provider.destroy();
   });
 
@@ -604,18 +646,26 @@ describe("createDocumentProvider", () => {
 
     expect(provider.document).toBeUndefined();
     expect(provider.members()).toEqual([]);
+
     const early = await provider.track({ name: "Ada" });
+
     expect(early.ok).toBe(false);
+
     const opened = await provider.connect().orThrow();
+
     expect(await provider.connect().orThrow()).toBe(opened);
     expect(provider.document?.id).toBe(DOC_ID);
     expect((await provider.track({ name: "Ada" })).ok).toBe(true);
+
     bus.sync({ k: [{ presence_ref: "1", name: "Ada" }] });
     await vi.waitFor(() => {
       expect(provider.members()).toHaveLength(1);
     });
+
     expect(seen.length).toBeGreaterThan(0);
+
     await provider[Symbol.asyncDispose]();
+
     expect(provider.status).toBe("closed");
   });
 
@@ -667,7 +717,9 @@ describe("createDocumentProvider", () => {
     });
 
     await provider.connect().orThrow();
+
     expect(doc.getText("t").toString()).toBe("saved");
+
     await provider.destroy();
   });
 
@@ -711,7 +763,9 @@ describe("createDocumentProvider", () => {
     await provider.connect().orThrow();
     doc.getText("t").insert(0, "a");
     await provider.flush();
+
     expect(String(errors[0])).toMatch(/broadcast failed/);
+
     bus.entry.report?.("SUBSCRIBED");
     await vi.waitFor(() => {
       expect(errors).toContain(failure);
@@ -729,6 +783,7 @@ describe("compactDocument", () => {
     });
     doc.getText("t").insert(0, "one ");
     doc.getText("t").insert(4, "two");
+
     expect(server.count()).toBe(2);
     expect(
       await compactDocument({
@@ -747,6 +802,7 @@ describe("compactDocument", () => {
       .orThrow();
 
     Y.applyUpdate(copy, state.snapshot!);
+
     expect(copy.getText("t").toString()).toBe("one two");
     expect(
       await compactDocument({

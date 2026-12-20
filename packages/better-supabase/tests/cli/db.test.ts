@@ -45,6 +45,7 @@ describe("connect", () => {
   it("opens a client from the module's named Client export", async () => {
     const pg = fakePg();
     const db = await connect(URL, async () => ({ Client: pg.Client }));
+
     expect(pg.state.options).toEqual([
       { connectionString: URL, connectionTimeoutMillis: 10_000 },
     ]);
@@ -52,7 +53,9 @@ describe("connect", () => {
       "postgresql://postgres:***@127.0.0.1:55422/postgres",
     );
     expect(await db.client.query("select 1")).toEqual({ rows: [{ one: 1 }] });
+
     await db.close();
+
     expect(pg.state.ended).toBe(1);
   });
 
@@ -90,8 +93,10 @@ describe("connect", () => {
     ]);
     expect(db.pooled).toBe(true);
     expect(released).toEqual([1]);
+
     await db.close();
     await db.close();
+
     expect(pg.state.ended).toBe(1);
   });
 
@@ -104,10 +109,14 @@ describe("connect", () => {
     });
 
     expect(db.pooled).toBeUndefined();
+
     controller.abort();
     await Promise.resolve();
+
     expect(pg.state.ended).toBe(1);
+
     await db.close();
+
     expect(pg.state.ended).toBe(1);
   });
 
@@ -115,19 +124,23 @@ describe("connect", () => {
     const pg = fakePg(undefined, new Error("already closed"));
     const controller = new AbortController();
     await connect(URL, async () => pg, { signal: controller.signal });
+
     expect(pg.state.listeners).toHaveLength(1);
     expect(() => {
       pg.state.listeners[0]!(new Error("terminated"));
     }).not.toThrow();
+
     controller.abort();
     await new Promise((done) => {
       setTimeout(done, 0);
     });
+
     expect(pg.state.ended).toBe(1);
   });
 
   it("closes the client when connecting fails, even if ending fails too", async () => {
     const pg = fakePg(new Error("refused"), new Error("not connected"));
+
     await expect(connect(URL, async () => pg)).rejects.toThrow(
       "postgres: refused.",
     );
@@ -136,6 +149,7 @@ describe("connect", () => {
 
   it("does not connect once the signal has aborted", async () => {
     const pg = fakePg();
+
     await expect(
       connect(URL, async () => pg, { signal: AbortSignal.abort() }),
     ).rejects.toThrow("This operation was aborted");
@@ -150,13 +164,16 @@ describe("connect", () => {
     }));
 
     expect(pg.state.options).toHaveLength(1);
+
     await db.client.query("select 2");
+
     expect(pg.state.queries).toEqual(["select 2"]);
   });
 
   it("leaves a URL without a password as it is", async () => {
     const pg = fakePg();
     const db = await connect("postgresql://localhost/app", async () => pg);
+
     expect(db.describe).toBe("postgresql://localhost/app");
   });
 
@@ -192,6 +209,7 @@ describe("connect", () => {
 
   it("describes a non-Error connection failure with its string form", async () => {
     const pg = fakePg("socket closed");
+
     await expect(connect(URL, async () => pg)).rejects.toThrow(
       "postgres: socket closed. Is the local stack running",
     );

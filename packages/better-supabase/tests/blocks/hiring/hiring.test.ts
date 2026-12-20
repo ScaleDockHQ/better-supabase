@@ -146,9 +146,12 @@ describe("hiring block", () => {
     });
 
     const hiring = createHiring({ transport: t });
+
     expect((await hiring.hire("a1").orThrow()).hiredAt).toBeDefined();
+
     await hiring.reject({ applicationId: "a1", reason: "Late" }).orThrow();
     await hiring.withdraw("a1").orThrow();
+
     expect(
       (
         await hiring
@@ -159,7 +162,9 @@ describe("hiring block", () => {
           .orThrow()
       ).rating,
     ).toBe(4);
+
     const start = Temporal.Instant.from("2026-10-20T09:00:00Z");
+
     expect(
       (
         await hiring
@@ -170,7 +175,9 @@ describe("hiring block", () => {
           .orThrow()
       ).interviewerIds,
     ).toEqual(["u3"]);
+
     const detail = await hiring.detail("a1").orThrow();
+
     expect(detail).toMatchObject({
       averageRating: 3.5,
       scorecards: [{ recommendation: "strong_yes" }],

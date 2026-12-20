@@ -70,6 +70,7 @@ describe("env loading", () => {
 
     expect(ctx.auth.kind).toBe("invalid");
     expect(fetch).not.toHaveBeenCalled();
+
     vi.unstubAllGlobals();
   });
 

@@ -10,6 +10,7 @@ function transport(results: Record<string, (args: unknown) => unknown>) {
     calls,
     call(schema: string, fn: string, args: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
       const result = results[fn];
 
@@ -125,8 +126,11 @@ describe("forms client", () => {
     });
 
     const forms = createForms({ transport: fake, schema: "app" });
+
     expect((await forms.get("f1").orThrow()).version).toBeUndefined();
+
     await forms.list({ organizationId: "o" }).orThrow();
+
     expect(fake.calls.slice(1)).toEqual([
       ["list_forms", { tenant: "o", filters: {} }],
     ]);
@@ -168,6 +172,7 @@ describe("forms client", () => {
     });
 
     const forms = createForms({ transport: fake, schema: "app" });
+
     expect((await forms.getSubmission("s1").orThrow()).score).toEqual({
       score: 3,
       maxScore: 4,
@@ -213,6 +218,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const nps = await forms.nps({ formId: "f1" }).orThrow();
+
     expect(nps.score).toBeUndefined();
     expect(fake.calls[0]).toEqual([
       "form_nps",
@@ -259,7 +265,9 @@ describe("forms client", () => {
     });
     expect(submitted.reviewedAt).toBeUndefined();
     expect(submitted.submittedAt?.toString()).toBe(AT);
+
     await forms.submit({ formId: "f1", answers: {} }).orThrow();
+
     expect((await forms.getSubmission("s1").orThrow()).id).toBe("s1");
 
     const reviewed = await forms
@@ -268,6 +276,7 @@ describe("forms client", () => {
 
     expect(reviewed.reviewedBy).toBe("u1");
     expect(reviewed.reviewedAt?.toString()).toBe("2026-10-02T00:00:00Z");
+
     const archived = await forms.archiveSubmission("s1").orThrow();
 
     expect(archived.archivedAt?.toString()).toBe("2026-10-03T00:00:00Z");
@@ -325,6 +334,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const form = await forms.getPublic("tok").orThrow();
+
     expect(form).toMatchObject({ id: "f1", description: "Join us" });
     expect("createdBy" in form.version).toBe(false);
 
@@ -338,7 +348,9 @@ describe("forms client", () => {
       .orThrow();
 
     expect(sent.submittedAt?.toString()).toBe(AT);
+
     await forms.submitPublic({ token: "tok", answers: {} }).orThrow();
+
     expect(fake.calls.slice(1)).toEqual([
       [
         "submit_public_form",
@@ -371,6 +383,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const attempt = await forms.startPublic("tok").orThrow();
+
     expect(attempt).toMatchObject({ id: "s9", timeLimit: 600 });
     expect(attempt.startedAt.toString()).toBe(AT);
 
@@ -400,6 +413,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const attempt = await forms.startPublic("tok").orThrow();
+
     expect(attempt.timeLimit).toBeUndefined();
   });
 
@@ -481,6 +495,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const results = await forms.results({ formId: "f1" }).orThrow();
+
     expect(results.averagePercent).toBeUndefined();
     expect(results.fields).toEqual([]);
   });
@@ -492,6 +507,7 @@ describe("forms client", () => {
 
     const forms = createForms({ transport: fake, schema: "app" });
     const result = await forms.getVersion("v1");
+
     expect(result.ok).toBe(false);
   });
 

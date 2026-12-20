@@ -285,6 +285,7 @@ describe("webhook sink", () => {
       },
     ]) {
       const handle = webhook({ sink, adapter: "slack" });
+
       expect((await handle(request())).status).toBe(503);
     }
 
@@ -313,6 +314,7 @@ describe("capabilitiesOf", () => {
 
   it("reads the catalog entry", async () => {
     const result = await capabilitiesOf("slack", { load }).orThrow();
+
     expect(result.features["cards"]).toEqual({
       status: "yes",
       label: "Block Kit",
@@ -322,6 +324,7 @@ describe("capabilitiesOf", () => {
 
   it("reports an unknown adapter and a missing catalog", async () => {
     const unknown = await capabilitiesOf("nope", { load });
+
     expect(unknown.ok).toBe(false);
 
     const missing = await capabilitiesOf("slack", { load: async () => ({}) });

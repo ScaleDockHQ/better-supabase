@@ -37,6 +37,7 @@ describe("defineTopic({ permission })", () => {
 
   it("checks the access contract on the tenant segment without a provider", () => {
     const sql = posts.sql();
+
     expect(sql).toContain(
       `and ${topicSegment(2)} in (select t::text from better_supabase.tenant_ids_with('posts.read') t)`,
     );
@@ -129,7 +130,9 @@ describe("allowedSubscribers", () => {
       ok: true,
       allowed: people,
     });
+
     const policy = vi.fn(() => []);
+
     expect(
       await allowedSubscribers(policy as SubscriberPolicy, event, []),
     ).toEqual({ ok: true, allowed: [] });
@@ -155,6 +158,7 @@ describe("allowedSubscribers", () => {
 
   it("reports a throw, a rejection or a result that is not a list", async () => {
     const boom = new Error("down");
+
     expect(
       await allowedSubscribers(
         () => {
@@ -259,6 +263,7 @@ describe("topic.fanOut", () => {
         policy: (_event, all) => all,
       })
       .orThrow();
+
     expect(sent).toHaveLength(2);
 
     const server = {

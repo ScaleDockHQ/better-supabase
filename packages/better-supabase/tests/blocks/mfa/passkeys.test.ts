@@ -71,6 +71,7 @@ describe("passkeys in the MFA controller", () => {
       "webauthn",
       "webauthn",
     ]);
+
     unmount();
   });
 
@@ -85,6 +86,7 @@ describe("passkeys in the MFA controller", () => {
 
     expect(!result.ok && result.error.code).toBe("MFA_PASSKEYS_UNSUPPORTED");
     expect(view().error?.code).toBe("MFA_PASSKEYS_UNSUPPORTED");
+
     unmount();
   });
 });
@@ -98,6 +100,7 @@ describe("passkeys in the step-up controller", () => {
     );
 
     await flush();
+
     expect(view().satisfied).toBe(false);
 
     const result = await view().verifyPasskey();
@@ -108,6 +111,7 @@ describe("passkeys in the step-up controller", () => {
       webauthn: {},
     });
     expect(view().satisfied).toBe(true);
+
     unmount();
   });
 
@@ -120,7 +124,9 @@ describe("passkeys in the step-up controller", () => {
 
     await flush();
     const missing = await first.view().verifyPasskey();
+
     expect(!missing.ok && missing.error.kind).toBe("invalid_input");
+
     first.unmount();
 
     const { webauthn: _unused, ...bare } = passkeyMfa();
@@ -130,9 +136,11 @@ describe("passkeys in the step-up controller", () => {
     );
 
     const unsupported = await second.view().verifyPasskey();
+
     expect(!unsupported.ok && unsupported.error.code).toBe(
       "MFA_PASSKEYS_UNSUPPORTED",
     );
+
     second.unmount();
   });
 });

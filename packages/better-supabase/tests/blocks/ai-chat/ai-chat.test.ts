@@ -226,6 +226,7 @@ describe("createAiChat", () => {
   it("creates, reads, lists, updates and removes chats", async () => {
     const { user, server, chat } = fake();
     const created = await chat.chats.create({ organizationId: "o1" }).orThrow();
+
     expect(created).toMatchObject({
       id: "c1",
       projectId: undefined,
@@ -254,6 +255,7 @@ describe("createAiChat", () => {
         },
       })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({
       tenant: "o1",
       fields: {
@@ -270,10 +272,13 @@ describe("createAiChat", () => {
     });
 
     expect((await chat.chats.get("c1").orThrow()).id).toBe("c1");
+
     const page = await chat.chats.list().orThrow();
+
     expect(page.items).toHaveLength(1);
     expect(page.next).toBe(`${AT}|c1`);
     expect(lastArgs(user)).toMatchObject({ tenant: null });
+
     await chat.chats
       .list({
         organizationId: "o1",
@@ -285,6 +290,7 @@ describe("createAiChat", () => {
         limit: 5,
       })
       .orThrow();
+
     expect(lastArgs(user)).toEqual({
       tenant: "o1",
       search: "x",
@@ -321,7 +327,9 @@ describe("createAiChat", () => {
         archived: true,
       },
     });
+
     await chat.chats.update({ chatId: "c1", patch: {} }).orThrow();
+
     expect(await chat.chats.remove("c1").orThrow()).toBe(true);
     expect(await chat.chats.purge(10).orThrow()).toBe(3);
     expect(lastArgs(server)).toEqual({ batch: 10 });
@@ -360,7 +368,9 @@ describe("createAiChat", () => {
         archived: false,
       },
     });
+
     await chat.projects.update({ projectId: "p1", input: {} }).orThrow();
+
     expect(lastArgs(user)).toEqual({ id: "p1", tenant: null, fields: {} });
     expect(await chat.projects.list("o1").orThrow()).toHaveLength(1);
     expect(await chat.projects.remove("p1").orThrow()).toBe(true);
@@ -368,9 +378,11 @@ describe("createAiChat", () => {
 
   it("appends, saves and reads the message tree", async () => {
     const { user, server, chat } = fake();
+
     expect(
       await chat.messages.appendUser({ chatId: "c1", message }).orThrow(),
     ).toEqual({ messageId: "m1", parentId: undefined, created: true });
+
     await chat.messages
       .appendUser({
         chatId: "c1",
@@ -379,6 +391,7 @@ describe("createAiChat", () => {
         messageId: "m1",
       })
       .orThrow();
+
     expect(lastArgs(user)).toEqual({
       chat: "c1",
       message: { ...message, metadata: { a: 1 } },
@@ -412,6 +425,7 @@ describe("createAiChat", () => {
       native: { value: { id: "m2" } },
       run: "r1",
     });
+
     await chat.messages
       .saveAssistant({
         chatId: "c1",
@@ -419,6 +433,7 @@ describe("createAiChat", () => {
         options: { parentId: "m1" },
       })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({ native: undefined });
 
     const [first, second] = await chat.messages
@@ -449,6 +464,7 @@ describe("createAiChat", () => {
       siblingCount: 1,
       siblingIndex: 0,
     });
+
     await chat.messages.path({ chatId: "c1" }).orThrow();
 
     const [sibling] = await chat.messages
@@ -465,6 +481,7 @@ describe("createAiChat", () => {
 
   it("claims, releases and stops runs", async () => {
     const { user, server, chat } = fake();
+
     expect(
       await chat.runs
         .claim({ chatId: "c1", streamId: "s1", model: "m", messageId: "m2" })
@@ -478,6 +495,7 @@ describe("createAiChat", () => {
       engine: undefined,
       external_run_id: undefined,
     });
+
     await chat.runs
       .claim({
         chatId: "c1",
@@ -486,11 +504,14 @@ describe("createAiChat", () => {
         externalRunId: "wrun_1",
       })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({
       engine: "workflow",
       external_run_id: "wrun_1",
     });
+
     await chat.runs.claim({ chatId: "c1", streamId: "s1" }).orThrow();
+
     expect(
       await chat.runs
         .release({
@@ -513,11 +534,15 @@ describe("createAiChat", () => {
       error: "boom",
       cost_micro_usd: 5,
     });
+
     await chat.runs
       .release({ chatId: "c1", streamId: "s1", status: "cancelled" })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({ status: "cancelled" });
+
     await chat.runs.release({ chatId: "c1", streamId: "s1" }).orThrow();
+
     expect(await chat.runs.stop("c1").orThrow()).toEqual({
       streamId: "s1",
       runId: "r1",
@@ -530,6 +555,7 @@ describe("createAiChat", () => {
     ).toBe(false);
 
     const idle = fake({ request_ai_chat_stop: null });
+
     expect(await idle.chat.runs.stop("c1").orThrow()).toBeUndefined();
   });
 
@@ -556,6 +582,7 @@ describe("createAiChat", () => {
         signature: null,
       },
     });
+
     await chat.approvals
       .request({
         chatId: "c1",
@@ -619,6 +646,7 @@ describe("createAiChat", () => {
         tool_call_id: null,
       },
     });
+
     await chat.inputs
       .open({
         chatId: "c1",
@@ -641,6 +669,7 @@ describe("createAiChat", () => {
 
   it("rates messages", async () => {
     const { user, chat } = fake();
+
     expect(
       await chat.feedback
         .rate({
@@ -658,9 +687,11 @@ describe("createAiChat", () => {
       reason: "wrong",
       comment: undefined,
     });
+
     await chat.feedback
       .rate({ chatId: "c1", messageId: "m2", rating: 0 })
       .orThrow();
+
     expect(lastArgs(user)).toMatchObject({ rating: null });
 
     const cleared = fake({
@@ -674,7 +705,9 @@ describe("createAiChat", () => {
           .orThrow()
       ).rating,
     ).toBe(0);
+
     const removed = fake({ rate_ai_message: null });
+
     expect(
       await removed.chat.feedback
         .rate({ chatId: "c1", messageId: "m2", rating: 0 })
@@ -691,11 +724,16 @@ describe("createAiChat", () => {
   it("shares chats by token", async () => {
     const { chat } = fake();
     const link = await chat.shares.create({ chatId: "c1" }).orThrow();
+
     expect(link).toMatchObject({ id: "sh1", token: "tok", leafId: "m2" });
     expect(await chat.shares.revoke("sh1").orThrow()).toBe(true);
+
     const [share] = await chat.shares.list("c1").orThrow();
+
     expect(share).toMatchObject({ createdBy: "u1", revokedAt: undefined });
+
     const shared = await chat.shares.get("tok").orThrow();
+
     expect(shared.chat).toMatchObject({ title: "", model: undefined });
     expect(shared.messages).toHaveLength(1);
   });
@@ -703,13 +741,16 @@ describe("createAiChat", () => {
   it("reads and refreshes the model catalog and moderation", async () => {
     const { server, chat } = fake();
     const [model] = await chat.models.allowed().orThrow();
+
     expect(model).toMatchObject({
       id: "openai/gpt-5",
       capabilities: {},
       plans: ["pro"],
       enabled: true,
     });
+
     await chat.models.allowed("o1").orThrow();
+
     expect(
       await chat.models
         .upsert({ models: [{ id: "openai/gpt-5" }], prune: true })
@@ -719,6 +760,7 @@ describe("createAiChat", () => {
       models: { models: [{ id: "openai/gpt-5" }] },
       prune: true,
     });
+
     await chat.models.upsert({ models: [] }).orThrow();
 
     const event = await chat.moderation
@@ -736,6 +778,7 @@ describe("createAiChat", () => {
     expect(lastArgs(server)).toMatchObject({
       event: { organization_id: "o1", chat_id: null, score: null },
     });
+
     await chat.moderation
       .record({
         event: {
@@ -771,6 +814,7 @@ describe("createAiChat", () => {
   it("uses the user transport when no service transport is given", async () => {
     const call = vi.fn(async () => 1);
     const chat = createAiChat({ transport: { call }, schema: "api" });
+
     expect(await chat.models.upsert({ models: [] }).orThrow()).toBe(1);
     expect(call).toHaveBeenCalledWith("api", "upsert_ai_models", {
       models: { models: [] },
@@ -838,6 +882,7 @@ describe("createAiChat", () => {
     });
 
     await chat.participants.add({ chatId: "c1", userId: "u2" }).orThrow();
+
     expect(lastArgs(user)).toEqual({
       chat: "c1",
       participant: "u2",
@@ -846,6 +891,7 @@ describe("createAiChat", () => {
     });
 
     const [listed] = await chat.participants.list("c1").orThrow();
+
     expect(listed?.role).toBe("viewer");
     expect(
       await chat.participants.remove({ chatId: "c1", userId: "u2" }).orThrow(),
@@ -892,12 +938,14 @@ describe("createAiChat", () => {
 
     for (const { party, value } of parties) {
       await chat.participants.addParty({ chatId: "c1", party }).orThrow();
+
       expect(lastArgs(user)).toMatchObject({
         party_kind: party.kind,
         party: value,
       });
 
       await chat.participants.removeParty({ chatId: "c1", party }).orThrow();
+
       expect(lastArgs(user)).toEqual({
         chat: "c1",
         party_kind: party.kind,
@@ -906,6 +954,7 @@ describe("createAiChat", () => {
     }
 
     const summaries = await chat.chats.shareSummaries(["c1", "c2"]).orThrow();
+
     expect(summaries[0]).toEqual({
       chatId: "c1",
       users: [
@@ -940,6 +989,7 @@ describe("createAiChat", () => {
     });
 
     const created = await chat.chats.create({ organizationId: null }).orThrow();
+
     expect(created.organizationId).toBeUndefined();
     expect(lastArgs(user)).toEqual({ tenant: null, fields: {} });
 
@@ -957,12 +1007,15 @@ describe("createAiChat", () => {
       tenant: null,
       fields: { color: "red", name: "Mine" },
     });
+
     await chat.projects.list(null).orThrow();
+
     expect(lastArgs(user)).toEqual({ tenant: null });
 
     await chat.messages
       .appendUser({ chatId: "c1", message, fields: { thread_kind: "q" } })
       .orThrow();
+
     expect(lastArgs(user)).toMatchObject({
       message: { ...message, fields: { thread_kind: "q" } },
     });
@@ -1007,6 +1060,7 @@ describe("createAiChat", () => {
     await chat.messages
       .appendUser({ chatId: "c1", message, native: raw })
       .orThrow();
+
     expect(lastArgs(user)).toMatchObject({ message: raw });
 
     await chat.messages
@@ -1016,11 +1070,13 @@ describe("createAiChat", () => {
         native: { ...raw, metadata: undefined },
       })
       .orThrow();
+
     expect(lastArgs(user)).toMatchObject({
       message: { id: "m1", role: "user", parts: [{ type: "step-start" }] },
     });
 
     await chat.messages.appendUser({ chatId: "c1", message }).orThrow();
+
     expect(lastArgs(user)).toMatchObject({ message });
 
     await chat.messages
@@ -1030,6 +1086,7 @@ describe("createAiChat", () => {
         options: { parentId: "m1", native: { ...raw, role: "assistant" } },
       })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({
       message: { role: "assistant", parts: [{ type: "step-start" }] },
       format: "native",
@@ -1043,6 +1100,7 @@ describe("createAiChat", () => {
         options: { parentId: "m1" },
       })
       .orThrow();
+
     expect(lastArgs(server)).toMatchObject({ native: undefined });
 
     const reader = fake({
@@ -1174,6 +1232,7 @@ describe("ai-chat chats about a record", () => {
     expect(added).toMatchObject({ kind: "contact", contactId: "p1" });
 
     await chat.participants.removeParty({ chatId: "c1", party }).orThrow();
+
     expect(lastArgs(user)).toEqual({
       chat: "c1",
       party_kind: "contact",
@@ -1200,11 +1259,13 @@ describe("ai-chat chats about a record", () => {
     await chat.approvals
       .consume({ approvalId: "ap1", input: undefined })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({ approval_id: "ap1", input: null });
 
     await chat.approvals
       .consume({ approvalId: "ap1", input: { q: "x" } })
       .orThrow();
+
     expect(lastArgs(server)).toEqual({ approval_id: "ap1", input: { q: "x" } });
   });
 });

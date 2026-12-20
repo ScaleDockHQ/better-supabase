@@ -444,18 +444,23 @@ describe("useInbox", () => {
 
     await flush();
     await flush();
+
     expect(view.result.items).toEqual(["a"]);
     expect(view.result.status).toBe("subscribed");
     expect(client.channel.mock.calls[0]?.[0]).toBe("inbox:org:org-1");
+
     rows = ["a", "b"];
     emit("inbox:org:org-1", "message", { conversation_id: "c1" });
     await flush();
+
     expect(view.result.items).toEqual(["a", "b"]);
     expect(onMessage).toHaveBeenCalledWith("message", {
       conversation_id: "c1",
     });
+
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -470,6 +475,7 @@ describe("useInbox", () => {
       client: none.browser,
     }).unmount();
     await flush();
+
     expect(load).not.toHaveBeenCalled();
 
     const { browser, client } = fakeBrowser(signedIn(USER));
@@ -486,8 +492,10 @@ describe("useInbox", () => {
     );
 
     await flush();
+
     expect(client.channel.mock.calls[0]?.[0]).toBe("support:org:org-1");
     expect(view.result.error).toEqual(new Error("offline"));
+
     view.unmount();
   });
 });
@@ -511,6 +519,7 @@ describe("useConversation", () => {
 
     await flush();
     await flush();
+
     expect(view.result.items).toEqual([{ id: "m1" }]);
     expect(view.result.status).toBe("subscribed");
     expect(client.channel).toHaveBeenCalledWith("messages:c1", {
@@ -521,15 +530,21 @@ describe("useConversation", () => {
     emit("messages:c1", "typing", { userId: USER });
     emit("messages:c1", "typing", "junk");
     emit("messages:c1", "typing", {});
+
     expect(view.result.typing).toEqual([OTHER]);
+
     emit("messages:c1", "typing", { userId: OTHER, typing: false });
+
     expect(view.result.typing).toEqual([]);
+
     emit("messages:c1", "typing", { userId: OTHER, typing: true });
     emit("messages:c1", "typing", { userId: OTHER, typing: true });
     await wait(40);
+
     expect(view.result.typing).toEqual([]);
 
     view.result.setTyping(true);
+
     expect(sendOf(client)).toHaveBeenCalledWith({
       type: "broadcast",
       event: "typing",
@@ -538,22 +553,29 @@ describe("useConversation", () => {
 
     emit("messages:c1", "message", { messageId: "m2" });
     await flush();
+
     expect(view.result.items).toEqual([{ id: "m1" }, { id: "m2" }]);
 
     const status = channels.get("messages:c1")?.status;
     status?.("CHANNEL_ERROR");
+
     expect(view.result.status).toBe("error");
+
     status?.("TIMED_OUT");
     status?.("CLOSED");
+
     expect(view.result.status).toBe("closed");
+
     rows = [{ id: "m1" }, { id: "m2" }, { id: "m3" }];
     status?.("SUBSCRIBED");
     await flush();
+
     expect(view.result.items).toHaveLength(3);
 
     emit("messages:c1", "typing", { userId: OTHER });
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -584,8 +606,10 @@ describe("useConversation", () => {
       { client: waiting.browser },
     ).unmount();
     await flush();
+
     expect(client.channel).not.toHaveBeenCalled();
     expect(waiting.client.channel).not.toHaveBeenCalled();
+
     view.unmount();
   });
 
@@ -605,6 +629,7 @@ describe("useConversation", () => {
 
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 });
@@ -636,12 +661,14 @@ describe("useInboxWidget", () => {
     );
 
     await flush();
+
     expect(view.result.conversationId).toBeNull();
     expect(view.result.items).toBeUndefined();
 
     await view.result.submit("hello");
     await flush();
     await flush();
+
     expect(open).toHaveBeenCalledWith("hello");
     expect(storage.items.get("better-supabase:inbox-widget")).toBe("c9");
     expect(view.result.conversationId).toBe("c9");
@@ -649,10 +676,14 @@ describe("useInboxWidget", () => {
     expect(client.channel.mock.calls.at(-1)?.[0]).toBe("messages:c9");
 
     await view.result.submit("again");
+
     expect(send).toHaveBeenCalledWith("c9", "again");
+
     view.result.reset();
+
     expect(storage.items.size).toBe(0);
     expect(view.result.conversationId).toBeNull();
+
     view.unmount();
   });
 
@@ -678,8 +709,10 @@ describe("useInboxWidget", () => {
     );
 
     await flush();
+
     expect(resumed.result.conversationId).toBe("c3");
     expect(load).toHaveBeenCalledWith("c3");
+
     resumed.unmount();
 
     vi.stubGlobal("localStorage", undefined);
@@ -692,7 +725,9 @@ describe("useInboxWidget", () => {
     );
 
     await view.result.submit("hi");
+
     expect(view.result.conversationId).toBe("c4");
+
     view.result.reset();
     view.unmount();
 
@@ -711,6 +746,7 @@ describe("useInboxWidget", () => {
       });
 
       expect(blocked.result.conversationId).toBeNull();
+
       blocked.unmount();
     } finally {
       Reflect.deleteProperty(globalThis, "localStorage");

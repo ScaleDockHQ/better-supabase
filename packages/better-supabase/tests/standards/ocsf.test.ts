@@ -146,6 +146,7 @@ describe("OCSF events from exportAuditLog", () => {
 
       const classUid = Number(event["class_uid"]);
       const activity = Number(event["activity_id"]);
+
       expect(event["category_uid"]).toBe(CATEGORY[classUid]);
 
       for (const attribute of CLASS_REQUIRED[classUid] ?? []) {

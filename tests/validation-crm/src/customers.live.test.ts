@@ -40,6 +40,7 @@ describe.skipIf(!url || !secretKey)(
         },
       ]) {
         const result = await customers.listCustomers(organization.id, filter);
+
         expect(result).toMatchObject({ ok: true });
       }
 

@@ -194,6 +194,7 @@ describe("createPasses", () => {
     expect(booked.startsAt.toString()).toBe(AT);
 
     const entries = await passes.credits("p1").orThrow();
+
     expect(entries.map((entry) => [entry.reason, entry.delta])).toEqual([
       ["refund", 1],
       ["booking", -1],

@@ -34,18 +34,23 @@ describe("useQuestionnaire", () => {
     });
 
     expect(view.result.answers).toEqual({ name: "Ada" });
+
     view.result.setAnswer({ key: "email", value: "ada@example.com" });
+
     expect(view.result.answers).toEqual({
       name: "Ada",
       email: "ada@example.com",
     });
+
     view.rerender({ form, onSubmit: latest });
+
     expect(await view.result.submit()).toBe(true);
     expect(first).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledWith({
       name: "Ada",
       email: "ada@example.com",
     });
+
     view.unmount();
   });
 });

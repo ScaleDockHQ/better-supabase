@@ -73,6 +73,7 @@ describe("postgrestExecutor rpc", () => {
 
     expect(await executor.rpc?.("a", {}, context)).toMatchObject({ ok: true });
     expect(await executor.rpc?.("b", {}, context)).toMatchObject({ ok: true });
+
     await executor.rpc?.("c", {}, { schema: "public", errorMappers: [] });
 
     expect(schemaCalls).toEqual(["api"]);
@@ -144,6 +145,7 @@ describe("postgrestExecutor rpc", () => {
       {},
       { schema: "public", signal: controller.signal, errorMappers: [] },
     );
+
     expect(calls[0]?.signal).toBe(controller.signal);
 
     controller.abort();
@@ -208,6 +210,7 @@ describe("postgrestExecutor request options", () => {
 
     for (const request of requests) {
       const prefer = request.headers.get("prefer") ?? "";
+
       expect(prefer).toContain("handling=strict");
     }
 
@@ -220,6 +223,7 @@ describe("postgrestExecutor request options", () => {
     await betterSupabase
       .connect(client)
       .customers.delete({ where: { status: "lead" } });
+
     expect(last().headers.get("prefer")).not.toContain("max-affected");
   });
 
@@ -339,6 +343,7 @@ describe("postgrestExecutor request options", () => {
       .connect(client, {}, { retry: false })
       .tags.list({ retry: true });
     await betterSupabase.connect(client).tags.list();
+
     expect(retried).toEqual([false, false, true]);
   });
 
@@ -539,6 +544,7 @@ describe("resolveUrlLengthLimit", () => {
 
   it("reads db.urlLengthLimit from a supabase-js client", () => {
     const { client: supabase } = capturingClient();
+
     expect(resolveUrlLengthLimit(supabase, {})).toBe(6000);
   });
 
@@ -645,6 +651,7 @@ describe("postgrestExecutor pool pressure", () => {
     expect(methods).toEqual(["GET", "GET", "DELETE"]);
 
     await db.tags.list({ retry: false });
+
     expect(methods).toEqual(["GET", "GET", "DELETE", "GET"]);
   });
 

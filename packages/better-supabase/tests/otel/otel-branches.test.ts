@@ -195,6 +195,7 @@ describe("otel failures", () => {
     });
 
     await db.customers.list({ select: ["id"] });
+
     expect(spans[0]?.attributes).not.toHaveProperty("db.response.status_code");
   });
 });
@@ -262,6 +263,7 @@ describe("traceAuth and traceBlockEvents defaults", () => {
     expect(() => {
       events.emit("auth", { source: "none", ok: true });
     }).not.toThrow();
+
     stopAuth();
     stopBlocks();
   });
@@ -282,8 +284,11 @@ describe("tracedFetch inputs", () => {
         headers: { apikey: "from-request" },
       }),
     );
+
     expect(seen?.get("apikey")).toBe("from-request");
+
     await traced("http://localhost/rest/v1/x");
+
     expect([...(seen?.keys() ?? [])]).toEqual([]);
     expect(typeof tracedFetch()).toBe("function");
   });

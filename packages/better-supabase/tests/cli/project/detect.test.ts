@@ -94,6 +94,7 @@ describe("detectProject", () => {
     await mkdir(join(root, "supabase"));
     await write("supabase/config.toml");
     const project = await detectProject(root);
+
     expect(project).toMatchObject({
       name: "app",
       frameworks: ["next", "hono", "vite", "expo", "tanstack-query"],
@@ -108,6 +109,7 @@ describe("detectProject", () => {
   it("treats unreadable JSON as missing", async () => {
     await write("package.json", "{ nope");
     await write("tsconfig.json", "[");
+
     expect(await detectProject(root)).toMatchObject({
       name: undefined,
       tsExtensions: false,
@@ -122,6 +124,7 @@ describe("detectProject", () => {
     ["package-lock.json", "npm"],
   ] as const)("detects the package manager from %s", async (lock, manager) => {
     await write(lock);
+
     expect((await detectProject(root)).packageManager).toBe(manager);
   });
 
@@ -135,6 +138,7 @@ describe("detectProject", () => {
       JSON.stringify({ compilerOptions: { allowImportingTsExtensions: true } }),
     );
     await write("package-lock.json");
+
     expect(await detectProject(root)).toMatchObject({
       name: undefined,
       packageManager: "npm",
@@ -177,6 +181,7 @@ describe("installCommand", () => {
     ],
   ] as const)("%s in a workspace package", (manager, named, unnamed) => {
     const dir = "packages/runtime";
+
     expect(
       installCommand(manager, ["a"], true, { dir, name: "@acme/runtime" }),
     ).toBe(named);
@@ -203,6 +208,7 @@ describe("installCommand", () => {
   it("returns the value for a manager it does not know", () => {
     // SAFETY: simulates a manager value outside the union.
     const deno = "deno" as PackageManager;
+
     expect(installCommand(deno, ["a"])).toBe("deno");
   });
 });

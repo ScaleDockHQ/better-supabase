@@ -415,6 +415,7 @@ describe("gateway cost edges", () => {
       job(Temporal.Now.instant()),
       signal,
     );
+
     expect(recordMany).not.toHaveBeenCalled();
 
     await handlerFor(true)(
@@ -422,6 +423,7 @@ describe("gateway cost edges", () => {
       job(Temporal.Now.instant()),
       signal,
     );
+
     expect(recordMany).toHaveBeenCalledWith(
       expect.objectContaining({ entries: [{ meter: "usd", quantity: 2000 }] }),
     );

@@ -66,6 +66,7 @@ describe.skipIf(!source)("introspect against the local stack", () => {
       grant select on ${SCHEMA}.readings_2026 to authenticated;
     `);
     const partition = await tableNamed("readings_2026");
+
     expect(partition?.primaryKey).toEqual(["id", "at"]);
     expect(partition?.checks.map((check) => check.definition)).toEqual([
       "CHECK ((kind = ANY (ARRAY['a'::text, 'b'::text])))",
@@ -87,6 +88,7 @@ describe.skipIf(!source)("introspect against the local stack", () => {
       grant update (note) on ${SCHEMA}.open to public;
     `);
     const open = await tableNamed("open");
+
     expect(open?.grants).toEqual([{ role: "PUBLIC", privileges: ["SELECT"] }]);
     expect(open?.columnGrants).toEqual([
       { column: "note", role: "PUBLIC", privileges: ["UPDATE"] },
@@ -98,12 +100,15 @@ describe.skipIf(!source)("introspect against the local stack", () => {
       create table ${SCHEMA}.codes (id bigint primary key, code text);
       insert into ${SCHEMA}.codes values (1, 'x'), (2, 'x');
     `);
+
     await expect(
       db.queryable.query(
         `create unique index concurrently codes_code_key on ${SCHEMA}.codes (code)`,
       ),
     ).rejects.toThrow("could not create unique index");
+
     const codes = await tableNamed("codes");
+
     expect(codes?.indexes.map((index) => index.name)).toEqual(["codes_pkey"]);
     expect(codes?.uniques).toEqual([]);
   });
@@ -114,6 +119,7 @@ describe.skipIf(!source)("introspect against the local stack", () => {
     );
     const before = await catalogFingerprint(db.queryable);
     await db.queryable.query(`grant ${SCHEMA}_group to ${SCHEMA}_member`);
+
     expect(await catalogFingerprint(db.queryable)).not.toBe(before);
   });
 
@@ -130,15 +136,20 @@ describe.skipIf(!source)("introspect against the local stack", () => {
   it("keeps the catalog fingerprint through ANALYZE and changes it on DDL", async () => {
     const before = await catalogFingerprint(db.queryable);
     await db.queryable.query(`analyze ${SCHEMA}.settings`);
+
     expect(await catalogFingerprint(db.queryable)).toBe(before);
+
     await db.queryable.query(
       `alter table ${SCHEMA}.settings add column note text`,
     );
     const altered = await catalogFingerprint(db.queryable);
+
     expect(altered).not.toBe(before);
+
     await db.queryable.query(
       `comment on column ${SCHEMA}.settings.note is 'A note'`,
     );
+
     expect(await catalogFingerprint(db.queryable)).not.toBe(altered);
   });
 });

@@ -62,14 +62,17 @@ describe("clearOnUserChange", () => {
     clearOnUserChange(client, auth);
 
     set(signedIn("u1"));
+
     expect(bsData(client)).toEqual([{ id: "c1" }]);
 
     set(signedOut);
+
     expect(bsData(client)).toBeUndefined();
     expect(client.getQueryData(["other"])).toBe(1);
 
     client.setQueryData(BS_KEY, [{ id: "c2" }]);
     set(signedIn("u2"));
+
     expect(bsData(client)).toBeUndefined();
   });
 
@@ -79,9 +82,11 @@ describe("clearOnUserChange", () => {
     clearOnUserChange(client, auth);
 
     set(signedIn("u1", { tenant_id: "acme", exp: 2000, iat: 1900 }));
+
     expect(bsData(client)).toEqual([{ id: "c1" }]);
 
     set(signedIn("u1", { tenant_id: "globex", exp: 3000 }));
+
     expect(bsData(client)).toBeUndefined();
   });
 
@@ -106,8 +111,10 @@ describe("clearOnUserChange", () => {
     await vi.waitFor(() => {
       expect(bsData(client)).toBeDefined();
     });
+
     expect(calls).toBe(1);
     expect(bsData(client)).toEqual([{ id: "fresh" }]);
+
     unsubscribe();
   });
 
@@ -116,8 +123,11 @@ describe("clearOnUserChange", () => {
     const { auth, set } = fakeAuth({ status: "loading", user: null });
     clearOnUserChange(client, auth);
     set(signedIn("u1"));
+
     expect(bsData(client)).toEqual([{ id: "c1" }]);
+
     set(signedIn("u2"));
+
     expect(bsData(client)).toBeUndefined();
   });
 
@@ -129,6 +139,7 @@ describe("clearOnUserChange", () => {
     clearOnUserChange(client, auth);
     client.setQueryData(BS_KEY, [{ id: "anon" }]);
     set(signedIn("u1"));
+
     expect(bsData(client)).toBeUndefined();
     expect(client.getQueryData(hydrated)).toEqual({ id: "c0" });
   });
@@ -139,6 +150,7 @@ describe("clearOnUserChange", () => {
     clearOnUserChange(client, auth);
     client.setQueryData(BS_KEY, [{ id: "anon" }]);
     set(signedOut);
+
     expect(bsData(client)).toEqual([{ id: "anon" }]);
   });
 
@@ -147,8 +159,11 @@ describe("clearOnUserChange", () => {
     const { auth, set, listeners } = fakeAuth(signedIn("u1"));
     const stop = clearOnUserChange(client, auth);
     stop();
+
     expect(listeners.size).toBe(0);
+
     set(signedOut);
+
     expect(bsData(client)).toEqual([{ id: "c1" }]);
   });
 });

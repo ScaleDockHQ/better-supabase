@@ -24,6 +24,7 @@ const options = (value: Record<string, unknown>): Layout => ({
 describe("reviews module", () => {
   it("keeps one review per user and subject, pending until published", () => {
     const sql = sqlOf(COMMERCE);
+
     expect(sql).toContain(
       `unique ("tenant_id", "subject_type", "subject_id", "author_id")`,
     );
@@ -35,6 +36,7 @@ describe("reviews module", () => {
 
   it("publishes at once under post-moderation", () => {
     const sql = sqlOf(COMMERCE, options({ moderation: "post" }));
+
     expect(sql).toContain(`'published', v_verified, now())`);
     expect(() => sqlOf(COMMERCE, options({ moderation: "never" }))).toThrow(
       /moderation must be "pre" or "post"/,
@@ -43,6 +45,7 @@ describe("reviews module", () => {
 
   it("reads products on a public storefront or with catalog.read", () => {
     const sql = sqlOf(COMMERCE);
+
     expect(sql).toContain(
       `when 'product' then exists (select 1 from "better_supabase"."products" p`,
     );
@@ -61,6 +64,7 @@ describe("reviews module", () => {
 
   it("verifies purchases against paid, uncancelled orders", () => {
     const sql = sqlOf(COMMERCE);
+
     expect(sql).toContain(`"paid_at" is not null and o."cancelled_at" is null`);
     expect(sql).not.toContain("REVIEW_PURCHASE_REQUIRED");
     expect(sqlOf(["catalog", "reviews"])).toContain("v_verified := false;");
@@ -106,6 +110,7 @@ describe("reviews module", () => {
 
   it("gates moderation on reviews.manage and keeps the aggregate in step", () => {
     const sql = sqlOf(COMMERCE);
+
     expect(sql).toContain(`'reviews.manage'`);
     expect(sql).toContain("not allowed to moderate reviews");
     expect(sql).toContain(
@@ -125,8 +130,11 @@ describe("reviews module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { reviews: { mode: "custom" } } };
+
     expect(sqlOf(COMMERCE, custom).trim()).toBe("");
+
     const [contract] = customContracts(["reviews"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "submit_review",
       "page_reviews",

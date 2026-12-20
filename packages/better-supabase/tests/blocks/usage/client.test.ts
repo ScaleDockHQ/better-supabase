@@ -49,6 +49,7 @@ describe("createUsageMeterController", () => {
     );
 
     await flush();
+
     expect(client.overview).toHaveBeenCalledWith("org-1");
     expect(
       view().meters?.map((meter) => [
@@ -62,9 +63,12 @@ describe("createUsageMeterController", () => {
       ["seats", undefined, false],
       ["exports", 1, true],
     ]);
+
     client.overview.mockReturnValue(failed("denied"));
     await view().refresh();
+
     expect(view().error?.message).toBe("denied");
+
     unmount();
   });
 
@@ -81,10 +85,12 @@ describe("createUsageMeterController", () => {
     );
 
     await flush();
+
     expect(view().meters?.map((meter) => meter.meter)).toEqual([
       "customers.created",
       "api.calls",
     ]);
+
     unmount();
   });
 
@@ -100,6 +106,7 @@ describe("createUsageMeterController", () => {
     const mounted = mount(idle);
     await mounted.view().refresh();
     mounted.unmount();
+
     expect(waiting.overview).not.toHaveBeenCalled();
 
     const answer = held(overview);
@@ -116,6 +123,7 @@ describe("createUsageMeterController", () => {
     view.unmount();
     answer.release();
     await flush();
+
     expect(controller.getSnapshot().meters).toBeUndefined();
   });
 });

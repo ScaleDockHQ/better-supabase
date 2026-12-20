@@ -114,6 +114,7 @@ describe("createAgents", () => {
     expect(created.publishedAt?.toString()).toBe(AT);
 
     const missing = await agents.get("gone");
+
     expect(missing.ok ? undefined : missing.error.hint).toBe("AGENT_NOT_FOUND");
     expect(
       (await agents.bySlug({ organizationId: "o1", slug: "writer" }).orThrow())
@@ -169,6 +170,7 @@ describe("createAgents", () => {
     });
 
     const agents = createAgents({ transport, schema: "app" });
+
     expect(
       (
         await agents
@@ -188,12 +190,14 @@ describe("createAgents", () => {
     expect(
       await agents.install({ organizationId: "o1", agentId: "a1" }).orThrow(),
     ).toBe(true);
+
     await agents.install({
       organizationId: "o1",
       agentId: "a1",
       installed: false,
     });
     await agents.rate({ agentId: "a1", rating: 5, comment: "great" });
+
     expect(
       await agents
         .setSkills({

@@ -105,6 +105,7 @@ describe.skipIf(!live)("activities", () => {
       expect(await activities.next(person).orThrow()).toBeUndefined();
 
       const timeline = await activities.of({ subject: company }).orThrow();
+
       expect(timeline.map((item) => item.title)).toEqual([
         "Send proposal",
         "Demo",
@@ -125,7 +126,9 @@ describe.skipIf(!live)("activities", () => {
           }),
         ),
       ).toBe("ACTIVITY_TYPE_INVALID");
+
       const foreign = await s.value<string>("(select gen_random_uuid()::text)");
+
       expect(
         hint(
           await activities.log({
@@ -146,7 +149,9 @@ describe.skipIf(!live)("activities", () => {
       expect(
         await activities.open({ organizationId: org }).orThrow(),
       ).toHaveLength(0);
+
       await s.as(rep);
+
       expect(
         (await activities.open({ organizationId: org }).orThrow()).map(
           (item) => item.title,
@@ -161,6 +166,7 @@ describe.skipIf(!live)("activities", () => {
       expect(assigned).toBe(1);
 
       await s.as(stranger);
+
       expect(
         hint(
           await activities.log({
@@ -170,13 +176,17 @@ describe.skipIf(!live)("activities", () => {
           }),
         ),
       ).toBe("ACTIVITY_SUBJECT_FORBIDDEN");
+
       await s.asRole(stranger);
+
       expect(
         await s.rows("select 1 from better_supabase.activities where id = $1", [
           call.id,
         ]),
       ).toHaveLength(0);
+
       await s.as(stranger);
+
       expect(
         hint(
           await activities.update({ id: call.id, input: { title: "mine" } }),

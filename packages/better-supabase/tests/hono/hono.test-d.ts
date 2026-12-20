@@ -60,6 +60,7 @@ describe("bsb.Env and bsb.app()", () => {
     expectTypeOf<Env>().toEqualTypeOf<
       HonoEnv<Models, Functions, unknown, Claims, { display_name: string }>
     >();
+
     bsb
       .app()
       .use(bsb.middleware())
@@ -77,6 +78,7 @@ describe("bsb.Env and bsb.app()", () => {
 
         return c.json({});
       });
+
     expectTypeOf(bsb.app()).toEqualTypeOf<Hono<Env>>();
   });
 });
@@ -97,6 +99,7 @@ describe("betterSupabase.buckets() in Hono", () => {
         return null;
       }),
     );
+
     expectTypeOf(bsb.admin().$buckets.logos).toEqualTypeOf<Logos>();
   });
 });

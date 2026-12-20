@@ -27,9 +27,11 @@ describe("matchDbError", () => {
 
   it("checks SQLSTATE codes before the kind", () => {
     const error = dbError("check", "bad", { code: "23514" });
+
     expect(toAppError(error)).toBeInstanceOf(InvalidError);
 
     const both = dbError("conflict", "taken", { code: "23514" });
+
     expect(toAppError(both)).toBeInstanceOf(InvalidError);
   });
 

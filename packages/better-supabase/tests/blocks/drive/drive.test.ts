@@ -172,7 +172,9 @@ describe("drive client", () => {
       file: undefined,
       fields: {},
     });
+
     const file = await drive.get("n1").orThrow();
+
     expect(file.file?.mimeType).toBe("application/pdf");
     expect(file.file?.uploadedAt?.toString()).toBe("2026-10-01T00:00:01Z");
     expect(file.fields).toEqual({ drive_id: "d1" });
@@ -226,7 +228,9 @@ describe("drive client", () => {
         .unshare({ id: "f1", principal: { type: "team", id: "t1" } })
         .orThrow(),
     ).toBe(true);
+
     const [grant] = await drive.grants("n1").orThrow();
+
     expect(grant?.inherited).toBe(true);
     expect(grant?.expiresAt?.toString()).toBe("2026-11-01T00:00:00Z");
 
@@ -342,6 +346,7 @@ describe("drive client", () => {
     };
 
     const fresh = claiming(ATTACHMENT);
+
     expect(
       (await fresh.drive.commit({ id: "n1", attachmentId: "a2" }).orThrow())
         .attachmentId,
@@ -357,6 +362,7 @@ describe("drive client", () => {
       uploaded_at: "2026-10-02T00:00:01Z",
     }).drive.commit({ id: "n1", attachmentId: "a2" });
     await claiming(null).drive.commit({ id: "n1", attachmentId: "a2" });
+
     expect(claimed).toHaveLength(1);
 
     const refused = claiming(ATTACHMENT, {
@@ -387,7 +393,9 @@ describe("drive client", () => {
 
     expect(!upload.ok && upload.error.hint).toBe("DRIVE_STORAGE_CLIENT");
     expect(fake.calls).toEqual([]);
+
     const download = await drive.download({ id: "f1" });
+
     expect(!download.ok && download.error.hint).toBe(
       "DRIVE_ATTACHMENTS_CLIENT",
     );
@@ -408,6 +416,7 @@ describe("drive client", () => {
     });
 
     const folder = await withStorage.download({ id: "f1" });
+
     expect(!folder.ok && folder.error.hint).toBe("DRIVE_NOT_A_FILE");
   });
 
@@ -493,6 +502,7 @@ describe("drive client", () => {
 
     const drive = createDrive({ transport: fake });
     const [revision] = await drive.revisions("n1").orThrow();
+
     expect(revision).toMatchObject({ number: 2, size: 12, current: true });
     expect(revision?.label).toBeUndefined();
     expect(
@@ -527,7 +537,9 @@ describe("drive client", () => {
       false,
     );
     expect((await drive.open("n1").orThrow()).id).toBe("n1");
+
     const [starred] = await drive.starred({ organizationId: "o" }).orThrow();
+
     expect(starred?.starredAt?.toString()).toBe("2026-10-04T00:00:00Z");
 
     const [recent] = await drive
@@ -536,10 +548,14 @@ describe("drive client", () => {
 
     expect(recent?.starredAt).toBeUndefined();
     expect(recent?.openedAt?.toString()).toBe("2026-10-05T00:00:00Z");
+
     const folder = await drive.link({ token: "token" }).orThrow();
+
     expect(folder.children?.map((node: DriveNode) => node.id)).toEqual(["n1"]);
     expect(folder.object).toBeUndefined();
+
     const file = await drive.link({ token: "token", nodeId: "n1" }).orThrow();
+
     expect(file.children).toBeUndefined();
     expect(file.object?.path).toBe("o/attachments/a1");
   });
@@ -636,6 +652,7 @@ describe("drive client", () => {
     await drive.restore({ binId: "t1" }).orThrow();
     await drive.bin({ organizationId: "o" }).orThrow();
     await drive.recent({ organizationId: "o" }).orThrow();
+
     expect(events).toEqual(["created"]);
     expect(fake.calls.map(([, fn, args]) => [fn, args])).toEqual([
       [
@@ -721,11 +738,14 @@ describe("drive client", () => {
 
     const drive = createDrive({ transport: fake });
     const node = await drive.label({ id: "n1", tagId: "t1" }).orThrow();
+
     expect(node.labels?.map((label) => label.name)).toEqual(["Final", "Draft"]);
     expect(node.labels?.[1]?.color).toBeUndefined();
     expect(node.approval?.status).toBe("approved");
     expect(node.approval?.decidedAt?.toString()).toBe("2026-10-03T00:00:00Z");
+
     await drive.label({ id: "n1", tagId: "t1", applied: false }).orThrow();
+
     expect(
       await drive.labeled({ organizationId: "o", tagId: "t1" }).orThrow(),
     ).toHaveLength(1);
@@ -740,9 +760,11 @@ describe("drive client", () => {
       current: false,
       step: 0,
     });
+
     await drive.requestApproval({ id: "n1" }).orThrow();
 
     const [latest, first] = await drive.approvals("n1").orThrow();
+
     expect(latest?.revision).toBeUndefined();
     expect(latest?.current).toBe(true);
     expect(first?.reason).toBe("Sign off");
@@ -766,6 +788,7 @@ describe("drive client", () => {
     });
 
     const file = await plain.get("n1").orThrow();
+
     expect(file.labels).toBeUndefined();
     expect(file.approval).toBeUndefined();
   });
@@ -962,6 +985,7 @@ describe("createDrive on another file store", () => {
     ]);
 
     await drive.prune().orThrow();
+
     expect(blob.blobs.has(PATH)).toBe(false);
   });
 

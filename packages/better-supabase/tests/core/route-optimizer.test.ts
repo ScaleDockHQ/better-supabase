@@ -162,6 +162,7 @@ describe("route optimizer", () => {
 
     expect(answer.source).toBe("optimizer");
     expect(fetcher).toHaveBeenCalledOnce();
+
     fetcher.mockRestore();
   });
 
@@ -236,6 +237,7 @@ describe("route optimizer", () => {
       "route optimizer answered without an order",
     );
     expect((await optimizeStops(notObject, REQUEST)).source).toBe("fallback");
+
     // An answer without totals gets straight-line legs and their sums.
     const bare = await optimizeStops(bareOrder, REQUEST);
 

@@ -17,11 +17,13 @@ const sqlOf = (
 describe("identities module", () => {
   it("is registered after time-entries", () => {
     const names = Object.keys(SQL_MODULES);
+
     expect(names.indexOf("identities")).toBe(names.indexOf("time-entries") + 1);
   });
 
   it("lets users read and delete their own links and write none", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       'grant select, delete on "better_supabase"."identity_links" to authenticated;',
     );
@@ -39,6 +41,7 @@ describe("identities module", () => {
 
   it("stores link codes hashed and redeems them as the service role only", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(
       `encode(extensions.digest(convert_to(v_code, 'utf8'), 'sha256'), 'hex')`,
     );
@@ -89,6 +92,7 @@ describe("identities module", () => {
 
   it("leaves the contact's foreign key to the contacts block", () => {
     const sql = sqlOf(["inbox", "identities"]);
+
     expect(sql).toContain('"contact_id" uuid,');
     expect(sql).not.toContain('references "better_supabase"."contacts"');
     expect(sql).not.toContain('references "better_supabase"."people"');

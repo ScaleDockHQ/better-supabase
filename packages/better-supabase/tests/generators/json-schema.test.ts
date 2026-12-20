@@ -50,6 +50,7 @@ describe("toJsonSchema", () => {
   it("reads descriptions and deprecated from the meta without a catalog", () => {
     const doc = toJsonSchema(input) as Doc;
     const row = doc["$defs"]!["accountsRow"]!;
+
     expect(row["description"]).toBe("Customer accounts.");
     expect(row["deprecated"]).toBe(true);
     expect(row["properties"]).toMatchObject({
@@ -85,6 +86,7 @@ describe("toJsonSchema", () => {
 
   it("writes the OpenAPI 3.0 dialect with nullable", () => {
     const doc = toJsonSchema(input, undefined, "openapi-3.0") as Doc;
+
     expect(doc).not.toHaveProperty("$schema");
     expect(doc["definitions"]!["accountsRow"]!["properties"]).toMatchObject({
       legacyCode: { type: "string", nullable: true, deprecated: true },
@@ -94,6 +96,7 @@ describe("toJsonSchema", () => {
 
   it("keeps the default 2020-12 document", () => {
     const doc = toJsonSchema(input);
+
     expect(doc["$schema"]).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(doc).toHaveProperty("$defs");
   });

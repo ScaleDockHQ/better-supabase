@@ -102,7 +102,9 @@ describe("useAvailableSlots", () => {
     );
 
     expect(view.result.loading).toBe(true);
+
     await settle(view);
+
     expect(view.result.slots).toHaveLength(1);
     expect(view.result.days.get("2030-03-04")).toHaveLength(1);
     expect(rpc.calls[0]).toMatchObject({
@@ -110,13 +112,16 @@ describe("useAvailableSlots", () => {
       fn: "available_slots",
       args: { service: "s1", tz: "Europe/Amsterdam", resource: "r1" },
     });
+
     const placed = await view.result.hold({ slot: view.result.slots![0]! });
+
     expect(placed?.id).toBe("b1");
     expect(rpc.calls.map((call) => call.fn)).toEqual([
       "available_slots",
       "hold_booking",
       "available_slots",
     ]);
+
     view.unmount();
   });
 
@@ -132,11 +137,13 @@ describe("useAvailableSlots", () => {
 
     await settle(view);
     const placed = await view.result.hold({ slot: view.result.slots![0]! });
+
     expect(placed?.accessToken).toBe("t".repeat(48));
     expect(rpc.calls[1]).toMatchObject({
       fn: "public_hold_booking",
       args: { token: "share", customer: { name: "", email: "" } },
     });
+
     view.unmount();
   });
 
@@ -153,12 +160,15 @@ describe("useAvailableSlots", () => {
     );
 
     await settle(view);
+
     expect(view.result.slots).toBeUndefined();
     expect(view.result.error?.message).toBe("service not found");
 
     rpc.results.set("available_slots", [SLOT]);
     await view.result.refresh();
+
     expect(view.result.error).toBeUndefined();
+
     rpc.results.set(
       "hold_booking",
       Object.assign(new Error("slot taken"), {
@@ -166,10 +176,12 @@ describe("useAvailableSlots", () => {
         hint: "BOOKING_SLOT_UNAVAILABLE",
       }),
     );
+
     expect(
       await view.result.hold({ slot: view.result.slots![0]! }),
     ).toBeUndefined();
     expect(view.result.error?.message).toBe("slot taken");
+
     view.unmount();
   });
 
@@ -184,7 +196,9 @@ describe("useAvailableSlots", () => {
 
     view.rerender({ serviceId: "s2", range });
     await settle(view);
+
     expect(rpc.calls.at(-1)?.args).toMatchObject({ service: "s2" });
+
     view.unmount();
   });
 });

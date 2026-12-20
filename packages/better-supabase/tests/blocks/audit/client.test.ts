@@ -57,6 +57,7 @@ describe("createAuditLogController", () => {
     const { list, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(list).toHaveBeenCalledWith({
       organizationId: "org-1",
       order: "desc",
@@ -66,11 +67,16 @@ describe("createAuditLogController", () => {
     expect(view().entries?.map((each) => each.id)).toEqual(["e1", "e2"]);
     expect(view().hasMore).toBe(true);
     expect(view().loading).toBe(false);
+
     await view().loadMore();
+
     expect(view().entries?.map((each) => each.id)).toEqual(["e1", "e2", "e3"]);
     expect(view().hasMore).toBe(false);
+
     await view().loadMore();
+
     expect(list).toHaveBeenCalledTimes(2);
+
     unmount();
   });
 
@@ -87,7 +93,9 @@ describe("createAuditLogController", () => {
 
     expect(view().entries).toBeUndefined();
     expect(view().loading).toBe(true);
+
     await filtering;
+
     expect(list).toHaveBeenLastCalledWith({
       organizationId: "org-1",
       order: "desc",
@@ -100,6 +108,7 @@ describe("createAuditLogController", () => {
       eventType: "",
       search: "  ada ",
     });
+
     unmount();
   });
 
@@ -108,24 +117,32 @@ describe("createAuditLogController", () => {
     list.mockReturnValueOnce(failed("no audit.read"));
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(view().error?.message).toBe("no audit.read");
     expect(view().entries).toBeUndefined();
+
     unmount();
 
     const idle = setup(null);
     const idleView = mount(idle.controller);
     await idleView.view().refresh();
+
     expect(idle.list).not.toHaveBeenCalled();
+
     idleView.unmount();
 
     const signedOut = setup();
     signedOut.auth.set(SIGNED_OUT);
     const outView = mount(signedOut.controller);
     await flush();
+
     expect(signedOut.list).not.toHaveBeenCalled();
+
     signedOut.auth.set(signedIn());
     await flush();
+
     expect(signedOut.list).toHaveBeenCalledOnce();
+
     outView.unmount();
   });
 });

@@ -134,6 +134,7 @@ describe.skipIf(!live)("approval items", () => {
       ).not.toBe("ok");
 
       await s.asRole(owner);
+
       expect(
         await approvals
           .decideItems({

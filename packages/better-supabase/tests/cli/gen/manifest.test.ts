@@ -131,6 +131,7 @@ describe("portable gen manifest", () => {
     );
 
     const after = await getManifest(root);
+
     expect(after.entries.map((entry) => [entry.path, entry.task])).toEqual([
       ["openapi.json", "spec"],
       ["src/db/generated.ts", "types"],
@@ -310,6 +311,7 @@ describe("portable gen manifest", () => {
     // String-array writeManifest and corrupt v2 manifest fallback
     await writeManifest(root, ["src/db/a.ts"], new Set(["types"]));
     await put(MANIFEST_FILE, "{corrupt");
+
     expect(await leftoverFiles(root, [])).toContain("src/db/legacy.ts");
   });
 });

@@ -71,11 +71,13 @@ describe("createOrganizations", () => {
         attributes: { name: "Acme", slug: "acme" },
       }),
     ).toMatchObject({ ok: true, data: { id: "org-1" } });
+
     await organizations.invite({
       organizationId: "org-1",
       email: "ada@example.com",
       role: "member",
     });
+
     expect(calls).toEqual([
       {
         schema: "public",
@@ -145,6 +147,7 @@ describe("createOrganizations", () => {
       attributes: { name: "Acme" },
       ownerId: "user-9",
     });
+
     expect(calls[0]).toMatchObject({
       schema: "better_supabase",
       args: { attrs: { name: "Acme", owner_id: "user-9" } },
@@ -501,6 +504,7 @@ describe("createOrganizations", () => {
       organizationId: "org-1",
       newOwnerId: "user-2",
     });
+
     expect(await organizations.switch("org-1")).toMatchObject({
       ok: true,
       data: { organizationId: "org-1", refresh: true },
@@ -585,6 +589,7 @@ describe("createOrganizations", () => {
       ok: true,
       data: [{ userId: "user-2", role: "admin", roles: ["admin", "billing"] }],
     });
+
     await organizations.invite({
       organizationId: "org-1",
       email: "ada@example.com",
@@ -681,11 +686,14 @@ describe("createOrganizations", () => {
     });
 
     const organizations = createOrganizations({ transport });
+
     expect(await organizations.slugProblem({ slug: "acme" })).toMatchObject({
       ok: true,
       data: "taken",
     });
+
     const preview = await organizations.previewInvitation("token");
+
     expect(preview).toMatchObject({
       ok: true,
       data: { status: "pending", organizationId: null, prefill: {} },
@@ -694,7 +702,9 @@ describe("createOrganizations", () => {
       roleLabel: "Team member",
       branding: { color: "#123456" },
     });
+
     const empty = createOrganizations({ transport: fake({}).transport });
+
     expect(await empty.slugProblem({ slug: "free" })).toMatchObject({
       ok: true,
       data: undefined,
@@ -761,6 +771,7 @@ describe("rpcTransport", () => {
     const rpc = vi.fn(() => Promise.resolve({ data: true, error: null }));
     const schema = vi.fn(() => ({ rpc }));
     const transport = rpcTransport({ schema });
+
     expect(
       await transport.call("block", "mark_used", {
         organization: "o",
@@ -776,6 +787,7 @@ describe("rpcTransport", () => {
     const schema = vi.fn(() => ({ rpc }));
     const transport = rpcTransport({ schema }, { schema: "api" });
     await transport.call("better_supabase", "mark_used", {});
+
     expect(schema).toHaveBeenCalledWith("api");
   });
 
@@ -795,6 +807,7 @@ describe("rpcTransport", () => {
     });
 
     const organizations = createOrganizations({ transport });
+
     expect(await organizations.leave("organization")).toMatchObject({
       ok: false,
       error: {
@@ -825,6 +838,7 @@ describe("invitations by id", () => {
 
     const organizations = createOrganizations({ transport });
     const mine = await organizations.myInvitations().orThrow();
+
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({
       id: "inv-1",
@@ -865,13 +879,16 @@ describe("organization reads", () => {
     });
 
     const organizations = createOrganizations({ transport });
+
     expect(await organizations.mine().orThrow()).toEqual([
       { id: "org-1", name: "Acme", slug: "acme", role: "owner" },
     ]);
     expect(await organizations.members("org-1").orThrow()).toEqual([
       { userId: "user-1", role: "owner" },
     ]);
+
     const invitations = await organizations.invitations("org-1").orThrow();
+
     expect(invitations).toHaveLength(1);
     expect(invitations[0]).toMatchObject({
       id: "inv-1",
@@ -897,6 +914,7 @@ describe("membership suspension", () => {
     const seen: string[] = [];
     events.on("block", (event) => seen.push(event.type));
     const organizations = createOrganizations({ transport, events });
+
     expect(
       await organizations.suspendMember({
         organizationId: "org-1",
@@ -954,8 +972,11 @@ describe("membership suspension", () => {
 
     const organizations = createOrganizations({ transport });
     const [membership] = await organizations.mine().orThrow();
+
     expect(membership?.disabledAt?.toString()).toBe("2026-10-08T10:00:00Z");
+
     const members = await organizations.members("org-1").orThrow();
+
     expect(members[0]).toEqual({ userId: "user-1", role: "owner" });
     expect(members[1]?.disabledAt?.toString()).toBe("2026-10-08T10:00:00Z");
   });
@@ -981,6 +1002,7 @@ describe("organization fields and hooks", () => {
 
     const organizations = createOrganizations({ transport, fields: Fields });
     const [acme] = await organizations.mine().orThrow();
+
     expect(acme).toEqual({
       id: "org-1",
       name: "Acme",
@@ -999,6 +1021,7 @@ describe("organization fields and hooks", () => {
     });
 
     const organizations = createOrganizations({ transport, fields: Fields });
+
     expect(await organizations.mine()).toMatchObject({
       ok: false,
       error: { kind: "validation" },
@@ -1012,6 +1035,7 @@ describe("organization fields and hooks", () => {
     });
 
     const organizations = createOrganizations({ transport, fields: Fields });
+
     expect(
       await organizations.create({
         attributes: { name: "Acme", plan: "gold" as "pro" },
@@ -1025,6 +1049,7 @@ describe("organization fields and hooks", () => {
     await organizations
       .update({ organizationId: "org-1", attributes: { seats: 3 } })
       .orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       { attrs: { plan: "pro", name: "Acme" } },
       { organization: "org-1", attrs: { seats: 3 } },
@@ -1058,6 +1083,7 @@ describe("organization fields and hooks", () => {
       }),
     ).toMatchObject({ ok: false, error: { kind: "forbidden" } });
     expect(calls).toEqual([]);
+
     await organizations
       .invite({
         organizationId: "org-1",
@@ -1065,6 +1091,7 @@ describe("organization fields and hooks", () => {
         role: "member",
       })
       .orThrow();
+
     expect(seen).toEqual([true]);
   });
 });

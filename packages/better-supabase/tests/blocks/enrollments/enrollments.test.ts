@@ -230,6 +230,7 @@ describe("createEnrollments", () => {
     expect(list[1]).not.toHaveProperty("organizationId");
     expect(list[1]).not.toHaveProperty("programVersion");
     expect(list[1]?.completedAt).toBeInstanceOf(Temporal.Instant);
+
     await enrollments.list().orThrow();
 
     expect(fake.calls.slice(2)).toEqual([
@@ -507,6 +508,7 @@ describe("createEnrollments", () => {
     expect(open[0]?.dueAt).toBeInstanceOf(Temporal.Instant);
     expect(open[1]).not.toHaveProperty("assignee");
     expect(open[1]).not.toHaveProperty("dueAt");
+
     await enrollments.openSteps().orThrow();
 
     expect(fake.calls).toEqual([

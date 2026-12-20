@@ -583,6 +583,7 @@ describe("createExpenses", () => {
 
     expect(created).toMatchObject({ status: "draft", employeeId: "emp-1" });
     expect(created.userId).toBeUndefined();
+
     await expenses
       .updateExpense({
         expenseId: "exp-1",
@@ -676,12 +677,14 @@ describe("createExpenses", () => {
       .orThrow();
 
     expect(created.employeeId).toBeUndefined();
+
     await expenses
       .updateExpense({
         expenseId: "exp-2",
         update: { merchant: null, categoryId: null, fields: { project: "P1" } },
       })
       .orThrow();
+
     expect((await expenses.withdrawExpense("exp-2").orThrow()).status).toBe(
       "draft",
     );

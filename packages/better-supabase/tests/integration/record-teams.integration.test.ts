@@ -74,6 +74,7 @@ describe.skipIf(!live)("record teams", () => {
       expect(await can(nurse, "write")).toBe(false);
 
       await s.asRole(nurse);
+
       expect(
         await s.hint(
           "better_supabase.create_subject_member('client', $1, $2)",
@@ -104,6 +105,7 @@ describe.skipIf(!live)("record teams", () => {
           client,
         ]),
       ).toBe("SUBJECT_MEMBER_INVALID");
+
       await s.value(
         "better_supabase.create_subject_member('client', $1, $2, ends_on => current_date - 1)",
         [client, former.id],
@@ -141,11 +143,14 @@ describe.skipIf(!live)("record teams", () => {
         "insert into better_supabase.team_members (team_id, user_id, tenant_id) values ($1, $2, $3)",
         [team!.id, ward.id, organization],
       );
+
       expect(await can(ward)).toBe(false);
+
       await s.value(
         "better_supabase.create_subject_member('client', $1, team_id => $2)",
         [client, team!.id],
       );
+
       expect(await can(ward)).toBe(true);
 
       await s.asRole(nurse);
@@ -181,7 +186,9 @@ describe.skipIf(!live)("record teams", () => {
       );
 
       expect(ended.active).toBe(false);
+
       await s.service();
+
       expect(await can(nurse)).toBe(false);
     } finally {
       await s.close();

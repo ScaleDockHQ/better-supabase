@@ -47,6 +47,7 @@ describe("tags module", () => {
 
   it("appends a rank key per tenant and kind, and sets one with rank_tag", () => {
     const sql = sqlOf();
+
     expect(sql).toContain(`"rank" text collate "C" not null default 'V',`);
     expect(sql).toContain(
       `where t."tenant_id" = create_tag.tenant and t."kind" = create_tag.kind;`,
@@ -145,6 +146,7 @@ describe("tags module", () => {
 
   it("checks create, update and delete with their own keys, falling back to manage", () => {
     const plain = sqlOf();
+
     expect(plain).not.toContain("'tags.create'");
     expect(plain.match(/'tags\.manage'/gu)?.length).toBeGreaterThan(3);
 
@@ -169,6 +171,7 @@ describe("tags module", () => {
     expect(sqlOf()).not.toContain("slug text default null");
 
     const sql = sqlOf({ modules: { tags: { options: { patch: true } } } });
+
     expect(sql).toContain("slug text default null)");
     expect(sql).toContain("v_slug text := coalesce(create_tag.slug,");
     expect(sql).toContain("hint = 'TAG_SLUG_INVALID'");

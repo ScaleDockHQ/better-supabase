@@ -30,6 +30,7 @@ describe("vercelKmsKeyProvider", () => {
 
     expect(provider).toMatchObject({ apiVersion: 1, name: "vercel-kms" });
     expect("noteExp" in provider).toBe(false);
+
     await provider.sign({ owner: OWNER, data: DATA }).orThrow();
     await provider
       .sign({ owner: { type: "app", id: "a2" }, data: DATA })
@@ -92,6 +93,7 @@ describe("vercelKmsKeyProvider", () => {
     expect(signed).toMatchObject({ kid: fake.kid, alg: "EdDSA" });
 
     const verified = await verifyCompact(signed.token, fake.jwks);
+
     expect(verified.payload).toEqual({ sub: "u1" });
     expect(verified.header).toMatchObject({ typ: "JWT", cty: "x" });
   });
@@ -160,10 +162,12 @@ describe("vercelKmsKeyProvider", () => {
     fake.fail(new FakeKmsError(429, "rate_limited", { retryAfter: 30 }));
     const provider = vercelKmsKeyProvider(fake.kms, { issuer: "iss_1" });
     const limited = await provider.sign({ owner: OWNER, data: DATA });
+
     expect(!limited.ok && limited.error).toMatchObject({ retryAfter: 30 });
 
     fake.fail(new TypeError("fetch failed"));
     const down = await provider.sign({ owner: OWNER, data: DATA });
+
     expect(!down.ok && down.error.kind).toBe("network");
 
     const failingToken = vercelKmsKeyProvider(fake.kms, {
@@ -174,6 +178,7 @@ describe("vercelKmsKeyProvider", () => {
     });
 
     const noToken = await failingToken.sign({ owner: OWNER, data: DATA });
+
     expect(!noToken.ok && noToken.error.kind).toBe("network");
   });
 
@@ -189,6 +194,7 @@ describe("vercelKmsKeyProvider", () => {
       .orThrow();
 
     const sent = JSON.stringify(fake.calls);
+
     expect(sent).not.toMatch(/"d"|private|jwk/i);
     expect(Object.keys(fake.calls[0] ?? {}).toSorted()).toEqual([
       "issuerId",
@@ -201,6 +207,7 @@ describe("vaultKeyProvider", () => {
   it("signs with the stored key and notes an exp", async () => {
     const t = signingKeysStore();
     const provider = vaultKeyProvider({ transport: t });
+
     expect(provider).toMatchObject({ apiVersion: 1, name: "vault" });
 
     const signed = await provider
@@ -233,8 +240,10 @@ describe("keyProviderOf", () => {
     });
 
     expect(keyProviderOf(provider)).toBe(provider);
+
     // SAFETY: simulates a provider built for a newer contract.
     const newer = { ...provider, apiVersion: 2 } as unknown as KeyProvider;
+
     expect(() => keyProviderOf(newer)).toThrow(/key provider API 2/);
   });
 });

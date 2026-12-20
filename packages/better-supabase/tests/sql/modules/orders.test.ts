@@ -30,6 +30,7 @@ const SEQUENCES: BlockSqlLayout = {
 describe("orders module", () => {
   it("prices carts from the catalog and keeps checkout service only", () => {
     const sql = sqlOf(["catalog", "orders"]);
+
     expect(sql).toContain(`references "better_supabase"."product_variants"`);
 
     for (const fn of [
@@ -54,15 +55,20 @@ describe("orders module", () => {
 
   it("reserves stock and writes movements only when inventory is installed", () => {
     expect(sqlOf(["catalog", "orders"])).not.toContain("reserve_stock");
+
     const sql = sqlOf(["catalog", "inventory", "orders"]);
+
     expect(sql).toContain("reserve_stock");
     expect(sql).toContain("commit_reservation");
   });
 
   it("numbers orders and invoices from numbering when it numbers them", () => {
     const fallback = sqlOf(["catalog", "orders"]);
+
     expect(fallback).not.toContain("next_number");
+
     const sql = sqlOf(["catalog", "numbering", "orders"], SEQUENCES);
+
     expect(sql).toContain("next_number");
     expect(sql).toContain("SO-{yyyy}-{n:5}");
   });
@@ -105,6 +111,7 @@ describe("orders module, kitchen", () => {
 
   it("adds nothing by default", () => {
     const sql = sqlOf(["catalog", "orders"]);
+
     expect(sql).not.toContain("order_line_preparations");
     expect(sql).not.toContain("order_kitchen_stations");
   });
@@ -138,6 +145,7 @@ describe("orders module, kitchen", () => {
 
   it("broadcasts each change on the tenant's kitchen topic", () => {
     const sql = sqlOf(["catalog", "orders"], KITCHEN);
+
     expect(sql).toContain("realtime.send(");
     expect(sql).toContain("'kitchen:' || new.\"tenant_id\"::text");
     expect(sql).toContain("like 'kitchen:%'");
@@ -147,7 +155,9 @@ describe("orders module, kitchen", () => {
     expect(sqlOf(["catalog", "orders"], KITCHEN)).not.toContain(
       "'order.prepared'",
     );
+
     const sql = sqlOf(["catalog", "outbox", "orders"], KITCHEN);
+
     expect(sql).toContain("'order.prepared'");
     expect(sql).toContain("'order.served'");
     expect(sql).toContain("'order.prepared:' || v_order.id::text");
@@ -176,7 +186,9 @@ describe("orders module, kitchen", () => {
 
   it("creates an issued, paid invoice for a paid order with invoices", () => {
     expect(sqlOf(["catalog", "orders"])).not.toContain("create_invoice");
+
     const sql = sqlOf(["catalog", "invoices", "orders"]);
+
     expect(sql).toContain('"better_supabase"."create_invoice"(');
     expect(sql).toContain('"better_supabase"."issue_invoice"(');
     expect(sql).toContain('"better_supabase"."record_invoice_payment"(');

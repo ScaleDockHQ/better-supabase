@@ -82,6 +82,7 @@ describe("createAuthStore", () => {
     });
 
     expect(store.current().status).toBe("loading");
+
     emit("INITIAL_SESSION", session(first, "u1"));
     emit("TOKEN_REFRESHED", session(refreshed, "u1"));
     emit("SIGNED_OUT", null);
@@ -94,10 +95,14 @@ describe("createAuthStore", () => {
     const store = createAuthStore(auth, { watchStorage: false });
 
     expect(store.lastAccessToken()).toBeNull();
+
     emit("INITIAL_SESSION", session(first, "u1"));
     emit("TOKEN_REFRESHED", session(refreshed, "u1"));
+
     expect(store.lastAccessToken()).toBe(refreshed);
+
     emit("SIGNED_OUT", null);
+
     expect(store.lastAccessToken()).toBe(refreshed);
   });
 
@@ -140,11 +145,13 @@ describe("createAuthStore", () => {
     stored = null;
     doc.dispatchEvent(new Event("visibilitychange"));
     await flush();
+
     expect(seen).toEqual(["u1", null]);
 
     store.dispose();
     doc.dispatchEvent(new Event("visibilitychange"));
     await flush();
+
     expect(auth.getSession).toHaveBeenCalledTimes(2);
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
@@ -157,6 +164,7 @@ describe("createAuthStore", () => {
     createAuthStore(auth, { watchStorage: false });
     doc.dispatchEvent(new Event("visibilitychange"));
     await flush();
+
     expect(auth.getSession).not.toHaveBeenCalled();
   });
 });

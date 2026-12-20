@@ -65,11 +65,16 @@ describe("rfqs module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { rfqs: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(RFQS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["rfqs"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "create_rfq",

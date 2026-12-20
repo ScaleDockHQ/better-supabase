@@ -74,6 +74,7 @@ describe.skipIf(!live)("incidents", () => {
         .orThrow();
 
       expect(api).toMatchObject({ public: true, status: "operational" });
+
       await incidents
         .saveStatusPage({
           organizationId: org,
@@ -82,6 +83,7 @@ describe.skipIf(!live)("incidents", () => {
         .orThrow();
 
       await s.as(outsider);
+
       expect(
         await incidents
           .saveStatusPage({
@@ -146,9 +148,11 @@ describe.skipIf(!live)("incidents", () => {
           },
         })
         .orThrow();
+
       expect(await incidents.publishPostmortem(incident.id).then(hint)).toBe(
         "INCIDENTS_FORBIDDEN",
       );
+
       await incidents
         .savePostmortem({
           incidentId: incident.id,
@@ -156,9 +160,11 @@ describe.skipIf(!live)("incidents", () => {
         })
         .orThrow();
       await s.as(owner);
+
       expect(await incidents.publishPostmortem(incident.id).then(hint)).toBe(
         "INCIDENT_NOT_RESOLVED",
       );
+
       await s.as(responder);
 
       await incidents
@@ -168,6 +174,7 @@ describe.skipIf(!live)("incidents", () => {
         })
         .orThrow();
       const resolved = await incidents.get(incident.id).orThrow();
+
       expect(resolved?.resolvedAt).toBeDefined();
       expect(resolved?.updates.map((update) => update.status)).toEqual([
         "investigating",
@@ -189,20 +196,24 @@ describe.skipIf(!live)("incidents", () => {
         })
         .orThrow();
       await s.as(owner);
+
       expect(
         (await incidents.publishPostmortem(incident.id).orThrow()).status,
       ).toBe("published");
+
       await incidents
         .postUpdate({
           incidentId: secret.id,
           input: { status: "resolved", body: "Keys rotated." },
         })
         .orThrow();
+
       expect(await incidents.publishPostmortem(secret.id).then(hint)).toBe(
         "INCIDENT_POSTMORTEM_NOT_FOUND",
       );
 
       await s.asRole(outsider);
+
       expect(await incidents.list({ organizationId: org }).orThrow()).toEqual(
         [],
       );
@@ -269,6 +280,7 @@ describe.skipIf(!live)("incidents", () => {
         "incident_postmortem.published",
         "status_component.changed",
       ]);
+
       await smokeList({
         surface: incidentListSurface,
         page: (options) => incidents.page({ ...options, organizationId: org }),
@@ -326,6 +338,7 @@ describe.skipIf(!live)("incidents", () => {
         title: "Alert on queue depth",
       });
       expect(action.dueAt?.equals(due)).toBe(true);
+
       await incidents
         .addPostmortemAction({
           postmortemId: postmortem.id,
@@ -334,6 +347,7 @@ describe.skipIf(!live)("incidents", () => {
         .orThrow();
 
       await s.service();
+
       expect(
         await s.rows<{ title: string; tenant_id: string }>(
           "select title, tenant_id from better_supabase.tasks where id = $1",
@@ -343,6 +357,7 @@ describe.skipIf(!live)("incidents", () => {
 
       await s.asRole(responder);
       const detail = await incidents.get(incident.id).orThrow();
+
       expect(detail?.postmortem?.actions.map((item) => item.title)).toEqual([
         "Alert on queue depth",
         "Runbook",
@@ -350,6 +365,7 @@ describe.skipIf(!live)("incidents", () => {
 
       // Another organization's records answer as if they didn't exist.
       await s.asRole(outsider);
+
       expect(await incidents.removePostmortemAction(action.id).then(hint)).toBe(
         "INCIDENT_POSTMORTEM_ACTION_NOT_FOUND",
       );
@@ -364,12 +380,14 @@ describe.skipIf(!live)("incidents", () => {
 
       await s.asRole(owner);
       const after = await incidents.removePostmortemAction(action.id).orThrow();
+
       expect(after.actions.map((item) => item.title)).toEqual(["Runbook"]);
       expect(await incidents.removePostmortemAction(action.id).then(hint)).toBe(
         "INCIDENT_POSTMORTEM_ACTION_NOT_FOUND",
       );
 
       await s.service();
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.tasks where id = $1)",

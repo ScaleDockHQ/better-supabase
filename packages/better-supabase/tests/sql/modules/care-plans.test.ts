@@ -26,14 +26,18 @@ describe("care-plans module", () => {
 
   it("asks agreement through signatures only when it is installed", () => {
     expect(sqlOf()).toContain("agreement needs the signatures block");
+
     const signed = sqlOf({}, [...BASE, "versions", "signatures"]);
+
     expect(signed).toContain("meaning => 'agreed'");
     expect(signed).toContain("care_plans_signature_settled");
   });
 
   it("gates measures on approvals, or on the manage permission without it", () => {
     expect(sqlOf()).toContain("only a holder of the manage permission");
+
     const approved = sqlOf({}, [...BASE, "approvals"]);
+
     expect(approved).toContain("care_plan_action_request_approval");
     expect(approved).toContain("approval_effective_policy");
   });
@@ -41,7 +45,9 @@ describe("care-plans module", () => {
   it("creates work items and notifies owners only with those blocks installed", () => {
     expect(sqlOf()).not.toContain("create_task");
     expect(sqlOf()).not.toContain("'care_plan.review_date_reached:' ||");
+
     const full = sqlOf({}, [...BASE, "tasks", "notifications"]);
+
     expect(full).toContain("create_task");
     expect(full).toContain("'care_plan.review_date_reached:' ||");
   });
@@ -88,11 +94,16 @@ describe("care-plans module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { "care-plans": { mode: "custom" } } };
+
     expect(sqlOf(custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(CARE_PLANS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["care-plans"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "create_care_plan",

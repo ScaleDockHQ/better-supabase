@@ -179,10 +179,12 @@ describe("transmitter methods", () => {
       .orThrow();
 
     await r.transmitter.deleteStream(push.id).orThrow();
+
     expect(revoke.mock.calls[0]![0]).not.toHaveProperty("tenant");
 
     const poll = await create(r, "poll");
     await r.transmitter.deleteStream(poll.id).orThrow();
+
     expect(revoke).toHaveBeenCalledOnce();
   });
 
@@ -237,6 +239,7 @@ describe("transmitter methods", () => {
     expect(r.t.streams[0]!.status).toBe("enabled");
 
     r.control.signerFails = false;
+
     expect(
       await r.transmitter
         .setStatus({ id: stream.id, status: "paused", reason: "maintenance" })
@@ -247,7 +250,9 @@ describe("transmitter methods", () => {
       reason: "maintenance",
     });
     expect(r.t.queued).toHaveLength(1);
+
     const events = payloadOf(r.t.queued[0]!.token)["events"];
+
     expect(JSON.stringify(events)).toContain('"status":"paused"');
     expect(JSON.stringify(events)).toContain('"reason":"maintenance"');
 
@@ -262,6 +267,7 @@ describe("transmitter methods", () => {
 
     r.control.signerFails = false;
     r.t.streams[0]!.status = "paused";
+
     expect(
       await r.transmitter
         .setStatus({ id: stream.id, status: "enabled" })
@@ -286,6 +292,7 @@ describe("transmitter methods", () => {
     await r.transmitter
       .setStatus({ id: stream.id, status: "enabled" })
       .orThrow();
+
     expect(r.t.queued).toHaveLength(0);
   });
 
@@ -325,6 +332,7 @@ describe("transmitter methods", () => {
     ).toMatchObject({ tenant: "t1" });
 
     r.forced.set("queue_ssf_set", "dropped");
+
     expect(
       await r.transmitter
         .emit({
@@ -353,6 +361,7 @@ describe("transmitter methods", () => {
     const stream = await create(r, "poll");
 
     r.forced.set("poll_ssf_events", { sets: "nope" });
+
     expect(
       await r.transmitter.poll({ id: stream.id, request: {} }).orThrow(),
     ).toEqual({ sets: {}, moreAvailable: false });
@@ -384,6 +393,7 @@ describe("transmitter methods", () => {
     });
 
     r.forced.set("update_ssf_stream", null);
+
     expect(
       await r.transmitter.updateStream({ id: stream.id, input: {} }).orThrow(),
     ).toBeNull();
@@ -402,6 +412,7 @@ describe("transmitter methods", () => {
     r.failing.add("delete_ssf_stream");
 
     const result = await r.transmitter.deleteStream(stream.id);
+
     expect(result.ok).toBe(false);
     expect(revoke).not.toHaveBeenCalled();
   });
@@ -456,6 +467,7 @@ describe("transmitter routes", () => {
     await create(r, "poll");
 
     const list = await (await r.handle(call(STREAM))).json();
+
     expect(list).toHaveLength(2);
     expect(list[0]).toMatchObject({ aud: ["a", "b"] });
     expect(list[0]).not.toHaveProperty("description");
@@ -463,6 +475,7 @@ describe("transmitter routes", () => {
     expect(list[1].delivery.endpoint_url).toMatch(/\/ssf\/poll\//);
 
     r.failing.add("ssf_streams");
+
     expect((await r.handle(call(STREAM))).status).toBeGreaterThanOrEqual(400);
   });
 
@@ -477,6 +490,7 @@ describe("transmitter routes", () => {
     ).toBe(200);
 
     r.failing.add("ssf_stream");
+
     expect(
       (await r.handle(call(`${STREAM}?stream_id=${stream.id}`))).status,
     ).toBeGreaterThanOrEqual(500);
@@ -552,6 +566,7 @@ describe("transmitter routes", () => {
     expect((await r.handle(call(STREAM, "PATCH", {}))).status).toBe(400);
 
     r.t.streams[0]!.receiver = "other";
+
     expect(
       (await r.handle(call(STREAM, "PATCH", { stream_id: stream.id }))).status,
     ).toBe(404);
@@ -566,12 +581,14 @@ describe("transmitter routes", () => {
     const stream = await create(r, "poll");
 
     r.forced.set("update_ssf_stream", null);
+
     expect(
       (await r.handle(call(STREAM, "PATCH", { stream_id: stream.id }))).status,
     ).toBe(404);
 
     r.forced.delete("update_ssf_stream");
     r.failing.add("update_ssf_stream");
+
     expect(
       (
         await r.handle(
@@ -605,18 +622,21 @@ describe("transmitter routes", () => {
     const stream = await create(r, "poll");
 
     r.failing.add("delete_ssf_stream");
+
     expect(
       (await r.handle(call(`${STREAM}?stream_id=${stream.id}`, "DELETE")))
         .status,
     ).toBeGreaterThanOrEqual(500);
 
     r.failing.delete("delete_ssf_stream");
+
     expect(
       (await r.handle(call(`${STREAM}?stream_id=${stream.id}`, "DELETE")))
         .status,
     ).toBe(204);
 
     const other = await r.handle(call(STREAM, "OPTIONS"));
+
     expect(other.status).toBe(405);
     expect(other.headers.get("allow")).toBe("GET, POST, PATCH, PUT, DELETE");
   });
@@ -668,6 +688,7 @@ describe("transmitter routes", () => {
     ).toBe(400);
 
     r.control.signerFails = true;
+
     expect(
       (
         await r.handle(
@@ -691,11 +712,13 @@ describe("transmitter routes", () => {
     ).toBe(204);
 
     const limited = await r.handle(call(url, "POST", { stream_id: stream.id }));
+
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("30");
 
     r.forced.set("note_ssf_verification", true);
     r.control.signerFails = true;
+
     expect(
       (await r.handle(call(url, "POST", { stream_id: stream.id, state: 5 })))
         .status,
@@ -703,6 +726,7 @@ describe("transmitter routes", () => {
 
     r.forced.delete("note_ssf_verification");
     r.failing.add("note_ssf_verification");
+
     expect(
       (await r.handle(call(url, "POST", { stream_id: stream.id }))).status,
     ).toBeGreaterThanOrEqual(500);
@@ -726,6 +750,7 @@ describe("transmitter routes", () => {
     ).json();
 
     const jti = Object.keys(first.sets)[0]!;
+
     expect(first.moreAvailable).toBe(false);
 
     await r.handle(
@@ -754,6 +779,7 @@ describe("transmitter routes", () => {
     );
 
     r.failing.add("poll_ssf_events");
+
     expect((await r.handle(call(url, "POST"))).status).toBeGreaterThanOrEqual(
       500,
     );
@@ -776,6 +802,7 @@ describe("transmitter routes", () => {
     expect((await r.handle(call("/ssf/unknown"))).status).toBe(404);
 
     const anonymous = await r.handle(new Request(`${ISSUER}${STREAM}`));
+
     expect(anonymous.status).toBe(401);
   });
 });

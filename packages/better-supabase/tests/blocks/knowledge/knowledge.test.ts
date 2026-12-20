@@ -197,7 +197,9 @@ describe("createKnowledge", () => {
     expect((await knowledge.documents.get("d1").orThrow()).status).toBe(
       "ready",
     );
+
     const missing = await knowledge.documents.get("nope");
+
     expect(missing.ok ? undefined : missing.error.hint).toBe(
       "KNOWLEDGE_NOT_FOUND",
     );
@@ -221,6 +223,7 @@ describe("createKnowledge", () => {
         document: { title: "Handbook", text: "shared", collectionId: "c1" },
       })
       .orThrow();
+
     expect(
       calls.findLast((c) => c.fn === "create_knowledge_document")?.args,
     ).toMatchObject({ tenant: null, collection_id: "c1" });
@@ -285,6 +288,7 @@ describe("createKnowledge", () => {
         scopes: [{ scope: "subject", type: "drive_node", id: "n1" }],
       })
       .orThrow();
+
     expect(calls.find((c) => c.fn === "knowledge_search")?.args).toMatchObject({
       scopes: { items: [{ scope: "subject", type: "drive_node", id: "n1" }] },
     });
@@ -363,6 +367,7 @@ describe("createKnowledge", () => {
         document: { title: "Report" },
       })
       .orThrow();
+
     expect(extract).toHaveBeenCalledOnce();
 
     const noFiles = await createKnowledge({ transport }).ingest.file({
@@ -423,6 +428,7 @@ describe("createKnowledge", () => {
     const job = (attempts: number) => ({ attempts, maxAttempts: 2 }) as never;
 
     await handler({ document_id: "d1" }, job(1), signal);
+
     expect(read).toHaveBeenCalledWith("f1");
     expect(calls.at(-1)).toMatchObject({
       fn: "write_knowledge_chunks",
@@ -526,6 +532,7 @@ describe("createKnowledge", () => {
     });
 
     const knowledge = createKnowledge({ transport, embedder: embedder() });
+
     expect(await knowledge.process({ documentId: "d1" }).orThrow()).toBe(1);
     expect(
       calls.filter((c) => c.fn === "set_knowledge_embeddings"),
@@ -616,8 +623,10 @@ describe("createKnowledge", () => {
     expect(retried.calls.some((c) => c.fn === "fail_knowledge_document")).toBe(
       false,
     );
+
     const controller = new AbortController();
     controller.abort();
+
     expect(await knowledge.drain({ signal: controller.signal }).orThrow()).toBe(
       0,
     );
@@ -649,6 +658,7 @@ describe("createKnowledge", () => {
     const signal = new AbortController().signal;
     // SAFETY: the handler reads only attempts and maxAttempts.
     const job = (attempts: number) => ({ attempts, maxAttempts: 2 }) as never;
+
     await expect(
       Promise.resolve(handler({ document_id: "d1" }, job(1), signal)),
     ).rejects.toThrow("quota");
@@ -719,22 +729,28 @@ describe("createKnowledge", () => {
       priority_order: true,
       model: "m1",
     });
+
     await knowledge
       .search({ organizationId: "o1", query: { embedding: [1, 2] } })
       .orThrow();
+
     expect(calls[1]?.args).toMatchObject({
       query_embedding: "[1,2]",
       query_text: undefined,
       model: "m1",
     });
+
     await knowledge.search({ organizationId: "o1", query: "" }).orThrow();
+
     expect(calls[2]?.args).toMatchObject({
       query_embedding: undefined,
       query_text: undefined,
     });
+
     await createKnowledge({ transport })
       .search({ organizationId: "o1", query: "hi" })
       .orThrow();
+
     expect(calls[3]?.args).toMatchObject({
       query_embedding: undefined,
       query_text: "hi",
@@ -750,12 +766,14 @@ describe("createKnowledge", () => {
     expect(unpinned.ok ? undefined : unpinned.error.hint).toBe(
       "KNOWLEDGE_MODEL_REQUIRED",
     );
+
     await createKnowledge({ transport })
       .search({
         organizationId: "o1",
         query: { embedding: [1, 2], model: "m9" },
       })
       .orThrow();
+
     expect(calls.at(-1)?.args).toMatchObject({ model: "m9" });
     expect(model.batches).toEqual([["hello"]]);
 
@@ -803,11 +821,13 @@ describe("embedder versions", () => {
     await createKnowledge({ transport, embedder: v2 })
       .search({ organizationId: "o1", query: "x" })
       .orThrow();
+
     expect(calls[0]?.args).toMatchObject({ query_embedding: "[1,2]" });
 
     await createKnowledge({ transport, embedder: embedder() })
       .search({ organizationId: "o1", query: "x" })
       .orThrow();
+
     expect(calls[1]?.args).toMatchObject({ query_embedding: "[0,0.5]" });
   });
 
@@ -892,6 +912,7 @@ describe("knowledge collections", () => {
     });
 
     const listed = await collections.list("o1").orThrow();
+
     expect(listed.map((row) => row.organizationId)).toEqual(["o1", undefined]);
     expect(await collections.remove("c1").orThrow()).toBe(true);
   });
@@ -913,12 +934,14 @@ describe("knowledge collections", () => {
     await collections
       .revoke({ collectionId: "c1", from: { teamId: "t1" } })
       .orThrow();
+
     expect(calls.map((call) => call.args)).toEqual([
       { collection_id: "c1", user_id: "u2", granted: true },
       { collection_id: "c1", team_id: "t1", granted: false },
     ]);
 
     const grants = await collections.grants("c1").orThrow();
+
     expect(grants).toEqual([
       { userId: "u2", teamId: undefined, createdAt: expect.anything() },
       { userId: undefined, teamId: "t1", createdAt: expect.anything() },
@@ -956,6 +979,7 @@ describe("knowledge collections", () => {
     await knowledge.documents
       .list({ organizationId: "o1", collectionId: "c1" })
       .orThrow();
+
     expect(calls[1]?.args).toMatchObject({ collection_id: "c1" });
 
     await knowledge
@@ -965,6 +989,7 @@ describe("knowledge collections", () => {
         collections: ["c1"],
       })
       .orThrow();
+
     expect(calls[2]?.args).toMatchObject({ collections: ["c1"] });
   });
 });
@@ -1050,6 +1075,7 @@ describe("embedding model counts, invalidation and stale status", () => {
     });
 
     const doc = await knowledge.documents.get("d1").orThrow();
+
     expect(doc.status).toBe("stale");
   });
 });

@@ -122,6 +122,7 @@ describe.skipIf(!live)("care-plans", () => {
       ).toBe("CARE_PLAN_INVALID");
 
       await s.as(carer);
+
       expect(
         await plans.create({ ...subject, title: "Other" }).then(hint),
       ).toBe("CARE_PLAN_FORBIDDEN");
@@ -134,6 +135,7 @@ describe.skipIf(!live)("care-plans", () => {
       expect(active.status).toBe("active");
       expect(active.publishedVersionId).toBeDefined();
       expect(actions.find((row) => row.id === walk.id)?.status).toBe("active");
+
       const asked = actions.find((row) => row.id === rail.id);
 
       expect(asked?.status).toBe("planned");
@@ -149,6 +151,7 @@ describe.skipIf(!live)("care-plans", () => {
 
       await s.as(lead);
       await approvals.approve({ id: asked?.approvalId ?? "" }).orThrow();
+
       expect(await plans.measures().orThrow()).toEqual([
         expect.objectContaining({ id: rail.id, status: "active" }),
       ]);
@@ -193,10 +196,12 @@ describe.skipIf(!live)("care-plans", () => {
         "update better_supabase.care_plans set review_on = current_date - 1 where id = $1",
         [next.id],
       );
+
       expect(await plans.dueReviews().orThrow()).toBe(1);
       expect(await plans.dueReviews().orThrow()).toBe(0);
 
       await s.asRole(outsider);
+
       expect(await plans.get(next.id).then(hint)).toBe("CARE_PLAN_NOT_FOUND");
 
       await s.service();
@@ -219,6 +224,7 @@ describe.skipIf(!live)("care-plans", () => {
       );
 
       await s.as(owner);
+
       expect(
         await smokeList({
           surface: carePlanListSurface,

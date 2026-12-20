@@ -115,6 +115,7 @@ describe("otel", () => {
       .connect(client)
       .customers.list({ where: { name: "secret value" }, select: ["id"] })
       .orThrow();
+
     expect(spans).toEqual([
       {
         name: "SELECT customers",
@@ -239,6 +240,7 @@ describe("otel", () => {
     });
 
     await db.$rpc("rs_workspace_summary", { p: null });
+
     expect(spans[0]).toMatchObject({
       name: "EXECUTE rs_workspace_summary",
       attributes: {
@@ -278,6 +280,7 @@ describe("otel", () => {
       betterSupabase.spec.customers.list({ select: ["id"] }),
       betterSupabase.spec.customers.list({ select: ["id"] }),
     ]);
+
     expect(spans.map((span) => span.name)).toEqual([
       "SELECT customers",
       "SELECT customers",
@@ -297,11 +300,13 @@ describe("otel", () => {
     expect(
       records.map((record) => record.attributes?.["db.operation.name"]),
     ).toContain("BATCH SELECT");
+
     failSecond = true;
     await db.$many([
       betterSupabase.spec.customers.list({ select: ["id"] }),
       betterSupabase.spec.customers.list({ select: ["id"] }),
     ]);
+
     expect(spans[5]).toMatchObject({
       name: "BATCH SELECT customers",
       attributes: {
@@ -325,6 +330,7 @@ describe("otel", () => {
     });
 
     await db.customers.list({ select: ["id"] });
+
     expect(spans[0]?.attributes).toMatchObject({
       "db.system.name": "custom",
       "db.namespace": "public",
@@ -341,6 +347,7 @@ describe("otel", () => {
     events.emit("refresh", { ok: false, shared: true, durationMs: 25 });
     stop();
     events.emit("auth", { source: "none", ok: true });
+
     expect(spans.map((span) => [span.name, span.status?.code])).toEqual([
       ["auth.resolve", undefined],
       ["auth.refresh", SpanStatusCode.ERROR],
@@ -374,6 +381,7 @@ describe("otel", () => {
     active.mockRestore();
     stop();
     emitBlockEvent(events, "organization.created", { organizationId: "o2" });
+
     expect(spans.map((span) => [span.name, span.status?.code])).toEqual([
       ["block support_session.denied", SpanStatusCode.ERROR],
       ["block organization.created", undefined],
@@ -432,6 +440,7 @@ describe("otel", () => {
       ),
       () => fetch("http://localhost/rest/v1/x", { headers: { apikey: "k" } }),
     );
+
     expect(seen?.get("traceparent")).toMatch(/^00-/);
     expect(seen?.get("apikey")).toBe("k");
   });

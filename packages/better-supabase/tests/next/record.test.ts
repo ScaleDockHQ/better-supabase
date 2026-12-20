@@ -190,6 +190,7 @@ describe("recordServer", () => {
       },
       can: { notes: { read: true, add: true, remove: false } },
     });
+
     expectTypeOf<
       Extract<typeof view.bindings.notes, { readonly kind: "ok" }>["data"]
     >().toEqualTypeOf<{ readonly id: string; readonly at: string }[]>();

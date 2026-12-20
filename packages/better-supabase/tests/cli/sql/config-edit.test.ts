@@ -54,6 +54,7 @@ export default defineConfig({
 
   it("skips blocks the object already lists", () => {
     const source = `export default defineConfig({ blocks: { tags: {} } });`;
+
     expect(edited(source, ["tags", "comments"])).toBe(
       `export default defineConfig({ blocks: { tags: {}, comments: {} } });`,
     );
@@ -214,7 +215,9 @@ module.exports = {
     "queue",
   ],
 });`);
+
     const listed = 'export default defineConfig({ blocks: ["tags"] });';
+
     expect(edited(listed, ["tags"])).toBe(listed);
   });
 
@@ -279,7 +282,9 @@ describe("setPresetInConfig", () => {
         "  casing: 'snake',\n  preset: 'saas',\n",
       ),
     });
+
     const double = 'export default defineConfig({ preset: "crm" });\n';
+
     expect(setPresetInConfig(double, "1abc")).toEqual({
       ok: true,
       text: 'export default defineConfig({ preset: "1abc" });\n',
@@ -320,6 +325,7 @@ describe("addBlocksToWiring", () => {
       'import { createBlocks } from "better-supabase/blocks";\n\nexport const blocks = createBlocks({ transport }, { tags: tagsBlock });\n';
 
     const edit = addBlocksToWiring(source, [block]);
+
     expect(edit).toEqual({
       ok: true,
       text: 'import { createBlocks } from "better-supabase/blocks";\nimport { commentsBlock } from "better-supabase/blocks/comments";\n\nexport const blocks = createBlocks({ transport }, { tags: tagsBlock, comments: commentsBlock });\n',
@@ -344,6 +350,7 @@ describe("addBlocksToWiring", () => {
 
   it("puts the import first in a file without imports", () => {
     const edit = addBlocksToWiring("createBlocks(options, {});\n", [block]);
+
     expect(edit).toEqual({
       ok: true,
       text: 'import { commentsBlock } from "better-supabase/blocks/comments";\n\ncreateBlocks(options, { comments: commentsBlock });\n',
@@ -576,6 +583,7 @@ describe("setPathInConfig", () => {
 
   it("replaces the value at the end of the path", () => {
     const text = set(source, ["appTables", "links"], { columns: {} });
+
     expect(text).toContain("    links: {\n      columns: {},\n    },");
   });
 

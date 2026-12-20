@@ -88,6 +88,7 @@ describe.skipIf(!live)("app table subjects", () => {
     ).toBe("V:live");
 
     await s.service();
+
     expect(
       await s.value<number>(
         `(select count(*)::int from better_supabase.search_documents where subject_type = 'it_board' and subject_id = '${id}')`,

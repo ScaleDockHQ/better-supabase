@@ -35,6 +35,7 @@ describe("better-supabase/nuxt", () => {
   it("registers the entries as Nitro middleware through a virtual module", () => {
     const { nuxt, imports } = fakeNuxt({ server: "~~/server/better-supabase" });
     betterSupabaseNuxt(undefined, nuxt);
+
     expect(nuxt.options.nitro.handlers).toEqual([
       { handler: "#better-supabase/middleware", middleware: true },
     ]);
@@ -53,6 +54,7 @@ describe("better-supabase/nuxt", () => {
   it("prefers inline options and can skip the composables", () => {
     const { nuxt, imports } = fakeNuxt({ server: "~~/a" });
     betterSupabaseNuxt({ server: "~~/b", composables: false }, nuxt);
+
     expect(
       nuxt.options.nitro.virtual?.["#better-supabase/middleware"],
     ).toContain('"~~/b"');
@@ -62,6 +64,7 @@ describe("better-supabase/nuxt", () => {
   it("registers nothing on the server without a server module", async () => {
     const { nuxt } = fakeNuxt();
     betterSupabaseNuxt(undefined, nuxt);
+
     expect(nuxt.options.nitro.handlers).toBeUndefined();
     expect(await betterSupabaseNuxt.getMeta()).toEqual({
       name: "better-supabase",
@@ -89,6 +92,7 @@ describe("better-supabase/nuxt", () => {
       const { nuxt } = fakeNuxt({ server: "~~/server/bsb" });
       patch(nuxt);
       betterSupabaseNuxt(undefined, nuxt);
+
       expect(nuxt.options.nitro.virtual?.["#better-supabase/middleware"]).toBe(
         expected,
       );

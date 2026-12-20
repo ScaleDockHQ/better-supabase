@@ -410,6 +410,7 @@ describe("createUrlSource", () => {
     await allowed.source
       .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
       .orThrow();
+
     expect(allowed.ingested[0]).toMatchObject({
       document: {
         metadata: {
@@ -441,6 +442,7 @@ describe("createUrlSource", () => {
     await ignored.source
       .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
       .orThrow();
+
     expect(ignored.ingested[0]).toMatchObject({
       document: { metadata: { contentUsage: { "ai-use": "disallowed" } } },
     });
@@ -495,6 +497,7 @@ describe("createUrlSource", () => {
     await missing.source
       .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
       .orThrow();
+
     expect(missing.ingested[0]).toMatchObject({
       document: { metadata: { contentUsage: { "ai-use": "unknown" } } },
     });

@@ -68,6 +68,7 @@ describe("createSavedViewsController", () => {
 
     const mounted = mount(controller);
     await flush();
+
     expect(controller.getSnapshot().opened).toBe(open);
     expect(setUrlState).toHaveBeenCalledWith(
       expect.objectContaining({ q: null }),
@@ -94,6 +95,7 @@ describe("createSavedViewsController", () => {
     expect(
       matchSavedViews(controller.getSnapshot(), {}, undefined).active,
     ).toBe(open);
+
     mounted.unmount();
   });
 
@@ -102,32 +104,46 @@ describe("createSavedViewsController", () => {
     const { controller, calls } = setup([first], {}, { openDefault: false });
     const { view: current, unmount } = mount(controller);
     await flush();
+
     expect(current().opened).toBeUndefined();
+
     current().apply(first);
     await current().saveCurrent({ name: "Mine", id: "first" });
+
     expect(calls.save).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Mine", id: "first" }),
     );
+
     await current().remove("first");
+
     expect(current().opened).toBeUndefined();
+
     current().apply(first);
     await current().remove("other");
+
     expect(current().opened).toBe(first);
+
     await current().duplicate({ id: "first", name: "Copy", scope: "tenant" });
+
     expect(calls.duplicate).toHaveBeenCalledWith({
       id: "first",
       name: "Copy",
       scope: "tenant",
     });
+
     await current().duplicate({ id: "first", name: "Copy" });
     await current().setPreference({
       id: "first",
       preference: { pinned: true },
     });
+
     expect(calls.load).toHaveBeenCalledTimes(7);
+
     calls.load.mockRejectedValueOnce(new Error("offline"));
     await current().refresh();
+
     expect(current().error).toEqual(new Error("offline"));
+
     unmount();
   });
 
@@ -140,6 +156,7 @@ describe("createSavedViewsController", () => {
 
     const { view: current, unmount } = mount(controller);
     await flush();
+
     expect(current().error).toEqual(new Error("offline"));
     await expect(current().saveCurrent({ name: "x" })).rejects.toThrow(
       /`save`/,
@@ -151,6 +168,7 @@ describe("createSavedViewsController", () => {
     await expect(
       current().setPreference({ id: "x", preference: {} }),
     ).rejects.toThrow(/`setPreference`/);
+
     unmount();
     mount(controller).unmount();
   });
@@ -170,6 +188,7 @@ describe("createSavedViewsController", () => {
     mount(controller).unmount();
     finish([view("late", undefined)]);
     await flush();
+
     expect(controller.getSnapshot().views).toBeUndefined();
 
     let fail = (_cause: Error): void => undefined;
@@ -186,6 +205,7 @@ describe("createSavedViewsController", () => {
     mount(failing).unmount();
     fail(new Error("late"));
     await flush();
+
     expect(failing.getSnapshot().error).toBeUndefined();
   });
 });

@@ -273,6 +273,7 @@ describe("createDam", () => {
 
   it("rejects a malformed row", async () => {
     const t = fieldsTransport({ grant_usage_right: () => ({ id: "u1" }) });
+
     await expect(
       createDam({ transport: t, tenant: "org-1" })
         .grantRight({ nodeId: "n1", licensee: "Acme" })

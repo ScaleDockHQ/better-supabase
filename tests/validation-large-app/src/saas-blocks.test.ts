@@ -52,6 +52,7 @@ describe.skipIf(!live)("SaaS blocks on the large app's tables", () => {
   it("allocates the next number", async () => {
     await withLargeApp(pool, async (s) => {
       const org = await organization(s);
+
       expect(
         await s.value(
           "better_supabase.next_number($1::uuid, 'invoice', now())::text",
@@ -96,6 +97,7 @@ describe.skipIf(!live)("SaaS blocks on the large app's tables", () => {
   it("rejects an unknown status transition", async () => {
     await withLargeApp(pool, async (s) => {
       await s.as("service");
+
       expect(
         await s.hint("better_supabase.transition('quote', $1, 'sent', null)", [
           crypto.randomUUID(),

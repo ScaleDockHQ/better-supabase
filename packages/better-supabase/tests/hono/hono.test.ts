@@ -33,6 +33,7 @@ const signer = await createTestSigner();
 describe("bsb.app()", () => {
   it("installs bsb.onError, and Env carries only a type", async () => {
     const bsb = createHono(createSupabase(schema), { env });
+
     expect(bsb.Env).toBeUndefined();
 
     const app = bsb
@@ -45,6 +46,7 @@ describe("bsb.app()", () => {
       });
 
     const thrown = await app.request("/thrown");
+
     expect(thrown.status).toBe(404);
     expect(thrown.headers.get("content-type")).toContain(
       "application/problem+json",
@@ -102,7 +104,9 @@ describe("createHono", () => {
 
   it("guards routes and exposes the caller on c.var", async () => {
     expect(await (await call("/public/who")).json()).toEqual({ kind: "none" });
+
     const anonymous = await call("/api/me");
+
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("content-type")).toBe(
       "application/problem+json",
@@ -113,21 +117,29 @@ describe("createHono", () => {
     });
 
     const token = await signer.sign({ sub: USER });
+
     expect(await (await call("/api/me", token)).json()).toEqual({ id: USER });
     expect((await call("/api/me", "not-a-jwt")).status).toBe(401);
   });
 
   it("maps Results, undefined and thrown errors", async () => {
     const token = await signer.sign({ sub: USER });
+
     expect((await call("/api/conflict", token)).status).toBe(409);
     expect((await call("/api/empty", token)).status).toBe(204);
+
     const thrown = await call("/api/thrown", token);
+
     expect(thrown.status).toBe(404);
     expect(await thrown.json()).toMatchObject({ kind: "not_found" });
+
     const crash = await call("/api/crash", token);
+
     expect(crash.status).toBe(500);
     expect(JSON.stringify(await crash.json())).not.toContain("secret detail");
+
     const teapot = await call("/api/teapot", token);
+
     expect(teapot.status).toBe(418);
     expect(teapot.headers.get("content-type")).toBe("application/problem+json");
     expect(await teapot.json()).toMatchObject({
@@ -135,7 +147,9 @@ describe("createHono", () => {
       status: 418,
       detail: "Short and stout",
     });
+
     const unmatched = await call("/nowhere", token);
+
     expect(unmatched.status).toBe(404);
     expect(await unmatched.json()).toMatchObject({
       type: "about:blank",
@@ -149,11 +163,13 @@ describe("createHono", () => {
       .route("/customers", bsb.resource("customers"));
 
     const response = await bare.request("/customers");
+
     expect(response.status).toBe(500);
   });
 
   it("only mounts item routes for single-column keys", () => {
     const routes = bsb.resource("customers").routes.map((route) => route.path);
+
     expect(routes).toEqual([
       "/",
       "/page",
@@ -207,7 +223,9 @@ describe("bsb.require()", () => {
     expect((await call("/admin")).status).toBe(401);
     expect((await call("/admin", "member")).status).toBe(403);
     expect(await (await call("/admin", "admin")).json()).toBe("ok");
+
     const scoped = await call("/scoped", "admin");
+
     expect(scoped.status).toBe(403);
     expect(await scoped.json()).toMatchObject({ code: "NO_TENANT" });
   });
@@ -265,9 +283,12 @@ describe("authorizer", () => {
 
   it("routes resource actions before item paths", async () => {
     const exported = await call("/customers/export");
+
     expect(exported.status).toBe(200);
     expect(await exported.json()).toEqual({ table: "customers" });
+
     const sent = await call("/customers/c1/send", "POST");
+
     expect(await sent.json()).toEqual({ id: "c1", user: USER });
     expect((await call("/customers/c1/send")).status).toBe(405);
     expect(
@@ -292,10 +313,12 @@ describe("authorizer", () => {
 
   it("matches through the shared resource router", async () => {
     const malformed = await call("/customers/%E0%A4%A");
+
     expect(malformed.status).toBe(400);
     expect(await malformed.json()).toMatchObject({ kind: "invalid_input" });
 
     const unknown = await call("/customers/c1/unknown");
+
     expect(unknown.status).toBe(404);
     expect(unknown.headers.get("content-type")).toContain(
       "application/problem+json",
@@ -306,6 +329,7 @@ describe("authorizer", () => {
 
   it("refuses a route whose permission needs an approval", async () => {
     const response = await call("/invites", "POST");
+
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
       code: "APPROVAL_REQUIRED",
@@ -339,6 +363,7 @@ describe("createHono buckets", () => {
       );
 
     const response = await app.request("/");
+
     expect(await response.json()).toEqual({ id: "logos" });
   });
 });
@@ -379,6 +404,7 @@ describe("createHono options", () => {
     const definition = createSupabase(schema);
     const first = createHono(definition, { env });
     const second = createHono(definition, { server: first });
+
     // oxlint-disable-next-line typescript/unbound-method -- compares the shared function, never calls it.
     expect(second.contextFor).toBe(first.contextFor);
   });
@@ -421,6 +447,7 @@ describe("instant sessions", () => {
 
     expect(await response.json()).toEqual([USER, USER]);
     expect(resolutions.count()).toBe(1);
+
     resolutions.stop();
   });
 

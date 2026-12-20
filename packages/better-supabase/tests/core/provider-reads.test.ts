@@ -316,7 +316,9 @@ describe("providerReads: casing, masked vs actual nulls, and logged reads", () =
     const result = await db["customers"]!.list({ limit: 5 });
 
     expect(requests.at(-1)?.path).toBe("/rest/v1/customers_visible");
+
     const select = requests.at(-1)?.params.get("select") ?? "";
+
     expect(select).toContain("billingEmail:billing_email");
     expect(select).toContain("taxId:tax_id");
     expect(select).toContain("fields:_fields");

@@ -118,6 +118,7 @@ describe("renderBlocks", () => {
     () => {
       const all = renderBlocks(Object.keys(SQL_MODULES));
       const jobs = renderBlocks(["queue"]);
+
       expect(jobs[0]!.path).toBe(
         all.find((file) => file.module === "queue")!.path,
       );
@@ -138,15 +139,19 @@ describe("renderBlocks", () => {
 
   it("honours dir and prefix", () => {
     const [file] = renderBlocks(["audit"], { dir: "schemas/", prefix: "zz" });
+
     expect(file!.path).toMatch(/^schemas\/zz_\d{3}_audit\.sql$/);
   });
 
   it("renders the audit log's tenant column from config and keys rows by their primary key", () => {
     const [plain] = renderBlocks(["audit"]);
+
     expect(plain!.contents).toContain(
       "row_data ->> coalesce(entry.tenant_column, 'organization_id')",
     );
+
     const [file] = renderBlocks(["audit"], { tenantColumn: "team_id" });
+
     expect(file!.contents).toContain(
       "row_data ->> coalesce(entry.tenant_column, 'team_id')",
     );
@@ -219,7 +224,9 @@ describe("renderBlocks", () => {
     expect(entitlements(false)).toMatch(
       /feature_claims\(user_id uuid\)[\s\S]*?as \$\$\n {2}select '\{\}'::jsonb\n\$\$/,
     );
+
     const compact = entitlements({ maxTenants: 20, keys: { exports: "x" } });
+
     expect(compact).toContain(
       `coalesce('{"exports":"x"}'::jsonb ->> k, k) from unnest(r.keys) as k`,
     );
@@ -410,6 +417,7 @@ describe("rls-guard", () => {
     const files = renderBlocks(["rls-guard"]);
     const [module] = files;
     const file = files.find((entry) => entry.module === "unscoped");
+
     expect(module!.path).toMatch(/_rls_guard\.sql$/);
     expect(module!.contents).not.toMatch(/^create event trigger/m);
     expect(file!.contents).not.toContain("drop event trigger");
@@ -555,6 +563,7 @@ describe("sameBlockFile", () => {
     );
 
     const [file] = renderBlocks(["grants"], moduleLayout(config));
+
     expect(file!.path).toBe(
       "supabase/schemas/900_better_supabase_013_grants.sql",
     );
@@ -635,6 +644,7 @@ describe("sameBlockFile", () => {
     };
 
     const [file] = renderBlocks(["sessions"], layout);
+
     expect(file!.contents).toContain(
       [
         'create policy bsb_session_active on "public"."invoices" as restrictive',
@@ -665,6 +675,7 @@ describe("sameBlockFile", () => {
     };
 
     const [file] = renderBlocks(["mfa"], layout);
+
     expect(file!.contents).toContain(
       [
         'create policy bsb_mfa_satisfied on "public"."invoices" as restrictive',
@@ -682,6 +693,7 @@ describe("sameBlockFile", () => {
 
   it("writes a service-only last_sign_ins in the sessions module", () => {
     const [file] = renderBlocks(["sessions"], {});
+
     expect(file!.contents).toContain(
       "create or replace function better_supabase.last_sign_ins(p_users uuid[])\nreturns table (user_id uuid, last_sign_in_at timestamptz)",
     );
@@ -772,6 +784,7 @@ describe("sameBlockFile", () => {
     };
 
     const [file] = renderBlocks(["grants"], layout);
+
     expect(file!.contents).toContain(
       [
         'revoke all on table "public"."jobs" from public, anon, authenticated, service_role;',
@@ -838,6 +851,7 @@ describe("sameBlockFile", () => {
     );
 
     const [file] = renderBlocks(["vector-search"], moduleLayout(config));
+
     expect(file!.path).toBe(
       "supabase/schemas/900_better_supabase_018_vector_search.sql",
     );
@@ -882,6 +896,7 @@ describe("sameBlockFile", () => {
       })[0]!.contents;
 
     const found = elsewhere({ vectorSchema: "public" });
+
     expect(found).toContain(
       "create extension if not exists vector with schema public;",
     );
@@ -922,6 +937,7 @@ describe("vector search options", () => {
 
   it("writes a scores function next to every search function", () => {
     const sql = render({});
+
     expect(sql).toContain(
       'create or replace function "public"."search_chunks_scores"(query extensions.vector, k integer default 10, ef_search integer default null)',
     );
@@ -1124,6 +1140,7 @@ describe("entitlements with provider memberships", () => {
     });
 
     const sql = file!.contents;
+
     expect(sql).toContain(
       "select tenant::text in (select t.id::text from authz.member_organization_ids() as t(id))",
     );
@@ -1193,6 +1210,7 @@ describe("entitlements with provider memberships", () => {
         ownTables: { "public.organizations": "supabase/schemas/app.sql" },
       }),
     ).toThrow("The entitlements module needs auth.entitlements.customer");
+
     const files = renderBlocks(["entitlements", "organizations"]);
 
     const sql = (name: string) =>

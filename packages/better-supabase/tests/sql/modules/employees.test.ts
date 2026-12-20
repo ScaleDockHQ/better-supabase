@@ -54,6 +54,7 @@ describe("employees module", () => {
 
   it("guards the manager chain and keeps private details behind read_sensitive", () => {
     const sql = body(["employees"]);
+
     expect(sql).toContain("EMPLOYEE_MANAGER_CYCLE");
     expect(sql).toContain(
       'create trigger bsb_employee_manager_guard before insert or update of "manager_id"',
@@ -128,6 +129,7 @@ describe("employees module", () => {
     const layout = { modules, ownTables: ownTablesOf(modules) };
 
     const sql = body(["outbox", "hiring", "pipelines", "employees"], layout);
+
     expect(sql).not.toContain('create table if not exists "hr"');
     expect(sql).not.toContain("employee_private_details");
     expect(sql).not.toContain("employee_contracts");
@@ -210,7 +212,9 @@ describe("employees module", () => {
     expect(body(["employees"])).not.toContain(
       "add column if not exists employee_id",
     );
+
     const sql = body(["approvals", "time-entries", "employees"]);
+
     expect(sql).toContain(
       'alter table "better_supabase"."time_entries" add column employee_id uuid references "better_supabase"."employees" ("id") on delete set null;',
     );

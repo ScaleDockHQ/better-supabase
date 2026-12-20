@@ -34,6 +34,7 @@ describe("public env per framework", () => {
     [[], "process.env.SUPABASE_URL!"],
   ] as const)("%j reads %s", (frameworks, url) => {
     const files = TEMPLATES.client.files(context({ frameworks }));
+
     expect(contents(files, "src/lib/supabase/client.ts")).toContain(
       `url: ${url},`,
     );
@@ -75,6 +76,7 @@ describe("import paths", () => {
 
   it("keeps .ts in Edge Functions and pins the version in deno.json", () => {
     const files = TEMPLATES.edge.files(context({ srcDir: "." }));
+
     expect(contents(files, "supabase/functions/_shared/supabase.ts")).toContain(
       "from '../../../src/generated/supabase-schema.ts';",
     );
@@ -116,14 +118,18 @@ describe("import paths", () => {
     expect(
       contents(TEMPLATES.orpc.files(context()), "src/router.ts"),
     ).toContain("import { betterSupabase } from './lib/supabase';");
+
     const next = TEMPLATES.next.files(context());
+
     expect(contents(next, "src/lib/supabase/server.ts")).toMatch(
       /^import 'server-only';[\s\S]*import \{ betterSupabase \} from '\.\/index';[\s\S]*export const bsb = createNext\(betterSupabase, \{ auth: \{ cookie: \{ encode: 'tokens-only' \} \} \}\);/,
     );
     expect(contents(next, "src/proxy.ts")).toContain(
       "import { bsb } from './lib/supabase/server';",
     );
+
     const kept = TEMPLATES.next.files(context({ tsExtensions: true }));
+
     expect(contents(kept, "src/lib/supabase/server.ts")).toContain(
       "from './index.ts';",
     );

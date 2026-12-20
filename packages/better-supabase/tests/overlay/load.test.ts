@@ -5,6 +5,7 @@ import { getJsonPath } from "../../src/spec/index.ts";
 describe("getJsonPath", () => {
   it("loads jsonpath-rfc9535 once and returns normalized paths", async () => {
     const engine = await getJsonPath();
+
     expect(await getJsonPath()).toBe(engine);
     expect(engine.paths({ a: [1, { "b/c": 2 }] }, "$..*")).toEqual([
       "$['a']",
@@ -29,16 +30,20 @@ describe("getJsonPath", () => {
       throw new Error("Cannot find package 'jsonpath-rfc9535'");
     });
     const fresh = await import("../../src/overlay/load.ts");
+
     await expect(fresh.getJsonPath()).rejects.toThrow(
       "pnpm add jsonpath-rfc9535",
     );
+
     vi.doUnmock("jsonpath-rfc9535");
     const engine = await fresh.getJsonPath();
+
     expect(engine.paths({ a: 1 }, "$.a")).toEqual(["$['a']"]);
   });
 
   it("accepts a module from a custom importer", async () => {
     const engine = { paths: () => ["$"] };
+
     expect(await getJsonPath(async () => engine)).toBe(engine);
   });
 });

@@ -87,6 +87,7 @@ describe("RFC 9457 Problem Details", () => {
     "%s maps to a problem with type, title and the HTTP status (section 3.1)",
     (kind) => {
       const problem = toProblem(sample(kind), { instance: "/api/x" });
+
       expect(validProblem(problem)).toBe(true);
       expect(problem.status).toBe(statusOf(kind));
       expect(problem.type).toMatch(
@@ -136,6 +137,7 @@ describe("RFC 9457 Problem Details", () => {
 
     for (const kind of GENERIC) {
       const problem = toProblem(sample(kind));
+
       expect(problem).toMatchObject({
         type: "about:blank",
         title: phrases[problem.status],
@@ -144,12 +146,14 @@ describe("RFC 9457 Problem Details", () => {
     }
 
     const moved = toProblem(dbError("not_found", "Gone", { status: 410 }));
+
     expect(moved.type).toBe("https://bettersupabase.com/problems/not-found");
   });
 
   it("the response has application/problem+json and the same status as the body (section 3.1.2)", async () => {
     for (const kind of KINDS) {
       const response = problemResponse(sample(kind));
+
       expect(response.headers.get("content-type")).toBe(PROBLEM_CONTENT_TYPE);
       expect(PROBLEM_CONTENT_TYPE).toBe("application/problem+json");
       expect(((await response.json()) as { status: number }).status).toBe(
@@ -277,7 +281,9 @@ describe("RFC 9457 Problem Details", () => {
 
     for (const response of responses) {
       expect(response.headers.get("content-type")).toBe(PROBLEM_CONTENT_TYPE);
+
       const body = await response.json();
+
       expect(validProblem(body)).toBe(true);
       expect(body).toMatchObject({ status: response.status });
     }

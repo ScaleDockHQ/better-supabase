@@ -95,6 +95,7 @@ describe("splitIdempotencyKey", () => {
     form.append(IDEMPOTENCY_FIELD, "k1");
 
     const [rest, key] = splitIdempotencyKey(form);
+
     expect(key).toBe("k1");
     expect(rest instanceof FormData && [...rest.keys()]).toEqual(["title"]);
 
@@ -129,6 +130,7 @@ describe("settleOnce", () => {
     ).toBeUndefined();
 
     const settle = vi.fn(() => Promise.resolve({ ok: true as const, data: 1 }));
+
     expect(await settleOnce(undefined, settle)).toEqual({ ok: true, data: 1 });
   });
 
@@ -194,6 +196,7 @@ describe("settleOnce", () => {
   it("keeps an input without a key, or with a key that is not text", () => {
     const form = new FormData();
     form.append("title", "Hi");
+
     expect(splitIdempotencyKey(form)).toEqual([form, undefined]);
     expect(splitIdempotencyKey({ [IDEMPOTENCY_FIELD]: 3, a: 1 })).toEqual([
       { a: 1 },
@@ -203,6 +206,7 @@ describe("settleOnce", () => {
 
     const file = new FormData();
     file.append(IDEMPOTENCY_FIELD, new Blob(["k"]));
+
     expect(splitIdempotencyKey(file)[1]).toBeUndefined();
   });
 
@@ -274,6 +278,7 @@ describe("bsb.action with idempotent", () => {
     });
 
     await submit("Hi", "k2");
+
     expect(created).toBe(2);
   });
 });

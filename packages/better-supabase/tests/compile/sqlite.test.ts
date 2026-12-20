@@ -148,7 +148,9 @@ describe("compileSqlite", () => {
     expect(where(col("name", "neq", "A"))).toMatch(/where t0\."name" <> \?$/);
     expect(where(col("archived_at", "is", true))).toMatch(/is 1$/);
     expect(where(col("archived_at", "is", false))).toMatch(/is 0$/);
+
     const all = 'select t0."id" as "id" from "customers" as t0';
+
     expect(where({ kind: "not", item: col("status", "in", []) })).toBe(all);
     expect(where({ kind: "and", items: [] })).toBe(all);
     expect(where({ kind: "not", item: { kind: "or", items: [] } })).toBe(all);
@@ -513,6 +515,7 @@ describe("helpers", () => {
 
   it("pages keys", () => {
     const keys = Array.from({ length: 1001 }, (_, index) => [index]);
+
     expect(keyPages(keys).map((page) => page.length)).toEqual([500, 500, 1]);
   });
 });

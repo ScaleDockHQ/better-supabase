@@ -141,27 +141,34 @@ describe("upload progress", () => {
       status: 403,
       text: JSON.stringify({ statusCode: "403", message: "denied" }),
     };
+
     expect(
       await bucket.upload(A, "x", { onProgress: () => undefined }),
     ).toMatchObject({
       ok: false,
       error: { kind: "forbidden", message: "denied" },
     });
+
     outcome = { status: 500, text: "oops" };
+
     expect(
       await bucket.upload(A, "x", { onProgress: () => undefined }),
     ).toMatchObject({
       ok: false,
       error: { message: "Upload failed with status 500" },
     });
+
     outcome = "error";
+
     expect(
       await bucket.upload(A, "x", { onProgress: () => undefined }),
     ).toMatchObject({ ok: false, error: { kind: "network" } });
+
     await bucket.upload(A, "x", {
       metadata: { a: 1 },
       onProgress: () => undefined,
     });
+
     expect(calls.at(-1)?.method).toBe("upload");
   });
 
@@ -233,6 +240,7 @@ describe("upload progress", () => {
     });
 
     controller.abort();
+
     expect(await pending).toMatchObject({ name: "AbortError" });
     expect(sent[0]!.aborted).toBe(true);
     expect(sent[0]!.headers["content-type"]).toBeUndefined();

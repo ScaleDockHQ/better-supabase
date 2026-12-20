@@ -94,6 +94,7 @@ describe.skipIf(!live)("shifts", () => {
       ).toBe(2);
 
       await s.as(colleague);
+
       expect(
         await shifts
           .upsert({
@@ -113,6 +114,7 @@ describe.skipIf(!live)("shifts", () => {
       expect(requested.status).toBe("requested");
 
       await s.as(owner);
+
       expect(
         (
           await shifts
@@ -146,6 +148,7 @@ describe.skipIf(!live)("shifts", () => {
       );
 
       await s.as(owner);
+
       expect(
         await shifts
           .assign({ shiftId: leaveShift.id, userId: driver.id })
@@ -188,15 +191,18 @@ describe.skipIf(!live)("shifts", () => {
       expect(swap.status).toBe("pending");
 
       await s.as(owner);
+
       expect(
         (await shifts.decideSwap({ swapId: swap.id, approve: true }).orThrow())
           .status,
       ).toBe("approved");
 
       await s.as(colleague);
+
       expect(await shifts.myShifts().orThrow()).toHaveLength(2);
 
       await s.service();
+
       expect(
         await shifts.toTimeEntries({ organizationId: org }).orThrow(),
       ).toBe(1);
@@ -205,6 +211,7 @@ describe.skipIf(!live)("shifts", () => {
       ).toBe(0);
 
       await s.asRole(outsider);
+
       expect(
         await shifts
           .roster({

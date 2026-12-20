@@ -59,11 +59,13 @@ describe("postgresMcpEventStore", () => {
 
     // SAFETY: a minimal definition is enough for the store.
     await store.set(subscription as never);
+
     expect((await store.get("k1"))?.delivery.secret).toBe("s3");
     expect((await store.getById("sub_1"))?.key).toBe("k1");
     expect(await store.get("nope")).toBeUndefined();
 
     await store.update("k1", { status: "active", cursor: "c2" });
+
     expect(await store.get("k1")).toMatchObject({
       status: "active",
       cursor: "c2",
@@ -71,6 +73,7 @@ describe("postgresMcpEventStore", () => {
     });
 
     await store.delete("k1");
+
     expect(secrets.size).toBe(0);
     expect(await store.getById("sub_1")).toBeUndefined();
   });
@@ -167,11 +170,13 @@ describe("postgresMcpEventStore, remaining paths", () => {
     const store = postgresMcpEventStore({ vault, scope: "srv:u2" });
 
     await store.update("none", { status: "active" });
+
     expect(secrets.size).toBe(0);
 
     // SAFETY: a minimal subscription is enough for the store.
     await store.set({ ...subscription, id: undefined } as never);
     await store.update("k1", { id: "sub_2" });
+
     expect((await store.getById("sub_2"))?.key).toBe("k1");
 
     for (const [name] of secrets) {

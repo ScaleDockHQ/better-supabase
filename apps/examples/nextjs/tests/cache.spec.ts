@@ -100,6 +100,7 @@ async function hardLoad(page: Page, url: string) {
   const renders = await expectDbBudget(page, {
     during: async () => {
       await page.goto(url);
+
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible(
         { timeout: 30_000 },
       );

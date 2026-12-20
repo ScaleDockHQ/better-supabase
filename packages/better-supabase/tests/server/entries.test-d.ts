@@ -53,6 +53,7 @@ describe("withBetterSupabase", () => {
       expectTypeOf(ctx.db).toEqualTypeOf<Keys["db"]>();
       expectTypeOf(ctx.db.$client).toEqualTypeOf<SupabaseClient>();
       expectTypeOf(ctx.authMode).toEqualTypeOf<AuthMode>();
+
       // @ts-expect-error -- `session`, `auth` and `guard` are internal to the composite.
       Object.is(ctx.session, undefined);
 

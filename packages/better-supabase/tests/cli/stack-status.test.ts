@@ -41,6 +41,7 @@ describe("readStackStatus", () => {
 
   it("returns the exit code when both status forms fail", async () => {
     const bin = await fakeSupabase("exit 3");
+
     expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
       ok: false,
       code: 3,
@@ -54,6 +55,7 @@ describe("readStackStatus", () => {
     await chmod(bin, 0o755);
 
     const env = parseEnv({ ...process.env, BS_MARKER: "local" });
+
     expect(env[PROCESS_ENV]?.["BS_MARKER"]).toBe("local");
     expect(await getStackStatus(root, env)).toEqual({
       ok: true,
@@ -69,6 +71,7 @@ describe("readStackStatus", () => {
 
   it("asks for a named stack with --stack", async () => {
     const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
+
     expect(
       await getStackStatus(root, { SUPABASE_BIN: bin }, { stack: "dev" }),
     ).toEqual({
@@ -116,6 +119,7 @@ describe("readStackStatus", () => {
 
   it("rejects a status that prints no JSON", async () => {
     const bin = await fakeSupabase("echo Stopped");
+
     await expect(getStackStatus(root, { SUPABASE_BIN: bin })).rejects.toThrow(
       "supabase status printed no JSON.",
     );

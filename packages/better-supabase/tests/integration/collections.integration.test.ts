@@ -138,11 +138,13 @@ describe.skipIf(!live)("collections", () => {
       ).toHaveLength(0);
 
       await s.as(owner);
+
       expect(
         await collections.starred({ organizationId: org }).orThrow(),
       ).toHaveLength(0);
 
       await s.as(stranger);
+
       expect(
         hint(
           await collections.star({
@@ -161,6 +163,7 @@ describe.skipIf(!live)("collections", () => {
       ).toBe("FAVORITE_FORBIDDEN");
 
       await s.as(rep);
+
       expect(
         await collections.unstar({ type: "company", id: acme.id }).orThrow(),
       ).toBe(true);
@@ -182,6 +185,7 @@ describe.skipIf(!live)("collections", () => {
         [globex.id],
       );
       await s.as(rep);
+
       expect(
         await collections.starred({ organizationId: org }).orThrow(),
       ).toHaveLength(0);
@@ -302,6 +306,7 @@ describe.skipIf(!live)("collections", () => {
 
       expect(rest.items.map((entry) => entry.title)).toEqual(["Globex"]);
       expect(rest.next).toBeUndefined();
+
       await collections
         .reorder({
           id: mine.id,
@@ -309,6 +314,7 @@ describe.skipIf(!live)("collections", () => {
           neighbors: { next: firstPage.items[0]!.rank },
         })
         .orThrow();
+
       expect(await collections.subjectIds({ id: mine.id }).orThrow()).toEqual([
         ids[1],
         ids[2],
@@ -321,6 +327,7 @@ describe.skipIf(!live)("collections", () => {
       ).toEqual({ company_id: { in: [ids[1], ids[2], ids[0]] } });
 
       const foreign = await s.value<string>("(select gen_random_uuid()::text)");
+
       expect(
         hint(await collections.add({ id: mine.id, subjectIds: [foreign] })),
       ).toBe("COLLECTION_SUBJECT_FORBIDDEN");
@@ -334,6 +341,7 @@ describe.skipIf(!live)("collections", () => {
       ).toBe("COLLECTION_TOO_MANY");
 
       await s.asRole(peer);
+
       expect(
         await collections.list({ organizationId: org }).orThrow(),
       ).toHaveLength(0);
@@ -368,6 +376,7 @@ describe.skipIf(!live)("collections", () => {
 
       await s.as(rep);
       await collections.add({ id: shared.id, subjectIds: [ids[0]!] }).orThrow();
+
       expect(
         (await collections.listsOf({ type: "company", id: ids[0]! }).orThrow())
           .map((list) => list.name)
@@ -378,15 +387,19 @@ describe.skipIf(!live)("collections", () => {
           await collections.rename({ id: shared.id, input: { name: "Mine" } }),
         ),
       ).toBe("COLLECTION_FORBIDDEN");
+
       await s.asRole(peer);
+
       expect(
         (await collections.list({ organizationId: org }).orThrow()).map(
           (list) => list.name,
         ),
       ).toEqual(["Watchlist"]);
+
       await collections
         .add({ id: everyone.id, subjectIds: [ids[1]!] })
         .orThrow();
+
       expect(
         await collections
           .remove({ id: everyone.id, subjectIds: [ids[1]!, ids[2]!] })
@@ -429,6 +442,7 @@ describe.skipIf(!live)("collections", () => {
         .orThrow();
 
       expect(archived.find((list) => list.id === mine.id)?.archived).toBe(true);
+
       await collections.archive({ id: mine.id, archived: false }).orThrow();
 
       const events = await s.rows<{ type: string }>(
@@ -485,13 +499,16 @@ describe.skipIf(!live)("collections", () => {
         .orThrow();
 
       await s.asRole(rep);
+
       expect(
         await s.rows(
           "select subject_id from better_supabase.subject_collection_entries where collection_id = $1",
           [list.id],
         ),
       ).toEqual([{ subject_id: own!.id }]);
+
       const page = await collections.entries({ id: list.id }).orThrow();
+
       expect(page.items.map((entry) => entry.title)).toEqual(["Rep notes"]);
       expect(page.items[0]?.url).toBe(`/memos/${own!.id}`);
 
@@ -545,6 +562,7 @@ describe.skipIf(!live)("collections", () => {
         "delete from public.collection_test_memos where id = $1",
         [secret!.id],
       );
+
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.subject_collection_entries where subject_id = $1)",
@@ -624,16 +642,20 @@ describe.skipIf(!live)("collections", () => {
         .orThrow();
 
       expect(item.note).toBe("Call back");
+
       const page = await collections.saved({ organizationId: org }).orThrow();
+
       expect(page.items.map((saved) => saved.title)).toEqual(["Acme"]);
 
       await s.as(owner);
+
       expect(
         (await collections.saved({ organizationId: org }).orThrow()).items,
       ).toHaveLength(0);
       expect(await collections.removeSaved(item.id).orThrow()).toBe(false);
 
       await s.as(stranger);
+
       expect(
         hint(
           await collections.saveForLater({
@@ -644,6 +666,7 @@ describe.skipIf(!live)("collections", () => {
       ).toBe("SAVED_ITEM_FORBIDDEN");
 
       await s.as(rep);
+
       expect(hint(await collections.remindDue())).toBe("SAVED_ITEM_FORBIDDEN");
 
       await s.service();
@@ -653,6 +676,7 @@ describe.skipIf(!live)("collections", () => {
       );
 
       const due = await collections.remindDue().orThrow();
+
       expect(due.map((saved) => saved.id)).toEqual([item.id]);
       expect(sent).toEqual([
         { key: expect.stringContaining(item.id), recipients: [rep.id] },
@@ -660,6 +684,7 @@ describe.skipIf(!live)("collections", () => {
       expect(await collections.remindDue().orThrow()).toHaveLength(0);
 
       await s.as(rep);
+
       expect(await collections.completeSaved({ id: item.id }).orThrow()).toBe(
         true,
       );
@@ -677,6 +702,7 @@ describe.skipIf(!live)("collections", () => {
       await collections
         .saveForLater({ organizationId: org, subject: company })
         .orThrow();
+
       expect(
         (await collections.saved({ organizationId: org }).orThrow()).items,
       ).toHaveLength(1);

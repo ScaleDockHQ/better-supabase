@@ -68,9 +68,11 @@ describe("startOperation", () => {
     });
 
     operation.compensate("first", () => order.push("first undone"));
+
     expect((await operation.hook("stepped", { id: "1", tags: [] })).ok).toBe(
       true,
     );
+
     operation.compensate("second", () => {
       throw new Error("boom");
     });

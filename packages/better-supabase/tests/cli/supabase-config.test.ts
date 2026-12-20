@@ -54,6 +54,7 @@ describe("readSupabaseConfig", () => {
 
     try {
       const toml = await readSupabaseConfig(dir);
+
       expect(toml?.parser).toBe("@supabase/config");
       expect(tomlGet(toml!.document, ["auth", "site_url"])).toBe(
         "https://example.test",
@@ -70,10 +71,13 @@ describe("readSupabaseConfig", () => {
     const path = join(dir, "supabase/config.toml");
     await writeFile(path, "[db]\nport = 55422\n");
     const first = await readSupabaseConfig(dir);
+
     expect(first?.parser).toBe("smol-toml");
     expect(await readSupabaseConfig(dir)).toBe(first);
+
     await writeFile(path, "[db]\nport = 55432\n");
     const changed = await readSupabaseConfig(dir);
+
     expect(changed).not.toBe(first);
     expect(tomlGet(changed!.document, ["db", "port"])).toBe(55_432);
   });
@@ -86,10 +90,13 @@ describe("readSupabaseConfig", () => {
     await writeFile(join(dir, "supabase/config.toml"), "[db]\nport = 55422\n");
     const app = join(dir, "apps/web");
     await mkdir(app, { recursive: true });
+
     expect(findSupabaseRoot(app)).toBe(dir);
     expect(supabaseDir(app)).toBe("../../supabase");
     expect(supabaseDir(dir)).toBe("supabase");
+
     const toml = await readSupabaseConfig(app);
+
     expect(toml).toMatchObject({
       path: "../../supabase/config.toml",
       dir: "../../supabase",
@@ -102,11 +109,14 @@ describe("readSupabaseConfig", () => {
     await writeFile(join(dir, "supabase/config.toml"), "[db]\nport = 55422\n");
     const nested = join(dir, "vendor/other");
     await mkdir(join(nested, ".git"), { recursive: true });
+
     expect(findSupabaseRoot(join(nested, "src"))).toBeUndefined();
     expect(findSupabaseRoot(nested)).toBeUndefined();
     expect(supabaseDir(nested)).toBe("supabase");
+
     await rm(join(nested, ".git"), { recursive: true });
     await mkdir(join(dir, ".git"));
+
     expect(findSupabaseRoot(nested)).toBe(dir);
   });
 
@@ -129,6 +139,7 @@ describe("readSupabaseConfig", () => {
     );
 
     const base = await readSupabaseConfig(dir);
+
     expect(base?.parser).toBe("smol-toml");
     expect(tomlGet(base!.document, ["auth", "site_url"])).toBe(
       "http://127.0.0.1:3000",
@@ -261,6 +272,7 @@ describe("schemaPaths", () => {
     await mkdir(app, { recursive: true });
     await writeFile(join(dir, "supabase/config.toml"), "");
     const toml = await readSupabaseConfig(app);
+
     expect((await schemaPaths(app, toml)).files).toEqual([
       "../../supabase/schemas/010_extensions.sql",
       "../../supabase/schemas/020_types.sql",
@@ -379,6 +391,7 @@ describe("sqlWorkflow", () => {
 
   it("uses sql.workflow when it is set", () => {
     const pgdelta = tomlWith("[experimental.pgdelta]\nenabled = true");
+
     expect(sqlWorkflow(config("migrations"), pgdelta)).toBe("migrations");
     expect(sqlWorkflow(config("migra"), pgdelta)).toBe("migra");
     expect(sqlWorkflow(config("pg-delta"), tomlWith(""))).toBe("pg-delta");
@@ -402,9 +415,13 @@ describe("sqlWorkflow", () => {
         tomlWith('[db.migrations]\nschema_paths = ["./schemas/*.sql"]'),
       ),
     ).toBe("migra");
+
     await mkdir(join(dir, "supabase/schemas/app"), { recursive: true });
+
     expect(detectWorkflow(dir, tomlWith(""))).toBe("pg-delta");
+
     await writeFile(join(dir, "supabase/schemas/app/tables.sql"), "");
+
     expect(detectWorkflow(dir, tomlWith(""))).toBe("migra");
   });
 
@@ -414,12 +431,14 @@ describe("sqlWorkflow", () => {
       join(dir, "supabase/migrations/20260101000000_init.sql"),
       "",
     );
+
     expect(sqlWorkflow(config(), tomlWith(""))).toBe("pg-delta");
   });
 
   it("reads no declarative schemas under the migrations workflow", async () => {
     await mkdir(join(dir, "supabase/schemas"));
     await writeFile(join(dir, "supabase/schemas/app.sql"), "");
+
     expect(await schemaPaths(dir, tomlWith(""), "migrations")).toEqual({
       configured: false,
       files: [],

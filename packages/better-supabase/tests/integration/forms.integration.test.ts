@@ -118,11 +118,13 @@ describe.skipIf(!live)("forms", () => {
           { steps: [{ key: "a", fields: [{ key: "x", label: "X" }] }] },
         ]),
       ).toBe("FORM_DEFINITION_INVALID");
+
       await s.value("better_supabase.update_form($1, null, null, 'open')", [
         form.id,
       ]);
 
       await s.asRole(member);
+
       expect(
         await s.hint("better_supabase.submit_form($1, $2)", [
           form.id,
@@ -208,6 +210,7 @@ describe.skipIf(!live)("forms", () => {
       ).toBe("FORM_LINK_INVALID");
 
       await s.service();
+
       expect(
         await s.rows<{ type: string }>(
           `select type from better_supabase.outbox_events where payload ->> 'formId' = $1 or payload ->> 'id' = $1 order by created_at, type`,
@@ -260,6 +263,7 @@ describe.skipIf(!live)("forms", () => {
           },
         ]),
       ).toBe("FORM_DEFINITION_INVALID");
+
       await s.value("better_supabase.update_form($1, null, null, 'open')", [
         form.id,
       ]);
@@ -349,6 +353,7 @@ describe.skipIf(!live)("forms", () => {
       ).toMatchObject({ responses: 0, score: null, periods: [] });
 
       await s.service();
+
       expect(
         await s.rows<{ payload: { score: number } }>(
           `select payload from better_supabase.outbox_events where type = 'form_submission.submitted' and payload ->> 'formId' = $1 order by created_at limit 1`,
@@ -570,6 +575,7 @@ describe.skipIf(!live)("forms", () => {
       });
 
       await s.asRole(member);
+
       expect(await s.hint("better_supabase.form_results($1)", [form.id])).toBe(
         "FORM_FORBIDDEN",
       );

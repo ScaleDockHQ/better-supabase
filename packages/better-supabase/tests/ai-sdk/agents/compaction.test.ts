@@ -196,6 +196,7 @@ describe("createAgentRuntime compact.summarize", () => {
     );
 
     expect(summarize).toHaveBeenCalledOnce();
+
     const second = mock.doGenerateCalls[1]?.prompt ?? [];
 
     expect(JSON.stringify(second)).toContain("They said one.");

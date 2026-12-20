@@ -234,6 +234,16 @@ export function purgeJwks(url?: URL | string): void {
  * The fetch time a stored copy of `href` must be newer than: the time of the
  * first store read after the latest purge.
  */
+function purgeSequence(href: string): number {
+  const purges = registry().purges;
+
+  if (purges === undefined) {
+    return 0;
+  }
+
+  return Math.max(purges.byUrl.get(href) ?? 0, purges.all);
+}
+
 function storeCutoff(href: string, now: number): number {
   const purges = purgesOf(registry());
   const latest = Math.max(purges.byUrl.get(href) ?? 0, purges.all);
@@ -436,6 +446,8 @@ export async function sharedJwks(
   }
 
   const refreshKeys = (): Promise<Result<RawJwks>> => {
+    const started = purgeSequence(url.href);
+
     const pending = fetchRawJwks(url, options.fetch)
       .catch((cause: unknown) =>
         err(
@@ -447,7 +459,7 @@ export async function sharedJwks(
         ),
       )
       .then((result) => {
-        if (result.ok) {
+        if (result.ok && purgeSequence(url.href) === started) {
           entry.cached = { keys: result.data, at: now() };
 
           if (store) {

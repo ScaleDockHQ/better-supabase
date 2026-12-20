@@ -35,6 +35,7 @@ function transport(results: Record<string, unknown>) {
     calls,
     call(schema: string, fn: string, args: Record<string, unknown>) {
       expect(schema).toBe("app");
+
       calls.push({ fn, args });
 
       return Promise.resolve(results[fn]);
@@ -263,6 +264,7 @@ describe("saved views client", () => {
     });
 
     const views = createSavedViews({ transport: fake, schema: "app" });
+
     expect(
       await views
         .setPreference({ id: "v1", preference: { isDefault: true } })
@@ -272,6 +274,7 @@ describe("saved views client", () => {
       fn: "set_view_preference",
       args: { view_id: "v1", make_default: true, hide: null, pin: null },
     });
+
     await views
       .setPreference({ id: "v1", preference: { hidden: true, pinned: false } })
       .orThrow();
@@ -280,17 +283,20 @@ describe("saved views client", () => {
   it("duplicates a view as a personal copy by default", async () => {
     const fake = transport({ duplicate_view: { id: "v2", rank: "k" } });
     const views = createSavedViews({ transport: fake, schema: "app" });
+
     expect(await views.duplicate({ id: "v1" }).orThrow()).toEqual({
       id: "v2",
       rank: "k",
       fields: {},
     });
+
     await views
       .duplicate({
         id: "v1",
         input: { name: "Team copy", scope: "team", teamId: "t1" },
       })
       .orThrow();
+
     expect(fake.calls.map((call) => call.args)).toEqual([
       { view_id: "v1", scope: "user", name: null, team: null },
       { view_id: "v1", scope: "team", name: "Team copy", team: "t1" },
@@ -325,6 +331,7 @@ describe("saved view state", () => {
 
   it("prefixes the list's issues with query", () => {
     const issues = savedViewIssues({ query: { sort: "nope" } }, tasks);
+
     expect(issues[0]?.path?.[0]).toBe("query");
     expect(
       savedViewIssues(
@@ -372,7 +379,9 @@ describe("saved view state", () => {
     expect(
       defaultView([{ id: "x", scope: "user", isDefault: false }])?.id,
     ).toBe("x");
+
     const none: (typeof views)[number][] = [];
+
     expect(defaultView(none)).toBeUndefined();
   });
 

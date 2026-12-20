@@ -73,6 +73,7 @@ describe("incoming destinations", () => {
     });
 
     await testIncomingDestination(destination, { tenant: "t1" });
+
     expect(sent).toHaveLength(3);
     expect(sent[0]).toMatchObject({
       payload: { type: "conformance.test" },
@@ -106,6 +107,7 @@ describe("incoming destinations", () => {
       source: "forms",
     });
     const [first] = fake.calls;
+
     expect(first!.values[0]).toBe("forms");
     expect(String(first!.values[1])).toMatch(/^[0-9a-f-]{36}:m1$/);
     expect(first!.values[5]).toBe("t1");

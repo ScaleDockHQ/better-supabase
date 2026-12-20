@@ -16,6 +16,7 @@ const rendered = (names: readonly string[], modules: AnyBlocksConfig = {}) =>
 describe("memory module", () => {
   it("owns the memory and message embedding tables", () => {
     const sql = body();
+
     expect(sql).toContain('create table "better_supabase"."memories" (');
     expect(sql).toContain(
       'create table "better_supabase"."memory_message_embeddings" (',
@@ -26,6 +27,7 @@ describe("memory module", () => {
 
   it("keeps core memory under /memories without dot segments", () => {
     const sql = body();
+
     expect(sql).toContain("'^/memories(/[A-Za-z0-9._ -]+)*$'");
     expect(sql).toContain("'(^|/)[.]{1,2}(/|$)'");
   });
@@ -51,6 +53,7 @@ describe("memory module", () => {
 
   it("lets only admins change organization and record memory", () => {
     const sql = body();
+
     expect(sql).toContain("only admins change organization and record memory");
     expect(sql).toContain("v_scope in ('organization', 'record')");
     expect(sql).toContain("'memory.manage'");
@@ -69,7 +72,9 @@ describe("memory module", () => {
 
   it("skips temporary chats and cascades with ai-chat installed", () => {
     expect(body()).not.toContain("is_temporary");
+
     const both = rendered(["ai-chat"], { "ai-chat": {} });
+
     expect(both).toContain('"is_temporary"');
     expect(both).toContain(
       'references "better_supabase"."ai_chats" ("id") on delete cascade',
@@ -78,6 +83,7 @@ describe("memory module", () => {
 
   it("pins embeddings to their model and returns ranks to signed-in callers", () => {
     const sql = body();
+
     expect(sql).toContain(
       'memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null)',
     );
@@ -98,6 +104,7 @@ describe("memory module", () => {
 
   it("records each memory's origin and filters searches by it", () => {
     const sql = body();
+
     expect(sql).toContain(
       `memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system'))`,
     );
@@ -152,6 +159,7 @@ describe("memory module", () => {
 
   it("scopes memory to a record through its subject", () => {
     const sql = body();
+
     expect(sql).toContain('"subject_type" text,');
     expect(sql).toContain('"subject_id" text,');
     expect(sql).toContain(
@@ -176,6 +184,7 @@ describe("memory module", () => {
 
   it("saves a category, a confidence and an expiry", () => {
     const sql = body();
+
     expect(sql).toContain(
       "category text default null,\n  confidence real default null,\n  expires_at timestamptz default null",
     );
@@ -188,6 +197,7 @@ describe("memory module", () => {
 
   it("weighs search by confidence and counts uses", () => {
     const sql = body();
+
     expect(sql).toContain('r.score * coalesce(t."confidence", 1) as score');
     expect(sql).toContain(
       'set "use_count" = t."use_count" + 1, "last_used_at" = now()',
@@ -197,6 +207,7 @@ describe("memory module", () => {
 
   it("soft deletes, restores and purges memories", () => {
     const sql = body();
+
     expect(sql).toContain(
       'update "better_supabase"."memories" x set "archived_at" = now(), "updated_at" = now()',
     );
@@ -237,6 +248,7 @@ describe("memory module", () => {
 
   it("gives organization and record memory an owner with ns.private", () => {
     const sql = body();
+
     expect(sql).toContain(
       "v_private := coalesce((memory_view.ns ->> 'private')::boolean, false);",
     );
@@ -254,10 +266,12 @@ describe("memory module", () => {
 
   it("lets personal memory have no tenant with options.tenant false", () => {
     const shared = body();
+
     expect(shared).toContain('"tenant_id" uuid not null,');
     expect(shared).toContain('x."tenant_id" = memory_view.tenant');
 
     const sql = body({ memory: { options: { tenant: false } } });
+
     expect(sql).toContain('"tenant_id" uuid,');
     expect(sql).toContain(
       'alter table "better_supabase"."memories" alter column "tenant_id" drop not null;',
@@ -284,6 +298,7 @@ describe("memory module", () => {
     expect(body()).not.toMatch(/offset \d/u);
 
     const sql = body({ memory: { options: { maxItems: 50 } } });
+
     expect(sql).toContain("offset 50");
     expect(sql).toContain(
       'y."tenant_id" is not distinct from memory_save.tenant and y."owner_id" is not distinct from v_owner',
@@ -298,6 +313,7 @@ describe("memory module", () => {
 
   it("purges one tenant's memories", () => {
     const sql = body();
+
     expect(sql).toContain(
       '"purge_memories"(retention_days integer default 30, batch integer default 1000, tenant uuid default null)',
     );

@@ -14,6 +14,7 @@ const sqlOf = (
 describe("bulk module", () => {
   it("knows only the actions of installed blocks", () => {
     const bare = sqlOf();
+
     expect(bare).toContain("array[]::text[]");
     expect(bare).not.toContain("'tags.set'");
 
@@ -81,13 +82,16 @@ describe("bulk module", () => {
 
   it("enqueues background runs only with the queue block", () => {
     expect(sqlOf()).toContain("BULK_NO_JOBS");
+
     const jobs = sqlOf(["bulk-actions", "queue"]);
+
     expect(jobs).not.toContain("BULK_NO_JOBS");
     expect(jobs).toContain("queue => 'bulk-actions'");
   });
 
   it("runs background steps as the starting user and keeps them for the service role", () => {
     const sql = sqlOf();
+
     expect(sql).toContain("set local role authenticated;");
     expect(sql).toContain("execute format('set local role %I', v_role);");
     expect(sql).toMatch(

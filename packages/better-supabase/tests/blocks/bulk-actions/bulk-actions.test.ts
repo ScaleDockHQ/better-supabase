@@ -160,20 +160,25 @@ describe("bulk client", () => {
     });
 
     const bulk = createBulkActions({ transport: fake });
+
     expect(await bulk.drain({ id: "run-1", size: 2 }).orThrow()).toMatchObject({
       status: "completed",
       done: true,
     });
     expect(fake.calls[0]?.args).toEqual({ run_id: "run-1", size: 2 });
+
     const handler = bulk.handler();
     await handler({ run: "run-1" }, {}, new AbortController().signal);
+
     expect(fake.calls).toHaveLength(4);
     await expect(handler({}, {}, new AbortController().signal)).rejects.toThrow(
       /run/,
     );
+
     const aborted = new AbortController();
     aborted.abort();
     const result = await bulk.drain({ id: "run-1", signal: aborted.signal });
+
     expect(result.ok).toBe(false);
   });
 
@@ -199,6 +204,7 @@ describe("bulk client", () => {
     });
 
     const bulk = createBulkActions({ transport: fake, schema: "app" });
+
     expect(await bulk.get("run-1").orThrow()).toMatchObject({
       status: "pending",
       finishedAt: undefined,

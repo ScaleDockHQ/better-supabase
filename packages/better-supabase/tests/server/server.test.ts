@@ -68,6 +68,7 @@ describe("createServer headers", () => {
     }
 
     const sent = fetch.mock.calls.map(([, init]) => new Headers(init?.headers));
+
     expect(
       sent.map((headers) => [
         headers.get("x-channel"),
@@ -110,6 +111,7 @@ describe("createServer headers", () => {
       .admin()
       .customers.list({ select: ["id"] })
       .orThrow();
+
     expect(traced).toHaveBeenCalledTimes(3);
     expect(global).not.toHaveBeenCalled();
   });
@@ -171,6 +173,7 @@ describe("createServer db options", () => {
     );
 
     const result = await ctx.db.customers.list({ select: ["id"] });
+
     expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
   });
 
@@ -246,9 +249,11 @@ describe("createServer claims", () => {
       });
 
     const ok = await server.context(await request({ tenant_id: "t1" }));
+
     expect(ok.auth.kind === "user" && ok.auth.claims.tenant_id).toBe("t1");
 
     const bad = await server.context(await request({}));
+
     expect(bad.auth).toMatchObject({ kind: "invalid", reason: "claims" });
   });
 
@@ -344,12 +349,14 @@ describe("createServer userMetadata", () => {
       });
 
     const ok = await server.context(await request({ display_name: "Ada" }));
+
     expect(ok.auth).toMatchObject({
       kind: "user",
       userMetadata: { display_name: "Ada" },
     });
 
     const bad = await server.context(await request({ display_name: 1 }));
+
     expect(bad.auth.kind).toBe("user");
     expect(bad.auth).not.toHaveProperty("userMetadata");
     expect(logger.warn).toHaveBeenCalledOnce();
@@ -411,6 +418,7 @@ describe("createServer clients", () => {
   it("shares the service and anon clients for the primary only", async () => {
     const { sent } = stubFetch();
     const server = createServer(createSupabase(schema), { env: secretEnv });
+
     expect(server.contextClient(service)).toBe(server.contextClient(service));
     expect(server.contextClient(anon)).toBe(server.contextClient(anon));
     expect(
@@ -423,14 +431,20 @@ describe("createServer clients", () => {
     expect(server.contextClient(anon)).not.toBe(server.contextClient(service));
 
     const tagged = server.contextClient(service, { "x-job": "nightly" });
+
     expect(tagged).not.toBe(server.contextClient(service));
+
     await tagged.from("customers").select("id");
+
     expect(sent(0).headers.get("x-job")).toBe("nightly");
     expect(sent(0).headers.get("apikey")).toBe("sb_secret_test");
 
     const anonTagged = server.contextClient(anon, { "x-job": "public" });
+
     expect(anonTagged).not.toBe(server.contextClient(anon));
+
     await anonTagged.from("customers").select("id");
+
     expect(sent(1).headers.get("x-job")).toBe("public");
     expect(sent(1).headers.get("apikey")).toBe("sb_publishable_test");
   });
@@ -442,6 +456,7 @@ describe("createServer clients", () => {
       .contextClient(user("user-token"), { "x-request-id": "r9" })
       .from("customers")
       .select("id");
+
     expect(sent(0).headers.get("authorization")).toBe("Bearer user-token");
     expect(sent(0).headers.get("x-request-id")).toBe("r9");
   });
@@ -451,13 +466,16 @@ describe("createServer clients", () => {
     const server = createServer(createSupabase(schema), { env });
     const ctx = server.contextFor(user("user-token"));
     await ctx.db.customers.list({ limit: 1 });
+
     expect(sent(0).url).toMatch(
       /^https:\/\/abcdefghijklmnopqrst\.supabase\.co\/rest\/v1\/customers\?/,
     );
     expect(sent(0).headers.get("authorization")).toBe("Bearer user-token");
     expect(sent(0).headers.get("apikey")).toBe("sb_publishable_test");
+
     const db = server.dbFor(user("user-token"));
     await db.customers.list({ limit: 1 });
+
     expect(sent(1).headers.get("authorization")).toBe("Bearer user-token");
     expect(db.$client).toBe(db.$client);
     expect(typeof db.$client.storage.from).toBe("function");
@@ -496,6 +514,7 @@ describe("createServer clients", () => {
     const resolution = await server.resolve(request);
     const first = server.contextFromResolution(resolution, request);
     const second = server.contextFromResolution(resolution, request);
+
     expect(first.resolution).toBe(resolution);
     expect(second.auth).toBe(first.auth);
     expect(first.db).not.toBe(second.db);
@@ -505,6 +524,7 @@ describe("createServer clients", () => {
     const server = createServer(createSupabase(schema), { env });
     const request = new Request("https://app.test/");
     const first = await server.context(request);
+
     expect(await server.context(request, { refresh: false })).toBe(first);
     expect(await server.context(request, { refresh: true })).not.toBe(first);
     expect(await server.context(request, { tenant: "t1" })).not.toBe(first);
@@ -535,11 +555,13 @@ describe("createServer clients", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 10);
     });
+
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("needs a secret key for service clients and admin()", () => {
     const server = createServer(createSupabase(schema), { env });
+
     expect(() => server.admin()).toThrow(
       "admin() needs SUPABASE_SECRET_KEY; it is not set",
     );
@@ -552,13 +574,16 @@ describe("createServer clients", () => {
     const { sent } = stubFetch();
     const server = createServer(createSupabase(schema), { env: secretEnv });
     const db = server.admin({ claims: { role: "service_role", job: "sync" } });
+
     expect(db.$context.actor).toEqual({
       id: "service",
       kind: "service",
       role: "service_role",
     });
     expect(db.$context.claims).toEqual({ role: "service_role", job: "sync" });
+
     await db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).url).toContain(`${PROJECT_URL}/rest/v1/customers`);
     expect(sent(0).headers.get("apikey")).toBe("sb_secret_test");
   });
@@ -570,6 +595,7 @@ describe("createServer clients", () => {
 
     await db.$authAdmin.listUsers();
     await db.$storage.from("logos").remove(["a.png"]);
+
     expect(sent(0).url).toContain(`${PROJECT_URL}/auth/v1/admin/users`);
     expect(sent(0).headers.get("apikey")).toBe("sb_secret_test");
     expect(sent(1).url).toContain(`${PROJECT_URL}/storage/v1/object/logos`);
@@ -593,6 +619,7 @@ describe("createServer clients", () => {
       .admin({}, { headers: { "x-request-id": "req-2" } })
       .customers.list({ select: ["id"] })
       .orThrow();
+
     expect(sent(0).headers.get("x-request-id")).toBe("req-1");
     expect(sent(0).headers.get("x-bsb-actor")).toBe(USER);
     expect(sent(1).headers.get("x-request-id")).toBe("req-2");
@@ -602,6 +629,7 @@ describe("createServer clients", () => {
 
   it("binds dbFor to the caller and merges extra context", () => {
     const server = createServer(createSupabase(schema), { env: secretEnv });
+
     expect(server.dbFor(service).$context.actor).toEqual({
       id: "service:default",
       kind: "service",
@@ -622,12 +650,15 @@ describe("createServer contextFor", () => {
     });
 
     const ctx = server.contextFor(anon);
+
     expect(ctx.supabase).toBe(ctx.supabase);
     expect(ctx.db).toBe(ctx.db);
     expect(ctx.replica).toBeUndefined();
     expect(ctx.sql).toBeUndefined();
     expect(ctx.resolution.cookies).toEqual([]);
+
     const response = new Response("ok");
+
     expect(ctx.resolution.apply(response)).toBe(response);
     expect(ctx.stats()).toMatchObject({ calls: 0 });
   });
@@ -636,8 +667,11 @@ describe("createServer contextFor", () => {
     const { postgres, claims, fake } = fakePostgres();
     const server = createServer(createSupabase(schema), { env, postgres });
     const signed = server.contextFor(user("t"));
+
     expect(signed.sql).toBe(signed.sql);
+
     await signed.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(fake.texts()[0]).toContain("customers");
     expect(signed.stats()).toMatchObject({ calls: 1 });
     expect(server.contextFor(anon).sql).toBeDefined();
@@ -757,12 +791,14 @@ describe("createServer approval", () => {
     );
 
     const expected = sessionCacheKey(snapshotOf(userCtx.auth)!);
+
     expect(expected).toBe(`${USER_ID}:sess_9:5`);
     expect(userCtx.sessionKey).toBe(expected);
     expect(userCtx.db.$context.sessionKey).toBe(expected);
     expect("sessionKey" in requestOf(userCtx.db.$context).context).toBe(false);
 
     const anonCtx = await server.context(new Request("https://app.test/"));
+
     expect(anonCtx.sessionKey).toBeUndefined();
     expect(anonCtx.db.$context.sessionKey).toBeUndefined();
 
@@ -824,10 +860,14 @@ describe("createServer request ids", () => {
 
     expect(ctx.requestId).toBe("iad1::abc-123");
     expect(ctx.correlationId).toBe("checkout/42");
+
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).headers.get("x-request-id")).toBe("iad1::abc-123");
     expect(sent(0).headers.get("x-correlation-id")).toBe("checkout/42");
+
     await ctx.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(sessions).toEqual([
       {
         settings: {
@@ -852,13 +892,18 @@ describe("createServer request ids", () => {
     const resolution = await server.resolve(request);
     const first = server.contextFromResolution(resolution, request);
     const second = server.contextFromResolution(resolution, request);
+
     expect(first.requestId).toMatch(UUID);
     expect(second.requestId).toBe(first.requestId);
     expect(first.correlationId).toBe(first.requestId);
+
     const other = await server.context(new Request("https://app.test/"));
+
     expect(other.requestId).toMatch(UUID);
     expect(other.requestId).not.toBe(first.requestId);
+
     await first.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).headers.get("x-request-id")).toBe(first.requestId);
     expect(sent(0).headers.get("x-correlation-id")).toBe(first.requestId);
   });
@@ -883,7 +928,9 @@ describe("createServer request ids", () => {
 
     expect(ctx.requestId).toMatch(UUID);
     expect(ctx.correlationId).toBe("flow-7");
+
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).headers.get("x-trace")).toBe(ctx.requestId);
     expect(sent(0).headers.get("x-action")).toBe("from-app");
     expect(sent(0).headers.get("x-request-id")).toBeNull();
@@ -902,14 +949,21 @@ describe("createServer request ids", () => {
     );
 
     expect(ctx.requestId).toBeUndefined();
+
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).headers.get("x-request-id")).toBeNull();
 
     const server = createServer(createSupabase(schema), { env });
+
     expect(server.contextFor(anon).requestId).toBeUndefined();
+
     const job = server.contextFor(anon, { requestId: "job-1" });
+
     expect(job.correlationId).toBe("job-1");
+
     await job.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(1).headers.get("x-request-id")).toBe("job-1");
     expect(sent(1).headers.get("x-correlation-id")).toBe("job-1");
   });
@@ -939,9 +993,13 @@ describe("createServer tenant", () => {
 
     expect(resolver).toHaveBeenCalledWith(expect.any(Request), ctx.auth);
     expect(ctx.db.$context.tenant).toBe(TENANT);
+
     await ctx.db.customers.list({ select: ["id"] }).orThrow();
+
     expect(sent(0).headers.get(TENANT_HEADER)).toBe(TENANT);
+
     await ctx.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(sessions).toEqual([
       {
         settings: {
@@ -953,8 +1011,11 @@ describe("createServer tenant", () => {
     ]);
 
     const none = await server.context(new Request("https://app.test/"));
+
     expect(none.db.$context.tenant).toBeUndefined();
+
     await none.sql!.customers.list({ select: ["id"] }).orThrow();
+
     expect(sessions).toHaveLength(2);
     expect(sessions[1]?.settings).not.toHaveProperty("better_supabase.tenant");
   });
@@ -967,6 +1028,7 @@ describe("createServer tenant", () => {
 
     const request = new Request("https://app.test/");
     const resolution = await server.resolve(request);
+
     expect(() => server.contextFromResolution(resolution, request)).toThrow(
       "ServerOptions.tenant returned a promise",
     );
@@ -996,6 +1058,7 @@ describe("createServer tenant", () => {
 describe("createServer actingAs", () => {
   it("needs postgres", () => {
     const server = createServer(createSupabase(schema), { env });
+
     expect(() => server.actingAs(USER)).toThrow(
       "Direct Postgres access needs createServer(betterSupabase, { postgres: createPostgres() })",
     );
@@ -1005,6 +1068,7 @@ describe("createServer actingAs", () => {
     const { postgres, claims } = fakePostgres();
     const server = createServer(createSupabase(schema), { env, postgres });
     const plain = server.actingAs(USER, { tenant_id: "t1" });
+
     expect(plain.$context.actor).toEqual({
       id: USER,
       kind: "user",
@@ -1070,6 +1134,7 @@ describe("createServer forContext", () => {
     const actor = { ...userActor, impersonator: "admin-1" };
     const db = await server.forContext({ actor }).orThrow();
     await server.forContext({ actor }, { reason: "replay 42" }).orThrow();
+
     expect(db.$context.actor).toMatchObject({ impersonator: "admin-1" });
     expect(claims.map((value) => value["act"])).toEqual([
       { kind: "impersonation", sub: "admin-1", reason: "job" },
@@ -1093,6 +1158,7 @@ describe("createServer forContext", () => {
     await server
       .forContext({ actor, claims: { act: { ...act, read_only: false } } })
       .orThrow();
+
     expect(claims.map((value) => value["act"])).toEqual([
       act,
       { ...act, read_only: false },
@@ -1131,6 +1197,7 @@ describe("createServer forContext", () => {
 
     const context = { actor: userActor, tenant: TENANT };
     await server.forContext(context).orThrow();
+
     expect(claimsFor).toHaveBeenCalledWith(USER, context);
     expect(claims).toEqual([
       {
@@ -1148,6 +1215,7 @@ describe("createServer forContext", () => {
     });
 
     await sync.forContext({ actor: userActor }).orThrow();
+
     expect(claims[1]).toEqual({
       organization_ids: [TENANT],
       role: "authenticated",
@@ -1165,6 +1233,7 @@ describe("createServer forContext", () => {
       [{ actor: { id: "anon", kind: "anon" as const } }, "anon"],
     ] as const) {
       const result = await server.forContext(context);
+
       expect(result.error).toMatchObject({ kind: "forbidden" });
       expect(result.error?.message).toContain(`got ${kind}`);
     }
@@ -1175,6 +1244,7 @@ describe("createServer forContext", () => {
   it("fails with invalid_request without postgres", async () => {
     const server = createServer(createSupabase(schema), { env });
     const result = await server.forContext({ actor: userActor });
+
     expect(result.error).toMatchObject({
       kind: "invalid_request",
       message:
@@ -1192,6 +1262,7 @@ describe("createServer forContext", () => {
     });
 
     const result = await server.forContext({ actor: userActor });
+
     expect(result.ok).toBe(false);
   });
 });
@@ -1286,7 +1357,9 @@ describe("createServer events", () => {
       kind: "user",
     });
     expect(onRefresh).not.toHaveBeenCalled();
+
     const refreshed = await server.context(request(), { refresh: true });
+
     expect(refreshed.auth).toEqual({ kind: "none", reason: "signed_out" });
     expect(onRefresh).toHaveBeenCalledWith(
       expect.objectContaining({ ok: false, shared: false }),

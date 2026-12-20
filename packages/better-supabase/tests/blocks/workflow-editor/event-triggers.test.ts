@@ -85,6 +85,7 @@ describe("subscribeEventTriggers", () => {
     expect(() => {
       source.emit(event);
     }).not.toThrow();
+
     await flush();
     mode = "throw";
     source.emit(event);
@@ -110,10 +111,13 @@ describe("subscribeEventTriggers", () => {
       { triggers: { fire } as never },
       { onError: throwing },
     );
+
     expect(() => {
       loud.emit(event);
     }).not.toThrow();
+
     await flush();
+
     expect(throwing).toHaveBeenCalledOnce();
   });
 
@@ -125,6 +129,7 @@ describe("subscribeEventTriggers", () => {
     off();
     source.emit({ type: "a.b", data: null, time: { toString: () => "t" } });
     await flush();
+
     expect(fire).not.toHaveBeenCalled();
   });
 });

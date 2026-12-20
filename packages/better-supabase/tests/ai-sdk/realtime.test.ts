@@ -49,10 +49,12 @@ describe("realtimeTokenRoute", () => {
 
   it("answers 401 and 429 without minting", async () => {
     const anonymous = route(true, false);
+
     expect((await anonymous.handler(request())).status).toBe(401);
 
     const limited = route(false);
     const response = await limited.handler(request());
+
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3");
     expect(limited.minted()).toBe(0);

@@ -75,6 +75,7 @@ describe("vercelRuntimeCacheAdapter", () => {
     await adapter.invalidate({ table: "orders", tables: ["orders"], ids });
 
     const sizes = cache.expireTag.mock.calls.map(([tags]) => tags.length);
+
     expect(sizes).toEqual([16, 16, 10]);
   });
 
@@ -90,6 +91,7 @@ describe("vercelRuntimeCacheAdapter", () => {
     await adapter.expireTags(tags);
 
     const calls = cache.expireTag.mock.calls.map(([batch]) => batch);
+
     expect(calls.map((batch) => batch.length)).toEqual([16, 4]);
     expect(calls[0]?.[0]).toBe("bsb:t:a~2c0");
   });
@@ -119,9 +121,11 @@ describe("vercelRuntimeCacheAdapter", () => {
     expect(await adapter.lease("kept:a", "two", 1500)).toBe(false);
 
     await adapter.release("kept:a", "two");
+
     expect(entries.has("lease:kept:a")).toBe(true);
 
     await adapter.release("kept:a", "one");
+
     expect(await adapter.lease("kept:a", "two", 1500)).toBe(true);
   });
 
@@ -140,6 +144,7 @@ describe("vercelRuntimeCacheAdapter", () => {
     const adapter = vercelRuntimeCacheAdapter(() => cache, { lease });
 
     expect(await adapter.lease("kept:a", "one", 1500)).toBe(false);
+
     await adapter.release("kept:a", "one");
 
     expect(lease.lease).toHaveBeenCalledExactlyOnceWith("kept:a", "one", 1500);
@@ -165,6 +170,7 @@ describe("vercelRuntimeCacheAdapter", () => {
     );
 
     const adapter = vercelRuntimeCacheAdapter(getCache, { namespace: "app" });
+
     expect(getCache).not.toHaveBeenCalled();
 
     await adapter.get("k");
@@ -262,11 +268,13 @@ describe("vercelCdnCache", () => {
   it("does not call addCacheTag without a usable tag", async () => {
     const functions = sdk();
     await vercelCdnCache(functions).tag(`bsb:t:${"x".repeat(300)}`);
+
     expect(functions.addCacheTag).not.toHaveBeenCalled();
   });
 
   it("passes the conformance kit", async () => {
     const report = await testCacheAdapter(vercelCdnCache(sdk()));
+
     expect(report.checks.filter((check) => !check.ok)).toEqual([]);
   });
 });

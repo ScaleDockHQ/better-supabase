@@ -73,6 +73,7 @@ describe.skipIf(!live)("domains module", () => {
       ).toBe("DOMAIN_NOT_VERIFIED");
 
       await s.as(member);
+
       expect(
         await s.value<Row[]>("better_supabase.list_hostnames($1)", [tenant]),
       ).toHaveLength(1);
@@ -100,6 +101,7 @@ describe.skipIf(!live)("domains module", () => {
       );
 
       await s.service();
+
       expect(
         await s.hint("better_supabase.verify_hostname($1, $2)", [
           added.id,
@@ -124,9 +126,11 @@ describe.skipIf(!live)("domains module", () => {
 
       await s.as(owner);
       const domains = createDomains({ transport: sqlTransport(s.sql) });
+
       expect((await domains.setPrimary(added.id).orThrow()).primary).toBe(true);
 
       await s.as("anon");
+
       expect(await domains.resolve(`${name}:443`).orThrow()).toEqual({
         organizationId: tenant,
         hostname: name,
@@ -195,6 +199,7 @@ describe.skipIf(!live)("domains module", () => {
       ).toBe("HOSTNAME_RESERVED");
 
       await s.as(rival);
+
       expect(
         await s.hint("better_supabase.create_hostname($1, $2)", [
           other,

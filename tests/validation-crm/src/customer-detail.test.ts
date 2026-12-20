@@ -68,11 +68,15 @@ describe("customer detail", () => {
       { id: "m1", type: "email", value: "ada@acme.test", isPrimary: true },
     ]);
     expect(customer).toMatchObject({ _count: { quotes: 3, invoices: 2 } });
+
     const [call] = urls();
+
     expect(call!.pathname).toBe("/rest/v1/customers");
     expect(call!.searchParams.get("id")).toBe("eq.7");
     expect(call!.searchParams.get("organization_id")).toBe(`eq.${ORG}`);
+
     const select = call!.searchParams.get("select") ?? "";
+
     expect(select).toContain(
       "contactMethods:contact_methods!contact_methods_contact_profile_id_fkey(",
     );
@@ -105,7 +109,9 @@ describe("customer detail", () => {
       quotes: 3,
       invoices: 2,
     });
+
     const [call] = urls();
+
     expect(call!.pathname).toBe("/rest/v1/rpc/rs_customer_detail");
     expect(JSON.parse(call!.searchParams.get("p")!)).toEqual({
       organizationId: ORG,

@@ -491,6 +491,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           for each row execute function public.touch_${RUN}();
       `);
       await client.query(`select better_supabase.track_updated_at('${name}')`);
+
       expect(notices.join("\n")).toContain("touch_row");
 
       const triggers = async () =>
@@ -502,9 +503,11 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         ).rows.map((row) => row.tgname);
 
       expect(await triggers()).toEqual(["bsb_updated_at", "touch_row"]);
+
       await client.query(
         `select better_supabase.track_updated_at('${name}', replace_trigger => true)`,
       );
+
       expect(await triggers()).toEqual(["bsb_updated_at"]);
     } finally {
       await client.query(`drop table if exists ${name}`);
@@ -544,6 +547,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       `);
       const denied = await read();
       const raw = (await denied.json()) as RawDbError;
+
       expect(raw.code).toBe("42501");
       expect(mapDbError(raw)).toMatchObject({
         kind: "forbidden",
@@ -575,6 +579,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
       await pool.query(file!.contents);
       const allowed = await read();
+
       expect(allowed.status).toBe(200);
       expect(await allowed.json()).toEqual([]);
 
@@ -633,15 +638,18 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     await expect(
       as.queryRaw(`insert into ${table} (slug) values ('Bad Slug')`),
     ).rejects.toMatchObject({ hint: "SLUG_INVALID" });
+
     const service = await pool.connect();
 
     try {
       await service.query("begin");
       await service.query("set local role service_role");
       await service.query("savepoint reserved");
+
       await expect(
         service.query(`insert into ${table} (slug) values ('www')`),
       ).rejects.toMatchObject({ hint: "SLUG_RESERVED" });
+
       await service.query("rollback to savepoint reserved");
 
       const { rows } = await service.query<{ slug: string }>(
@@ -828,6 +836,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         (await pool.query(`select ${columns} from public.${plain}`)).rows;
 
       const { id: _id, ...triggerInsert } = trigger!;
+
       expect(await read()).toEqual([triggerInsert]);
       expect(triggerInsert).toEqual({
         created_by: user,
@@ -853,6 +862,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           { name: "Own" },
         )
         .orThrow();
+
       expect(await read()).toEqual([triggerUpdate]);
       expect(triggerUpdate).toEqual({
         created_by: user,
@@ -1097,6 +1107,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           using ((select better_supabase.mfa_satisfied()));
         grant select on ${secrets} to authenticated;
       `);
+
       expect(await satisfied("aal1")).toBe(true);
 
       await pool.query(
@@ -1104,6 +1115,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
          values (gen_random_uuid(), $1, 'phone', 'totp', 'verified', now(), now())`,
         [sub],
       );
+
       expect(await satisfied("aal1")).toBe(false);
       expect(await satisfied("aal2")).toBe(true);
 
@@ -1174,7 +1186,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         "update auth.users set banned_until = now() + interval '1 day' where id = $1",
         [sub],
       );
+
       expect(await active({ session_id: session })).toBe(false);
+
       await pool.query(
         "update auth.users set banned_until = null where id = $1",
         [sub],
@@ -1183,7 +1197,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         "update auth.sessions set not_after = now() - interval '1 second' where id = $1",
         [session],
       );
+
       expect(await active({ session_id: session })).toBe(false);
+
       await pool.query(
         "update auth.sessions set not_after = null where id = $1",
         [session],
@@ -1192,13 +1208,18 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         "update auth.users set deleted_at = now() where id = $1",
         [sub],
       );
+
       expect(await active({ session_id: session })).toBe(false);
+
       await pool.query(
         "update auth.users set deleted_at = null where id = $1",
         [sub],
       );
+
       expect(await active({ session_id: session })).toBe(true);
+
       await pool.query("delete from auth.sessions where id = $1", [session]);
+
       expect(await active({ session_id: session })).toBe(false);
 
       await expect(
@@ -1279,6 +1300,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       }).find((entry) => entry.module === "sessions");
 
       expect(file!.contents).not.toContain("other_table");
+
       await pool.query(file!.contents);
 
       const rows = async () =>
@@ -1289,7 +1311,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         ).length;
 
       expect(await rows()).toBe(1);
+
       await pool.query("delete from auth.sessions where id = $1", [session]);
+
       expect(await rows()).toBe(0);
     } finally {
       await pool.query(`drop table if exists public.${name}`);
@@ -1350,16 +1374,19 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         "update auth.users set banned_until = now() + interval '1 day' where id = $1",
         [sub],
       );
+
       expect(await call({ session_id: session, authz_ver: 7 })).toMatchObject({
         session_active: false,
         end_reason: "user_banned",
       });
+
       await pool.query(
         "update auth.users set banned_until = null where id = $1",
         [sub],
       );
 
       await pool.query("delete from auth.sessions where id = $1", [session]);
+
       expect(await call({ session_id: session, authz_ver: 7 })).toEqual({
         session_active: false,
         end_reason: "session_not_found",
@@ -1849,7 +1876,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       );
 
       expect(short.rows[0]!.claims).toEqual({ [organization]: ["x"] });
+
       await client.query("rollback to savepoint compact");
+
       expect(
         await as(
           "select better_supabase.has_entitlement($1, 'exports') as a, better_supabase.has_entitlement($1, 'audit') as b",
@@ -1949,6 +1978,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       });
       expect(await as(member, "file_history_days")).toBe(365);
       expect(await as(outsider, "file_history_days")).toBeNull();
+
       await client.query(
         renderBlocks(["entitlements"], {
           rerunnable: true,
@@ -2173,10 +2203,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     const raises = async (query: string, params: unknown[]) => {
       await client.query("savepoint caller_only");
+
       await expect(client.query(query, params)).rejects.toMatchObject({
         code: "0A000",
         hint: "ACCESS_CALLER_ONLY",
       });
+
       await client.query("rollback to savepoint caller_only");
     };
 
@@ -2210,6 +2242,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           [me, ACME],
         ),
       ).toBe(false);
+
       await raises(
         "select better_supabase.member_can($1, $2, 'members.read')",
         [other, ACME],
@@ -2316,6 +2349,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     });
 
     const invalid = await jobs.enqueue({ queue, payload: { to: "nope" } });
+
     expect(invalid).toMatchObject({ ok: false, error: { kind: "validation" } });
 
     const first = await jobs
@@ -2334,6 +2368,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     );
 
     expect(index.rows[0]!.indexdef).toContain("WHERE (message ? 'dedupe_key'");
+
     await jobs
       .enqueue({ queue, payload: { to: "b@example.com" }, maxAttempts: 1 })
       .orThrow();
@@ -2417,6 +2452,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     ).rows[0]!.msg_id;
 
     const replayed = await jobs.replay({ queue, id: Number(deadId) }).orThrow();
+
     expect(replayed).toEqual(expect.any(Number));
     expect(
       await jobs.replay({ queue, id: Number(deadId) }).orThrow(),
@@ -2439,10 +2475,13 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     });
 
     await jobs.enqueue({ queue, payload: {}, maxAttempts: 1 }).orThrow();
+
     expect(await jobs.claim({ queue, lease: 1 }).orThrow()).toHaveLength(1);
+
     await pool.query(
       `update pgmq.q_${queue} set vt = now() - interval '1 second'`,
     );
+
     expect(await jobs.claim({ queue }).orThrow()).toEqual([]);
 
     const archived = await pool.query<{
@@ -2487,6 +2526,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         })
         .orThrow(),
     ).toBe(id);
+
     const seen: unknown[] = [];
 
     const drained = await jobs.drain({
@@ -2580,7 +2620,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           .enqueue({ queue, payload: { id: "2" }, ...waiting })
           .orThrow(),
       ).toBe(first);
+
       const [running] = await jobs.claim({ queue }).orThrow();
+
       expect(running!.id).toBe(first);
 
       const followUp = await jobs
@@ -2598,9 +2640,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           .enqueue({ queue, payload: { id: "5" }, dedupeKey: "p1" })
           .orThrow(),
       );
+
       await jobs.complete(running!).orThrow();
       const [next] = await jobs.claim({ queue }).orThrow();
+
       expect(next!.id).toBe(followUp);
+
       await jobs.complete(next!).orThrow();
     };
 
@@ -2644,8 +2689,10 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       .orThrow();
 
     expect(first.duplicate).toBe(false);
+
     const [job] = await jobs.claim({ queue }).orThrow();
     await jobs.complete(job!).orThrow();
+
     expect(
       await jobs
         .enqueueOnce({ queue, payload: { n: 2 }, options: { dedupeKey: "k" } })
@@ -2698,8 +2745,11 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         .orThrow();
       const [job] = await jobs.claim({ queue }).orThrow();
       await jobs.fail({ job: job!, error: new Error("boom") }).orThrow();
+
       expect((await jobs.stats([queue]).orThrow())[queue]?.dead).toBe(1);
+
       const dead = await jobs.listDead({ queue }).orThrow();
+
       expect(dead.map((entry) => entry.payload)).toEqual([{ n: 1 }]);
       expect(await jobs.retryDead({ queue }).orThrow()).toBe(1);
       expect(
@@ -2724,7 +2774,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(
         (await idempotency.handle({ request: request(), handler })).status,
       ).toBe(201);
+
       const replay = await idempotency.handle({ request: request(), handler });
+
       expect(replay.headers.get("idempotency-replayed")).toBe("true");
 
       const otherQuery = await idempotency.handle({
@@ -2790,9 +2842,11 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       ];
 
       const first = await limit.checkAll(hits).orThrow();
+
       expect(first.allowed).toBe(true);
 
       const second = await limit.checkAll(hits).orThrow();
+
       expect(second).toMatchObject({ allowed: false, blocked: { index: 1 } });
       expect(await limit.purge().orThrow()).toBeGreaterThanOrEqual(0);
     } finally {
@@ -2831,6 +2885,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           .enqueue({ queue, payload: { to: "a" }, dedupeKey: "a" })
           .orThrow(),
       ).toBe(first);
+
       await jobs
         .enqueue({ queue, payload: { to: "b" }, maxAttempts: 1 })
         .orThrow();
@@ -2890,10 +2945,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(
         await jobs.replay({ queue, id: Number(deadRow) }).orThrow(),
       ).toBeNull();
+
       await pool.query(
         "update better_supabase.job_messages set attempts = 1, visible_at = now() - interval '1 second' where id = $1",
         [replayed],
       );
+
       expect(await jobs.claim({ queue }).orThrow()).toEqual([]);
 
       const lost = await pool.query<{ dead: boolean; error: string }>(
@@ -2926,6 +2983,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         timezone: "Europe/Amsterdam",
         local: "09:00",
       });
+
       await pool.query(
         `update better_supabase.job_schedules
          set next_run = date_trunc('milliseconds', now()) - interval '1 minute'
@@ -3021,6 +3079,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           (entry) => entry.name,
         ),
       ).toContain(`ext-${RUN}:hourly`);
+
       await pool.query(
         `update better_supabase.job_schedules
          set next_run = date_trunc('milliseconds', now()) - interval '1 minute'
@@ -3240,12 +3299,14 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           })
           .orThrow(),
       ).toEqual({ scheduled: [`${prefix}a`, `${prefix}b`], removed: [] });
+
       await pool.query(
         `update better_supabase.job_schedules
          set next_run = date_trunc('milliseconds', now()) - interval '1 minute'
          where job_name = $1`,
         [`${prefix}a`],
       );
+
       expect(
         await jobs
           .ensureSchedules({
@@ -3267,6 +3328,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(rows.rows).toEqual([
         { job_name: `${prefix}a`, due: true, tenant: "tenant-e" },
       ]);
+
       await jobs
         .ensureSchedules({
           definitions: [{ ...set(["a"])[0]!, cron: "0 7 * * *" }],
@@ -3307,6 +3369,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           "select better_supabase.schedule_job('x', 'every day', 'q', '{}')",
         ),
       ).rejects.toThrow(/Invalid schedule/);
+
       await pool.query(
         "select better_supabase.schedule_job($1, '0 * * * *', $2, '{\"n\": 1}')",
         [name, queue],
@@ -3332,12 +3395,14 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       );
 
       expect(first.rows[0]).toEqual({ minute: 0, ahead: true });
+
       await pool.query(
         `update better_supabase.job_schedules
          set next_run = null, first_after = now() - interval '2 hours'
          where job_name = $1`,
         [name],
       );
+
       expect(await jobs.runSchedules().orThrow()).toBe(1);
       expect(await jobs.drain({ queue, handler: () => undefined })).toEqual({
         succeeded: 1,
@@ -3409,6 +3474,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         tenant: "tenant-r",
       });
       expect(written.rows[0]!.first_after).toBeInstanceOf(Date);
+
       await pool.query(
         "update better_supabase.job_schedules set first_after = first_after - interval '1 minute' where job_name = $1",
         [`reminder:${RUN}`],
@@ -3500,6 +3566,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         dead: 0,
         oldestAgeSeconds: null,
       });
+
       await jobs
         .enqueue({ queue, payload: { n: 1 }, maxAttempts: 1 })
         .orThrow();
@@ -3509,8 +3576,11 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       await jobs.enqueue({ queue, payload: { n: 3 }, delay: 3600 }).orThrow();
       await jobs.enqueue({ queue, payload: { n: 4 } }).orThrow();
       const [claimed] = await jobs.claim({ queue, batch: 1 }).orThrow();
+
       expect(claimed!.payload.n).toBe(1);
+
       const before = (await jobs.stats().orThrow())[queue];
+
       expect(before).toMatchObject({
         ready: 2,
         inFlight: 1,
@@ -3518,15 +3588,19 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         dead: 0,
       });
       expect(before?.oldestAgeSeconds).toBeGreaterThanOrEqual(0);
+
       await jobs.fail({ job: claimed!, error: "gone" }).orThrow();
       const [second] = await jobs.claim({ queue }).orThrow();
       await jobs.fail({ job: second!, error: "gone too" }).orThrow();
+
       expect((await jobs.stats().orThrow())[queue]).toMatchObject({
         ready: 1,
         inFlight: 0,
         dead: 2,
       });
+
       const dead = await jobs.listDead({ queue }).orThrow();
+
       expect(dead.map((job) => [job.payload.n, job.lastError])).toEqual([
         [2, "gone too"],
         [1, "gone"],
@@ -3631,6 +3705,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           .orThrow()
       ).state,
     ).toBe("running");
+
     await pool.query(
       "update better_supabase.idempotency_keys set lock_expires_at = now() - interval '1 second' where scope = $1 and key = 'takeover'",
       [RUN],
@@ -3699,6 +3774,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       "update better_supabase.idempotency_keys set lock_expires_at = now() + interval '2 seconds' where scope = $1 and key = 'extend'",
       [RUN],
     );
+
     expect(
       await idempotency
         .extend({ key: "extend", holder: first.holder!, scope: RUN })
@@ -3715,6 +3791,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       "update better_supabase.idempotency_keys set lock_expires_at = now() - interval '1 second' where scope = $1 and key = 'extend'",
       [RUN],
     );
+
     expect(
       await idempotency
         .extend({ key: "extend", holder: first.holder!, scope: RUN })
@@ -3726,6 +3803,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       .orThrow();
 
     expect(second.state).toBe("started");
+
     await idempotency
       .complete({
         key: "extend",
@@ -3735,6 +3813,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         scope: RUN,
       })
       .orThrow();
+
     expect(
       await idempotency
         .extend({ key: "extend", holder: second.holder!, scope: RUN })
@@ -3766,7 +3845,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     expect(outer.acquired).toBe(true);
     expect(order).toEqual(["outer"]);
+
     const after = await withLease(postgres.admin, key, () => "again").orThrow();
+
     expect(after).toEqual({ acquired: true, value: "again" });
 
     const { rows } = await pool.query<{ holder: string }>(
@@ -3775,6 +3856,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     );
 
     const stale = rows[0]!.holder;
+
     expect(
       (
         await pool.query("select better_supabase.acquire_lease($1, 60) as h", [
@@ -3782,6 +3864,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         ])
       ).rows[0].h,
     ).toBeNull();
+
     await pool.query(
       "update better_supabase.idempotency_leases set expires_at = now() - interval '1 second' where key = $1",
       [key],
@@ -3800,6 +3883,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     );
 
     expect(lost.rows[0]).toEqual({ extended: false, released: false });
+
     await pool.query("select better_supabase.release_lease($1, $2)", [
       key,
       taken.rows[0]!.h,
@@ -3863,14 +3947,19 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       });
 
     const first = await handler(request());
+
     expect(first.status).toBe(201);
+
     const body = (await first.json()) as Record<string, unknown>;
+
     expect(body).toMatchObject({
       slug: "reserved",
       drained: { succeeded: 1, failed: 0 },
       seen: [1],
     });
+
     const replay = await handler(request());
+
     expect(replay.headers.get("idempotency-replayed")).toBe("true");
     expect(await replay.json()).toEqual(body);
   });
@@ -3963,6 +4052,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         .store({ id: "page-1", payload: { account: "acct-a", pages: 3 } })
         .orThrow(),
     ).toMatchObject({ duplicate: true });
+
     await inbox
       .store({ id: "other", payload: { pages: 1 }, tenant: "acct-b" })
       .orThrow();
@@ -3983,6 +4073,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     });
 
     expect(first).toEqual({ succeeded: 1, failed: 1 });
+
     await pool.query(
       "update better_supabase.webhook_inbox set available_at = now() where source = $1",
       [source],
@@ -4000,6 +4091,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     ]);
 
     const listed = await inbox.list({ tenant: "acct-a" }).orThrow();
+
     expect(listed.map((entry) => [entry.messageId, entry.status])).toEqual([
       ["page-1", "processed"],
     ]);
@@ -4032,10 +4124,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         succeeded: 0,
         failed: 1,
       });
+
       await pool.query(
         "update better_supabase.webhook_inbox set available_at = now() where source = $1",
         [source],
       );
+
       expect(await inbox.process({ handler: fail })).toEqual({
         succeeded: 0,
         failed: 1,
@@ -4044,6 +4138,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         [1, 2],
         [2, 2],
       ]);
+
       await inbox.store({ id: "m2", payload: {} }).orThrow();
       await pool.query(
         `update better_supabase.webhook_inbox
@@ -4051,6 +4146,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
          where source = $1 and message_id = 'm2'`,
         [source],
       );
+
       expect(await inbox.process({ handler: fail })).toEqual({
         succeeded: 0,
         failed: 0,
@@ -4146,6 +4242,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       const second = inbox.process({
         handler: async (message) => {
           expect(message.attempts).toBe(2);
+
           secondClaimed();
           await secondGate;
         },
@@ -4153,9 +4250,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
       await secondStarted;
       release();
+
       expect(await first).toEqual({ succeeded: 0, failed: 0 });
       expect(await status()).toEqual({ status: "processing", attempts: 2 });
+
       releaseSecond();
+
       expect(await second).toEqual({ succeeded: 1, failed: 0 });
       expect(await status()).toEqual({ status: "processed", attempts: 2 });
     } finally {
@@ -4179,6 +4279,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
        values ($1, 'insert', ${old}), ($1, 'update', ${old}), ($1, 'delete', now())`,
       [`purge_${RUN}`],
     );
+
     expect(await purge("better_supabase.purge_audit_log('10 years', 1)")).toBe(
       1,
     );
@@ -4190,6 +4291,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         [`purge_${RUN}`],
       ),
     ).toBe(1);
+
     await pool.query(deleteAudit("table_name = $1"), [`purge_${RUN}`]);
 
     await pool.query(
@@ -4199,6 +4301,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
               ($1, 'old-pending', '{}', 'pending', null, ${old})`,
       [`module-${RUN}`],
     );
+
     expect(await purge("better_supabase.purge_webhooks('10 years')")).toBe(1);
     expect(
       await purge(
@@ -4224,6 +4327,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     await pool.query(
       `update pgmq.a_${queue} set archived_at = ${old} where msg_id = (select min(msg_id) from pgmq.a_${queue})`,
     );
+
     expect(
       await count(
         "select better_supabase.purge_job_archive($1, '10 years') as n",
@@ -4233,6 +4337,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     expect(await count(`select count(*)::int as n from pgmq.a_${queue}`)).toBe(
       1,
     );
+
     await pool.query(
       `select pgmq.archive($1, pgmq.send($1, '{"dead": true}'::jsonb))`,
       [queue],
@@ -4240,6 +4345,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     await pool.query(
       `update pgmq.a_${queue} set archived_at = now() - interval '20 days'`,
     );
+
     expect(
       await count(
         "select better_supabase.purge_job_archive($1, '10 days') as n",
@@ -4382,6 +4488,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         );
 
       const first = (await event(`k_${RUN}`)).rows[0]!.id;
+
       expect((await event(`k_${RUN}`)).rows[0]!.id).toBe(first);
 
       const stored = await pool.query(
@@ -4403,6 +4510,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           `select better_supabase.audit_event('invoice.sent', restricted => '{"card": "4242"}')`,
         ),
       ).rejects.toMatchObject({ code: "22023" });
+
       await pool.query(deleteAudit("id = $1::bigint"), [first]);
     } finally {
       await pool.query(`select better_supabase.unaudit('${name}')`);
@@ -4448,6 +4556,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         key_columns: ["code"],
         event_prefix: "vault",
       });
+
       await pool.query(`
         insert into ${called} values ('c1', '${ACME}', 's1', 'a', now());
         update ${called} set seen_at = now() where code = 'c1';
@@ -4553,16 +4662,22 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     try {
       await pool.query(`drop table ${legacy}`);
+
       expect(await registered()).toBe(0);
+
       await pool.query(`select better_supabase.unaudit('${legacy}')`);
       await pool.query(`
         alter event trigger bsb_audit_forget_dropped disable;
         drop table ${stray};
         alter event trigger bsb_audit_forget_dropped enable;
       `);
+
       expect(await registered()).toBe(1);
+
       await pool.query(`select better_supabase.unaudit('${stray}')`);
+
       expect(await registered()).toBe(0);
+
       await pool.query(`
         create table ${stray} (id int primary key, organization_id uuid);
         insert into better_supabase.audited_tables (target) values ('${stray}');
@@ -4570,6 +4685,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         drop table ${stray};
         alter event trigger bsb_audit_forget_dropped enable;
       `);
+
       expect(await registered()).toBe(1);
 
       const data = renderBlocks(["audit"], { rerunnable: true }).find(
@@ -4581,6 +4697,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           data,
         )![0],
       );
+
       expect(await registered()).toBe(0);
     } finally {
       await pool.query("alter event trigger bsb_audit_forget_dropped enable");
@@ -4658,7 +4775,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         user_agent: "export-worker/1.0",
         session_id: "job-42",
       });
+
       const user = crypto.randomUUID();
+
       expect(
         await record(
           {
@@ -4695,6 +4814,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       await client.query(
         `select set_config('request.jwt.claims', '{"role": "service_role", "session_id": "server"}', true)`,
       );
+
       expect(
         await restrictedRows("better_supabase.audit_event('job.started')"),
       ).toEqual([]);
@@ -4750,6 +4870,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(calls.rows.map((row) => row.call)).not.toContain(
         `select better_supabase.audit('public.${name}_free');`,
       );
+
       await client.query(
         `select better_supabase.audit('public.${name}', redact => '{secret}', label_column => 'title')`,
       );
@@ -4797,6 +4918,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(rows[0]!.changed_values).toMatchObject({
         title: { old: null, new: "Quarterly report" },
       });
+
       await client.query("select set_config('request.jwt.claims', $1, true)", [
         JSON.stringify({ role: "service_role" }),
       ]);
@@ -4817,6 +4939,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         correlation_id: "job-9",
         scope: "platform",
       });
+
       await client.query(`drop trigger bsb_audit on public.${name}`);
       await client.query(
         `delete from better_supabase.audited_tables where target = 'public.${name}'::regclass`,
@@ -5082,6 +5205,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(await reveal(entries[0]!.id)).toMatchObject({
         changes: { title: { old: "Draft", new: "Final" } },
       });
+
       claims = { role: "service_role" };
 
       const revealed = await list({
@@ -5093,7 +5217,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         actorId: admin,
         record: String(entries[0]!.id),
       });
+
       claims = { sub: outsider, role: "authenticated" };
+
       expect(
         await list({ for_tenants: [ACME], for_target_types: [name] }),
       ).toEqual([]);
@@ -5159,6 +5285,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
           [name],
         ),
       ).rejects.toThrow(/append-only/);
+
       const writer = await pool.connect();
 
       try {
@@ -5170,14 +5297,17 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         await writer.query(
           "select set_config('better_supabase.audit_purge', 'on', true)",
         );
+
         await expect(
           writer.query(
             "delete from better_supabase.audit_events where table_name = $1",
             [name],
           ),
         ).rejects.toThrow(/append-only/);
+
         await writer.query("rollback");
         await writer.query("begin");
+
         await expect(
           writer.query("truncate better_supabase.audit_events cascade"),
         ).rejects.toThrow(/append-only/);
@@ -5290,6 +5420,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       );
 
       expect(visible.rows[0]!.n).toBe(0);
+
       await client.query("select tests.clear_authentication()");
 
       const rls = await client.query<{ result: string }>(
@@ -5298,6 +5429,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
       expect(rls.rows[0]!.result).toMatch(/^not ok/);
       expect(rls.rows[0]!.result).toContain(`bsb_block_${RUN}`);
+
       await client.query(`alter table ${table} enable row level security`);
 
       const fixed = await client.query<{ result: string }>(
@@ -5310,20 +5442,24 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
       await client.query("savepoint as_anon");
       await client.query("select tests.authenticate_as_anon()");
+
       await expect(
         client.query(`select tests.create_user($1)`, [
           `anon-${RUN}@example.com`,
         ]),
       ).rejects.toMatchObject({ code: "42501" });
+
       await client.query("rollback to savepoint as_anon");
       await client.query("select tests.authenticate_as($1)", [
         user.rows[0]!.id,
       ]);
+
       await expect(
         client.query(`select tests.create_user($1)`, [
           `member-${RUN}@example.com`,
         ]),
       ).rejects.toMatchObject({ code: "42501" });
+
       await client.query("rollback to savepoint as_anon");
     } finally {
       await client.query("rollback");
@@ -5388,6 +5524,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         JSON.parse(authenticated.rows[0]!.claims),
       );
       expect(switched.rows[0]!.role).toBe("authenticated");
+
       await client.query("rollback to savepoint same_claims");
 
       await client.query("select tests.set_service_claims()");
@@ -5421,6 +5558,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     const rest = await alice.db.customers.count().orThrow();
     const sql = await alice.sql!.customers.count().orThrow();
+
     expect(rest).toBe(sql);
     expect(rest).toBeGreaterThan(0);
 
@@ -5492,7 +5630,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       }
 
       expect(rest.error).toBeNull();
+
       const sql = await alice.sql!.$many(chrome, params).orThrow();
+
       expect(rest.data).toEqual(sql);
 
       const separate = {
@@ -5525,6 +5665,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       );
 
       const hidden = await stranger.db.$many(chrome, params).orThrow();
+
       expect(hidden).toEqual({
         customers: 0,
         notes: [],
@@ -5575,6 +5716,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         }
 
         expect(rest.error).toBeNull();
+
         const sql = await user.sql!.$many(mine, {}).orThrow();
 
         return { rest: rest.data!.mine, sql: sql.mine };
@@ -5625,6 +5767,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     const rest = await alice.db.$many(specs).orThrow();
     const sql = await alice.sql!.$many(specs).orThrow();
+
     expect(sql).toEqual(rest);
     expect(rest[0]).toBeGreaterThan(0);
   });
@@ -5861,11 +6004,14 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       ) => db.$search(table, args as never);
 
       const rest = await search(alice.db, "chunks").orThrow();
+
       expect(rest).toEqual([
         { id: 103, content: "c" },
         { id: 102, content: "b" },
       ]);
+
       const sql = await search(alice.sql!, "chunks").orThrow();
+
       expect(sql).toEqual(rest);
 
       const filtered = await search(alice.db, "chunks", {
@@ -5887,6 +6033,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       }
 
       const missing = await search(alice.db, "unsearched");
+
       expect(missing.ok).toBe(false);
       expect(missing.error?.hint).toContain("vectorSearch");
     } finally {
@@ -6065,7 +6212,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect((await ids(null, "apple")).toSorted((a, b) => a - b)).toEqual([
         1, 2,
       ]);
+
       const nearest = await ids("[1,0,0]", null);
+
       expect(nearest[0]).toBe(5);
       expect(nearest.slice(1).toSorted((a, b) => a - b)).toEqual([1, 2]);
 
@@ -6182,10 +6331,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     try {
       const first = await limit.checkAll(hits).orThrow();
+
       expect(first).toMatchObject({ allowed: true, remaining: 0 });
       expect(first.blocked).toBeUndefined();
 
       const second = await limit.checkAll(hits).orThrow();
+
       expect(second).toMatchObject({
         allowed: false,
         blocked: { index: 1, scope: ip, key: "ip-1" },
@@ -6259,6 +6410,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         grant execute on function public.${probe}_read() to authenticated;
         notify pgrst, 'reload schema';
       `);
+
       await expect
         .poll(async () => (await call("GET")).status, { timeout: 10_000 })
         .toBe(200);
@@ -6272,6 +6424,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       expect(rows[0]?.setting).toBe(
         "pgrst.db_pre_request=better_supabase.check_request",
       );
+
       await pool.query(
         `select better_supabase.set_rate_limit($1, 2, interval '1 minute')`,
         [scope],
@@ -6279,6 +6432,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       await pool.query(
         `select better_supabase.set_rate_limit('*', 1, interval '1 minute')`,
       );
+
       await expect
         .poll(async () => (await call("GET", `${probe}_read`)).status, {
           timeout: 10_000,
@@ -6293,12 +6447,18 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
       expect((await call("POST")).status).toBe(200);
       expect((await call("POST")).status).toBe(200);
+
       const limited = await call("POST");
+
       expect(limited.status).toBe(429);
+
       const retryAfter = Number(limited.headers.get("retry-after"));
+
       expect(retryAfter).toBeGreaterThan(0);
       expect(retryAfter).toBeLessThanOrEqual(60);
+
       const error = mapDbError((await limited.json()) as RawDbError);
+
       expect(error).toMatchObject({
         kind: "rate_limited",
         status: 429,
@@ -6325,6 +6485,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       await pool.query(`select better_supabase.set_rate_limit($1, null)`, [
         scope,
       ]);
+
       expect((await call("POST")).status).toBe(200);
     } finally {
       await pool.query(`select better_supabase.set_rate_limit($1, null)`, [

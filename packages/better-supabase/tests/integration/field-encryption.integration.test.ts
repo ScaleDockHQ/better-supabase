@@ -93,6 +93,7 @@ describe.skipIf(!live)("field encryption", () => {
     expect(stored.every((row) => row.dose.startsWith("bsf1:"))).toBe(true);
 
     await s.asRole(ann);
+
     expect(await s.hint("select diagnosis from public.it_charts")).toMatch(
       /privileges/u,
     );
@@ -144,6 +145,7 @@ describe.skipIf(!live)("field encryption", () => {
     await s.organization(bob);
 
     await s.asRole(bob);
+
     expect(
       await s.value<number>(
         "(select count(*)::int from public.it_charts_reveal($1::uuid[]))",
@@ -158,6 +160,7 @@ describe.skipIf(!live)("field encryption", () => {
     ).toBe("APP_REVEAL_TOO_MANY");
 
     await s.asRole("anon");
+
     expect(
       await s.hint("select * from public.it_charts_reveal(array[]::uuid[])"),
     ).toMatch(/permission denied/u);
@@ -246,6 +249,7 @@ describe.skipIf(!live)("field encryption", () => {
     const bob = await s.user("bob");
     await s.organization(bob);
     await s.asRole(bob);
+
     expect(
       await s.value<number>(
         "(select count(*)::int from public.it_charts_find('bsn', '111222333'))",
@@ -268,6 +272,7 @@ describe.skipIf(!live)("field encryption", () => {
     await s.client.query(
       "update public.it_charts set bsn_lookup = '\\x00' where title = 'P'",
     );
+
     expect(
       await s.value<string>(
         "(select encode(bsn_lookup, 'hex') from public.it_charts where title = 'P')",
@@ -277,6 +282,7 @@ describe.skipIf(!live)("field encryption", () => {
     await s.client.query("select better_supabase.drop_field_key($1)", [
       `tenant:${annOrg}`,
     ]);
+
     expect(
       await s.value<number>(
         "(select count(*)::int from public.it_charts_find('bsn', '111222333'))",
@@ -361,6 +367,7 @@ describe.skipIf(!live)("field encryption", () => {
     const bob = await s.user("bob");
     await s.organization(bob);
     await s.asRole(bob);
+
     expect(
       await s.hint("select better_supabase.rotate_field_key($1)", [owner]),
     ).toBe("FIELD_KEY_FORBIDDEN");
@@ -378,6 +385,7 @@ describe.skipIf(!live)("field encryption", () => {
       "select better_supabase.set_field_value($1, 'contact', 'c-1', $2, 'NL91ABNA0417164300')",
       [annOrg, definition],
     );
+
     expect(
       await s.hint(
         "select better_supabase.set_field_value($1, 'contact', 'c-2', $2, 'NL91ABNA0417164301')",
@@ -408,6 +416,7 @@ describe.skipIf(!live)("field encryption", () => {
     );
 
     await s.service();
+
     expect(
       await s.value<boolean>(
         "(select bool_and(left(value_text, 5) = 'bsf1:') from better_supabase.field_values where definition_id = $1)",
@@ -416,6 +425,7 @@ describe.skipIf(!live)("field encryption", () => {
     ).toBe(true);
 
     await s.asRole(ann);
+
     expect(
       await s.value<string>(
         "(better_supabase.get_field_values($1, 'contact', 'c-1') -> 0 ->> 'text')",
@@ -424,6 +434,7 @@ describe.skipIf(!live)("field encryption", () => {
     ).toBe("before");
 
     await s.service();
+
     expect(
       await s.value<number>(
         "(select count(*)::int from better_supabase.audit_events where event_type = 'field_value.viewed' and category = 'read' and tenant_id = $1)",
@@ -434,6 +445,7 @@ describe.skipIf(!live)("field encryption", () => {
     await s.client.query("select better_supabase.drop_field_key($1)", [
       `tenant:${annOrg}`,
     ]);
+
     expect(
       await s.value<string | null>(
         "(better_supabase.get_field_values($1, 'contact', 'c-2') -> 0 ->> 'text')",
@@ -512,6 +524,7 @@ create table sealed_it.secrets (
           "update sealed_it.secrets set note = 'other' where id = $1",
           [id],
         );
+
         expect((await read())[0]?.stored).toBe(first?.stored);
 
         await s.client.query(
@@ -528,6 +541,7 @@ create table sealed_it.secrets (
           "update sealed_it.secrets set token = null where id = $1",
           [id],
         );
+
         expect((await read())[0]?.stored).toBeNull();
       } finally {
         await s.close();
@@ -636,6 +650,7 @@ grant execute on function reveal_it.reveal_allowed(uuid, uuid) to authenticated;
       ).toEqual([{ id: key, token: "s3cret" }]);
 
       await s.asRole(ann);
+
       expect(await s.rows(reveal, [org, connection])).toEqual([
         { connection_id: connection, token: "hunter2" },
       ]);
@@ -647,9 +662,11 @@ grant execute on function reveal_it.reveal_allowed(uuid, uuid) to authenticated;
       ).toMatch(/permission denied|FIELD_REVEAL_FORBIDDEN/u);
 
       await s.asRole(bea);
+
       expect(await s.rows(reveal, [org, connection])).toEqual([]);
 
       await s.asRole("anon");
+
       expect(await s.hint(reveal, [org, connection])).toMatch(
         /permission denied/u,
       );

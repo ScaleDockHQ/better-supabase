@@ -22,6 +22,7 @@ const event = (type: string, data?: unknown, time?: string): CloudEvent => ({
 describe("timeEntriesMetrics", () => {
   it("sums finished seconds per start day in the module's schema", () => {
     const [tracked] = timeEntriesMetrics();
+
     expect(tracked).toMatchObject({
       key: "time_tracked",
       table: "better_supabase.time_entries",
@@ -107,6 +108,7 @@ describe("timeEntriesMetrics", () => {
         "2026-10-02T11:00:00Z",
       ),
     ]);
+
     expect(requests).toEqual([
       { metric: "time_tracked", since: "2026-09-28T09:00:00Z" },
       { metric: "time_tracked", since: "2026-09-20T09:00:00Z" },

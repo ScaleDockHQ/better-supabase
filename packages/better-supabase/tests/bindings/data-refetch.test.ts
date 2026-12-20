@@ -140,21 +140,28 @@ describe.each(engines)(
     it("reads once for the first answer, once for a write and once for its echo", async () => {
       const { state, list, live, stop, release } = setup([]);
       await tick();
+
       expect(state.loads).toHaveLength(1);
+
       await release();
 
       const created = list.actions.create({ title: "Printer" });
       await created;
       await tick();
+
       expect(state.loads).toHaveLength(1);
+
       await release();
 
       live.emit("tickets");
       await tick();
+
       expect(state.loads).toHaveLength(1);
+
       await release();
 
       expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Printer" }]);
+
       stop();
     });
 
@@ -190,6 +197,7 @@ describe.each(engines)(
       await release();
 
       expect(list.getSnapshot().data).toEqual([]);
+
       stop();
     });
 
@@ -215,7 +223,9 @@ describe.each(engines)(
       live.emit("tickets");
       await tick();
       await release();
+
       expect(list.getSnapshot()).toMatchObject({ status: "success" });
+
       stop();
     });
 
@@ -229,14 +239,20 @@ describe.each(engines)(
 
       state.fail = true;
       const deleted = list.actions.delete("t1");
+
       expect(list.getSnapshot().data).toEqual([]);
 
       await expect(deleted).rejects.toBeInstanceOf(DbException);
       expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Printer" }]);
+
       await tick();
+
       expect(state.loads).toHaveLength(1);
+
       await release();
+
       expect(list.getSnapshot().data).toEqual([{ id: "t1", title: "Printer" }]);
+
       stop();
     });
 
@@ -285,8 +301,11 @@ describe.each(engines)(
 
       // One scope invalidate per write; each starts its own read.
       expect(state.loads).toHaveLength(5);
+
       await release();
+
       expect(list.getSnapshot().data).toEqual([]);
+
       stop();
     });
   },

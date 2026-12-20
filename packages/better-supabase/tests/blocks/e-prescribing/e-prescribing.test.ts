@@ -334,6 +334,7 @@ describe("createEPrescribing", () => {
     );
 
     await client.cancel({ prescriptionId: "p1" }).orThrow();
+
     expect(called).toBe(false);
   });
 

@@ -240,6 +240,7 @@ describe("attachment versions", () => {
     ]);
 
     await attachments.remove("a1").orThrow();
+
     expect(storageCalls.at(-1)).toEqual([
       "remove",
       ["org-1/attachments/a1-v2", "org-1/attachments/a1"],
@@ -287,6 +288,7 @@ describe("attachment previews", () => {
     const attachment = await attachments.get("a1").orThrow();
 
     await images.signedUrl(attachment).orThrow();
+
     expect(storageCalls.at(-1)).toEqual([
       "sign",
       "org-1/attachments/a1",
@@ -295,6 +297,7 @@ describe("attachment previews", () => {
     ]);
 
     await images.signedUrl(attachment, { ttl: "hour" }).orThrow();
+
     expect(storageCalls.at(-1)?.[2]).toBe(3600);
   });
 

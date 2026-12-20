@@ -11,6 +11,7 @@ function fakeTransport(results: Record<string, unknown>) {
     calls,
     call(schema: string, fn: string, args?: unknown) {
       expect(schema).toBe("app");
+
       calls.push([fn, args]);
 
       return Promise.resolve(results[fn]);
@@ -43,7 +44,9 @@ describe("createShareLinks", () => {
       (await links.create({ subject: FILE, options: "edit" }).orThrow()).token,
     ).toBe("once");
     expect(await links.revoke("s1").orThrow()).toBe(true);
+
     const resolved = await links.resolve({ token: "once" }).orThrow();
+
     expect(resolved).toMatchObject({
       id: "s1",
       organizationId: "org",
@@ -102,6 +105,7 @@ describe("createShareLinks", () => {
       })
       .orThrow();
     await links.create({ subject: FILE }).orThrow();
+
     expect(transport.calls.map(([, args]) => args)).toEqual([
       expect.objectContaining({
         tenant: "org",
@@ -233,12 +237,15 @@ describe("createShareLinks", () => {
       })
       .orThrow();
     await links.create({ subject: FILE }).orThrow();
+
     expect(
       await links
         .resolve({ token: "once", password: "correct horse" })
         .orThrow(),
     ).toMatchObject({ downloadAllowed: false, passwordRequired: true });
+
     await links.resolve({ token: "once" }).orThrow();
+
     expect(await links.list({ subject: FILE }).orThrow()).toMatchObject([
       { downloadAllowed: false, passwordRequired: true },
     ]);

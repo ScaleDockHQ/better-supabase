@@ -73,6 +73,7 @@ describe.skipIf(!live)("expenses", () => {
         .orThrow();
 
       await s.as(ada);
+
       expect(
         await expenses.saveCategory({ key: "gifts", name: "Gifts" }).then(hint),
       ).toBe("EXPENSES_FORBIDDEN");
@@ -104,6 +105,7 @@ describe.skipIf(!live)("expenses", () => {
           },
         })
         .orThrow();
+
       expect(
         await expenses
           .addLine({
@@ -241,6 +243,7 @@ describe.skipIf(!live)("expenses", () => {
       );
 
       await s.as(ada);
+
       expect((await expenses.get(report.id).orThrow()).status).toBe("rejected");
 
       const resubmitted = await expenses.submit(report.id).orThrow();
@@ -284,6 +287,7 @@ describe.skipIf(!live)("expenses", () => {
         .orThrow();
 
       await expenses.submitExpense(claim.id).orThrow();
+
       expect(await expenses.expenseSelfDecides(claim.id).orThrow()).toBe(true);
       expect([
         ...(await expenses.expenseSelfDecidesMany([claim.id]).orThrow()),
@@ -315,6 +319,7 @@ describe.skipIf(!live)("expenses", () => {
       ]);
 
       await s.as(ada);
+
       expect(
         await expenses
           .reopenExpense({ expenseId: claim.id, reason: "typo" })
@@ -322,6 +327,7 @@ describe.skipIf(!live)("expenses", () => {
       ).toBe("EXPENSES_FORBIDDEN");
 
       await s.asRole(ada);
+
       await expect(
         s.client.query(
           "update better_supabase.expenses set decided_by = $1 where id = $2",
@@ -359,6 +365,7 @@ describe.skipIf(!live)("expenses", () => {
         .orThrow();
 
       await expenses.submitExpense(own.id).orThrow();
+
       expect(await expenses.expenseSelfDecides(own.id).orThrow()).toBe(false);
       expect(
         (await expenses.expenseSelfDecidesMany([own.id]).orThrow()).size,

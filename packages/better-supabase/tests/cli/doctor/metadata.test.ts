@@ -90,9 +90,12 @@ describe("doctor --metadata", () => {
 
   it("exits 65 for a rejected document and refuses live flags", async () => {
     const rejected = await doctor(["--metadata", "-"], "{}");
+
     expect(rejected.code).toBe(65);
     expect(rejected.stderr).toMatch(/has no "version"/);
+
     const live = await doctor(["--metadata", "-", "--stats"]);
+
     expect(live.code).toBe(2);
     expect(live.stderr).toMatch(/can't be combined with --stats/);
   });
@@ -100,6 +103,7 @@ describe("doctor --metadata", () => {
   it("runs every rule on a database snapshot", () => {
     const rule = (code: string) => ({ code, title: code });
     const partial = fromMetadata(snapshot.generator);
+
     expect(skippedForMetadata(snapshot, rule("BS103"), "")).toBeUndefined();
     expect(skippedForMetadata(partial, rule("BS501"), "")).toBeUndefined();
     expect(skippedForMetadata(partial, rule("BS103"), "help")).toMatchObject({

@@ -47,12 +47,15 @@ describe("createCalendarController", () => {
     );
 
     await flush();
+
     expect(view().events[0]).toMatchObject({
       id: "o1",
       resourceId: "room",
       readOnly: true,
     });
+
     const [first] = view().occurrences!;
+
     expect(
       await view().editOccurrence({
         occurrence: first!,
@@ -69,12 +72,16 @@ describe("createCalendarController", () => {
     expect(client.occurrences).toHaveBeenCalledTimes(4);
 
     client.cancelOccurrence.mockReturnValue(failed("gone"));
+
     expect(await view().cancelOccurrence(first!)).toBe(false);
     expect(view().error?.message).toBe("gone");
+
     client.occurrences.mockReturnValue(failed("down"));
     await view().refresh();
+
     expect(view()).toMatchObject({ loading: false });
     expect(view().error?.message).toBe("down");
+
     unmount();
   });
 
@@ -99,8 +106,10 @@ describe("createCalendarController", () => {
     await flush();
     slow.release();
     await flush();
+
     expect(view().occurrences?.map((each) => each.key)).toEqual(["o1"]);
     expect(view().events[0]?.resourceId).toBe("c1");
+
     unmount();
   });
 });

@@ -27,6 +27,7 @@ describe("Markdown forms of MDX components", () => {
 
   it("labels an untitled callout by type", async () => {
     const out = await renderToMarkdown(<Callout type="warn">Careful.</Callout>);
+
     expect(out).toBe("> **Warning**\n>\n> Careful.");
   });
 
@@ -117,6 +118,7 @@ describe("Markdown forms of MDX components", () => {
 
   it("keeps components without a Markdown form as JSX", async () => {
     expect(Object.keys(markdownComponents)).not.toContain("Accordion");
+
     const Accordion = jsxComponents({})["Accordion"];
 
     if (Accordion === undefined) {

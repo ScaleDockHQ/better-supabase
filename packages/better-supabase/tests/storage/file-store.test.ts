@@ -62,15 +62,18 @@ describe("supabaseFileStore", () => {
         upsert: false,
       })
       .orThrow();
+
     expect(await (await store.get("files", "a.txt").orThrow()).text()).toBe(
       "a",
     );
     expect(
       await store.signedUrl("files", "a.txt", { expiresIn: 60 }).orThrow(),
     ).toBe("https://storage.test/sign/files/a.txt?ttl=60");
+
     await store
       .signedUrl("files", "a.txt", { expiresIn: 60, download: "b.txt" })
       .orThrow();
+
     expect(
       await store.signedUploadUrl?.("files", "b.txt", { maxSize: 5 }).orThrow(),
     ).toEqual({
@@ -84,6 +87,7 @@ describe("supabaseFileStore", () => {
       contentType: "text/plain",
     });
     expect(await store.head?.("files", "missing").orThrow()).toBeUndefined();
+
     await store.delete("files", ["a.txt"]).orThrow();
     await store.delete("files", []).orThrow();
 
@@ -109,6 +113,7 @@ describe("supabaseFileStore", () => {
     const store = supabaseFileStore(fake.storage);
 
     const missing = await store.get("files", "nope");
+
     expect(missing.ok ? undefined : missing.error).toMatchObject({
       kind: "not_found",
       table: "storage.objects",
@@ -116,6 +121,7 @@ describe("supabaseFileStore", () => {
 
     await store.put("files", "a", new Uint8Array([1])).orThrow();
     const taken = await store.put("files", "a", new Uint8Array([2]));
+
     expect(taken.ok ? undefined : taken.error.kind).toBe("conflict");
 
     const bare = supabaseFileStore({ from: () => ({}) });
@@ -183,9 +189,11 @@ describe("vercelBlobStore", () => {
     await store.put("files", "a", new Blob(["1"])).orThrow();
 
     const taken = await store.put("files", "a", new Blob(["2"]));
+
     expect(taken.ok ? undefined : taken.error.kind).toBe("conflict");
 
     await store.put("files", "a", new Blob(["3"]), { upsert: true }).orThrow();
+
     expect(fake.calls.at(-1)).toMatchObject([
       "put",
       "files/a",
@@ -193,6 +201,7 @@ describe("vercelBlobStore", () => {
     ]);
 
     const missing = await store.get("files", "nope");
+
     expect(missing.ok ? undefined : missing.error).toMatchObject({
       kind: "not_found",
       code: "NoSuchKey",
@@ -209,9 +218,11 @@ describe("vercelBlobStore", () => {
     const store = vercelBlobStore(fake.module, { prefix: "p/" });
 
     await store.delete("files", []).orThrow();
+
     expect(fake.calls).toEqual([]);
 
     await store.delete("files", ["a", "b"]).orThrow();
+
     expect(fake.calls).toEqual([["del", ["p/files/a", "p/files/b"], {}]]);
   });
 
@@ -351,6 +362,7 @@ describe("vercelBlobStore", () => {
 
     fake.calls.length = 0;
     await store.signedUploadUrl?.("files", "b", { expiresIn: 60 }).orThrow();
+
     expect(fake.calls[0]).toEqual([
       "issueSignedToken",
       { pathname: "files/b", operations: ["put"], validUntil: now + 60_000 },

@@ -319,6 +319,7 @@ describe("entityApiOpenApi", () => {
     };
 
     const document = entityApiOpenApi(projected);
+
     expect(await validateDocument("openapi", "3.2", document)).toStrictEqual(
       [],
     );

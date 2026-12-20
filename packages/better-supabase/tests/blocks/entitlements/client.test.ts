@@ -30,17 +30,27 @@ describe("createFeatureGateController", () => {
     });
 
     expect(controller.getSnapshot().allowed).toBeUndefined();
+
     const { view, unmount, renders } = mount(controller);
     auth.set(session("org-1", { "org-1": ["audit"] }));
+
     expect(view()).toMatchObject({ allowed: false, organizationId: "org-1" });
+
     auth.set(session("org-1", { "org-1": ["audit", "exports"] }));
+
     expect(view().allowed).toBe(true);
+
     const before = renders();
     view().recheck();
+
     expect(renders()).toBe(before);
+
     auth.set(SIGNED_OUT);
+
     expect(view()).toMatchObject({ allowed: false, organizationId: undefined });
+
     unmount();
+
     expect(auth.listeners()).toBe(0);
   });
 

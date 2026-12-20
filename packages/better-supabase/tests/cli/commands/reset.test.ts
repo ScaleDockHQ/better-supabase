@@ -124,14 +124,17 @@ describe("db reset and db template", () => {
     root = stack.root;
 
     const saved = await runTemplateSave({ _: [], keep: "1" }, stack.ctx());
+
     expect(saved.output).toMatch(
       /^Saved bsb_template_\w+ in [\d.]+ s\.\nDropped bsb_template_b, bsb_template_a\.$/u,
     );
 
     const listed = await runTemplateLs(stack.ctx());
+
     expect(listed.output).toMatch(/^bsb_template_\w+ {2}1 MB {2}2026-/u);
 
     cluster.add("bsb_template_c", "c", null);
+
     expect((await runTemplateLs(stack.ctx())).output).toContain("unknown date");
 
     expect((await runTemplateDrop(stack.ctx())).output).toMatch(/^Dropped /u);

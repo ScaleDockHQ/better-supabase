@@ -35,6 +35,7 @@ describe.skipIf(!live)("authorization provider policy shapes (pgTAP)", () => {
         .map(String);
 
       const plan = tap.find((line) => /^1\.\.\d+$/.test(line));
+
       expect(plan).toBeDefined();
       expect(tap.filter((line) => /^(not ok|# Looks like)/.test(line))).toEqual(
         [],

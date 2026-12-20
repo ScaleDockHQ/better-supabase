@@ -432,6 +432,7 @@ describe("powersyncExecutor", () => {
       { organizationId: ORG, name: "a" },
       { organizationId: ORG, name: "b" },
     ]);
+
     expect(
       (await client.tags.get({ id: "missing" }, { optional: true })).data,
     ).toBeNull();
@@ -537,6 +538,7 @@ describe("powersyncExecutor", () => {
     };
 
     const one = betterSupabase.connect(singled("one", db));
+
     expect((await one.tags.list()).error?.kind).toBe("not_found");
 
     const doubled: PowerSyncDatabaseLike = {
@@ -549,6 +551,7 @@ describe("powersyncExecutor", () => {
       .tags.list({ select: ["id"] });
 
     expect(twice.error?.kind).toBe("multiple_rows");
+
     const controller = new AbortController();
     controller.abort();
 
@@ -670,8 +673,11 @@ describe("lists on SQLite", () => {
     });
 
     const first = await checkSqlite(betterSupabase, serverOnly);
+
     expect(first.error?.kind).toBe("unsupported");
+
     const all = await checkSqlite(betterSupabase, serverOnly, { all: true });
+
     expect(all.map((error) => error.details)).toEqual(
       expect.arrayContaining([
         "full-text search",
@@ -742,6 +748,7 @@ describe("powersyncExecutor with a fallback", () => {
     expect(statements).toEqual([]);
 
     await client.tags.list();
+
     expect(server.ops).toEqual(["select customers"]);
   });
 
@@ -760,10 +767,12 @@ describe("powersyncExecutor with a fallback", () => {
   it("calls $rpc on the fallback, and returns unsupported without one", async () => {
     const { client, server } = withFallback();
     const counts = await client.$rpc("customer_note_counts", {});
+
     expect(counts.ok).toBe(true);
     expect(server.rpcs).toEqual(["customer_note_counts"]);
 
     const { client: local } = setup();
+
     expect((await local.$rpc("customer_note_counts", {})).error?.kind).toBe(
       "unsupported",
     );
@@ -774,6 +783,7 @@ describe("powersyncExecutor with a fallback", () => {
 
   it("mirrors the fallback's function sources", () => {
     const { db } = setup();
+
     expect(
       powersyncExecutor(db, { fallback: serverStub().executor })
         .functionSources,

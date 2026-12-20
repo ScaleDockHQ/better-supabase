@@ -64,6 +64,7 @@ describe("inbox module", () => {
 
   it("queues bot and outbound jobs with dedupe keys when jobs is installed", () => {
     const sql = withJobs();
+
     expect(sql).toContain(`"enqueue_job"(queue => 'inbox_bot',`);
     expect(sql).toContain(`dedupe_key => 'inbox:' || v_conv."id"::text`);
     expect(sql).toContain(`"enqueue_job"(queue => 'inbox_outbound',`);
@@ -160,6 +161,7 @@ describe("inbox module", () => {
     })!;
 
     const assign = guard(sql, "assign_conversation");
+
     expect(assign).toContain(
       `better_supabase.can('tenant', v_conv."tenant_id", 'tickets.assign')`,
     );

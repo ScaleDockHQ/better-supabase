@@ -231,6 +231,7 @@ describe("deals block", () => {
     const deals = createDeals({ transport: t });
     await deals.win({ dealId: "d1" }).orThrow();
     await deals.lose({ dealId: "d1", reason: "Budget" }).orThrow();
+
     expect(
       await deals.setContacts({ dealId: "d1", contacts: [] }).orThrow(),
     ).toBe(1);

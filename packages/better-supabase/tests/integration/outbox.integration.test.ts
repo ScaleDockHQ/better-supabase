@@ -113,6 +113,7 @@ describe.skipIf(!live)("outbox", () => {
         })
       ).ok,
     ).toBe(true);
+
     const slow = await pool.connect();
     const sent: CloudEvent[] = [];
 
@@ -138,6 +139,7 @@ describe.skipIf(!live)("outbox", () => {
       expect(await outbox.relay({ consumer: "crm", sink })).toEqual({
         delivered: 0,
       });
+
       await slow.query("commit");
     } finally {
       slow.release();
@@ -160,6 +162,7 @@ describe.skipIf(!live)("outbox", () => {
     expect(
       (await outbox.register({ consumer: "late", types: ["late.*"] })).ok,
     ).toBe(true);
+
     const sent: CloudEvent[] = [];
 
     const sink = {
@@ -173,10 +176,12 @@ describe.skipIf(!live)("outbox", () => {
       await early.query(
         `select ${SCHEMA}.emit_event('late.first', '{}'::jsonb)`,
       );
+
       expect((await outbox.emit({ type: "late.second" })).ok).toBe(true);
       expect(await outbox.relay({ consumer: "late", sink })).toEqual({
         delivered: 0,
       });
+
       await early.query("commit");
     } finally {
       early.release();
@@ -223,6 +228,7 @@ describe.skipIf(!live)("outbox", () => {
     await pool.query(`update ${SCHEMA}.widgets set name = 'Nut' where id = 1`);
     await pool.query(`update ${SCHEMA}.widgets set name = 'Nut' where id = 1`);
     const history = await outbox.history({ subject: "widgets/1" });
+
     expect(history.data?.map((event) => event.type)).toEqual([
       "widget.created",
       "widget.updated",
@@ -269,6 +275,7 @@ describe.skipIf(!live)("outbox", () => {
     expect(
       (await outbox.register({ consumer: "rows", types: ["rows.*"] })).ok,
     ).toBe(true);
+
     const actor = crypto.randomUUID();
     const client = await pool.connect();
 
@@ -320,11 +327,14 @@ describe.skipIf(!live)("outbox", () => {
 
     expect(rows[0].a).toHaveLength(1);
     expect(rows[0].b).toEqual([]);
+
     await pool.query(`select ${SCHEMA}.outbox_ack('audit', 'w1', null)`);
 
     expect((await outbox.purge({ olderThan: "0 seconds" })).data).toBe(0);
+
     await outbox.relay({ consumer: "audit", sink: { send: () => undefined } });
     await outbox.relay({ consumer: "crm", sink: { send: () => undefined } });
+
     expect(
       (await outbox.purge({ olderThan: "0 seconds" })).data,
     ).toBeGreaterThan(0);
@@ -332,12 +342,14 @@ describe.skipIf(!live)("outbox", () => {
 
   it("backs off, then moves an event that keeps failing to the dead letters", async () => {
     await outbox.register({ consumer: "poison", types: ["poison.*"] });
+
     expect(
       (await outbox.emit({ type: "poison.bad", payload: { n: 1 } })).ok,
     ).toBe(true);
     expect(
       (await outbox.emit({ type: "poison.good", payload: { n: 2 } })).ok,
     ).toBe(true);
+
     const handled: string[] = [];
 
     const handler = (events: readonly { type: string }[]) => {
@@ -391,7 +403,9 @@ describe.skipIf(!live)("outbox", () => {
       await outbox.consume({ consumer: "poison", handler, ...options }),
     ).toEqual({ delivered: 1 });
     expect(handled).toEqual(["poison.good"]);
+
     const letters = await outbox.deadLetters({ consumer: "poison" });
+
     expect(letters.data).toHaveLength(1);
     expect(letters.data?.[0]).toMatchObject({
       consumer: "poison",
@@ -415,6 +429,7 @@ describe.skipIf(!live)("outbox", () => {
     await pool.query(
       `update ${SCHEMA}.outbox_events set xid = ${ahead} where type = 'restored.old'`,
     );
+
     expect(
       (await outbox.register({ consumer: "restored", types: ["restored.*"] }))
         .ok,
@@ -427,6 +442,7 @@ describe.skipIf(!live)("outbox", () => {
       consumer: "restored",
       sink: { send: (events) => void sent.push(...events) },
     });
+
     expect(sent.map((event) => event.type)).toEqual([
       "dev.better-supabase.restored.new",
     ]);
@@ -616,6 +632,7 @@ describe.skipIf(!live)("outbox", () => {
       consumer: "own",
       sink: { send: (events) => void sent.push(...events) },
     });
+
     expect(sent.map((event) => event.type)).toEqual([
       "dev.better-supabase.own.after",
     ]);
@@ -656,6 +673,7 @@ describe.skipIf(!live)("outbox", () => {
       consumer: "rebased",
       sink: { send: (events) => void sent.push(...events) },
     });
+
     expect(sent.map((event) => event.type)).toEqual([
       "dev.better-supabase.rebased.after",
     ]);
@@ -666,6 +684,7 @@ describe.skipIf(!live)("outbox", () => {
     await pool.query(
       `update ${SCHEMA}.outbox_consumers set updated_at = now() - interval '2 days' where name = 'idle'`,
     );
+
     expect((await outbox.emit({ type: "purge.me" })).ok).toBe(true);
 
     for (const consumer of ["crm", "audit", "poison"]) {

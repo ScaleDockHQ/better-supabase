@@ -41,12 +41,14 @@ describe("defineTenantSeed", () => {
 
   it("rejects unknown tables and inserts through a SQL client", async () => {
     const bad = defineTenantSeed(betterSupabase, () => ({ nope: {} }) as never);
+
     expect(() => bad.statements({ id: "o1" })).toThrow(
       'tenant seed: unknown table "nope"',
     );
 
     const db = fakeSql();
     await seed.insert(db.sql, { id: "o2" });
+
     expect(db.texts()).toEqual(seed.statements({ id: "o2" }));
   });
 });
@@ -62,11 +64,13 @@ describe("seedTenantOnCreate", () => {
 
     created("o1");
     await settle();
+
     expect(db.texts()).toEqual(seed.statements({ id: "o1" }));
 
     stop();
     created("o2");
     await settle();
+
     expect(db.calls).toHaveLength(1);
   });
 
@@ -84,8 +88,11 @@ describe("seedTenantOnCreate", () => {
     expect(() => {
       created("o1");
     }).not.toThrow();
+
     await settle();
+
     expect(onError).toHaveBeenCalledWith(failure, "o1");
+
     stop();
 
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -97,10 +104,12 @@ describe("seedTenantOnCreate", () => {
 
     created("o3");
     await settle();
+
     expect(error).toHaveBeenCalledWith(
       "better-supabase: the tenant seed failed for o3",
       failure,
     );
+
     stopDefault();
     error.mockRestore();
   });
@@ -111,14 +120,18 @@ describe("seedTenantOnCreate", () => {
     const stop = seedTenantOnCreate(betterSupabase, seed, { sql: db.sql });
     created("o1");
     await settle();
+
     expect(db.calls).toEqual([]);
+
     stop();
 
     vi.stubEnv("NODE_ENV", "development");
     const stopDev = seedTenantOnCreate(betterSupabase, seed, { sql: db.sql });
     created("o2");
     await settle();
+
     expect(db.calls).toHaveLength(1);
+
     stopDev();
     vi.unstubAllEnvs();
   });

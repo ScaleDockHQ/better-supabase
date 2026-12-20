@@ -35,6 +35,7 @@ const sqlOf = (
 describe("qualifications module", () => {
   it("grants from course certificates only with courses installed", () => {
     const sql = sqlOf(ALL);
+
     expect(sql).toContain("after insert or update of");
     expect(sql).toMatch(/on "better_supabase"\."course_certificates"/);
     expect(sql).toMatch(
@@ -42,18 +43,21 @@ describe("qualifications module", () => {
     );
 
     const bare = sqlOf();
+
     expect(bare).not.toContain("course_certificates");
     expect(bare).toContain("course_id needs the courses block");
   });
 
   it("reads each requirement target from the block behind it", () => {
     const sql = sqlOf(ALL);
+
     expect(sql).toContain("when 'team' then");
     expect(sql).toContain("when 'job_title' then");
     expect(sql).toContain("when 'asset_kind' then");
     expect(sql).toContain("when 'segment' then");
 
     const bare = sqlOf();
+
     expect(bare).not.toContain("when 'team' then");
     expect(bare).toContain("team requirements need the teams block");
     expect(bare).toContain("company holders need the contacts block");
@@ -98,6 +102,7 @@ describe("qualifications module", () => {
 
   it("adds employee holders, levels and record requirements only when asked", () => {
     const bare = sqlOf();
+
     expect(bare).toContain("in ('member', 'company', 'asset')),");
     expect(bare).not.toContain('"level" smallint');
     expect(bare).not.toContain("check_qualification_requirements");
@@ -154,11 +159,16 @@ describe("qualifications module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { qualifications: { mode: "custom" } } };
+
     expect(sqlOf(BASE, custom).trim()).toBe("");
+
     // SAFETY: custom mode returns before reading anything else on the context.
     const context = { mode: "custom" } as unknown as BlockSqlContext;
+
     expect(QUALIFICATIONS.build(context, {})).toBe("");
+
     const [contract] = customContracts(["qualifications"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual(
       expect.arrayContaining([
         "qualification_gaps",

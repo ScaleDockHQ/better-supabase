@@ -21,6 +21,7 @@ test.describe("@scale audit log", () => {
 
     await instant(page, async () => {
       await page.goto("/settings/audit");
+
       await expect(page.getByTestId("audit-events")).toHaveCount(0);
     });
 
@@ -37,6 +38,7 @@ test.describe("@scale audit log", () => {
       await expect(
         page.getByTestId("audit-events").locator("tbody tr"),
       ).toHaveCount(50);
+
       await page.getByRole("link", { name: "Older" }).click();
       await page.waitForURL(/before=/);
     }
@@ -50,6 +52,7 @@ test.describe("@scale audit log", () => {
     await page.getByRole("combobox", { name: "Actor" }).click();
     await page.getByRole("option").nth(1).click();
     await page.waitForURL(/actor=/);
+
     await expect(page.getByTestId("audit-events").first()).toBeVisible();
 
     await page
@@ -59,6 +62,7 @@ test.describe("@scale audit log", () => {
       .first()
       .click();
     await page.waitForURL(/entry=/);
+
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 });
@@ -73,8 +77,10 @@ test.describe("@scale notifications", () => {
     await expect(
       page.getByTestId("notification-rows").locator("li"),
     ).toHaveCount(20);
+
     await page.getByRole("link", { name: "Older" }).click();
     await page.waitForURL(/before=/);
+
     await expect(
       page.getByTestId("notification-rows").locator("li"),
     ).toHaveCount(20);
@@ -83,6 +89,7 @@ test.describe("@scale notifications", () => {
   test("shows a capped badge", async ({ page }) => {
     await signIn(page);
     await page.goto("/notifications");
+
     await expect(page.getByTestId("unread-count")).toHaveText("99+");
   });
 });

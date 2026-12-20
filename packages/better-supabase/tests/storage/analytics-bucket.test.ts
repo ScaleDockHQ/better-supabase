@@ -31,6 +31,7 @@ const events = defineAnalyticsBucket({ id: "events" });
 describe("defineAnalyticsBucket", () => {
   it("creates the bucket only when it is missing", async () => {
     const fresh = analyticsApi(["events-archive"]);
+
     expect((await events.connect(fresh.client).apply()).data).toEqual({
       created: true,
     });
@@ -40,6 +41,7 @@ describe("defineAnalyticsBucket", () => {
     expect(fresh.analytics.createBucket).toHaveBeenCalledWith("events");
 
     const existing = analyticsApi(["events"]);
+
     expect((await events.connect(existing.client).apply()).data).toEqual({
       created: false,
     });
@@ -57,17 +59,22 @@ describe("defineAnalyticsBucket", () => {
         statusCode: 404,
       },
     });
+
     expect((await events.connect(client).apply()).error?.kind).toBe(
       "unsupported",
     );
+
     analytics.createBucket.mockResolvedValueOnce({
       data: null,
       error: { name: "StorageApiError", message: "no", statusCode: "403" },
     });
+
     expect((await events.connect(client).apply()).error?.kind).toBe(
       "forbidden",
     );
+
     analytics.listBuckets.mockRejectedValueOnce(new Error("boom"));
+
     expect((await events.connect(client).apply()).error?.kind).toBe(
       "unexpected",
     );
@@ -75,6 +82,7 @@ describe("defineAnalyticsBucket", () => {
 
   it("returns the Iceberg catalog of the bucket", () => {
     const { analytics, catalog, client } = analyticsApi([]);
+
     expect(events.connect(client).catalog()).toBe(catalog);
     expect(analytics.from).toHaveBeenCalledWith("events");
   });

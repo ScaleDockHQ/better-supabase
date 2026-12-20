@@ -84,6 +84,7 @@ describe.skipIf(!live)("compliance", () => {
           applicable: false,
         })
         .orThrow();
+
       expect(access.status).toBe("not_started");
 
       const task = await controls
@@ -115,6 +116,7 @@ describe.skipIf(!live)("compliance", () => {
       );
 
       await s.service();
+
       expect(await controls.notifyOverdue().orThrow()).toBe(1);
       expect(await controls.notifyOverdue().orThrow()).toBe(0);
 
@@ -127,6 +129,7 @@ describe.skipIf(!live)("compliance", () => {
       expect(notices.map((row) => row.user_id)).toEqual([analyst.id]);
 
       await s.as(analyst);
+
       expect(
         await controls
           .saveControl({ frameworkId: soc2.id, code: "X", title: "Sneaky" })
@@ -156,6 +159,7 @@ describe.skipIf(!live)("compliance", () => {
         collectedBy: analyst.id,
         valid: true,
       });
+
       await controls
         .addEvidence({
           controlId: monitoring.id,
@@ -164,6 +168,7 @@ describe.skipIf(!live)("compliance", () => {
         .orThrow();
 
       const detail = await controls.getControl(monitoring.id).orThrow();
+
       expect(detail.status).toBe("passing");
       expect(detail.tasks[0]?.dueOn.toString()).toBe(
         today().add({ days: 30 }).toString(),
@@ -188,6 +193,7 @@ describe.skipIf(!live)("compliance", () => {
       const record = { type: "compliance_policy", id: policy.id };
 
       await s.as(analyst);
+
       expect(await acks.acknowledge({ record }).then(hint)).toBe(
         "ACKNOWLEDGEMENT_NO_VERSION",
       );
@@ -205,6 +211,7 @@ describe.skipIf(!live)("compliance", () => {
       expect(published).toMatchObject({ versionNumber: 1, memberCount: 2 });
 
       await s.as(analyst);
+
       expect(
         (await acks.mine({ organizationId: org }).orThrow()).map(
           (item) => item.record.id,
@@ -225,6 +232,7 @@ describe.skipIf(!live)("compliance", () => {
         })
         .orThrow();
       const roster = await acks.status(record).orThrow();
+
       expect(roster.versionId).not.toBe(published.versionId);
       expect(roster.acknowledged).toBe(0);
       expect(roster.pending.map((member) => member.userId).toSorted()).toEqual(
@@ -232,18 +240,22 @@ describe.skipIf(!live)("compliance", () => {
       );
 
       const archived = await controls.archivePolicy(policy.id).orThrow();
+
       expect(archived.archivedAt).toBeDefined();
       expect(
         await controls
           .publishPolicy({ policyId: policy.id, content: { body: "Again" } })
           .then(hint),
       ).toBe("COMPLIANCE_POLICY_ARCHIVED");
+
       await s.as(analyst);
+
       expect(await acks.acknowledge({ record }).then(hint)).toBe(
         "ACKNOWLEDGEMENT_NOT_ASSIGNED",
       );
 
       await s.asRole(outsider);
+
       expect(
         await controls.controls({ organizationId: org }).orThrow(),
       ).toEqual([]);

@@ -160,6 +160,7 @@ describe("support sessions refuse by default", () => {
   it("refuses a start without authorize or hooks", async () => {
     const { support, events } = setup();
     const result = await support.start(admin, start);
+
     expect(result.error).toMatchObject({
       kind: "forbidden",
       code: "IMPERSONATION_FORBIDDEN",
@@ -181,6 +182,7 @@ describe("support sessions refuse by default", () => {
     });
 
     const viaHooks = setup({ policy: { approval: "none" } }, fromHooks);
+
     expect((await viaHooks.support.start(admin, start)).error?.code).toBe(
       "IMPERSONATION_FORBIDDEN",
     );
@@ -224,10 +226,13 @@ describe("support sessions refuse by default", () => {
 
   it("lets the store decide with authorize 'store', still behind a second admin", async () => {
     const { support } = setup({ authorize: "store" });
+
     expect((await support.start(admin, start)).error?.code).toBe(
       "IMPERSONATION_APPROVAL_REQUIRED",
     );
+
     const open = setup({ authorize: "store", policy: { approval: "none" } });
+
     expect((await open.support.start(admin, start)).ok).toBe(true);
   });
 });
@@ -239,6 +244,7 @@ describe("support sessions need a second admin", () => {
     });
 
     const refused = await support.start(admin, start);
+
     expect(refused.error).toMatchObject({
       kind: "forbidden",
       code: "IMPERSONATION_APPROVAL_REQUIRED",
@@ -246,6 +252,7 @@ describe("support sessions need a second admin", () => {
     expect(events.at(-1)?.data).toMatchObject({ denial: "policy" });
 
     const asked = await support.request(admin, start).orThrow();
+
     expect(asked).toMatchObject({ adminId: ADMIN, reason: "ticket 7" });
     expect((await support.approve(admin, asked.id)).error).toMatchObject({
       kind: "forbidden",
@@ -256,10 +263,13 @@ describe("support sessions need a second admin", () => {
     );
 
     const approved = await support.approve(second, asked.id).orThrow();
+
     expect(approved.approvedBy).toBe(SECOND);
     // Without approverOf the store decides, as the approver.
     expect(approvers).toEqual([{ id: SECOND, claims: second.claims }]);
+
     const started = await support.start(admin, start).orThrow();
+
     expect(requests.get(asked.id)?.sessionId).toBe(started.session.id);
     expect((await support.start(admin, start)).error?.code).toBe(
       "IMPERSONATION_APPROVAL_REQUIRED",
@@ -269,11 +279,13 @@ describe("support sessions need a second admin", () => {
   it("takes an approvedBy decision for someone else, never the admin", async () => {
     const self = setup({ authorize: () => ({ approvedBy: ADMIN }) });
     const refused = await self.support.start(admin, start);
+
     expect(refused.error?.code).toBe("IMPERSONATION_SELF_APPROVAL");
     expect(self.events.at(-1)?.data).toMatchObject({ denial: "authorize" });
 
     const other = setup({ authorize: () => ({ approvedBy: SECOND }) });
     const { session } = await other.support.start(admin, start).orThrow();
+
     expect([...other.requests.values()]).toEqual([
       expect.objectContaining({
         adminId: ADMIN,
@@ -292,6 +304,7 @@ describe("support sessions need a second admin", () => {
       hooks({
         approverOf: (approver, request) => {
           refs.push(request);
+
           expect(approver).toEqual({ userId: SECOND, claims: second.claims });
 
           return answer();
@@ -310,6 +323,7 @@ describe("support sessions need a second admin", () => {
     expect((await support.approve(second, asked.id)).error?.code).toBe(
       "IMPERSONATION_FORBIDDEN",
     );
+
     answer = () => {
       throw new Error("down");
     };
@@ -317,8 +331,10 @@ describe("support sessions need a second admin", () => {
     expect((await support.approve(second, asked.id)).error?.code).toBe(
       "IMPERSONATION_FORBIDDEN",
     );
+
     answer = () => true;
     await support.approve(second, asked.id).orThrow();
+
     expect(refs.at(-1)).toEqual({
       kind: "support-session",
       subject: asked.id,
@@ -333,6 +349,7 @@ describe("support sessions need a second admin", () => {
 
   it("refuses approvals from anonymous, nested or unknown callers", async () => {
     const { support } = setup({ authorize: () => true });
+
     expect((await support.approve(anon, "r1")).error?.kind).toBe(
       "unauthorized",
     );
@@ -348,6 +365,7 @@ describe("support sessions need a second admin", () => {
 
   it("checks requests against the policy and maps store errors", async () => {
     const { support } = setup({ policy: { readOnly: "default" } });
+
     expect((await support.request(anon, start)).error?.kind).toBe(
       "unauthorized",
     );

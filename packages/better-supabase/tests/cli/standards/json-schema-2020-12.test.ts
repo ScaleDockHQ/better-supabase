@@ -63,7 +63,9 @@ async function checker() {
 
   return (document: Record<string, unknown>) => {
     const validate = ajv.getSchema(String(document["$schema"]));
+
     expect(validate).toBeTypeOf("function");
+
     void validate!(document);
 
     return validate!.errors ?? [];

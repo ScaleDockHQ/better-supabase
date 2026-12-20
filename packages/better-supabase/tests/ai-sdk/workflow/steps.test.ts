@@ -68,6 +68,7 @@ describe("durable steps", () => {
       runId: "run1",
       status: "complete",
     });
+
     expect(calls[0]).toEqual({
       name: "saveAssistant",
       args: [
@@ -93,6 +94,7 @@ describe("durable steps", () => {
 
   it("throws on a database error so the step retries", async () => {
     const { chats } = fakeChats(true);
+
     await expect(
       runDurableStep(chats, "save", {
         chatId: "c1",
@@ -122,6 +124,7 @@ describe("durable steps", () => {
         },
       ],
     });
+
     expect(calls.map((call) => call.args)).toEqual([
       [
         {
@@ -155,6 +158,7 @@ describe("durable steps", () => {
 
   it("reads back only decided approvals", async () => {
     const { chats, calls } = fakeChats();
+
     await expect(
       runDurableStep(chats, "decisions", {
         chatId: "c1",
@@ -196,6 +200,7 @@ describe("durable steps", () => {
       },
       { enqueueCostBackfill },
     );
+
     expect(calls[0]?.args).toEqual([
       {
         chatId: "c1",
@@ -228,6 +233,7 @@ describe("durable steps", () => {
       status: "failed",
       error: "down",
     });
+
     expect(calls[0]?.args[0]).toMatchObject({
       status: "failed",
       error: "down",

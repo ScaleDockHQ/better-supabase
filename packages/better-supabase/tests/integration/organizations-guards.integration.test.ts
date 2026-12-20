@@ -91,6 +91,7 @@ describe.skipIf(!live)("organizations member guards", () => {
         );
 
       await s.as(admin);
+
       expect(
         await s.hint(`${schema}.update_member_role($1, $2, 'member')`, [
           organization,
@@ -110,23 +111,28 @@ describe.skipIf(!live)("organizations member guards", () => {
         ]),
       ).toBe("ORGANIZATION_SELF_ROLE");
       expect(await role(owner)).toBe("owner");
+
       await s.value(`${schema}.update_member_role($1, $2, 'viewer')`, [
         organization,
         member.id,
       ]);
+
       expect(await role(member)).toBe("viewer");
 
       await s.as(owner);
+
       expect(
         await s.hint(`${schema}.update_member_role($1, $2, 'admin')`, [
           organization,
           owner.id,
         ]),
       ).toBe("ORGANIZATION_SELF_ROLE");
+
       await s.value(`${schema}.update_member_role($1, $2, 'owner')`, [
         organization,
         member.id,
       ]);
+
       expect(await role(member)).toBe("owner");
 
       // The identity checks keep their own trigger under an external guard,
@@ -137,6 +143,7 @@ describe.skipIf(!live)("organizations member guards", () => {
           using (true) with check (true);
       `);
       await s.asRole(admin);
+
       expect(
         await s.hint(
           `update ${schema}.team_members set user_id = $3 where organization_id = $1 and user_id = $2`,
@@ -194,7 +201,9 @@ describe.skipIf(!live)("organizations member guards", () => {
       expect(await update(owner, "member")).toBe("ORGANIZATION_ROLE_CEILING");
       expect(await update(admin, "viewer")).toBe("ORGANIZATION_SELF_ROLE");
       expect(await update(member, "viewer")).toBe("no error");
+
       await s.service();
+
       expect(await role(newcomer)).toBe("owner");
       expect(await role(member)).toBe("viewer");
       expect(await role(owner)).toBe("owner");
@@ -249,6 +258,7 @@ describe.skipIf(!live)("organizations member guards", () => {
 
       // The block's own functions still seat and move members.
       await s.as(owner);
+
       expect(
         await s.hint("better_supabase.update_member_role($1, $2, 'member')", [
           organization,
@@ -293,6 +303,7 @@ describe.skipIf(!live)("organizations member guards", () => {
         );
 
       await s.asRole(admin);
+
       expect(await insert(organization, newcomer, "viewer")).toBe("no error");
       // The role ceiling still applies to an inserted row.
       expect(await insert(organization, climber, "owner")).toBe(
@@ -304,12 +315,14 @@ describe.skipIf(!live)("organizations member guards", () => {
       );
 
       await s.asRole(member);
+
       expect(await insert(organization, climber, "viewer")).toBe(
         "ORGANIZATION_MEMBER_INSERT",
       );
 
       // Nobody seats themselves into an organization where they hold nothing.
       await s.asRole(climber);
+
       expect(await insert(organization, climber, "viewer")).toBe(
         "ORGANIZATION_MEMBER_INSERT",
       );
@@ -368,6 +381,7 @@ describe.skipIf(!live)("organizations member guards", () => {
         `insert into ${schema}.team_members (organization_id, user_id, role) values ($1, $2, 'admin'), ($1, $3, 'member')`,
         [organization, admin.id, disabled.id],
       );
+
       expect(
         await s.hint(`${schema}.transfer_ownership($1, $2)`, [
           organization,
@@ -405,12 +419,15 @@ describe.skipIf(!live)("organizations member guards", () => {
       const owner = await s.user("owner");
       const organization = await s.organization(owner);
       await s.as(owner);
+
       expect(
         await s.value("better_supabase.delete_organization($1)", [
           organization,
         ]),
       ).toBe(true);
+
       await s.service();
+
       expect(
         await s.value<{ purge_at: string } | null>(
           "better_supabase.organization_deletion($1)",
@@ -427,6 +444,7 @@ describe.skipIf(!live)("organizations member guards", () => {
       await s.install(["organizations"], {
         modules: { organizations: { options: { deleteMode: "none" } } },
       });
+
       expect(
         await s.value(
           "to_regprocedure('better_supabase.delete_organization(uuid)') is null",
@@ -562,6 +580,7 @@ describe.skipIf(!live)("organizations member guards", () => {
         [organization, member.id],
       );
       await s.as(staff);
+
       expect(
         await s.hint(`${schema}.update_member_role($1, $2, 'admin')`, [
           organization,
@@ -577,6 +596,7 @@ describe.skipIf(!live)("organizations member guards", () => {
         }),
       );
       await s.as(staff);
+
       expect(
         await s.value(`${schema}.update_member_role($1, $2, 'admin')`, [
           organization,

@@ -36,8 +36,8 @@ const sortValue = fc.oneof(
 );
 
 describe("cursor properties", () => {
-  it("decodes an encoded cursor to its values", () => {
-    assertProperty(
+  it("decodes an encoded cursor to its values", async () => {
+    await assertProperty(
       fc.property(fc.array(fc.jsonValue()), (values) => {
         expect(decodeCursor(encodeCursor(values))).toEqual(
           JSON.parse(JSON.stringify(values)),
@@ -46,8 +46,8 @@ describe("cursor properties", () => {
     );
   });
 
-  it("decodes a bound cursor to its values under its own sort only", () => {
-    assertProperty(
+  it("decodes a bound cursor to its values under its own sort only", async () => {
+    await assertProperty(
       fc.property(
         fc.array(sortValue, { maxLength: 5 }),
         unicodeText,
@@ -70,8 +70,8 @@ describe("cursor properties", () => {
     );
   });
 
-  it("round-trips block list keys of any text", () => {
-    assertProperty(
+  it("round-trips block list keys of any text", async () => {
+    await assertProperty(
       fc.property(fc.array(fc.oneof(unicodeText, anyText)), (keys) => {
         expect(decodePageCursor(encodePageCursor(keys))).toEqual({
           ok: true,
@@ -82,14 +82,14 @@ describe("cursor properties", () => {
     );
   });
 
-  it("never throws on a string that is not a cursor", () => {
+  it("never throws on a string that is not a cursor", async () => {
     const garbage = fc.oneof(
       anyText,
       fc.base64String(),
       fc.json().map((json) => btoa(json).replaceAll("=", "")),
     );
 
-    assertProperty(
+    await assertProperty(
       fc.property(garbage, unicodeText, (text, sort) => {
         const values = decodeCursor(text);
         const page = decodePageCursor(text);

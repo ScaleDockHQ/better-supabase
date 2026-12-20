@@ -29,6 +29,7 @@ const CREDITS: BlockSqlLayout = {
 describe("bookings recurring option", () => {
   it("adds nothing while it is off", () => {
     const sql = sqlOf("bookings", ["organizations", "bookings"]);
+
     expect(sql).not.toContain("booking_series");
     expect(sql).not.toContain("series_id");
     expect(sql).not.toContain("reschedule_booking");
@@ -36,6 +37,7 @@ describe("bookings recurring option", () => {
 
   it("adds series, an indexed series key and the series functions", () => {
     const sql = sqlOf("bookings", ["organizations", "bookings"], RECURRING);
+
     expect(sql).toContain(`create table "better_supabase"."booking_series"`);
     expect(sql).toContain(
       `add column "series_id" uuid references "better_supabase"."booking_series" ("id") on delete set null`,
@@ -94,6 +96,7 @@ describe("passes credits option", () => {
 
   it("installs the ledger along with the credits", () => {
     const files = renderBlocks(modules, CREDITS).map((file) => file.module);
+
     expect(files).toContain("ledger");
     expect(renderBlocks(modules).map((file) => file.module)).not.toContain(
       "ledger",
@@ -102,6 +105,7 @@ describe("passes credits option", () => {
 
   it("posts credits on the ledger, with the refund trigger and the functions", () => {
     const sql = sqlOf("passes", modules, CREDITS);
+
     expect(sql).not.toContain("pass_credit_entries");
     expect(sql).toContain(`"better_supabase"."ledger_post"(`);
     expect(sql).toContain("'pass-credit:' || ");

@@ -154,6 +154,7 @@ describe("createInbox", () => {
         .createTeam({ tenant: "org", name: "Tier 1" })
         .orThrow(),
     ).toEqual({ id: "team1", name: "Tier 1" });
+
     await inbox.inboxes
       .setTeamMember({ teamId: "team1", userId: "u1" })
       .orThrow();
@@ -171,6 +172,7 @@ describe("createInbox", () => {
       inbox: { channel: "whatsapp" },
       contact: { name: "Ada" },
     });
+
     await inbox.conversations.open({
       inboxId: "i1",
       input: { contact: "ct1", message: { body: "hi", format: "markdown" } },
@@ -197,11 +199,13 @@ describe("createInbox", () => {
           .orThrow()
       ).assigneeId,
     ).toBe("u1");
+
     await inbox.conversations
       .snooze({ conversationId: "c1", until: later })
       .orThrow();
     await inbox.conversations.resolve("c1").orThrow();
     await inbox.conversations.reopen("c1").orThrow();
+
     expect(
       (
         await inbox.conversations
@@ -209,6 +213,7 @@ describe("createInbox", () => {
           .orThrow()
       ).botMode,
     ).toBe("human");
+
     await inbox.conversations
       .setBotMode({ conversationId: "c1", mode: "bot" })
       .orThrow();
@@ -218,13 +223,16 @@ describe("createInbox", () => {
     await inbox.conversations
       .setActiveStream({ conversationId: "c1", streamId: null })
       .orThrow();
+
     expect(
       (await inbox.conversations.markRead("c1").orThrow()).toString(),
     ).toBe(AT);
     expect(
       await inbox.conversations.typing({ conversationId: "c1" }).orThrow(),
     ).toBe(true);
+
     const [event] = await inbox.conversations.events("c1").orThrow();
+
     expect(event).toMatchObject({
       id: "1",
       type: "assigned",
@@ -263,6 +271,7 @@ describe("createInbox", () => {
       status: "sent",
       error: null,
     });
+
     await inbox.messages
       .note({
         conversationId: "c1",
@@ -289,7 +298,9 @@ describe("createInbox", () => {
         await inbox.messages.edit({ messageId: "m1", body: "edited" }).orThrow()
       ).editedAt?.toString(),
     ).toBe(AT);
+
     await inbox.messages.remove("m1").orThrow();
+
     expect(
       await inbox.messages
         .react({ messageId: "m1", emoji: "👍", actor: "bot" })
@@ -309,6 +320,7 @@ describe("createInbox", () => {
       bucket: "attachments",
       path: "org/conversation/c1/f2",
     });
+
     await inbox.messages.confirmUpload("f2").orThrow();
 
     const [pending, bare] = await inbox.files.pending(5).orThrow();
@@ -332,12 +344,14 @@ describe("createInbox", () => {
       },
     });
     expect(bare?.source).toEqual({});
+
     await inbox.files.stored("f3").orThrow();
     await inbox.files.failed({ attachmentId: "f4", detail: "404" }).orThrow();
 
     await inbox.deliveries
       .record({ messageId: "m1", channel: "whatsapp", externalId: "w1" })
       .orThrow();
+
     expect(
       await inbox.deliveries
         .setStatus({ channel: "whatsapp", externalId: "w1", status: "read" })
@@ -374,6 +388,7 @@ describe("createInbox", () => {
         .store({ adapter: "whatsapp", body: "{}", headers: { a: "b" } })
         .orThrow(),
     ).toEqual({ id: "e1", duplicate: false });
+
     await inbox.inbound
       .setStatus({ id: "e1", status: "failed", error: "boom" })
       .orThrow();
@@ -407,6 +422,7 @@ describe("createInbox", () => {
     const { transport } = fakeTransport({});
     const inbox = createInbox({ transport });
     const result = await inbox.conversations.getConversation("c1");
+
     expect(result.ok).toBe(false);
   });
 
@@ -468,6 +484,7 @@ describe("createInbox", () => {
     expect(scheduled.scheduledFor.toString()).toBe(AT);
 
     const [, second] = await inbox.messages.scheduled().orThrow();
+
     expect(second).toMatchObject({
       id: "s2",
       body: "",
@@ -475,9 +492,11 @@ describe("createInbox", () => {
       attachments: [],
       replyTo: null,
     });
+
     await inbox.messages.scheduled("c1").orThrow();
     await inbox.messages.reschedule({ scheduledId: "s1", at }).orThrow();
     await inbox.messages.cancelScheduled("s1").orThrow();
+
     expect(await inbox.publishDue(5).orThrow()).toBe(2);
     expect(call.mock.calls.map(([, fn, args]) => [fn, args])).toEqual([
       [

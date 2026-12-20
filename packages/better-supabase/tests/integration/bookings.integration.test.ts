@@ -105,9 +105,11 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
         })
         .orThrow()
     ).id;
+
     expect(
       await bookings.setAvailability({ resourceId, hours: weekdays }).orThrow(),
     ).toBe(5);
+
     serviceId = (
       await bookings
         .saveService({
@@ -326,6 +328,7 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
       "update bookings_it.bookings set hold_expires_at = now() - interval '1 second' where id = $1",
       [held.id],
     );
+
     expect(await bookings.expireHolds().orThrow()).toBe(1);
 
     const [row] = await session.rows<{ status: string }>(
@@ -337,6 +340,7 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
 
     await session.asRole(member);
     const forbidden = await bookings.expireHolds();
+
     expect(forbidden.ok).toBe(false);
   });
 
@@ -376,7 +380,9 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
       .orThrow();
 
     expect(cancelled.cancelReason).toBe("ill");
+
     await session.service();
+
     expect(
       await session.rows(
         "select 1 from bookings_it.calendar_events where uid = $1",
@@ -393,7 +399,9 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
       .orThrow();
 
     expect(all.length).toBeGreaterThan(0);
+
     await session.asRole(outsider);
+
     expect(
       await bookings.list({ organizationId: org, range: monday }).orThrow(),
     ).toEqual([]);
@@ -409,6 +417,7 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
 
     await session.as("anon");
     const info = await bookings.public.service(link.token).orThrow();
+
     expect(info.name).toBe("Haircut");
     expect(info.resources.map((resource) => resource.id)).toEqual([resourceId]);
 
@@ -452,6 +461,7 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
     expect(confirmed.status).toBe("confirmed");
 
     const bad = await bookings.public.service("0".repeat(64));
+
     expect(bad.ok ? undefined : bad.error.hint).toBe("BOOKING_LINK_INVALID");
 
     await session.as(owner);
@@ -466,6 +476,7 @@ describe.skipIf(!live)("bookings block in Postgres", () => {
     await session.as("anon");
     await bookings.public.service(fresh.token).orThrow();
     const limited = await bookings.public.service(fresh.token);
+
     expect(limited.ok ? undefined : limited.error.kind).toBe("rate_limited");
   });
 

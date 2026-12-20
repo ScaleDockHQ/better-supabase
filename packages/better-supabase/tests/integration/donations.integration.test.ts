@@ -228,6 +228,7 @@ describe.skipIf(!live)("donations", () => {
       });
 
       await s.as(ada);
+
       expect(await donations.gifts().then(hint)).toBe("DONATIONS_FORBIDDEN");
 
       const events = await s.rows<{ type: string }>(

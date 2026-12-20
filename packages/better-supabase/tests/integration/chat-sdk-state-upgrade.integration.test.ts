@@ -48,9 +48,12 @@ describe.skipIf(!live)("chat-sdk state version 2", () => {
       expect(Number(row?.days)).toBeGreaterThan(40);
 
       await state.set("thread-state:long", { step: 1 }, ttl);
+
       expect(await state.get("thread-state:long")).toEqual({ step: 1 });
       expect(await state.setIfNotExists("once", "a", ttl)).toBe(true);
+
       await state.appendToList("history", "x", { maxLength: 5, ttlMs: ttl });
+
       expect(await state.getList("history")).toEqual(["x"]);
     } finally {
       await s.close();

@@ -41,7 +41,9 @@ describe("job envelope", () => {
       },
       payload: { id: 1 },
     });
+
     const { payload, context } = unwrap(JSON.parse(JSON.stringify(stored)));
+
     expect(payload).toEqual({ id: 1 });
     expect(context).toEqual({
       actor,
@@ -106,6 +108,7 @@ describe("job envelope", () => {
       { client_id: "c", scope: 7 },
     ]) {
       const wrapped = wrapPayload(null, { actor, claims });
+
       expect(wrapped.ok).toBe(false);
       expect(wrapped.error).toMatchObject({ kind: "forbidden" });
       expect(() => withContext(null, { actor, claims })).toThrow(TypeError);
@@ -159,7 +162,9 @@ describe("job envelope", () => {
       context: { ticket: "tk-1" },
       payload: "p",
     });
+
     const stored = withContext("p", { actor, ticket: "tk-2" });
+
     expect(stored).toEqual({
       $bs: 1,
       context: { actor, ticket: "tk-2" },

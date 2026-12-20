@@ -53,13 +53,16 @@ describe("migrateLite", () => {
   it("adds nothing for a schema that names neither, or on another driver", async () => {
     const plain = connection(true);
     await migrateLite(plain.connection, ["create table t (id int);"]);
+
     expect(plain.sent[0]).toBe("create table t (id int);");
 
     const other = connection(false);
     await migrateLite(other.connection, ["select realtime.topic();"]);
+
     expect(other.sent[0]).toBe("select realtime.topic();");
 
     await migrateLite(other.connection, [" "]);
+
     expect(other.sent).toHaveLength(1);
   });
 });

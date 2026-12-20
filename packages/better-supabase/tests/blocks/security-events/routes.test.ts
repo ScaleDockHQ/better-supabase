@@ -101,6 +101,7 @@ describe("security-events transmitter routes", () => {
     );
 
     const body = await replaced.json();
+
     expect(body).toMatchObject({ events_requested: [], events_delivered: [] });
     expect(body).not.toHaveProperty("description");
     expect(before).toHaveBeenCalledTimes(2);
@@ -177,6 +178,7 @@ describe("security-events transmitter routes", () => {
 
     for (const [request, allow] of cases) {
       const response = await handle(request);
+
       expect(response.status).toBe(405);
       expect(response.headers.get("allow")).toBe(allow);
       expect(response.headers.get("cache-control")).toBeNull();
@@ -200,7 +202,9 @@ describe("security-events transmitter routes", () => {
       status: "paused",
       reason: "maintenance",
     });
+
     const read = await handle(call(`/ssf/status?stream_id=${stream.id}`));
+
     expect(await read.json()).toEqual({
       stream_id: stream.id,
       status: "paused",
@@ -212,16 +216,20 @@ describe("security-events transmitter routes", () => {
     );
 
     expect(bad.status).toBe(400);
+
     const missing = await handle(call("/ssf/status", "POST", {}));
+
     expect(missing.status).toBe(400);
   });
 
   it("polls only poll streams and passes acks and set errors", async () => {
     const { handle, transmitter, t } = await setup();
     const push = await pushStream(transmitter);
+
     expect((await handle(call(`/ssf/poll/${push.id}`, "POST"))).status).toBe(
       404,
     );
+
     const stream = await pollStream(transmitter);
 
     const polled = await handle(
@@ -239,7 +247,9 @@ describe("security-events transmitter routes", () => {
       ack: ["a"],
       errors: { b: { err: "invalid_key" } },
     });
+
     const empty = await handle(call(`/ssf/poll/${stream.id}`, "POST"));
+
     expect(empty.status).toBe(200);
   });
 
@@ -252,7 +262,9 @@ describe("security-events transmitter routes", () => {
     );
 
     expect(deleted.status).toBe(204);
+
     const read = await handle(call(`${STREAM}?stream_id=${stream.id}`));
+
     expect(read.status).toBe(404);
   });
 });
@@ -293,6 +305,7 @@ describe("security-events transmitter methods", () => {
     );
 
     expect(hints).toEqual(["SECURITY_EVENT_REQUEST_INVALID", "ok"]);
+
     const { transmitter } = await setup();
 
     const header = await transmitter.createStream({
@@ -312,15 +325,20 @@ describe("security-events transmitter methods", () => {
   it("answers unknown streams with null, false or not_found", async () => {
     const { transmitter } = await setup();
     const id = crypto.randomUUID();
+
     expect(
       await transmitter.updateStream({ id, input: {} }).orThrow(),
     ).toBeNull();
     expect(await transmitter.deleteStream(id).orThrow()).toBe(false);
+
     const status = await transmitter.setStatus({ id, status: "paused" });
+
     expect(!status.ok && status.error.hint).toBe(
       "SECURITY_EVENT_STREAM_NOT_FOUND",
     );
+
     const verify = await transmitter.verify({ id });
+
     expect(!verify.ok && verify.error.hint).toBe(
       "SECURITY_EVENT_STREAM_NOT_FOUND",
     );
@@ -328,6 +346,7 @@ describe("security-events transmitter methods", () => {
 
   it("purges with a retention in seconds", async () => {
     const { transmitter, t } = await setup();
+
     expect(
       await transmitter.purge(Temporal.Duration.from({ hours: 1 })).orThrow(),
     ).toBe(0);
@@ -450,6 +469,7 @@ describe("security-events receiver edges", () => {
     });
 
     const { token } = await set();
+
     expect(await noJwks.receive(token)).toMatchObject({
       ok: false,
       err: "invalid_key",
@@ -469,6 +489,7 @@ describe("security-events receiver edges", () => {
 
     await receiver.receive(token);
     await receiver.receive(token);
+
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -536,7 +557,9 @@ describe("security-events receiver edges", () => {
     expect(
       await client.setStatus(stream.id, "disabled", "done").orThrow(),
     ).toEqual({ stream_id: stream.id, status: "disabled", reason: "done" });
+
     const unknown = await client.verify(crypto.randomUUID());
+
     expect(!unknown.ok && unknown.error.kind).toBe("unexpected");
 
     const offline = createSsfReceiver({
@@ -550,6 +573,7 @@ describe("security-events receiver edges", () => {
     }).streams("Bearer rx");
 
     const down = await offline.verify(stream.id);
+
     expect(!down.ok && down.error.kind).toBe("network");
 
     const bare = createSsfReceiver({
@@ -560,6 +584,7 @@ describe("security-events receiver edges", () => {
     }).streams("Bearer rx");
 
     const missing = await bare.status(stream.id);
+
     expect(!missing.ok && missing.error.kind).toBe("unsupported");
   });
 
@@ -575,6 +600,7 @@ describe("security-events receiver edges", () => {
 
     await receiver.purge(Temporal.Duration.from({ minutes: 1 })).orThrow();
     await receiver.purge().orThrow();
+
     expect(
       t.calls.filter(([fn]) => fn === "purge_shared_signals").map(([, a]) => a),
     ).toEqual([{ older_than: "60 seconds" }, { older_than: null }]);

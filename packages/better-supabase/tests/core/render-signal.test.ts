@@ -37,16 +37,21 @@ afterEach(() => {
 describe("render signal", () => {
   it("is undefined without a registered source, or outside a render", () => {
     expect(renderSignal()).toBeUndefined();
+
     setRenderSignal(() => null);
+
     expect(renderSignal()).toBeUndefined();
+
     setRenderSignal(() => {
       throw new Error("outside React's request scope");
     });
+
     expect(renderSignal()).toBeUndefined();
   });
 
   it("skips a render that already ended", () => {
     setRenderSignal(() => AbortSignal.abort());
+
     expect(renderSignal()).toBeUndefined();
   });
 
@@ -58,8 +63,11 @@ describe("render signal", () => {
     expect(withRenderSignal(undefined)).toBe(render.signal);
 
     const combined = withRenderSignal(call.signal);
+
     expect(combined?.aborted).toBe(false);
+
     render.abort();
+
     expect(combined?.aborted).toBe(true);
   });
 
@@ -93,7 +101,9 @@ describe("render signal", () => {
       expect(signals).toHaveLength(1);
     });
     render.abort();
+
     expect(signals[0]?.aborted).toBe(false);
+
     call.abort();
     await pending;
   });

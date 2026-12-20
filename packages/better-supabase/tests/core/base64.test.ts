@@ -53,6 +53,7 @@ describe("fromBase64 with wrapped lines", () => {
   it("decodes Postgres encode() output with line breaks", () => {
     const text = "x".repeat(58);
     const lines = toBase64(text).replaceAll(/(.{1,76})/g, "$1\n");
+
     expect(fromBase64(wrapped)).toHaveLength(58);
     expect(fromBase64(lines)).toHaveLength(58);
     expect(fromBase64(lines.replaceAll("=", ""))).toHaveLength(58);

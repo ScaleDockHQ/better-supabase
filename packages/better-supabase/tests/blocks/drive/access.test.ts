@@ -87,6 +87,7 @@ describe("drive check-out locks", () => {
     expect(locked.lockNote).toBe("Editing the budget");
 
     const unlocked = await drive.unlock({ id: "n1", force: true }).orThrow();
+
     expect(unlocked.lockedBy).toBeUndefined();
 
     expect(fake.calls).toEqual([

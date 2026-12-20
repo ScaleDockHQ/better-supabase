@@ -68,6 +68,7 @@ function fakeTransport(
 describe("parseApiKey", () => {
   it("splits keys and refuses anything else", () => {
     const secret = "a".repeat(43);
+
     expect(parseApiKey(`bs_0123456789abcdef_${secret}`)).toEqual({
       prefix: "bs",
       publicId: "0123456789abcdef",
@@ -82,16 +83,21 @@ describe("parseApiKey", () => {
     const secret = `${"A1".repeat(21)}z`;
     const body = `key_0123456789abcdef_${secret}`;
     const checked = `${body}${apiKeyChecksum(body)}`;
+
     expect(parseApiKey(checked)).toEqual({
       prefix: "key",
       publicId: "0123456789abcdef",
       secret,
       checksum: true,
     });
+
     const typo = `${checked.slice(0, -1)}${checked.endsWith("a") ? "b" : "a"}`;
+
     expect(parseApiKey(typo)).toBeUndefined();
+
     // A key from another generator that uses the same checksum.
     const foreign = `acme_0123456789abcdef_${"Lx9".repeat(14)}q`;
+
     expect(parseApiKey(`${foreign}${apiKeyChecksum(foreign)}`)).toMatchObject({
       prefix: "acme",
       checksum: true,
@@ -192,9 +198,11 @@ describe("apiKeyClaims", () => {
       region: "eu",
     });
     expect(claims["api_key"]).toMatchObject({ id: "k", organization_id: ORG });
+
     const reserved = () => ({ role: "admin" });
     // @ts-expect-error role is a reserved claim
     const forged = apiKeyClaims(typed, { claims: reserved });
+
     expect(forged).toMatchObject({ role: "authenticated" });
   });
 });
@@ -216,8 +224,11 @@ describe("createApiKeys", () => {
       .orThrow();
 
     const parsed = parseApiKey(created.token)!;
+
     expect(parsed.prefix).toBe("acme");
+
     const [, fn, args] = calls[0]!;
+
     expect(fn).toBe("create_api_key");
     expect(args).toMatchObject({
       name: "CI",
@@ -261,6 +272,7 @@ describe("createApiKeys", () => {
 
     const keys = createApiKeys({ transport });
     const listed = await keys.list(ORG).orThrow();
+
     expect(listed[1]).toMatchObject({ userId: USER, rotatedFrom: "x" });
     expect(listed.map((key) => key.state)).toEqual(["active", "revoked"]);
     expect(await keys.list().orThrow()).toHaveLength(2);
@@ -272,7 +284,9 @@ describe("createApiKeys", () => {
 
     expect(rotated.token).toMatch(/^bs_/);
     expect(calls.at(-1)?.[2]).toMatchObject({ key: "k", grace: "PT2H" });
+
     await keys.rotate({ id: "k" });
+
     expect(calls.at(-1)?.[2]).toMatchObject({ grace: "P1D" });
   });
 
@@ -289,6 +303,7 @@ describe("createApiKeys", () => {
     ]);
 
     const listed = await createApiKeys({ transport }).list(ORG).orThrow();
+
     expect(listed.map((key) => key.state)).toEqual([
       "grace",
       "expired",
@@ -310,6 +325,7 @@ describe("createApiKeys", () => {
     const { transport, calls } = fakeTransport(() => answers.shift());
     const keys = createApiKeys({ transport });
     const token = `bs_0123456789abcdef_${"b".repeat(43)}`;
+
     expect(await keys.verify(token).orThrow()).toMatchObject({
       status: "ok",
       key: { publicId: "0123456789abcdef" },
@@ -562,6 +578,7 @@ describe("API keys in a server", () => {
 
     const headers = { "api-key": token };
     const who = await app.request("/keys/who", { headers });
+
     expect(who.status).toBe(200);
     expect(await who.json()).toEqual({
       kind: "apiKey",
@@ -631,6 +648,7 @@ describe("API key pages", () => {
     expect(calls[0]?.[2]["tenant"]).toBe(ORG);
 
     await keys.keyPage().orThrow();
+
     expect(calls.at(-1)?.[2]["tenant"]).toBeUndefined();
   });
 });

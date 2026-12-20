@@ -19,6 +19,7 @@ test("a loaded list keeps its rows while offline and the banner follows the conn
   context,
 }) => {
   await page.goto("/customers");
+
   await expect(page.getByText("Road Runner Inc")).toBeVisible();
 
   const banner = page.getByText("You are offline");
@@ -26,10 +27,12 @@ test("a loaded list keeps its rows while offline and the banner follows the conn
   await expect(banner).toBeHidden();
 
   await context.setOffline(true);
+
   await expect(banner).toBeVisible();
   await expect(page.getByText("Road Runner Inc")).toBeVisible();
 
   await context.setOffline(false);
+
   await expect(banner).toBeHidden();
   await expect(page.getByText("Road Runner Inc")).toBeVisible();
 });

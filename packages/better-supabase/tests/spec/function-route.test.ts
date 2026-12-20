@@ -120,6 +120,7 @@ describe("functionRoute", () => {
 
   it("throws for a handler defineFunction did not build", () => {
     const plain = (() => new Response()) as unknown as typeof sendInvite;
+
     expect(() => functionRoute("plain", plain)).toThrow(
       'functionRoute("plain") needs a handler from defineFunction',
     );

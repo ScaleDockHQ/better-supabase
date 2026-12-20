@@ -23,6 +23,7 @@ describe("consoleLogger", () => {
     const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
     consoleLogger.warn("slow", { ms: 5 });
     consoleLogger.warn("plain");
+
     expect(warn).toHaveBeenNthCalledWith(1, "better-supabase: slow", { ms: 5 });
     expect(warn).toHaveBeenNthCalledWith(2, "better-supabase: plain");
   });
@@ -62,6 +63,7 @@ describe("grainDivides", () => {
 describe("small branches", () => {
   it("emits to nobody without handlers", () => {
     const hub = new EventHub(silentLogger);
+
     // SAFETY: the payload is never read, since nothing listens.
     expect(() => {
       hub.emit("block", {} as never);
@@ -77,8 +79,11 @@ describe("small branches", () => {
   it("expires entries against Date.now without a clock option", () => {
     const cache = boundedTtlCache<string, number>({ max: 2 });
     cache.set("a", 1, Date.now() + 60_000);
+
     expect(cache.get("a")).toBe(1);
+
     cache.set("b", 2, Date.now() - 1);
+
     expect(cache.get("b")).toBeUndefined();
   });
 
@@ -105,6 +110,7 @@ describe("small branches", () => {
   it("reuses a kept plugin list for the same names", () => {
     const plugins = [{ name: "audit" }] as unknown as readonly AnyPlugin[];
     const first = keptPlugins(plugins, ["audit"]);
+
     expect(keptPlugins(plugins, ["audit"])).toBe(first);
   });
 });

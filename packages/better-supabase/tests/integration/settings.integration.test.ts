@@ -52,6 +52,7 @@ describe.skipIf(!live)("settings", () => {
       });
 
       await s.asRole(member);
+
       expect(
         await client.setUser({ key: "theme", value: "dark" }).orThrow(),
       ).toBe("dark");
@@ -61,7 +62,9 @@ describe.skipIf(!live)("settings", () => {
           "(select prosecdef::text from pg_proc where proname = 'set_user_setting' and pronamespace = 'bsb_settings_api'::regnamespace)",
         ),
       ).toBe("false");
+
       await s.asRole("anon");
+
       expect(
         await s.hint("select bsb_settings_api.get_user_settings()"),
       ).toContain("permission denied");
@@ -88,6 +91,7 @@ describe.skipIf(!live)("settings", () => {
       });
 
       await s.asRole(member);
+
       expect(await client.getUser().orThrow()).toEqual({ theme: "light" });
       expect(
         await client.setUser({ key: "theme", value: "dark" }).orThrow(),
@@ -95,6 +99,7 @@ describe.skipIf(!live)("settings", () => {
       expect(await client.getUser("theme").orThrow()).toBe("dark");
 
       await s.asRole(owner);
+
       expect(await client.getUser("theme").orThrow()).toBe("light");
       expect(
         await client
@@ -108,6 +113,7 @@ describe.skipIf(!live)("settings", () => {
 
       // A member reads organization settings but cannot change them.
       await s.asRole(member);
+
       expect(
         await client
           .getOrganization({ organizationId: organization, key: "seats" })
@@ -127,6 +133,7 @@ describe.skipIf(!live)("settings", () => {
       ).toBe(false);
 
       await s.asRole(outsider);
+
       expect(
         await client
           .getOrganization({ organizationId: organization, key: "seats" })
@@ -141,6 +148,7 @@ describe.skipIf(!live)("settings", () => {
            values ('${organization}', 'seats', '"many"')`;
 
       expect(await s.hint(insert)).toBe("JSON_SCHEMA_INVALID");
+
       await s.client.query("savepoint json");
 
       const raw = await s.client.query(insert).then(
@@ -149,6 +157,7 @@ describe.skipIf(!live)("settings", () => {
       );
 
       await s.client.query("rollback to savepoint json");
+
       expect(mapDbError(raw!)).toMatchObject({
         kind: "validation",
         status: 422,
@@ -156,15 +165,21 @@ describe.skipIf(!live)("settings", () => {
           { message: expect.stringContaining("integer"), path: ["value"] },
         ],
       });
+
       // The check constraint stays, for rows written with triggers off.
       await s.client.query("savepoint json");
       await s.client.query("set local session_replication_role = replica");
+
       expect(await s.hint(insert)).toMatch(/bsb_json_value_seats/);
+
       await s.client.query("rollback to savepoint json");
 
       await s.asRole(owner);
+
       expect(await client.resetUser("theme").orThrow()).toBe(false);
+
       await s.asRole(member);
+
       expect(await client.resetUser("theme").orThrow()).toBe(true);
       expect(await client.getUser("theme").orThrow()).toBe("light");
     } finally {
@@ -193,6 +208,7 @@ describe.skipIf(!live)("settings", () => {
           value: 12,
         })
         .orThrow();
+
       expect(
         await s.hint("better_supabase.organization_setting($1, 'seats')", [
           organization,
@@ -201,6 +217,7 @@ describe.skipIf(!live)("settings", () => {
 
       await s.service();
       await s.client.query("set local role service_role");
+
       expect(
         await s.value<number>(
           "better_supabase.organization_setting($1, 'seats')",
@@ -236,6 +253,7 @@ describe.skipIf(!live)("settings", () => {
       await s.asRole(member);
       await client.setUser({ key: "theme", value: "dark" }).orThrow();
       await s.service();
+
       expect(
         await s.value<string>(
           "(select updated_by::text from better_supabase.user_settings where key = 'theme' and user_id = $1)",
@@ -283,6 +301,7 @@ describe.skipIf(!live)("settings", () => {
         s.asRole(who, { platform_permissions: permissions });
 
       await as(staff, ["billing.platform"]);
+
       expect(
         await client.setPlatform({ key: "feePercent", value: 2.5 }).orThrow(),
       ).toBe(2.5);
@@ -292,11 +311,13 @@ describe.skipIf(!live)("settings", () => {
       expect(
         (await client.setPlatform({ key: "banner", value: "Hi" })).ok,
       ).toBe(false);
+
       await as(staff, ["routing.platform", "settings.manage"]);
       await client.setPlatform({ key: "routing", value: "eu" }).orThrow();
       await client
         .setPlatform({ key: "banner", value: "Maintenance at 6" })
         .orThrow();
+
       expect(await client.getPlatform().orThrow()).toEqual({
         feePercent: 2.5,
         routing: "eu",
@@ -310,6 +331,7 @@ describe.skipIf(!live)("settings", () => {
       ).not.toBe("no error");
 
       await as(user);
+
       expect(await client.getPlatform().orThrow()).toEqual({
         feePercent: 2.5,
         routing: undefined,
@@ -319,6 +341,7 @@ describe.skipIf(!live)("settings", () => {
       expect(await client.getPlatform("feePercent").orThrow()).toBe(2.5);
 
       await s.asRole("anon");
+
       expect(await client.getPlatform().orThrow()).toEqual({
         feePercent: 2.5,
         routing: undefined,
@@ -326,6 +349,7 @@ describe.skipIf(!live)("settings", () => {
       });
 
       await s.service();
+
       expect(
         await s.hint(
           `insert into better_supabase.platform_settings (key, value) values ('feePercent', '-1')

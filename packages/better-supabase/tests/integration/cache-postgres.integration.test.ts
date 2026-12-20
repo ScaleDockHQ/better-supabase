@@ -150,6 +150,7 @@ drop table if exists public.${names.entriesTable}, public.${names.tagsTable}, pu
       expect(await store.lease(key, "late", 60_000)).toMatchObject({
         data: true,
       });
+
       await store.release(key, "late");
     }
   });
@@ -187,21 +188,26 @@ drop table if exists public.${names.entriesTable}, public.${names.tagsTable}, pu
       expect((await store.set(entry(key, [tag], now + 0.412))).ok).toBe(true);
 
       const hit = await store.lookup(key, [soft], now + 1);
+
       expect(hit.ok && hit.data?.stale).toBe(false);
       expect(hit.ok && [...(hit.data?.entry.value ?? [])]).toEqual([1, 2, 3]);
 
       await store.markTags([soft], { now: now + 2, staleOnly: true });
       const stale = await store.lookup(key, [soft], now + 3);
+
       expect(stale.ok && stale.data?.stale).toBe(true);
 
       await store.markTags([tag], { now: now + 4, expireSeconds: 10 });
       const before = await store.lookup(key, [], now + 5);
       const after = await store.lookup(key, [], now + 10_005);
+
       expect(before.ok && before.data?.stale).toBe(true);
       expect(after.ok && after.data).toBeUndefined();
 
       expect((await store.delete(key)).ok).toBe(true);
+
       const gone = await store.get(key);
+
       expect(gone.ok && gone.data).toBeUndefined();
     }
   });
@@ -229,9 +235,11 @@ drop table if exists public.${names.entriesTable}, public.${names.tagsTable}, pu
     );
 
     const read = await second.get(`page-${suffix}`, []);
+
     expect(await new Response(read?.value).text()).toBe("<p>hi</p>");
 
     await first.updateTags([tag]);
+
     expect(await second.get(`page-${suffix}`, [])).toBeUndefined();
   });
 

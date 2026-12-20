@@ -33,6 +33,7 @@ describe("elysia guard and problemOnError", () => {
 
   it("lets users through and redirects anonymous callers", async () => {
     const allowed = await fetch(await requestAs({ role: "admin" }));
+
     expect(await allowed.text()).toBe("secret");
 
     const refused = await fetch(

@@ -270,6 +270,7 @@ describe("aiScheduleDispatch", () => {
           return AsyncResult.ok(1);
         }),
     })(args);
+
     await expect(Promise.all(tasks)).rejects.toThrow(/no channel "slack"/);
   });
 });

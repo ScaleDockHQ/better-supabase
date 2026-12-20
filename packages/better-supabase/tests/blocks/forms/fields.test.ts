@@ -38,9 +38,11 @@ describe("forms fields", () => {
       .orThrow();
 
     expect(created.fields.category).toBe("hr");
+
     await forms
       .update({ id: "f1", update: { fields: { category: "sales" } } })
       .orThrow();
+
     expect((await forms.get("f1").orThrow()).fields.category).toBe("hr");
     expect(
       (await forms.list({ organizationId: "o" }).orThrow()).map(

@@ -118,11 +118,13 @@ describe.skipIf(!live)("task hold approvals", () => {
 
         // A member without the manage permission can't decide.
         await s.as(alice);
+
         expect(await s.hint(DECIDE, [id, "approved", null])).toBe(
           "APPROVAL_FORBIDDEN",
         );
 
         await s.as(owner);
+
         expect(await s.value(DECIDE, [id, "approved", "ok"])).toMatchObject({
           status: "approved",
         });
@@ -174,6 +176,7 @@ describe.skipIf(!live)("task hold approvals", () => {
         await tasks.releaseHold({ taskId }).orThrow();
 
         await s.as(owner);
+
         expect(await s.hint(DECIDE, [id, "approved", null])).not.toBe("ok");
       },
     );

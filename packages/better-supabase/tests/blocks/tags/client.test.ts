@@ -81,10 +81,12 @@ describe("createTagInputController", () => {
     const { forSubject, list, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect(forSubject).toHaveBeenCalledWith(CUSTOMER);
     expect(list).toHaveBeenCalledWith("customer");
     expect(view().tags?.map((each) => each.id)).toEqual(["t1"]);
     expect(view().available?.map((each) => each.id)).toEqual(["t1", "t2"]);
+
     unmount();
   });
 
@@ -95,9 +97,12 @@ describe("createTagInputController", () => {
     const write = held(true);
     tagFn.mockReturnValueOnce(write.result);
     const adding = view().add("t2");
+
     expect(view().tags?.map((each) => each.id)).toEqual(["t1", "t2"]);
     expect(view().pending).toEqual(["t2"]);
+
     write.release();
+
     expect((await adding).ok).toBe(true);
     expect(tagFn).toHaveBeenCalledWith({ record: CUSTOMER, tagId: "t2" });
     expect(onChanged).toHaveBeenCalledWith({
@@ -108,6 +113,7 @@ describe("createTagInputController", () => {
 
     tagFn.mockReturnValueOnce(failed("not allowed"));
     await view().remove("t2");
+
     expect((await view().add("t2")).ok).toBe(false);
     expect(view().tags?.map((each) => each.id)).toEqual(["t1"]);
     expect(view().error?.message).toBe("not allowed");
@@ -116,6 +122,7 @@ describe("createTagInputController", () => {
       ok: false,
       error: { kind: "not_found" },
     });
+
     unmount();
   });
 
@@ -124,6 +131,7 @@ describe("createTagInputController", () => {
     const { view, unmount } = mount(controller);
     await flush();
     untag.mockReturnValueOnce(failed("gone"));
+
     expect((await view().remove("t1")).ok).toBe(false);
     expect(view().tags?.map((each) => each.id)).toEqual(["t1"]);
     expect(view().error?.message).toBe("gone");
@@ -135,6 +143,7 @@ describe("createTagInputController", () => {
       tag: tag("t1", "VIP"),
     });
     expect(await view().remove("t1")).toMatchObject({ ok: true, data: false });
+
     unmount();
   });
 
@@ -142,6 +151,7 @@ describe("createTagInputController", () => {
     const { create, tagFn, onChanged, controller } = setup();
     const { view, unmount } = mount(controller);
     await flush();
+
     expect((await view().create("  churn ")).ok).toBe(true);
     expect(create).not.toHaveBeenCalled();
     expect(tagFn).toHaveBeenLastCalledWith({ record: CUSTOMER, tagId: "t2" });
@@ -161,10 +171,13 @@ describe("createTagInputController", () => {
     );
 
     expect((await view().create("  ")).ok).toBe(false);
+
     create.mockReturnValueOnce(failed("no tags.manage"));
+
     expect((await view().create("Other")).ok).toBe(false);
     expect(view().error?.message).toBe("no tags.manage");
     expect(view().pending).toEqual([]);
+
     unmount();
   });
 
@@ -174,21 +187,29 @@ describe("createTagInputController", () => {
     await flush();
     forSubject.mockReturnValueOnce(failed("no customers.read"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no customers.read");
+
     list.mockReturnValueOnce(failed("no tags.read"));
     await view().refresh();
+
     expect(view().error?.message).toBe("no tags.read");
+
     onChanged.mockRejectedValueOnce(new Error("hook failed"));
     await view().add("t2");
+
     expect(view().error?.message).toBe("hook failed");
+
     unmount();
 
     const idle = setup(null);
     const idleView = mount(idle.controller);
     await flush();
+
     expect(idle.forSubject).not.toHaveBeenCalled();
     expect((await idleView.view().create("x")).ok).toBe(false);
     expect((await idleView.view().remove("t1")).ok).toBe(false);
+
     await idleView.view().refresh();
     idleView.unmount();
   });

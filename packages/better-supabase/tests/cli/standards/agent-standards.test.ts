@@ -86,6 +86,7 @@ describe("Agent Skills", () => {
 
   it("the package ships skills/ and the CLI lists every skill", async () => {
     const manifest = await json(join(PACKAGE, "package.json"));
+
     expect(manifest["files"]).toContain("skills");
     expect(
       (await getSkills(SKILLS)).map((skill) => skill.name).toSorted(),
@@ -102,7 +103,9 @@ describe("Agent Skills", () => {
     expect(paths.toSorted()).toEqual(
       folders.map((folder) => join(SKILLS, folder)).toSorted(),
     );
+
     const cursor = await json(join(REPO, ".cursor-plugin/plugin.json"));
+
     expect(resolve(REPO, cursor["skills"] as string)).toBe(SKILLS);
 
     const marketplace = await json(
@@ -144,6 +147,7 @@ describe("Agent Skills", () => {
 describe("AGENTS.md", () => {
   it("lives at the repo root, and CLAUDE.md imports it instead of copying it", async () => {
     const agents = await readFile(join(REPO, "AGENTS.md"), "utf-8");
+
     expect(agents.startsWith("# ")).toBe(true);
     expect((await readFile(join(REPO, "CLAUDE.md"), "utf-8")).trim()).toBe(
       "@AGENTS.md",
@@ -172,6 +176,7 @@ describe("llms.txt", () => {
   it("the marketing domain rewrites /llms.txt and /llms-full.txt to docs", async () => {
     const vercel = await json(join(REPO, "vercel.json"));
     const text = JSON.stringify(vercel);
+
     expect(text).toContain('"/llms.txt"');
     expect(text).toContain('"/llms-full.txt"');
 

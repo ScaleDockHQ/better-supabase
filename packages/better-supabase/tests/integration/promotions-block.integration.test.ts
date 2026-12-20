@@ -130,6 +130,7 @@ describe.skipIf(!live)("promotions block in Postgres", () => {
     await orders
       .setCartLine({ cartId: cart.id, variantId: tee, quantity: 2 })
       .orThrow();
+
     expect(
       await shop.applyCode({ cartId: cart.id, code: " welcome10 " }).orThrow(),
     ).toEqual({
@@ -137,7 +138,9 @@ describe.skipIf(!live)("promotions block in Postgres", () => {
       code: "WELCOME10",
       promotionId: id,
     });
+
     const priced = await orders.priceCart(cart.id).orThrow();
+
     expect(priced.discountTotal).toEqual(money(1000, "EUR"));
     expect(priced.promotions).toEqual([
       {
@@ -153,6 +156,7 @@ describe.skipIf(!live)("promotions block in Postgres", () => {
     await orders
       .setCartLine({ cartId: cart.id, variantId: tee, quantity: 1 })
       .orThrow();
+
     expect((await orders.priceCart(cart.id).orThrow()).problems).toEqual([
       {
         problem: "promotion_unavailable",

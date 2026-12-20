@@ -57,6 +57,7 @@ describe("memoized", () => {
 
     // A new process: the memory is empty and the file answers.
     await installMemo(root);
+
     expect(memoized("demo", ["a"], isNumber, compute)).toBe(7);
     expect(calls).toBe(1);
     expect(memoStats.stored).toBe(1);
@@ -66,6 +67,7 @@ describe("memoized", () => {
 
     memoized("demo", [() => 1], isNumber, compute);
     memoized("demo", [() => 1], isNumber, compute);
+
     expect(calls).toBe(4);
   });
 
@@ -85,20 +87,26 @@ describe("memoized", () => {
 
     await writeFile(file, JSON.stringify(stored));
     await installMemo(root);
+
     expect(memoized("demo", ["a"], isNumber, () => 2)).toBe(2);
 
     setCacheEnabled(false);
     await installMemo(root);
+
     expect(memoized("demo", ["a"], isNumber, () => 3)).toBe(3);
   });
 
   it("tells whether a result is held, in memory or in the file, without computing it", async () => {
     await installMemo(root);
+
     expect(isMemoized("peek", ["a"], isNumber)).toBe(false);
+
     memoized("peek", ["a"], isNumber, () => 1);
+
     expect(isMemoized("peek", ["a"], isNumber)).toBe(true);
 
     await installMemo(root);
+
     expect(isMemoized("peek", ["a"], isNumber)).toBe(true);
     expect(
       isMemoized(
@@ -158,11 +166,13 @@ describe("the adoption scan", () => {
     await primeAdoption(modules, tables);
     await installMemo(root);
     const first = adoptedTables(modules, tables);
+
     expect(memoStats.computed).toBeGreaterThan(0);
 
     await installMemo(root);
     reset();
     const second = adoptedTables(modules, tables);
+
     expect(memoStats.stored).toBeGreaterThan(0);
     expect(memoStats.computed).toBe(0);
 

@@ -78,6 +78,7 @@ async function measureLoad(
   const renders = await expectDbBudget(page, {
     during: async () => {
       document = await page.goto(url);
+
       await expect(
         page.getByRole("heading", { level: 1 }).first(),
       ).toBeVisible();
@@ -183,6 +184,7 @@ for (const who of Object.keys(USERS) as Who[]) {
       page.on("response", (response) => responses.push(response));
       await submit.click();
       await page.waitForURL((url) => !url.pathname.endsWith("/login"));
+
       await expect(
         page.getByRole("heading", { level: 1 }).first(),
       ).toBeVisible();

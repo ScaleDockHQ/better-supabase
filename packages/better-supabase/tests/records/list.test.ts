@@ -155,6 +155,7 @@ describe("defineRecordList", () => {
     ]);
     expect(page.rows[0]?.subject).toEqual({ type: "customer", id: "c1" });
     expect(page.can.labels.read).toBe(true);
+
     expectTypeOf(page.rows[0]!.cells.notes).toEqualTypeOf<
       | { readonly kind: "ok"; readonly data: number }
       | { readonly kind: "error"; readonly error: DbError }

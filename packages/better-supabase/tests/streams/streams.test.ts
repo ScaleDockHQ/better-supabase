@@ -75,6 +75,7 @@ describe("postgresStreamStore", () => {
       .open("s1", { owner: "u1", tenant: "t1", kind: "chat", ttl: 60 })
       .orThrow();
     await store.purge({ olderThan: "2 hours" }).orThrow();
+
     expect(calls).toEqual([
       {
         fn: "stream_open",
@@ -127,6 +128,7 @@ describe("postgresStreamStore", () => {
     await store.append("s2", 0, ["hi"]).orThrow();
     await store.close("s2").orThrow();
     onWake?.();
+
     expect(await reading).toBe("hi");
     expect(realtime.channel).toHaveBeenCalledWith("stream:s2", {
       config: { private: true },
@@ -155,6 +157,7 @@ describe("postgresStreamStore", () => {
     const abort = new AbortController();
     const reading = text(store.read("s3", 0, { signal: abort.signal }));
     abort.abort();
+
     expect(await reading).toBe("");
   });
 });
@@ -168,6 +171,7 @@ describe("redisStreamStore", () => {
       redisStreamStore({ client, subscriber, keyPrefix: "app:s" }),
     ]) {
       const report = await testStreamStore(store);
+
       expect(report.checks.every((check) => check.ok)).toBe(true);
     }
   });
@@ -175,14 +179,21 @@ describe("redisStreamStore", () => {
   it("publishes a wake-up per batch and parses intervals", async () => {
     const { client, published } = fakeRedis();
     const store = redisStreamStore({ client });
+
     expect(await store.open("r", { ttl: "2 hours" }).orThrow()).toBe(true);
+
     await store.append("r", 0, ["a"]).orThrow();
     await store.append("r", 0, ["a"]).orThrow();
+
     expect(published).toEqual(["bsb:stream:r append"]);
+
     const bad = await store.open("x", { ttl: "soon" });
+
     expect(bad.ok ? undefined : bad.error.kind).toBe("invalid_input");
+
     const badDefault = redisStreamStore({ client, ttl: 0 });
     const refused = await badDefault.open("y");
+
     expect(refused.ok ? undefined : refused.error.kind).toBe("invalid_input");
   });
 
@@ -190,6 +201,7 @@ describe("redisStreamStore", () => {
     const { client, published } = fakeRedis();
     const store = redisStreamStore({ client, ttl: "5 minutes" });
     await store.open("c").orThrow();
+
     expect(await store.cancel("c").orThrow()).toBe(true);
     expect(published).toEqual([
       "bsb:stream:c cancel",
@@ -224,6 +236,7 @@ describe("redisStreamStore", () => {
     );
 
     const report = await testStreamStore(store);
+
     expect(report.checks.every((check) => check.ok)).toBe(true);
     expect(urls).toEqual(["redis://localhost:6379"]);
     expect(connected.toSorted()).toEqual(["client", "subscriber"]);
@@ -234,6 +247,7 @@ describe("redisStreamStore", () => {
     );
 
     const result = await missing.open("m");
+
     expect(result.ok ? undefined : result.error.message).toMatch(
       /pnpm add redis/,
     );
@@ -244,6 +258,7 @@ describe("writeToStore", () => {
   it("stores a stream nobody reads live", async () => {
     const { transport } = fakeStreamsTransport();
     const store = postgresStreamStore({ transport, pollMs: 5 });
+
     expect(
       await writeToStore(store, "w1", fromChunks(["x", "y"]), {
         flushMs: 1,
@@ -286,6 +301,7 @@ describe("teeToStore", () => {
     );
 
     await text(stream);
+
     expect(await persisted.orThrow()).toBe(3);
     expect(onCancel).toHaveBeenCalledOnce();
   });
@@ -301,6 +317,7 @@ describe("teeToStore", () => {
     );
 
     await stream.cancel();
+
     expect(await persisted.orThrow()).toBe(2);
     expect(await text(store.read("t3"))).toBe("12");
   });
@@ -313,6 +330,7 @@ describe("teeToStore", () => {
     const closed = teeToStore(store, "t4", fromChunks(["a"]));
     await text(closed.stream);
     const result = await closed.persisted;
+
     expect(result.ok ? undefined : result.error.hint).toBe("STREAM_CLOSED");
 
     const failing = new ReadableStream<string>({
@@ -325,6 +343,7 @@ describe("teeToStore", () => {
     const broken = teeToStore(store, "t5", failing);
     await text(broken.stream).catch(() => undefined);
     const outcome = await broken.persisted;
+
     expect(outcome.ok).toBe(false);
     expect((await store.status("t5").orThrow())?.closed).toBe(true);
 
@@ -338,6 +357,7 @@ describe("teeToStore", () => {
     });
 
     const notOpened = teeToStore(refused, "t6", fromChunks(["a"]));
+
     expect((await notOpened.persisted).ok).toBe(false);
   });
 });
@@ -346,11 +366,14 @@ describe("resumeFromStore", () => {
   it("resumes from an index and says when there is nothing", async () => {
     const { client } = fakeRedis();
     const store = redisStreamStore({ client });
+
     expect(await resumeFromStore(store, "none").orThrow()).toBeUndefined();
+
     await store.open("r1").orThrow();
     await store.append("r1", 0, ["a", "b"]).orThrow();
     await store.close("r1").orThrow();
     const rest = await resumeFromStore(store, "r1", { fromIdx: 1 }).orThrow();
+
     expect(rest && (await text(rest))).toBe("b");
     expect(
       await resumeFromStore(store, "r1", {
@@ -380,6 +403,7 @@ describe("resumableStreamContext", () => {
     );
 
     expect(await text(live!)).toBe("hello world");
+
     await Promise.all(pending);
 
     expect(await context.hasExistingStream("r1")).toBe("DONE");
@@ -406,6 +430,7 @@ describe("resumableStreamContext", () => {
     );
 
     expect(await text(first!)).toBe("abcd");
+
     await Promise.all(pending);
 
     expect(await context.resumeExistingStream("n1")).toBeNull();
@@ -440,6 +465,7 @@ describe("resumableStreamContext", () => {
       setTimeout(resolve, 10);
     });
     const joined = await context.resumableStream("j1", make, 4);
+
     expect(await text(joined!)).toBe("two");
     expect(await text(live!)).toBe("one two");
     expect(makes).toBe(1);
@@ -501,6 +527,7 @@ describe("teeToStore flushBytes", () => {
     await teed.persisted.orThrow();
 
     const appends = calls.filter((call) => call.fn === "stream_append");
+
     expect(appends).toHaveLength(1);
   });
 });

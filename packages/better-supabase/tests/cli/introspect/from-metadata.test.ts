@@ -12,6 +12,7 @@ const { generator } = await parseSnapshot(snapshotFixture);
 describe(fromMetadata, () => {
   it("builds a snapshot with stable ids from the document", () => {
     const first = fromMetadata(generator);
+
     expect(fromMetadata(generator)).toStrictEqual(first);
     expect(first.generator.tables).toHaveLength(generator.tables.length);
   });

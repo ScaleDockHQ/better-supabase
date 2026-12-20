@@ -26,6 +26,7 @@ describe("delegatedClaims", () => {
   it("keeps the client, scopes, authorization details and the full act chain", () => {
     const act = { sub: "agent-1", act: { sub: "client-1", act: { sub: "x" } } };
     const details = [{ type: "payment_initiation", amount: 10 }];
+
     expect(
       delegatedClaims({
         client_id: "client-1",
@@ -128,6 +129,7 @@ describe("contextClaims", () => {
 
   it("prefers a support act, then the client chain, then the impersonator", () => {
     const support = { kind: "support", sub: "admin-1", session_id: "s-1" };
+
     expect(
       contextClaims({
         actor: { ...user, impersonator: "admin-1" },

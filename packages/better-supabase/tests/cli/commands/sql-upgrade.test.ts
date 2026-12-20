@@ -37,11 +37,13 @@ vi.mock(import("../../../src/sql/index.ts"), async (original) => ({
 
 describe("sql upgrade with forward steps", () => {
   let root: string;
+
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "bsb-sql-upgrade-"));
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-03T08:09:10Z"));
   });
+
   afterEach(async () => {
     vi.useRealTimers();
     await rm(root, { recursive: true, force: true });
@@ -70,11 +72,14 @@ describe("sql upgrade with forward steps", () => {
     );
 
     const done = await sql(["upgrade"]);
+
     expect(done.code).toBe(0);
     expect(done.output).toContain(`Created ${path!}`);
     expect(done.output).toContain("memberships: version 1 to 3");
     expect(done.output).toContain("  Renames org_id to tenant_id.");
+
     const migration = await readFile(join(root, path!), "utf-8");
+
     expect(migration).toContain(
       "-- memberships: version 2 to 3. Renames org_id to tenant_id.\n-- Changes your own table public.memberships.\nalter table memberships rename column org_id to tenant_id;",
     );

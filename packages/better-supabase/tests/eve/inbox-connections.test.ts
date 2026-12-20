@@ -119,6 +119,7 @@ describe("inboxConnectionWebhook", () => {
     const handle = inboxConnectionWebhook({ inbox, connection: () => {} });
 
     const missing = await handle(post("/hooks/nope"));
+
     expect(missing.status).toBe(404);
     expect(isProblem(await missing.json())).toBe(true);
   });

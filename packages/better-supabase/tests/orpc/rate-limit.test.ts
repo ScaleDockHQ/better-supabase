@@ -76,11 +76,14 @@ describe("createOrpc().rateLimit", () => {
 
   it("adds the RateLimit fields, then refuses with 429 and Retry-After", async () => {
     const first = await post("a");
+
     expect(first.status).toBe(200);
     expect(first.headers.get("ratelimit")).toBe('"rpc";a=1');
     expect(first.headers.get("ratelimit-policy")).toBe('"rpc";q=2;w=60');
     expect((await post("a")).headers.get("ratelimit")).toBe('"rpc";a=0');
+
     const refused = await post("a");
+
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe("30");
     expect(refused.headers.get("ratelimit")).toBe('"rpc";a=0;w=30');
@@ -88,6 +91,7 @@ describe("createOrpc().rateLimit", () => {
 
   it("leaves calls without a key alone", async () => {
     const response = await post();
+
     expect(response.status).toBe(200);
     expect(response.headers.has("ratelimit")).toBe(false);
   });
@@ -174,14 +178,17 @@ describe("createOrpc().rateLimit with hits", () => {
 
   it("counts every limit and writes them through resHeaders", async () => {
     const first = await post("ping", "u1");
+
     expect(first.status).toBe(200);
     expect(first.headers.get("ratelimit")).toBe('"user";a=1, "org";a=2');
     expect(first.headers.get("ratelimit-policy")).toBe(
       '"user";q=2;w=60, "org";q=3;w=60',
     );
+
     await post("ping", "u2");
     await post("ping", "u2");
     const refused = await post("ping", "u1");
+
     expect(refused.status).toBe(429);
     expect(refused.headers.get("retry-after")).toBe("20");
     expect(refused.headers.get("ratelimit")).toBe('"user";a=0, "org";a=0;w=20');
@@ -203,6 +210,7 @@ describe("createOrpc().rateLimit with hits", () => {
 
   it("skips an empty list of hits", async () => {
     const response = await post("ping");
+
     expect(response.status).toBe(200);
     expect(response.headers.has("ratelimit")).toBe(false);
   });

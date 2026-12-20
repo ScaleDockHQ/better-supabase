@@ -29,6 +29,7 @@ const user = (claims: Record<string, unknown>) => ({
 describe("verifySession", () => {
   it("passes a user whose session still exists", async () => {
     const { sql, calls } = lookup(true);
+
     expect(
       await verifySession(sql, user({ sub: USER, session_id: SESSION })),
     ).toBeUndefined();
@@ -51,6 +52,7 @@ describe("verifySession", () => {
     ["a malformed sub", { sub: "x", session_id: SESSION }],
   ])("rejects a token with %s without a query", async (_name, claims) => {
     const { sql, calls } = lookup(true);
+
     expect(await verifySession(sql, user(claims))).toMatchObject({
       code: "SESSION_REVOKED",
     });
@@ -59,6 +61,7 @@ describe("verifySession", () => {
 
   it("leaves non-user callers to guard", async () => {
     const { sql, calls } = lookup(false);
+
     expect(await verifySession(sql, { kind: "secret" })).toBeUndefined();
     expect(await verifySession(sql, { kind: "none" })).toBeUndefined();
     expect(calls).toHaveLength(0);

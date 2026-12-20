@@ -323,6 +323,7 @@ describe("powersyncTopicPort", () => {
     await transport.call("better_supabase", "mark_notifications_read", {
       ids: ["r1"],
     });
+
     expect(onMessage).toHaveBeenCalledOnce();
 
     handle.leave();
@@ -330,6 +331,7 @@ describe("powersyncTopicPort", () => {
     await transport.call("better_supabase", "mark_notifications_unread", {
       ids: ["r1"],
     });
+
     expect(onMessage).toHaveBeenCalledOnce();
   });
 });

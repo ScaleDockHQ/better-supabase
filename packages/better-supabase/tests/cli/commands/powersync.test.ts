@@ -93,9 +93,11 @@ describe("powersync streams", () => {
 
   it("writes the streams, the schema and one publication migration", async () => {
     const settings = config(["notifications", "attachments"]);
+
     expect(configuredTasks(settings)).toContain("powersync");
 
     const first = await runPowerSync(settings, {}, now);
+
     expect(first.code).toBe(0);
 
     expect(
@@ -109,6 +111,7 @@ describe("powersync streams", () => {
     expect(await migrations()).toHaveLength(1);
 
     await runPowerSync(settings, {}, now);
+
     expect(await migrations()).toHaveLength(1);
 
     expect(await runPowerSync(settings, { check: true }, now)).toMatchObject({
@@ -120,6 +123,7 @@ describe("powersync streams", () => {
     await mkdir(join(root, "supabase/schemas"), { recursive: true });
 
     const result = await runPowerSync(config(["notifications"]), {}, now);
+
     expect(result.code).toBe(0);
 
     const declared = await readFile(
@@ -145,6 +149,7 @@ describe("powersync streams", () => {
     ).toMatchObject({ code: 1 });
 
     await runPowerSync(config(["notifications", "attachments"]), {}, later);
+
     expect(await migrations()).toHaveLength(2);
   });
 

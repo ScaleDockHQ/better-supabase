@@ -93,6 +93,7 @@ describe("better-supabase/lint", () => {
 
   it("caps literal limits with a configurable maximum", () => {
     const node = call("list", object({ limit: literal(5000) }));
+
     expect(run("max-limit", node)).toEqual([
       { messageId: "tooLarge", data: { limit: "5000", max: "1000" } },
     ]);

@@ -41,14 +41,18 @@ describe("forms module", () => {
 
   it("adds public forms only with share-links, rate limited by default", () => {
     expect(sqlOf(["forms"])).not.toContain("submit_public_form");
+
     const shared = sqlOf(["share-links", "forms"]);
+
     expect(shared).toContain(`"better_supabase"."submit_public_form"`);
     expect(shared).toContain(`"better_supabase"."start_public_form"`);
     expect(shared).toContain("FORM_TIME_NOT_STARTED");
     expect(shared).toContain("FORM_TIME_EXPIRED");
     expect(shared).toContain("to anon");
     expect(shared).not.toContain("hit_rate_limit");
+
     const limited = sqlOf(["share-links", "rate-limit", "forms"]);
+
     expect(limited).toContain(`"better_supabase"."hit_rate_limit"('forms:'`);
     expect(limited).toContain("BS429");
     expect(
@@ -69,7 +73,9 @@ describe("forms module", () => {
     expect(sqlOf(["forms"])).toContain(
       "customField needs the custom-fields module",
     );
+
     const fields = sqlOf(["custom-fields", "forms"]);
+
     expect(fields).toContain(`from "better_supabase"."field_definitions" d`);
     expect(fields).toContain(
       `to_regclass('"better_supabase"."field_options"')`,
@@ -129,8 +135,11 @@ describe("forms module", () => {
 
   it("renders nothing in custom mode and lists the functions to implement", () => {
     const custom: Layout = { modules: { forms: { mode: "custom" } } };
+
     expect(sqlOf(["forms"], custom).trim()).toBe("");
+
     const [contract] = customContracts(["forms"], custom);
+
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "create_form",
       "publish_form_version",
@@ -203,6 +212,7 @@ describe("forms module", () => {
       );
 
     const plain = appForms();
+
     expect(plain).toContain(
       `alter table "app"."survey_answers" add column if not exists "max_score" numeric;`,
     );

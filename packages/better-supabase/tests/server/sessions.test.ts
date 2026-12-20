@@ -34,6 +34,7 @@ describe("server sessions", () => {
     expect(first).toMatchObject({ userId: USER });
     expect(verify).toHaveBeenCalledOnce();
     expect(server.sessions.stats()).toMatchObject({ hits: 1, misses: 1 });
+
     verify.mockRestore();
   });
 
@@ -46,7 +47,9 @@ describe("server sessions", () => {
 
     expect(ctx.auth).toMatchObject({ kind: "user", user: { id: USER } });
     expect(resolutions.count()).toBe(0);
+
     resolutions.stop();
+
     expect((await server.contextFromSession(null)).auth).toEqual({
       kind: "none",
       reason: "none",
@@ -60,6 +63,7 @@ describe("server sessions", () => {
     for (const forged of [structuredClone(snapshot), { ...snapshot }]) {
       // SAFETY: the copies have the snapshot's shape but not its brand.
       const ctx = await server.contextFromSession(forged as typeof snapshot);
+
       expect(ctx.auth).toMatchObject({ kind: "invalid", reason: "token" });
     }
   });

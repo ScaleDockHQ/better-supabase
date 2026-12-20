@@ -126,6 +126,7 @@ describe("startNativeAuthzRefresh", () => {
     await settle();
 
     await settle();
+
     expect(fake.refreshSession).not.toHaveBeenCalled();
 
     fake.send({ user_id: "u1", version: 2 });
@@ -135,6 +136,7 @@ describe("startNativeAuthzRefresh", () => {
     expect(fake.order).toEqual(["refresh", "change", "reconnect"]);
 
     stop();
+
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
   });
 
@@ -151,6 +153,7 @@ describe("startNativeAuthzRefresh", () => {
 
     fake.send({ version: 5 });
     await settle();
+
     expect(fake.refreshSession).not.toHaveBeenCalled();
 
     stop();
@@ -171,9 +174,11 @@ describe("startNativeAuthzRefresh", () => {
     await settle();
 
     await settle();
+
     expect(fake.joins).toHaveBeenCalledOnce();
 
     appState.set("background");
+
     expect(fake.unsubscribe).toHaveBeenCalledOnce();
 
     // A role changed while the app was away; no broadcast reached it.
@@ -201,6 +206,7 @@ describe("startNativeAuthzRefresh", () => {
     await settle();
 
     await settle();
+
     expect(fake.joins).not.toHaveBeenCalled();
 
     stop();
@@ -246,6 +252,7 @@ describe("startNativeAuthzRefresh", () => {
 
     fake.send({ version: 2 });
     await settle();
+
     expect(onError).toHaveBeenCalledWith(new Error("offline"));
 
     stop();

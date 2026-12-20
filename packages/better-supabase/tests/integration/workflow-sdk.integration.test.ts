@@ -147,11 +147,13 @@ describe.skipIf(!live)("Supabase World", () => {
     expect(byName.data).toHaveLength(1);
 
     const keys = await analytics.attributes.list({});
+
     expect(keys.data.map((entry) => entry.key)).toContain(
       WORKFLOW_ATTRIBUTES.key,
     );
 
     const events = await analytics.events.list({ runId });
+
     expect(events.data.map((event) => event.eventType)).toContain(
       "run_created",
     );
@@ -222,7 +224,9 @@ describe.skipIf(!live)("Supabase World", () => {
     const step = await analytics.events.list({ runId, correlationId: STEP });
 
     expect(step.data).toHaveLength(1);
+
     const event = await analytics.events.get(runId, step.data[0]!.eventId);
+
     expect(event.correlationId).toBe(STEP);
     expect(
       await analytics.events.getMany(runId, [event.eventId, event.eventId]),
@@ -230,6 +234,7 @@ describe.skipIf(!live)("Supabase World", () => {
     await expect(analytics.steps.get(runId, "nope")).rejects.toThrow(
       'workflow step "nope" not found',
     );
+
     const now = new Date();
 
     const windowed = await analytics.runs.list({
@@ -276,11 +281,13 @@ describe.skipIf(!live)("Supabase World", () => {
     });
 
     await world.runKeys.release(key);
+
     expect((await world.runKeys.claim(key)).claimed).toBe(true);
 
     const runId = await createRun("workflow//./race//race", {});
     await world.runKeys.set(key, runId);
     await world.runKeys.release(key);
+
     expect(await world.runKeys.claim(key)).toEqual({ claimed: false, runId });
   });
 
@@ -356,6 +363,7 @@ describe.skipIf(!live)("Supabase World", () => {
 
     const store = world.eveSessions;
     const open = await store.open({ limit: 1000 });
+
     expect(open.find((row) => row.sessionId === runId)).toMatchObject({
       eveVersion: "1.0.0",
     });
@@ -382,6 +390,7 @@ describe.skipIf(!live)("Supabase World", () => {
     expect(kept.rowCount).toBe(1);
 
     const lease = await store.lease(runId);
+
     expect(lease).toMatchObject({ sessionId: runId, cursor: 0 });
     expect(await store.lease(runId)).toBeUndefined();
     expect(
@@ -405,6 +414,7 @@ describe.skipIf(!live)("Supabase World", () => {
     );
 
     expect(gone.rowCount).toBe(0);
+
     await pool.query(
       "delete from workflow.eve_sessions where session_id = $1",
       [runId],

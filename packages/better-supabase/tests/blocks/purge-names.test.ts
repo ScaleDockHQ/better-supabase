@@ -39,7 +39,9 @@ describe("purge names", () => {
 
     expect(await tasks.purge("w1").orThrow()).toBe(true);
     expect(await tasks.purge(["w1"]).orThrow()).toEqual(set);
+
     await tasks.bulk(["w1"], "purge").orThrow();
+
     expect(t.calls.map(([fn]) => fn)).toEqual([
       "purge_task",
       "purge_tasks",
@@ -59,6 +61,7 @@ describe("purge names", () => {
     await projects.archiveInitiative("i1").orThrow();
     await projects.restoreInitiative("i1").orThrow();
     await projects.purgeInitiative("i1").orThrow();
+
     expect(t.calls).toEqual([
       ["archive_initiative", { initiative: "i1", archived: true }],
       ["archive_initiative", { initiative: "i1", archived: false }],

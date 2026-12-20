@@ -91,6 +91,7 @@ describe("platform-neutral block clients", () => {
 
     for (const hook of hooks) {
       const block = relative(HOOKS, hook).replaceAll(/^use-|\.ts$/g, "");
+
       expect(controllers).toContain(`blocks/${block}/client.ts`);
     }
   });

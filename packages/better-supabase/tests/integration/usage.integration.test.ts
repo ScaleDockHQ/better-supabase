@@ -35,6 +35,7 @@ describe.skipIf(!live)("usage", () => {
       );
 
       await s.asRole(owner);
+
       expect(
         await usage
           .record({
@@ -109,6 +110,7 @@ describe.skipIf(!live)("usage", () => {
          values ('${organization}', 'api_calls', 10, 'day')`,
       );
       await s.asRole(owner);
+
       expect(
         await usage
           .remaining({ organizationId: organization, meter: "api_calls" })
@@ -123,6 +125,7 @@ describe.skipIf(!live)("usage", () => {
          values ('${organization}', 'seats', null, 'year')`,
       );
       await s.asRole(owner);
+
       expect(
         await usage
           .consume({
@@ -168,6 +171,7 @@ describe.skipIf(!live)("usage", () => {
       ]);
 
       await s.asRole(outsider);
+
       expect(await usage.overview(organization)).toMatchObject({
         ok: false,
         error: { kind: "forbidden", hint: "USAGE_FORBIDDEN" },
@@ -268,10 +272,12 @@ describe.skipIf(!live)("usage", () => {
         );
 
       await s.asRole(outsider);
+
       expect(await fits(1)).toBe(false);
       expect(await fits(0)).toBe(false);
 
       await s.asRole(member);
+
       expect(await fits(2)).toBe(true);
       expect(await fits(3)).toBe(false);
 
@@ -289,6 +295,7 @@ describe.skipIf(!live)("usage", () => {
       }
 
       await s.asRole(owner);
+
       expect(
         await usage
           .current({ organizationId: organization, meter: "projects" })
@@ -645,11 +652,13 @@ describe.skipIf(!live)("usage", () => {
       const usage = createUsage({ transport: sqlTransport(s.sql) });
       await s.asRole(member);
       await s.rows("savepoint member");
+
       expect(
         await usage.record({ organizationId: organization, meter: "tokens" }),
       ).toMatchObject({
         error: { kind: "forbidden", hint: "USAGE_FORBIDDEN" },
       });
+
       await s.rows("rollback to savepoint member");
       await s.service();
       await usage
@@ -698,7 +707,9 @@ describe.skipIf(!live)("usage", () => {
         [owner.id, 3],
         [member.id, 2],
       ]);
+
       await s.asRole(member);
+
       expect(
         await usage.history({ organizationId: organization }),
       ).toMatchObject({ error: { hint: "USAGE_FORBIDDEN" } });
@@ -749,7 +760,9 @@ describe.skipIf(!live)("usage", () => {
           })
           .orThrow(),
       ).toMatchObject({ recorded: false });
+
       await s.rows("savepoint batch");
+
       expect(
         await usage.consumeMany({
           organizationId: organization,
@@ -757,7 +770,9 @@ describe.skipIf(!live)("usage", () => {
           idempotencyKey: "call-2",
         }),
       ).toMatchObject({ error: { kind: "quota_exceeded" } });
+
       await s.rows("rollback to savepoint batch");
+
       expect(
         (
           await usage
@@ -777,10 +792,13 @@ describe.skipIf(!live)("usage", () => {
         today: { output_tokens: 56 },
         used: { output_tokens: 56 },
       });
+
       await s.rows("savepoint empty");
+
       expect(
         await usage.recordMany({ organizationId: organization, entries: [] }),
       ).toMatchObject({ error: { hint: "USAGE_ENTRIES" } });
+
       await s.rows("rollback to savepoint empty");
     } finally {
       await s.close();
@@ -816,6 +834,7 @@ describe.skipIf(!live)("usage", () => {
       const organization = await s.organization(owner);
       const usage = createUsage({ transport: sqlTransport(s.sql) });
       await s.asRole(owner);
+
       expect(await usage.meters().orThrow()).toEqual({
         tokens: { unit: "tokens" },
       });
@@ -826,16 +845,20 @@ describe.skipIf(!live)("usage", () => {
             .orThrow()
         ).recorded,
       ).toBe(true);
+
       await s.rows("savepoint meters");
+
       expect(
         await usage.record({ organizationId: organization, meter: "legacy" }),
       ).toMatchObject({ error: { hint: "USAGE_METER_UNKNOWN" } });
+
       await s.rows("rollback to savepoint meters");
       await s.service();
       await s.rows(
         "insert into public.bs_test_meters values ('storage', 'GB', true)",
       );
       await s.asRole(owner);
+
       expect(
         (
           await usage
@@ -862,6 +885,7 @@ describe.skipIf(!live)("usage", () => {
          values ('*', 'gb_hours', 2.5, 'month')`,
       );
       await s.asRole(owner);
+
       expect(
         await usage
           .record({
@@ -892,6 +916,7 @@ describe.skipIf(!live)("usage", () => {
           .current({ organizationId: organization, meter: "gb_hours" })
           .orThrow(),
       ).toMatchObject({ used: 2.45, limit: 2.5, remaining: 0.05 });
+
       await s.service();
       await s.rows(
         `insert into better_supabase.usage_counters (tenant_id, meter, day, value)
@@ -911,7 +936,9 @@ describe.skipIf(!live)("usage", () => {
       );
 
       expect(today.at(-1)).toMatchObject({ included: 2.5, value: 2.45 });
+
       const earlier = new Date().getUTCDate() === 1 ? 0 : 0.5;
+
       expect(today.at(-1)!["window_before"]).toBe(earlier);
     } finally {
       await s.close();
@@ -1242,6 +1269,7 @@ describe.skipIf(!live)("billing a usage period", () => {
       ).toEqual({ invoiceId: undefined, created: false, lines: 0 });
 
       await s.asRole(owner);
+
       expect(
         await s.hint(
           `select better_supabase.bill_usage_period('${organization}', '2026-10-01', '2026-11-01')`,
@@ -1392,6 +1420,7 @@ describe.skipIf(!live)("billing a usage period", () => {
 
       // Authenticated callers cannot call lease RPCs directly.
       await s.asRole(owner);
+
       expect(
         await s.hint(
           `select better_supabase.start_usage_lease('${organization}', 'voice_seconds', 10, now() + interval '5 minutes', 'k')`,

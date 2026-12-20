@@ -116,6 +116,7 @@ describe("createBillableTime", () => {
         })
         .orThrow(),
     ).toEqual({ invoiceId: "i1", total: money(37_000n, "EUR") });
+
     await time.invoiceWorkOrder({ workOrderId: "w1" }).orThrow();
 
     expect(fake.calls).toEqual([

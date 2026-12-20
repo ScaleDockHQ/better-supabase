@@ -60,7 +60,9 @@ describe("RFC 6750 Bearer token challenges", () => {
     );
 
     expect(response.status).toBe(403);
+
     const header = response.headers.get("www-authenticate")!;
+
     expect(header).toMatch(CHALLENGE);
     expect(params(header)).toEqual({
       realm: "supabase",

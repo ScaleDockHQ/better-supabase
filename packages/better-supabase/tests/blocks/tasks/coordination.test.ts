@@ -255,9 +255,11 @@ describe("task coordination", () => {
     const tasks = createTasks({ transport: t });
 
     await tasks.setNeeds({ taskId: "w1", needs: ["w0"] }).orThrow();
+
     expect(await tasks.release({ taskId: "w1", token: "tok" }).orThrow()).toBe(
       true,
     );
+
     await tasks
       .release({ taskId: "w1", token: "tok", note: "done for now" })
       .orThrow();
@@ -267,7 +269,9 @@ describe("task coordination", () => {
       .hold({ taskId: "w1", kind: "question", note: "?", askUserIds: ["u3"] })
       .orThrow();
     await tasks.releaseHold({ taskId: "w1" }).orThrow();
+
     expect(await tasks.fail({ taskId: "w1" }).orThrow()).toBe(true);
+
     await tasks.fail({ taskId: "w1", stageId: "s9", note: "broken" }).orThrow();
 
     expect(t.calls).toEqual([
@@ -383,6 +387,7 @@ describe("task closing, cloning and moving", () => {
     expect(
       await tasks.complete({ taskId: "w1", note: "shipped" }).orThrow(),
     ).toBe(true);
+
     await tasks
       .cancel({ taskId: "w1", stageId: "s9", note: "dropped" })
       .orThrow();
@@ -392,11 +397,13 @@ describe("task closing, cloning and moving", () => {
       .orThrow();
 
     await tasks.clone({ sourceId: "w1" }).orThrow();
+
     expect(
       await tasks
         .move({ taskId: "w1", stageId: "s2", beforeId: "w3" })
         .orThrow(),
     ).toBe(true);
+
     await tasks.move({ taskId: "w1", stageId: "s2", afterId: "w4" }).orThrow();
 
     expect(copy.id).toBe("w2");

@@ -531,18 +531,25 @@ describe("BetterSupabaseProvider", () => {
 
     setAuth(LOADING);
     setAuth(signedIn(USER));
+
     expect(view.result.status).toBe("signed-in");
+
     setAuth(signedIn(USER));
+
     expect(remove).not.toHaveBeenCalled();
 
     setAuth(SIGNED_OUT);
+
     expect(remove).toHaveBeenCalledExactlyOnceWith({ queryKey: ["bsb"] });
     expect(queryClient.getQueryData(["bsb", "customers"])).toBeUndefined();
     expect(queryClient.getQueryData(["other"])).toBe(1);
 
     setAuth(signedIn(OTHER));
+
     expect(remove).toHaveBeenCalledTimes(2);
+
     view.unmount();
+
     expect(listeners.size).toBe(0);
   });
 
@@ -550,6 +557,7 @@ describe("BetterSupabaseProvider", () => {
     const { browser, setAuth } = fakeBrowser(signedIn(USER));
     const view = renderHook(() => useAuth(), undefined, { client: browser });
     setAuth(signedIn(OTHER));
+
     expect(view.result.user?.id).toBe(OTHER);
   });
 
@@ -565,6 +573,7 @@ describe("BetterSupabaseProvider", () => {
 
   it("explains a missing provider", () => {
     const view = renderHook(() => useSupabase(), undefined, null);
+
     expect(view.error).toBeInstanceOf(Error);
     expect(view.error!.message).toMatch(/BetterSupabaseProvider/);
   });
@@ -574,6 +583,7 @@ describe("createHooks", () => {
   it("returns the browser's db, queries and client, re-rendering on auth changes", () => {
     const { browser, setAuth } = fakeBrowser(SIGNED_OUT);
     const hooks = createHooks<typeof browser>();
+
     expect(hooks.useSession).toBe(useSession);
     expect(hooks.useAuth).toBe(useAuth);
 
@@ -592,8 +602,10 @@ describe("createHooks", () => {
       queries: browser.queries,
       supabase: browser.supabase,
     });
+
     const before = runtime.state.renders;
     setAuth(signedIn(USER));
+
     expect(runtime.state.renders).toBeGreaterThan(before);
   });
 });
@@ -652,17 +664,27 @@ describe("useBroadcast", () => {
     );
 
     expect(realtime.client.channel).not.toHaveBeenCalled();
+
     signIn(USER);
+
     expect(realtime.client.channel).toHaveBeenCalledOnce();
+
     await flush();
+
     expect(view.result).toBe("subscribed");
+
     realtime.emit("room:r1", "created", { title: "Hi" });
     await flush();
+
     expect(created).toHaveBeenCalledOnce();
     expect(invalidated(["bsb", "notes"])).toBe(true);
+
     signIn(OTHER);
+
     expect(realtime.client.channel).toHaveBeenCalledTimes(2);
+
     view.unmount();
+
     expect(unsubscribed).toHaveBeenCalledWith();
 
     const bare = renderHook(
@@ -710,6 +732,7 @@ describe("useBroadcast", () => {
       });
     }).not.toThrow();
     expect(realtime.client.channel).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -729,12 +752,16 @@ describe("useBroadcast", () => {
     );
 
     await flush();
+
     expect(view.result).toBe("subscribed");
     expect(relay.client.channel).toHaveBeenCalledOnce();
     expect(client.channel).not.toHaveBeenCalled();
+
     relay.emit("room:r1", "created", { title: "Relayed" });
     await flush();
+
     expect(created).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -771,21 +798,27 @@ describe("useBroadcast", () => {
     );
 
     expect(view.result).toBe("closed");
+
     view.rerender({ roomId: "r1" });
+
     expect(client.channel).not.toHaveBeenCalled();
 
     setAuth(signedIn(USER));
+
     expect(client.channel).toHaveBeenCalledWith("room:r1", {
       config: { private: true, broadcast: { self: true } },
     });
     expect(view.result).toBe("joining");
+
     await flush();
+
     expect(view.result).toBe("subscribed");
 
     emit("room:r1", "created", { title: "Hi" });
     emit("room:r1", "created", { nope: true });
     emit("room:r1", "deleted", { id: 1 });
     await flush();
+
     expect(created).toHaveBeenCalledWith(
       { title: "Hi" },
       expect.objectContaining({ event: "created", topic: "room:r1" }),
@@ -800,6 +833,7 @@ describe("useBroadcast", () => {
     );
 
     view.unmount();
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
   });
 
@@ -819,6 +853,7 @@ describe("useBroadcast", () => {
     view.rerender(second);
     emit("room:r1", "created", { title: "Hi" });
     await flush();
+
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
     expect(client.channel).toHaveBeenCalledOnce();
@@ -827,8 +862,10 @@ describe("useBroadcast", () => {
     });
 
     setAuth(signedIn(OTHER));
+
     expect(client.removeChannel).toHaveBeenCalledOnce();
     expect(client.channel).toHaveBeenCalledTimes(2);
+
     view.unmount();
   });
 
@@ -845,7 +882,9 @@ describe("useBroadcast", () => {
     await flush();
     emit("plain:p1", "anything", { a: 1 });
     await flush();
+
     expect(view.result).toBe("subscribed");
+
     view.unmount();
   });
 
@@ -867,8 +906,10 @@ describe("useBroadcast", () => {
     await flush();
     emit("room:r1", "created", { title: "x" });
     await flush();
+
     expect(cache.invalidated(["bsb", "notes"])).toBe(true);
     expect(cache.invalidated(["bsb", "customers"])).toBe(false);
+
     byTables.unmount();
 
     const keys = vi.fn((message: { topic: string }) => [
@@ -884,9 +925,11 @@ describe("useBroadcast", () => {
     await flush();
     emit("room:r1", "created", { title: "x" });
     await flush();
+
     expect(keys).toHaveBeenCalledOnce();
     expect(cache.invalidated(["custom", "r1"])).toBe(true);
     expect(cache.invalidated(["bsb", "customers"])).toBe(false);
+
     byKeys.unmount();
   });
 
@@ -903,7 +946,9 @@ describe("useBroadcast", () => {
     await flush();
     emit("room:r1", "created", { nope: true });
     await flush();
+
     expect(created).not.toHaveBeenCalled();
+
     view.unmount();
   });
 });
@@ -942,21 +987,26 @@ describe("useLiveQuery", () => {
     expect(client.channel).not.toHaveBeenCalled();
 
     setAuth(signedIn(USER, { app_metadata: { tenant_id: "org-1" } }));
+
     expect(client.channel.mock.calls.map(([topic]) => topic)).toEqual([
       "bsb:t:public.customers:org-1",
       "bsb:t:public.notes",
     ]);
     expect(view.result).toBe("joining");
+
     await flush();
+
     expect(view.result).toBe("subscribed");
 
     emit("bsb:t:public.customers:org-1", "change");
     await wait(10);
+
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
     expect(cache.invalidated(["bsb", "organizations"])).toBe(false);
 
     view.unmount();
     await flush();
+
     expect(client.removeChannel).toHaveBeenCalledTimes(2);
   });
 
@@ -976,11 +1026,14 @@ describe("useLiveQuery", () => {
     expect(client.channel.mock.calls[0]![0]).toBe(
       "bsb:t:public.customers:organization-a",
     );
+
     view.rerender("organization-b");
     await flush();
+
     expect(client.channel.mock.calls.map(([topic]) => topic)).toContain(
       "bsb:t:public.customers:organization-b",
     );
+
     view.unmount();
   });
 
@@ -996,10 +1049,13 @@ describe("useLiveQuery", () => {
     });
 
     expect(tablesOf.mock.calls[0]![0]).toBe(first);
+
     view.rerender(typed.spec.customers.list({ include: { notes: true } }));
     await flush();
+
     expect(client.channel).toHaveBeenCalledTimes(2);
     expect(tablesOf).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -1014,17 +1070,22 @@ describe("useLiveQuery", () => {
     );
 
     await flush();
+
     expect(cache.invalidated(["bsb", "customers"])).toBe(false);
+
     view.rerender(2);
     await flush();
+
     expect(cache.invalidated(["bsb", "customers"])).toBe(true);
     expect(cache.invalidated(["bsb", "organizations"])).toBe(false);
+
     view.unmount();
   });
 
   it("finds no tenant for signed-out users, so tenant tables throw", () => {
     const { browser } = fakeBrowser(SIGNED_OUT);
     const { queryClient } = cachedClient();
+
     // The effect throws, as React would surface it to an error boundary.
     expect(() =>
       renderHook(() => useLiveQuery(spec), undefined, {
@@ -1054,7 +1115,9 @@ describe("useLiveCount", () => {
     );
 
     expect(view.result.count).toBeUndefined();
+
     await flush();
+
     expect(view.result).toEqual({
       count: 4,
       status: "subscribed",
@@ -1063,8 +1126,10 @@ describe("useLiveCount", () => {
 
     emit("bsb:t:public.notes", "change");
     await wait(10);
+
     expect(view.result.count).toBe(4);
     expect(view.result.error?.kind).toBe("network");
+
     view.unmount();
   });
 
@@ -1079,11 +1144,15 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(view.result.count).toBe(3);
     expect(run).not.toHaveBeenCalled();
+
     emit("bsb:t:public.notes", "change");
     await wait(10);
+
     expect(view.result.count).toBe(9);
+
     view.unmount();
   });
 
@@ -1098,7 +1167,9 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(run).not.toHaveBeenCalled();
+
     fresh.unmount();
 
     const stale = renderHook(
@@ -1108,9 +1179,12 @@ describe("useLiveCount", () => {
     );
 
     expect(stale.result.count).toBe(3);
+
     await flush();
+
     expect(run).toHaveBeenCalledOnce();
     expect(stale.result.count).toBe(7);
+
     stale.unmount();
   });
 
@@ -1126,16 +1200,20 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(view.result.count).toBe(7);
 
     const later = { spec, count: 12, at: Date.now() + 1000 };
     view.rerender({ seed: later, debounceMs: 1 });
+
     expect(view.result.count).toBe(12);
 
     run.mockClear();
     view.rerender({ seed: later, debounceMs: 2 });
     await flush();
+
     expect(run).not.toHaveBeenCalled();
+
     view.unmount();
   });
 
@@ -1150,8 +1228,10 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(initial.result.count).toBe(2);
     expect(run).not.toHaveBeenCalled();
+
     initial.unmount();
 
     const unseeded = renderHook(
@@ -1161,7 +1241,9 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(unseeded.result.count).toBe(5);
+
     unseeded.unmount();
   });
 
@@ -1183,14 +1265,20 @@ describe("useLiveCount", () => {
     );
 
     await flush();
+
     expect(view.result.count).toBe(1);
+
     view.rerender(typed.spec.customers.count());
+
     expect(view.result.count).toBeUndefined();
+
     await flush();
+
     expect(view.result).toMatchObject({
       count: undefined,
       error: { kind: "network" },
     });
+
     view.unmount();
   });
 
@@ -1207,6 +1295,7 @@ describe("useLiveCount", () => {
       status: "closed",
       error: undefined,
     });
+
     paused.unmount();
 
     const view = renderHook(
@@ -1216,9 +1305,12 @@ describe("useLiveCount", () => {
     );
 
     expect(run).not.toHaveBeenCalled();
+
     setAuth(signedIn(USER));
     await flush();
+
     expect(view.result.count).toBe(1);
+
     view.unmount();
   });
 });
@@ -1290,6 +1382,7 @@ describe("ActionDefaultsProvider", () => {
       expect.objectContaining({ ok: false, message: "Translated" }),
       undefined,
     );
+
     view.unmount();
   });
 
@@ -1300,6 +1393,7 @@ describe("ActionDefaultsProvider", () => {
 
     expect(own).toHaveBeenCalledOnce();
     expect(app).not.toHaveBeenCalled();
+
     view.unmount();
   });
 });
@@ -1337,13 +1431,17 @@ describe("useAction", () => {
     const before = view.result;
     onSuccess = latest;
     view.rerender(undefined);
+
     // oxlint-disable-next-line typescript/unbound-method -- identity check only; run is never called unbound.
     expect(view.result.run).toBe(before.run);
     // oxlint-disable-next-line typescript/unbound-method -- identity check only; reset is never called unbound.
     expect(view.result.reset).toBe(before.reset);
+
     await view.result.run({ id: "a" });
+
     expect(first).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 
@@ -1370,11 +1468,13 @@ describe("useAction", () => {
 
     const first = view.result.run({ id: "a" });
     const second = view.result.run({ id: "b" });
+
     expect(view.result.pending).toBe(true);
     expect(view.result.pendingInputs).toEqual([{ id: "a" }, { id: "b" }]);
     expect(view.result.pendingInput).toEqual({ id: "b" });
 
     calls[0]!.resolve({ ok: true, data: { id: "a" }, error: null });
+
     await expect(first).resolves.toMatchObject({ ok: true });
     expect(view.result.pendingInputs).toEqual([{ id: "b" }]);
     expect(view.result.data).toEqual({ id: "a" });
@@ -1383,6 +1483,7 @@ describe("useAction", () => {
     const failure = dbError("forbidden", "no");
     calls[1]!.resolve({ ok: false, data: null, error: failure });
     await second;
+
     expect(view.result).toMatchObject({
       pending: false,
       data: { id: "a" },
@@ -1391,10 +1492,13 @@ describe("useAction", () => {
     expect(onError).toHaveBeenCalledWith(failure, { id: "b" });
 
     void view.result.run({ id: "c" });
+
     expect(view.result.error).toBeUndefined();
+
     calls[2]!.resolve({ ok: true, data: { id: "c" }, error: null });
     await flush();
     view.result.reset();
+
     expect(view.result).toMatchObject({ data: undefined, error: undefined });
   });
 
@@ -1427,13 +1531,16 @@ describe("useAction", () => {
 
     const input = { id: "a" };
     const first = view.result.run(input);
+
     expect(view.result.pendingInputs).toEqual([input]);
+
     await first;
     await view.result.run(input);
 
     expect(sent[0]).toEqual({ id: "a", $idempotencyKey: expect.any(String) });
     expect(sent[0]?.["$idempotencyKey"]).not.toBe(sent[1]?.["$idempotencyKey"]);
     expect(onSuccess).toHaveBeenLastCalledWith({ id: "a" }, input);
+
     view.unmount();
   });
 
@@ -1463,11 +1570,13 @@ describe("useAction", () => {
     );
 
     await view.result.run({ done: true });
+
     expect(update).toHaveBeenCalledWith(false, { done: true });
     expect(sent[0]).toEqual({
       done: true,
       $idempotencyKey: expect.any(String),
     });
+
     view.unmount();
   });
 });
@@ -1524,6 +1633,7 @@ describe("useActionForm", () => {
       const failed = submit({ name: "x" });
       view.result.formProps.onSubmit(failed.event as never);
       await flush();
+
       expect(failed.event.preventDefault).toHaveBeenCalledWith();
       expect(failed.form.reset).not.toHaveBeenCalled();
       expect(view.result.fieldErrors).toEqual({ name: "Too short" });
@@ -1535,6 +1645,7 @@ describe("useActionForm", () => {
       const saved = submit({ name: "Acme" });
       view.result.formProps.onSubmit(saved.event as never);
       await flush();
+
       expect(saved.form.reset).toHaveBeenCalledOnce();
       expect(onSuccess).toHaveBeenCalledWith("Acme", saved.form);
       expect(view.result).toMatchObject({ data: "Acme", fieldErrors: {} });
@@ -1560,6 +1671,7 @@ describe("useActionForm", () => {
       const kept = submit({});
       view.result.formProps.onSubmit(kept.event as never);
       await flush();
+
       expect(kept.form.reset).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -1619,6 +1731,7 @@ describe("useActionForm", () => {
 
       view.result.formProps.onSubmit(submit({ name: "a" }).event as never);
       await flush();
+
       expect(view.result.data).toBe(false);
     } finally {
       vi.unstubAllGlobals();
@@ -1714,28 +1827,38 @@ describe("usePresence", () => {
     expect(await view.result.track({ name: "x" })).toMatchObject({
       kind: "invalid_request",
     });
+
     setAuth(signedIn(USER));
+
     expect(joins).toHaveLength(1);
     expect(view.result.status).toBe("subscribed");
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }]);
 
     joins[0]!.options.onPresence?.([{ key: "k", state: { name: "Ada" } }]);
+
     expect(view.result.members).toEqual([{ key: "k", state: { name: "Ada" } }]);
 
     view.rerender({ roomId: "r1", name: "Ada" });
+
     expect(joins[0]!.tracked).toHaveLength(1);
+
     view.rerender({ roomId: "r1", name: "Grace" });
+
     expect(joins[0]!.tracked).toEqual([{ name: "Ada" }, { name: "Grace" }]);
+
     view.rerender({ roomId: "r1", name: null });
+
     expect(joins[0]!.untracked).toBe(1);
 
     expect(await view.result.track({ name: "Z" })).toBeUndefined();
     expect(await view.result.untrack()).toMatchObject({ kind: "network" });
 
     view.rerender({ roomId: null, name: null });
+
     expect(joins[0]!.left).toBe(true);
     expect(view.result.members).toEqual([]);
     expect(view.result.status).toBe("closed");
+
     view.unmount();
   });
 
@@ -1753,6 +1876,7 @@ describe("usePresence", () => {
 
   it("accepts a presence topic from defineTopic", () => {
     const room = defineTopic("room:{roomId}", { presence: true });
+
     expectTypeOf(room).toExtend<
       PresenceTopic<
         "room:{roomId}",
@@ -1795,7 +1919,9 @@ describe("useSignIn and useSignOut", () => {
     );
 
     expect(view.result.pending).toBe(false);
+
     const call = view.result.password({ email: "a@b.c", password: "pw" });
+
     expect(view.result.pending).toBe(true);
     expect(await call).toBeUndefined();
     expect(view.result.pending).toBe(false);
@@ -1805,12 +1931,14 @@ describe("useSignIn and useSignOut", () => {
     await view.result.verifyOtp({ email: "a@b.c", token: "1", type: "email" });
     await view.result.oauth("github");
     await view.result.oauth("github", { redirectTo: "/x" });
+
     expect(auth.signInWithOAuth).toHaveBeenLastCalledWith({
       provider: "github",
       options: { redirectTo: "/x" },
     });
 
     fail("bad password");
+
     expect(await view.result.password({ email: "a", password: "b" })).toEqual({
       message: "bad password",
     });
@@ -1822,9 +1950,12 @@ describe("useSignIn and useSignOut", () => {
     const { client, auth } = fakeAuth();
     auth.signOut.mockRejectedValueOnce(new Error("offline"));
     const view = renderHook(() => useSignOut({ client }), undefined, null);
+
     await expect(view.result.signOut()).rejects.toThrow("offline");
     expect(view.result.pending).toBe(false);
+
     await view.result.signOut({ scope: "local" });
+
     expect(auth.signOut).toHaveBeenLastCalledWith({ scope: "local" });
   });
 
@@ -1834,8 +1965,11 @@ describe("useSignIn and useSignOut", () => {
     (browser.supabase as { auth?: unknown }).auth = auth;
     const view = renderHook(() => useSignOut(), undefined, { client: browser });
     void view.result.signOut();
+
     expect(auth.signOut).toHaveBeenCalledWith(undefined);
+
     const missing = renderHook(() => useSignIn(), undefined, null);
+
     expect(missing.error?.message).toMatch(/useSignIn needs/);
   });
 });
@@ -1849,21 +1983,31 @@ describe("useDebouncedSearch", () => {
     );
 
     expect(view.result.term).toBeUndefined();
+
     view.result.setValue(" 5");
+
     expect(view.result.pending).toBe(true);
+
     await wait(15);
+
     expect(view.result.term).toBeUndefined();
+
     view.result.setValue(" 50%_off ");
+
     expect(view.result.value).toBe(" 50%_off ");
+
     await wait(15);
+
     expect(view.result.pending).toBe(false);
     expect(view.result.term).toBe("50%_off");
     expect(view.result.pattern).toBe("%50\\%\\_off%");
+
     view.unmount();
   });
 
   it("starts settled with the initial value", () => {
     const view = renderHook(() => useDebouncedSearch("acme"), undefined, null);
+
     expect(view.result).toMatchObject({ term: "acme", pending: false });
   });
 });
@@ -1896,7 +2040,9 @@ describe("useSignedUrl", () => {
       );
 
       expect(view.result.loading).toBe(true);
+
       await vi.advanceTimersByTimeAsync(0);
+
       expect(view.result).toEqual({
         url: "url-1",
         error: undefined,
@@ -1905,21 +2051,27 @@ describe("useSignedUrl", () => {
 
       failing = true;
       await vi.advanceTimersByTimeAsync(9000);
+
       expect(view.result.url).toBe("url-1");
       expect(view.result.error).toMatchObject({ kind: "network" });
 
       failing = false;
       view.rerender({ id: "b" });
+
       expect(view.result.url).toBeUndefined();
+
       await vi.advanceTimersByTimeAsync(0);
+
       expect(view.result.url).toBe("url-2");
 
       view.rerender({ id: null });
+
       expect(view.result).toEqual({
         url: undefined,
         error: undefined,
         loading: false,
       });
+
       view.unmount();
     } finally {
       vi.useRealTimers();
@@ -1967,7 +2119,9 @@ describe("useImage", () => {
     expect(signedUrl).not.toHaveBeenCalled();
 
     view.rerender({ id: null });
+
     expect(view.result).toMatchObject({ src: undefined, loading: false });
+
     view.unmount();
   });
 
@@ -2000,7 +2154,9 @@ describe("useImage", () => {
       );
 
       expect(view.result).toMatchObject({ src: undefined, loading: true });
+
       await vi.advanceTimersByTimeAsync(0);
+
       expect(view.result).toMatchObject({
         src: "signed-1-96",
         srcSet: "signed-1-96 1x, signed-2-192 2x",
@@ -2013,7 +2169,9 @@ describe("useImage", () => {
       expect(source.publicUrl).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(9000);
+
       expect(view.result.src).toBe("signed-3-96");
+
       view.unmount();
     } finally {
       vi.useRealTimers();
@@ -2036,6 +2194,7 @@ describe("useImage", () => {
 
     expect(unknown.result.error).toMatchObject({ kind: "invalid_input" });
     expect(source.signedUrl).not.toHaveBeenCalled();
+
     unknown.unmount();
 
     const denied = renderHook(
@@ -2048,6 +2207,7 @@ describe("useImage", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
+
     expect(denied.result).toMatchObject({
       src: undefined,
       srcSet: undefined,
@@ -2055,6 +2215,7 @@ describe("useImage", () => {
       error: { kind: "forbidden" },
       loading: false,
     });
+
     denied.unmount();
   });
 });
@@ -2107,8 +2268,11 @@ describe("useUpload", () => {
 
     const slow = view.result.upload({ id: "slow" }, "x");
     await flush();
+
     expect(view.result).toMatchObject({ status: "uploading", progress: 0.5 });
+
     const fast = await view.result.upload({ id: "ok" }, "x", { upsert: true });
+
     expect(signals[0]!.aborted).toBe(true);
     expect(fast).toMatchObject({ ok: true, data: { path: "ok" } });
     expect(view.result).toMatchObject({
@@ -2116,26 +2280,35 @@ describe("useUpload", () => {
       progress: 1,
       data: { path: "ok" },
     });
+
     release?.();
     await slow;
+
     expect(view.result.data).toEqual({ path: "ok" });
     expect(onSuccess).toHaveBeenCalledOnce();
 
     await view.result.upload({ id: "bad" }, "x");
+
     expect(view.result).toMatchObject({
       status: "error",
       error: { kind: "forbidden" },
     });
     expect(onError).toHaveBeenCalledOnce();
+
     const thrown = await view.result.upload({ id: "throw" }, "x");
+
     expect(thrown.ok).toBe(false);
 
     view.result.reset();
+
     expect(view.result.status).toBe("idle");
+
     void view.result.upload({ id: "slow" }, "x");
     view.unmount();
     await flush();
+
     expect(signals.at(-1)!.aborted).toBe(true);
+
     release?.();
   });
 });
@@ -2171,10 +2344,14 @@ describe("react/native", () => {
 
     expect(await view.result.signIn("github")).toBeUndefined();
     expect(auth.exchangeCodeForSession).toHaveBeenCalledWith("abc");
+
     redirect = { type: "success", url: "app://cb#error_description=Denied" };
+
     expect(await view.result.signIn("github")).toEqual({ message: "Denied" });
     expect(view.result.error).toEqual({ message: "Denied" });
+
     await view.result.idToken({ provider: "apple", token: "t", nonce: "n" });
+
     expect(auth.signInWithIdToken).toHaveBeenCalledWith({
       provider: "apple",
       token: "t",
@@ -2205,6 +2382,7 @@ describe("react/native", () => {
     );
 
     await flush();
+
     expect(view.result).toEqual({ type: "signed-in", via: "code" });
 
     for (const listener of listeners) {
@@ -2214,10 +2392,13 @@ describe("react/native", () => {
     }
 
     await flush();
+
     expect(auth.exchangeCodeForSession).toHaveBeenCalledOnce();
     expect(auth.verifyOtp).toHaveBeenCalledOnce();
     expect(onResult).toHaveBeenCalledTimes(2);
+
     view.unmount();
+
     expect(listeners.size).toBe(0);
   });
 
@@ -2234,10 +2415,14 @@ describe("react/native", () => {
 
     expect(view.result).toBe("loading");
     expect(router.replace).not.toHaveBeenCalled();
+
     setAuth(SIGNED_OUT);
+
     expect(router.replace).toHaveBeenLastCalledWith("/sign-in");
+
     view.rerender({ segments: ["(auth)", "sign-in"] });
     setAuth(signedIn(USER));
+
     expect(router.replace).toHaveBeenLastCalledWith("/");
     expect(router.replace).toHaveBeenCalledTimes(2);
   });
@@ -2258,11 +2443,17 @@ describe("react/native", () => {
     });
 
     expect(view.result).toBe("splash");
+
     setAuth(SIGNED_OUT);
+
     expect(view.result).toBe("sign-in");
+
     setAuth(signedIn(USER));
+
     expect(view.result).toBe("app");
+
     const bare = renderHook(() => AuthGate({}), undefined, { client: browser });
+
     expect(bare.result).toBeNull();
   });
 });
@@ -2318,11 +2509,13 @@ describe("useSyncStatus and useConflicts", () => {
       downloading: false,
       error: undefined,
     });
+
     const before = view.result;
     set({
       connected: false,
       dataFlowStatus: { uploading: false, downloading: false },
     });
+
     expect(view.result).toBe(before);
 
     const failure = new Error("upload failed");
@@ -2335,6 +2528,7 @@ describe("useSyncStatus and useConflicts", () => {
         uploadError: failure,
       },
     });
+
     expect(view.result).toMatchObject({
       connected: true,
       hasSynced: true,
@@ -2351,8 +2545,11 @@ describe("useSyncStatus and useConflicts", () => {
     });
 
     expect(view.result).toBeUndefined();
+
     const conflicts = renderHook(() => useConflicts(), undefined, null);
+
     expect(conflicts.result.changes).toEqual([]);
+
     conflicts.result.dismiss();
   });
 
@@ -2369,15 +2566,20 @@ describe("useSyncStatus and useConflicts", () => {
     const { db } = syncedDatabase();
     const client = { ...browser, engine: powersyncEngine(db, { connector }) };
     const view = renderHook(() => useConflicts(), undefined, { client });
+
     expect(view.result.changes).toEqual([]);
+
     await connector.uploadData({
       getCrudBatch: async () => ({
         crud: [{ op: "PUT", table: "notes", id: "1" }],
         complete: async () => undefined,
       }),
     });
+
     expect(view.result.changes).toHaveLength(1);
+
     view.result.dismiss();
+
     expect(view.result.changes).toEqual([]);
   });
 });
@@ -2399,8 +2601,11 @@ describe("useRealtimeRelay", () => {
     );
 
     const first = always.result;
+
     expect(first?.getChannels()).toEqual([]);
+
     always.rerender(undefined);
+
     expect(always.result).toBe(first);
   });
 
@@ -2439,15 +2644,19 @@ describe("useRealtimeRelay", () => {
 
     const channel = relayed.result?.channel("room:1");
     channel?.subscribe((status: string) => statuses.push(status));
+
     expect(urls).toEqual(["/api/realtime?topic=room%3A1"]);
 
     await channel?.httpSend("e", 1);
+
     expect(fetch).toHaveBeenCalledOnce();
 
     await new Promise((resolve) => {
       setTimeout(resolve, 10);
     });
+
     expect(statuses).toEqual(["TIMED_OUT"]);
+
     await relayed.result?.removeChannel(channel!);
   });
 });
@@ -2503,6 +2712,7 @@ describe("SessionProvider", () => {
     );
 
     expect(rendered.result).toBe(session);
+
     await vi.waitFor(() => {
       expect(client.channel).toHaveBeenCalledWith(`authz:${USER}`, {
         config: { private: true },
@@ -2513,9 +2723,11 @@ describe("SessionProvider", () => {
     await vi.waitFor(() => {
       expect(onAuthzChange).toHaveBeenCalledOnce();
     });
+
     expect(refreshSession).toHaveBeenCalledOnce();
 
     rendered.unmount();
+
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
@@ -2552,7 +2764,9 @@ describe("SessionProvider", () => {
     await vi.waitFor(() => {
       expect(authzRefresh).toHaveBeenCalledWith(session);
     });
+
     expect(client.channel).not.toHaveBeenCalled();
+
     rendered.unmount();
   });
 });
@@ -2608,6 +2822,7 @@ describe("native SessionProvider", () => {
     );
 
     expect(view.result).toBe("app");
+
     await vi.waitFor(() => {
       expect(client.channel).toHaveBeenCalledWith(`authz:${USER}`, {
         config: { private: true },
@@ -2618,10 +2833,13 @@ describe("native SessionProvider", () => {
     await vi.waitFor(() => {
       expect(reconnect).toHaveBeenCalledOnce();
     });
+
     expect(refreshSession).toHaveBeenCalledOnce();
 
     setAuth(SIGNED_OUT);
+
     expect(unsubscribe).toHaveBeenCalledOnce();
+
     view.unmount();
   });
 });

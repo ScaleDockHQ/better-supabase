@@ -28,10 +28,12 @@ describe("cold start record", () => {
     coldRecord().onQuery = onQuery;
 
     recordCold("claims", 40);
+
     expect(onQuery).not.toHaveBeenCalled();
 
     recordCold("query", 70);
     recordCold("query", 9);
+
     expect(onQuery).toHaveBeenCalledOnce();
   });
 
@@ -39,6 +41,7 @@ describe("cold start record", () => {
     recordCold("create", 2);
 
     const scope = globalThis as Record<symbol, unknown>;
+
     expect(scope[KEY]).toBe(coldRecord());
   });
 });

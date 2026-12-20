@@ -72,6 +72,7 @@ describe("attachments module", () => {
 
   it("creates a private bucket whose reads need a clean file", () => {
     const sql = sqlOf(["attachments"]);
+
     expect(sql).toMatch(/create table \S+attachments/);
     expect(sql).toContain(
       "values ('attachments', 'attachments', false, 52428800, null)",
@@ -278,6 +279,7 @@ describe("attachments module", () => {
 
   it("checks the subject on storage reads when files have subjects", () => {
     const visible = `"better_supabase"."attachment_object_visible"(bucket_id, name)`;
+
     expect(
       sqlOf(["attachments"], { on: { receipt: { table: "receipts" } } }),
     ).toMatch(
