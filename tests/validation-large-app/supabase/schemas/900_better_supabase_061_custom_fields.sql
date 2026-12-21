@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@6 managed
--- @bsb-hash sha256:82fec42c41806cb976653b663d3c3d5419b30254d18405a605d30e884dbaa1c3
+-- @bsb-hash sha256:11d9525176a312c9bcfd6f99d7115ad4d3fc27caf485f0b2de9a2fea6e955941
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -272,6 +272,10 @@ begin
   if not (auth.role() = 'service_role' or case set_field_value.subject_type
     when 'message' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
+    when 'customer' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    when 'file_node' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'tasks.write'), false)
     else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
@@ -331,6 +335,10 @@ begin
   if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    when 'customer' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'file_node' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)
     else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
@@ -383,6 +391,10 @@ begin
   if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    when 'customer' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'file_node' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', v_tenant, 'tasks.write'), false)
     else false
   end) then
     raise exception 'not allowed to delete fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';

@@ -1,9 +1,11 @@
-import type { BlockSqlLayout } from "../../sql/module-types.ts";
+import type { BlockSqlLayout } from "../../sql/index.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
-import { moduleContext } from "../../sql/index.ts";
-import { fieldSubjects } from "../../sql/modules/custom-fields-keyed.ts";
-import { unguardedFieldTypes } from "../../sql/modules/custom-fields-write.ts";
+import {
+  fieldSubjects,
+  moduleContext,
+  unguardedFieldTypes,
+} from "../../sql/index.ts";
 import { generatorLayout } from "./module-files.ts";
 
 export function unguardedFieldWrites(

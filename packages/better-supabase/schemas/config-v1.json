@@ -6749,7 +6749,8 @@
                 "default": "tenant"
               },
               "packs": {},
-              "scopes": {}
+              "scopes": {},
+              "valueWrite": {}
             }
           }
         }

@@ -190,6 +190,10 @@ export {
 
 export { sameTenantColumn, sameTenantTrigger } from "./modules/tenant-same.ts";
 
+export { fieldSubjects } from "./modules/custom-fields-keyed.ts";
+
+export { unguardedFieldTypes } from "./modules/custom-fields-write.ts";
+
 export { expiredFlagsQuery } from "./flag-lifecycle.ts";
 
 export { tenantsQuery, type TenantQuery } from "./tenant-query.ts";

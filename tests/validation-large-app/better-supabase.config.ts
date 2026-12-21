@@ -365,6 +365,14 @@ export default defineConfig({
         options: "large_app.field_options",
         values: "large_app.field_values",
       },
+      options: {
+        valueWrite: {
+          customer: "custom_fields.manage",
+          file_node: "custom_fields.manage",
+          project: "custom_fields.manage",
+          task: "tasks.write",
+        },
+      },
     },
     {
       block: "share-links",

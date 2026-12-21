@@ -338,7 +338,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_061_custom_fields.sql",
-      "hash": "sha256:f6dd6b6b4ab8701cfaf8adb221fa58cd9b9b27369f0ef3f4579ea12bab93bc3e",
+      "hash": "sha256:7d8bd7f38732c933017bbf8d7db51ddf78e131a7d814d7d53eb6c6df532037b2",
       "task": "sql"
     },
     {

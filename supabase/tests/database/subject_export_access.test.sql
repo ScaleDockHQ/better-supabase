@@ -9,6 +9,8 @@ select r.id, p.id from better_supabase.roles r, better_supabase.permissions p
 where r.key = 'member' and p.key = 'data_lifecycle.export'
 on conflict do nothing;
 
+insert into better_supabase.companies (id, tenant_id, name, lifecycle, created_by) values
+  ('00000000-0000-4000-8000-00000000cf11', '00000000-0000-4000-8000-000000000001', 'Export Co', 'customer', '00000000-0000-4000-8000-0000000000a1');
 insert into better_supabase.conversations (id, tenant_id, kind, access, title, created_by) values
   ('00000000-0000-4000-8000-00000000cf01', '00000000-0000-4000-8000-000000000001', 'channel', 'members', 'private', '00000000-0000-4000-8000-0000000000a2'),
   ('00000000-0000-4000-8000-00000000cf02', '00000000-0000-4000-8000-000000000001', 'channel', 'tenant', 'open', '00000000-0000-4000-8000-0000000000a1');
@@ -52,7 +54,7 @@ where rp.role_id = r.id and rp.permission_id = p.id
 set local role authenticated;
 
 select throws_ok(
-  $$select better_supabase.request_subject_export('company', '00000000-0000-4000-8000-0000000c0001')$$,
+  $$select better_supabase.request_subject_export('company', '00000000-0000-4000-8000-00000000cf11')$$,
   '42501',
   'You may not export this record',
   'the export permission does not export a record the caller cannot read'
@@ -66,7 +68,7 @@ on conflict do nothing;
 set local role authenticated;
 
 select lives_ok(
-  $$select better_supabase.request_subject_export('company', '00000000-0000-4000-8000-0000000c0001')$$,
+  $$select better_supabase.request_subject_export('company', '00000000-0000-4000-8000-00000000cf11')$$,
   'with the read permission it does'
 );
 
