@@ -54,6 +54,7 @@ import { temporal } from "../../core/temporal-required.ts";
 import { nowInstant } from "../../core/temporal.ts";
 import {
   applyTemporal,
+  asDbError,
   errorText,
   pageOf,
   run,
@@ -865,17 +866,37 @@ export function createQueue<const Q extends QueueSchemas>(
     extend: ({ job, lease }) => run(() => transport.extend(job, lease)),
     stats: (names) =>
       run(async () => {
+        const list = names ?? Object.keys(queues);
+
+        for (const queue of list) {
+          schemaOf(queue);
+        }
+
+        if (list.length === 0) {
+          // SAFETY: empty list produces an empty record matching the requested keys.
+          return {} as Record<(typeof list)[number], QueueStats>;
+        }
+
+        if (transport.statsMany && list.length > 1) {
+          try {
+            const batched = await transport.statsMany(list);
+
+            // SAFETY: statsMany populates an entry for every requested queue name.
+            return batched as Record<(typeof list)[number], QueueStats>;
+          } catch (cause) {
+            const { code } = asDbError(cause);
+
+            if (code !== "42883" && code !== "PGRST202") {
+              throw cause;
+            }
+          }
+        }
+
         const stats = (queue: string): Promise<QueueStats> =>
           transport.stats?.(queue) ?? sqlOnly("stats");
 
-        const list = names ?? Object.keys(queues);
-
         const entries = await Promise.all(
-          list.map(async (queue) => {
-            schemaOf(queue);
-
-            return [queue, await stats(queue)] as const;
-          }),
+          list.map(async (queue) => [queue, await stats(queue)] as const),
         );
 
         // SAFETY: the entries are exactly the requested queue names.

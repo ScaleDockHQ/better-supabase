@@ -936,6 +936,7 @@ const GRANTS = (backend: JobsBackend): string =>
     "purge_job_archive(text, interval, integer, interval)",
     "replay_dead_job(text, bigint)",
     "job_queue_stats(text)",
+    "job_queue_stats_many(text[])",
     "get_job(text, bigint)",
     "list_dead_jobs(text, integer, bigint)",
     "retry_dead_jobs(text, bigint[], integer)",
@@ -971,6 +972,22 @@ const NAMES: BlockSqlNames = {
   },
 };
 
+const JOB_QUEUE_STATS_MANY = `-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
+$$;`;
+
 function jobsSql(ctx: BlockSqlContext): string {
   const backend = jobsBackend(ctx);
   const scheduler = jobsScheduler(ctx);
@@ -980,6 +997,7 @@ function jobsSql(ctx: BlockSqlContext): string {
     backend === "pgmq"
       ? pgmq(archiveGuard(ctx))
       : table(ctx, archiveGuard(ctx)),
+    JOB_QUEUE_STATS_MANY,
     SCHEDULE_HAS_WORK,
     CRON_SCHEDULE_VALID,
     scheduler === "pg_cron" ? PG_CRON(backend) : drain(ctx),

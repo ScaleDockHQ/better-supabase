@@ -114,6 +114,10 @@ begin
   if (select array_agg(queue) from better_supabase.ready_job_queues(array['mail', 'sms'])) is distinct from array['mail'] then
     raise exception 'ready queues %', (select array_agg(queue) from better_supabase.ready_job_queues(array['mail', 'sms']));
   end if;
+  if (select jsonb_agg(jsonb_build_object('queue', queue, 'ready', ready) order by queue) from better_supabase.job_queue_stats_many(array['mail', 'sms']))
+    is distinct from '[{"queue":"mail","ready":1},{"queue":"sms","ready":0}]'::jsonb then
+    raise exception 'stats many %', (select jsonb_agg(s) from better_supabase.job_queue_stats_many(array['mail', 'sms']) s);
+  end if;
   select * into v_claim from better_supabase.claim_jobs('mail', 60, 10);
   if exists (select 1 from better_supabase.ready_job_queues(array['mail'])) then
     raise exception 'a claimed job is still ready';

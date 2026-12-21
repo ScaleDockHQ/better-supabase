@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:f53e478ba11c955110f97a12a19bc98a10bb3a0a552580f980ffbd2c47438f6c
+-- @bsb-hash sha256:18dd497175d7d2a414f4dcae0402c95091d8ba71f84dcb2e2dedadfeb4446026
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -514,6 +514,22 @@ begin
 end;
 $$;
 
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
+$$;
+
 create or replace function better_supabase.schedule_has_work(probe text)
 returns boolean
 language plpgsql
@@ -944,6 +960,8 @@ revoke execute on function better_supabase.replay_dead_job(text, bigint) from pu
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+revoke execute on function better_supabase.job_queue_stats_many(text[]) from public, anon, authenticated;
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
 revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;
@@ -983,7 +1001,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:8ea8b07be040acfd99d5eff4df1b14efcbd30331a2003198de711082106a1ece
+-- @bsb-hash sha256:6946c0152a24e0bedfc3b6cac3d6b888f3023424df83b8b82ef7c002bf337045
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1500,6 +1518,22 @@ begin
 end;
 $$;
 
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
+$$;
+
 create or replace function better_supabase.schedule_has_work(probe text)
 returns boolean
 language plpgsql
@@ -1930,6 +1964,8 @@ revoke execute on function better_supabase.replay_dead_job(text, bigint) from pu
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+revoke execute on function better_supabase.job_queue_stats_many(text[]) from public, anon, authenticated;
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
 revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;
@@ -1972,7 +2008,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:e5bca8e3b701c2b665bd79ebe96565fed3e41662085e955a2fc6c4d09cd08ee0
+-- @bsb-hash sha256:c190d076b2de24745ccf925dc4406538e8e98e7c4725b91bbbbc0527d480aa47
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2485,6 +2521,22 @@ begin
 end;
 $$;
 
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
+$$;
+
 create or replace function better_supabase.schedule_has_work(probe text)
 returns boolean
 language plpgsql
@@ -2915,6 +2967,8 @@ revoke execute on function better_supabase.replay_dead_job(text, bigint) from pu
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+revoke execute on function better_supabase.job_queue_stats_many(text[]) from public, anon, authenticated;
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
 revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;
@@ -3120,6 +3174,16 @@ as $$ select * from "better_supabase"."job_queue_stats"($1) $$;
 revoke execute on function "api"."job_queue_stats"(text) from public, anon, authenticated;
 grant execute on function "api"."job_queue_stats"(text) to service_role;
 
+create or replace function "api"."job_queue_stats_many"(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select * from "better_supabase"."job_queue_stats_many"($1) $$;
+revoke execute on function "api"."job_queue_stats_many"(text[]) from public, anon, authenticated;
+grant execute on function "api"."job_queue_stats_many"(text[]) to service_role;
+
 create or replace function "api"."get_job"(queue text, job_id bigint)
 returns jsonb
 language sql
@@ -3216,7 +3280,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:e9673698dc88dbab856879dbcc23f44b049a26a8e7bd9251d29633191b99154e
+-- @bsb-hash sha256:0875038076a3dad799177775bf8ebafb484985eacdcda2b3d7989de4143733ee
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3727,6 +3791,22 @@ begin
   end loop;
   return retried;
 end;
+$$;
+
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
 $$;
 
 create or replace function better_supabase.schedule_has_work(probe text)
@@ -4157,6 +4237,8 @@ revoke execute on function better_supabase.replay_dead_job(text, bigint) from pu
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+revoke execute on function better_supabase.job_queue_stats_many(text[]) from public, anon, authenticated;
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
 revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;
@@ -4196,7 +4278,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:f53e478ba11c955110f97a12a19bc98a10bb3a0a552580f980ffbd2c47438f6c
+-- @bsb-hash sha256:18dd497175d7d2a414f4dcae0402c95091d8ba71f84dcb2e2dedadfeb4446026
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4709,6 +4791,22 @@ begin
 end;
 $$;
 
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many(queues text[])
+returns table (queue text, ready bigint, in_flight bigint, delayed bigint, dead bigint, oldest_age_seconds double precision)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
+$$;
+
 create or replace function better_supabase.schedule_has_work(probe text)
 returns boolean
 language plpgsql
@@ -5139,6 +5237,8 @@ revoke execute on function better_supabase.replay_dead_job(text, bigint) from pu
 grant execute on function better_supabase.replay_dead_job(text, bigint) to service_role;
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+revoke execute on function better_supabase.job_queue_stats_many(text[]) from public, anon, authenticated;
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 grant execute on function better_supabase.get_job(text, bigint) to service_role;
 revoke execute on function better_supabase.list_dead_jobs(text, integer, bigint) from public, anon, authenticated;

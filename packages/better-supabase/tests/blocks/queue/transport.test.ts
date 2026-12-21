@@ -112,6 +112,16 @@ describe("transportQueueProvider", () => {
           oldest_age_seconds: "4.5",
         },
       ],
+      job_queue_stats_many: [
+        {
+          queue: "emails",
+          ready: "1",
+          in_flight: 2,
+          delayed: 0,
+          dead: 3,
+          oldest_age_seconds: "4.5",
+        },
+      ],
       list_dead_jobs: [{ ...ROW, died_at: null }],
       retry_dead_jobs: 2,
       unschedule_job: true,
@@ -188,6 +198,22 @@ describe("transportQueueProvider", () => {
       delayed: 0,
       dead: 3,
       oldestAgeSeconds: 4.5,
+    });
+    expect(await backend.statsMany!(["emails", "sms"])).toEqual({
+      emails: {
+        ready: 1,
+        inFlight: 2,
+        delayed: 0,
+        dead: 3,
+        oldestAgeSeconds: 4.5,
+      },
+      sms: {
+        ready: 0,
+        inFlight: 0,
+        delayed: 0,
+        dead: 0,
+        oldestAgeSeconds: null,
+      },
     });
     expect(await backend.listDead!("emails", 10, undefined)).toHaveLength(1);
     expect(await backend.retryDead!("emails", [1, 2], 10)).toBe(2);

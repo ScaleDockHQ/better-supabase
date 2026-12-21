@@ -1835,8 +1835,29 @@ describe("drainRoute", () => {
 });
 
 describe("queue health", () => {
-  it("reads stats per queue, lists dead letters and retries them", async () => {
+  it("batches multi-queue stats, reads single stats, lists dead letters and retries them", async () => {
     const fake = fakeSql([
+      [
+        "job_queue_stats_many",
+        [
+          {
+            queue: "emails",
+            ready: "2",
+            in_flight: 1,
+            delayed: "0",
+            dead: "3",
+            oldest_age_seconds: "12.5",
+          },
+          {
+            queue: "reports",
+            ready: "0",
+            in_flight: 0,
+            delayed: "4",
+            dead: "1",
+            oldest_age_seconds: null,
+          },
+        ],
+      ],
       [
         "job_queue_stats",
         [
@@ -1890,11 +1911,11 @@ describe("queue health", () => {
         oldestAgeSeconds: 12.5,
       },
       reports: {
-        ready: 2,
-        inFlight: 1,
-        delayed: 0,
-        dead: 3,
-        oldestAgeSeconds: 12.5,
+        ready: 0,
+        inFlight: 0,
+        delayed: 4,
+        dead: 1,
+        oldestAgeSeconds: null,
       },
     });
     expect(Object.keys(await jobs.stats(["emails"]).orThrow())).toEqual([
@@ -1931,13 +1952,59 @@ describe("queue health", () => {
     await jobs.retryDead({ queue: "emails" }).orThrow();
     const values = fake.calls.map((call) => call.values);
 
-    expect(values.slice(3)).toEqual([
+    expect(values).toEqual([
+      [["emails", "reports"]],
+      ["emails"],
       ["emails", 5, 10],
       ["emails", 100, null],
       ["emails", [9, 8], 1000],
       ["emails", null, 1000],
     ]);
     expect(await jobs.stats(["nope" as "emails"])).toMatchObject({ ok: false });
+  });
+
+  it("falls back to per-queue job_queue_stats when job_queue_stats_many is not yet installed", async () => {
+    for (const code of ["42883", "PGRST202"]) {
+      const fake = fakeSql([
+        ["job_queue_stats_many", { throws: pgError(code, "no function") }],
+        [
+          "job_queue_stats",
+          [
+            {
+              ready: "1",
+              in_flight: 0,
+              delayed: 0,
+              dead: 0,
+              oldest_age_seconds: null,
+            },
+          ],
+        ],
+      ]);
+
+      const jobs = createQueue({ sql: fake.sql, queues });
+
+      expect(await jobs.stats().orThrow()).toEqual({
+        emails: {
+          ready: 1,
+          inFlight: 0,
+          delayed: 0,
+          dead: 0,
+          oldestAgeSeconds: null,
+        },
+        reports: {
+          ready: 1,
+          inFlight: 0,
+          delayed: 0,
+          dead: 0,
+          oldestAgeSeconds: null,
+        },
+      });
+      expect(fake.calls.map((call) => call.values)).toEqual([
+        [["emails", "reports"]],
+        ["emails"],
+        ["reports"],
+      ]);
+    }
   });
 
   it("answers zeros for a queue with no row and refuses over pgmq_public", async () => {
