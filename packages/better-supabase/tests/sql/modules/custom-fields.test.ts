@@ -161,6 +161,89 @@ describe("custom-fields module", () => {
     );
   });
 
+  it("refuses value writes on a record type without a write check", () => {
+    const sql = sqlOf(
+      {
+        subjects: {
+          expense: { table: "public.expenses", idType: "uuid" },
+          product: {
+            table: "public.products",
+            idType: "uuid",
+            permissions: { write: "product.update" },
+          },
+        },
+      },
+      ["subjects"],
+    );
+
+    expect(sql).toContain(`    else false
+  end) then
+    raise exception 'not allowed to set fields on this record'`);
+    expect(sql).not.toContain(`when 'expense'`);
+    expect(sql).toContain(
+      `if not (auth.role() = 'service_role' or case v_type
+    when 'product' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    else false
+  end) then
+    raise exception 'not allowed to delete fields on this record'`,
+    );
+    expect(sqlOf()).toContain(
+      `if not (auth.role() = 'service_role' or false) then
+    raise exception 'not allowed to set fields on this record'`,
+    );
+  });
+
+  it("checks the key valueWrite maps a record type to, and its fallback for the others", () => {
+    const sql = sqlOf(
+      {
+        subjects: { expense: { table: "public.expenses", idType: "uuid" } },
+        modules: {
+          "custom-fields": {
+            options: {
+              valueWrite: { expense: "expense.update", "*": "records.write" },
+            },
+          },
+        },
+      },
+      ["subjects"],
+    );
+
+    expect(sql).toContain(
+      `when 'expense' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'expense.update'), false)
+    else coalesce(better_supabase.can('tenant', set_field_value.tenant, 'records.write'), false)`,
+    );
+    expect(sql).toContain(
+      `when 'expense' then coalesce(better_supabase.can('tenant', v_tenant, 'expense.update'), false)`,
+    );
+  });
+
+  it("refuses a valueWrite entry for a type can_subject already checks", () => {
+    expect(() =>
+      sqlOf(
+        {
+          subjects: {
+            product: {
+              table: "public.products",
+              idType: "uuid",
+              permissions: { write: "product.update" },
+            },
+          },
+          modules: {
+            "custom-fields": {
+              options: { valueWrite: { product: "product.update" } },
+            },
+          },
+        },
+        ["subjects"],
+      ),
+    ).toThrow(/valueWrite\.product: recordTypes\.product\.permissions/);
+    expect(() =>
+      sqlOf({
+        modules: { "custom-fields": { options: { valueWrite: ["x"] } } },
+      }),
+    ).toThrow(/valueWrite must be an object/);
+  });
+
   it("keeps a sensitive field sensitive for a caller without its sensitive key", () => {
     const sql = sqlOf();
     const start = sql.indexOf(`"upsert_field_definition"(tenant uuid`);

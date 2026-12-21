@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:308dbdc0044640911caa3f4759aeb38f2243c8cad8fedc5150e472bde15a8a46
+-- @bsb-hash sha256:8c3e9be8ea96ba991248637718bdb30a75ec74cd1fd5386cf7b2352ad2a52822
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3381,9 +3381,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export" (
   subject_type text,
   subject_id   text,
@@ -3836,7 +3838,74 @@ begin
     else
       raise exception 'subject_type is not a record type in config.recordTypes' using errcode = '22023', hint = 'DATA_EXPORT_SUBJECT';
   end case;
-  if v_record is null or not ((v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'data_lifecycle.export'), false))) then
+  if v_record is null or not (((v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'data_lifecycle.export'), false))) and (case request_subject_export.subject_type
+      when 'channel' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'company' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'person' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'deal' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'course' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'post' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'activity' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'quote' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'work_item' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'work_project' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'employee' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'ledger_account' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'invoice' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'product' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'product_variant' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'rfq' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'till' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'order' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'calendar_event' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'booking' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'asset' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'asset_location' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'lease' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'rental' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'financing_agreement' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'subscription' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'value_wallet' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'custom_object_record' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'expense_report' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'expense_line' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'donation_fund' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'warranty_claim' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'work_order' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'shipment' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'contract' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'control' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'compliance_policy' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'qualification_type' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'risk' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'case' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'inspection' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'inspection_program' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'inspection_finding' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'form' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'meeting' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'meeting_decision' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'maintenance_plan' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'dam_usage_right' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'lims_sample' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'tax_code' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'production_order' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'work_center' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'bank_account' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'care_plan' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'incident' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'advisory' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'advisory_product' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'vulnerability' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'content_entry' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'document' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'customer' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'drive_node' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'application' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'message' then exists (select 1 from "better_supabase"."messages" m where m."id" = (request_subject_export.subject_id)::uuid and coalesce("better_supabase"."can_conversation"(m."conversation_id", 'read'), false))
+      when 'conversation' then coalesce("better_supabase"."can_conversation"((request_subject_export.subject_id)::uuid, 'read'), false)
+      else true
+    end)) then
     raise exception 'You may not export this record' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."data_exports" x
@@ -3864,6 +3933,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);

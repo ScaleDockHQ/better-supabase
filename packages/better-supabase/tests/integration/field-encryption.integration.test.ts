@@ -36,7 +36,14 @@ const BLOCKS = [
 
 const LAYOUT: BlockSqlLayout = {
   appTables: TABLES,
-  modules: { "custom-fields": { options: { auditReads: true } } },
+  modules: {
+    "custom-fields": {
+      options: {
+        auditReads: true,
+        valueWrite: { contact: "custom_fields.manage" },
+      },
+    },
+  },
 };
 
 describe.skipIf(!live)("field encryption", () => {

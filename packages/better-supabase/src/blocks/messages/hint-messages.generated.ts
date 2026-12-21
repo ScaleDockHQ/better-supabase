@@ -966,6 +966,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "FIELD_KEY_NOT_FOUND": "The owner has no field key.",
   "FIELD_KEY_OWNER": "A field key needs an owner.",
   "FIELD_KEY_STATUS_FORBIDDEN": "Only signed-in users and the service role read field key status.",
+  "FIELD_SUBJECT_FORBIDDEN": "Not allowed to set fields on this record.",
   "FINANCING_AGREEMENT_INVALID": "Offset paging was removed; pass after, the nextCursor of the previous page.",
   "FINANCING_AGREEMENT_NOT_FOUND": "No such financing agreement you can read.",
   "FINANCING_AGREEMENT_STATUS_INVALID": "Only a draft agreement can be activated.",

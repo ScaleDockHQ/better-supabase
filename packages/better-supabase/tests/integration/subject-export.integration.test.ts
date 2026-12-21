@@ -28,7 +28,14 @@ const TABLES: AppTablesConfig = {
     subject: {
       type: "it_chart",
       title: "title",
-      permissions: { manage: "charts.manage" },
+      permissions: { manage: "charts.manage", write: "charts.manage" },
+    },
+  },
+  it_threads: {
+    columns: {
+      owner_id: { type: "uuid", nullable: false },
+      title: { type: "text", nullable: false },
+      share_token: { type: "text" },
     },
   },
 };
@@ -48,7 +55,14 @@ const BLOCKS = [
 
 const LAYOUT: BlockSqlLayout = {
   appTables: TABLES,
-  subjects: withAppTableSubjects({}, TABLES, undefined),
+  subjects: {
+    ...withAppTableSubjects({}, TABLES, undefined),
+    it_thread: {
+      table: "public.it_threads",
+      idType: "uuid",
+      permissions: { export: { owner: "owner_id" } },
+    },
+  },
   modules: {
     permissions: {
       roles: {
@@ -320,5 +334,53 @@ describe.skipIf(!live)("subject export", () => {
     expect(memory.files.get(`${managed.id}/public.it_charts.csv`)).toContain(
       "asthma",
     );
+  });
+
+  it("exports a personal record only to its owner and leaves its tokens out", async () => {
+    const lifecycle = createDataLifecycle({ transport: sqlTransport(s.sql) });
+
+    await s.service();
+
+    const [thread] = (
+      await s.rows<{ id: string }>(
+        "insert into public.it_threads (organization_id, owner_id, title, share_token) values ($1, $2, 'Mine', 'share-secret') returning id::text",
+        [org, max.id],
+      )
+    ).map((row) => row.id);
+
+    await s.asRole(ann);
+
+    const refused = await lifecycle.requestSubjectExport({
+      subjectType: "it_thread",
+      subjectId: thread!,
+    });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "DATA_EXPORT_FORBIDDEN",
+    );
+
+    await s.asRole(max);
+
+    const mine = await lifecycle
+      .requestSubjectExport({ subjectType: "it_thread", subjectId: thread! })
+      .orThrow();
+
+    await s.service();
+
+    const memory = memoryStorage();
+
+    const exporter = createDataExporter({
+      transport: sqlTransport(s.sql),
+      storage: memory.storage,
+    });
+
+    await exporter.run({ exportId: mine.id }).orThrow();
+
+    const record = lines(
+      memory.files.get(`${mine.id}/public.it_threads.ndjson`),
+    );
+
+    expect(record[0]).toMatchObject({ id: thread, title: "Mine" });
+    expect(record[0]).not.toHaveProperty("share_token");
   });
 });

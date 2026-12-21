@@ -4339,3 +4339,17 @@ appended) forces pg-delta to plan a destructive type rebuild
 (`__pgdelta_replaced`). Run `better-supabase doctor` before syncing, and align
 the `create type` list with the database order without rewriting applied
 migrations.
+
+### BS742
+
+**Warning: custom field values on a record type without a write check.** A
+[custom-fields](/docs/blocks/custom-fields) entry renders a record type whose
+field values no check covers. The type registers no `fields` or `write` action
+that `can_subject` checks, or the subjects block is not installed, and
+`options.valueWrite` maps neither the type nor `"*"`. `set_field_value`,
+`update_field_value` and `delete_field_value` refuse every user call on those
+records, because `custom_fields.manage` alone never lets a caller change values
+on a record they can't write. Add `permissions.fields` or `permissions.write`
+to the record type, or map the type to its write key in
+`blocks.custom-fields.options.valueWrite`. The finding names
+`blocks.<instance>.options.valueWrite.<type>`.

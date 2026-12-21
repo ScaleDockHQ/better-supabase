@@ -4,6 +4,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { fail, lockTable, quotedTable, raise, splitTable } from "../shared.ts";
 import { subjectIdMatches } from "../subjects.ts";
 import { exportOmits } from "./data-lifecycle-credentials.ts";
+import { omitPatternOf, SECRET_COLUMNS } from "./data-lifecycle-secrets.ts";
 
 /** A module table whose rows belong to a record through its subject columns. */
 interface SubjectEntry {
@@ -234,6 +235,48 @@ function recordBranch(
       v_reveal_schema := ${sqlString(schema)};`;
 }
 
+function conversationReads(
+  ctx: BlockSqlContext,
+  types: readonly string[],
+): ReadonlyMap<string, string> {
+  if (!ctx.installed("messaging")) {
+    return new Map();
+  }
+
+  const messaging = ctx.of("messaging");
+  const can = messaging.fn("can_conversation");
+  const id = "(request_subject_export.subject_id)::uuid";
+
+  const conversations = messaging.table("conversations");
+  const messages = messaging.table("messages");
+
+  const check = (type: string): string | undefined => {
+    const table = ctx.subjects[type]?.table;
+
+    if (table === undefined) {
+      return undefined;
+    }
+
+    if (quotedTable(table) === conversations) {
+      return `coalesce(${can}(${id}, 'read'), false)`;
+    }
+
+    if (quotedTable(table) === messages) {
+      return `exists (select 1 from ${messages} m where m.${messaging.col("messages", "id")} = ${id} and coalesce(${can}(m.${messaging.col("messages", "conversation")}, 'read'), false))`;
+    }
+
+    return undefined;
+  };
+
+  return new Map(
+    types.flatMap((type): (readonly [string, string])[] => {
+      const sql = check(type);
+
+      return sql === undefined ? [] : [[type, sql]];
+    }),
+  );
+}
+
 /** The SQL that adds one module table's rows to `v_parts`. */
 function entrySql(ctx: BlockSqlContext, entry: SubjectEntry): string {
   const tenant =
@@ -314,16 +357,60 @@ grant execute on function ${ctx.fn("request_subject_export")}(text, text, text) 
       ${fail("DATA_EXPORT_SUBJECT", "subject_type is not a record type in config.recordTypes", "22023")}
   end case;`;
 
-  const managed = ctx.installed("subjects")
-    ? types.filter((type) =>
-        Object.hasOwn(ctx.subjects[type]?.permissions ?? {}, "manage"),
-      )
-    : [];
+  const declares = (type: string, action: string): boolean =>
+    ctx.installed("subjects") &&
+    Object.hasOwn(ctx.subjects[type]?.permissions ?? {}, action);
+
+  const canSubject = (action: string): string =>
+    `coalesce(${ctx.of("subjects").fn("can_subject")}(request_subject_export.subject_type, request_subject_export.subject_id, ${sqlString(action)}), false)`;
+
+  const managed = types.filter((type) => declares(type, "manage"));
 
   const manage =
     managed.length === 0
       ? ""
-      : ` or (request_subject_export.subject_type in (${managed.map((type) => sqlString(type)).join(", ")}) and coalesce(${ctx.of("subjects").fn("can_subject")}(request_subject_export.subject_type, request_subject_export.subject_id, 'manage'), false))`;
+      : ` or (request_subject_export.subject_type in (${managed.map((type) => sqlString(type)).join(", ")}) and ${canSubject("manage")})`;
+
+  const owned = types.filter((type) => declares(type, "export"));
+  const conversations = conversationReads(ctx, types);
+
+  const readable = [
+    ...types
+      .filter(
+        (type) =>
+          !owned.includes(type) &&
+          !conversations.has(type) &&
+          declares(type, "read"),
+      )
+      .map((type) => [type, canSubject("read")] as const),
+    ...conversations,
+  ];
+
+  const tenantGate = `(v_tenant is not null and ${parts.can("v_tenant")})${manage}`;
+
+  const readGate =
+    readable.length === 0
+      ? tenantGate
+      : `(${tenantGate}) and (case request_subject_export.subject_type
+      ${readable.map(([type, check]) => `when ${sqlString(type)} then ${check}`).join("\n      ")}
+      else true
+    end)`;
+
+  const gate =
+    owned.length === 0
+      ? readGate
+      : `case
+      when request_subject_export.subject_type in (${owned.map((type) => sqlString(type)).join(", ")}) then ${canSubject("export")}
+      else ${readGate}
+    end`;
+
+  const custom = omitPatternOf(ctx);
+
+  const secrets = sqlString(
+    custom === undefined || custom === SECRET_COLUMNS
+      ? SECRET_COLUMNS
+      : `${SECRET_COLUMNS}|${custom}`,
+  );
 
   const entries = subjectEntries(ctx);
   const fields = entries.some((entry) => entry.module === "custom-fields");
@@ -339,9 +426,11 @@ ${lockTable(c)}
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function ${fn}(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -369,7 +458,7 @@ begin
     ${fail("DATA_EXPORT_FORMAT", "format must be ndjson or csv", "22023")}
   end if;
   ${lookup}
-  if v_record is null or not ((v_tenant is not null and ${parts.can("v_tenant")})${manage}) then
+  if v_record is null or not (${gate}) then
     ${fail("DATA_EXPORT_FORBIDDEN", "You may not export this record")}
   end if;
   select * into v_row from ${e} x
@@ -397,6 +486,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from ${ctx.fn("data_lifecycle_tables")}() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* ${secrets});
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   ${entries.map((entry) => entrySql(ctx, entry)).join("\n  ")}
   insert into ${e} (${ce("subject")}, ${ce("tenant")}, ${ce("subjectType")}, ${ce("subjectId")}${formatted ? `, ${ce("format")}` : ""})

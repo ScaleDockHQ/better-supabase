@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:5b7e5eed241e3f52a3ab9e4f2007af6d678282527515558fb4a946117350b4ec
+-- @bsb-hash sha256:c6fa9e62a372800159d9bc28c23cda2649bc516266f4efc46cd9d431baaee564
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -185,10 +185,10 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case set_field_value.subject_type
+  if not (auth.role() = 'service_role' or case set_field_value.subject_type
     when 'message' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
-    else true
+    else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
@@ -244,10 +244,10 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case v_type
+  if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
-    else true
+    else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
@@ -296,10 +296,10 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case v_type
+  if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
-    else true
+    else false
   end) then
     raise exception 'not allowed to delete fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;

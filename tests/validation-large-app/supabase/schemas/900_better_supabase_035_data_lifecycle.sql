@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:a2c8cc20409bea491a364213eae65c26be5d3dfc6e2321d30a959059c424a528
+-- @bsb-hash sha256:a4dbeb15a4994ebb5a7eeb380e88b8df858e4f38958eeaafc100e2d4c0da0cad
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2231,9 +2231,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export" (
   subject_type text,
   subject_id   text,
@@ -2308,7 +2310,12 @@ begin
     else
       raise exception 'subject_type is not a record type in config.recordTypes' using errcode = '22023', hint = 'DATA_EXPORT_SUBJECT';
   end case;
-  if v_record is null or not ((v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'data_lifecycle.export'), false))) then
+  if v_record is null or not (((v_tenant is not null and coalesce(better_supabase.can('tenant', v_tenant, 'data_lifecycle.export'), false))) and (case request_subject_export.subject_type
+      when 'file_node' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)
+      when 'message' then exists (select 1 from "better_supabase"."messages" m where m."id" = (request_subject_export.subject_id)::uuid and coalesce("better_supabase"."can_conversation"(m."conversation_id", 'read'), false))
+      when 'conversation' then coalesce("better_supabase"."can_conversation"((request_subject_export.subject_id)::uuid, 'read'), false)
+      else true
+    end)) then
     raise exception 'You may not export this record' using errcode = '42501', hint = 'DATA_EXPORT_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."data_exports" x
@@ -2336,6 +2343,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "large_app"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."organization_id"::text = v_tenant::text);

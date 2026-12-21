@@ -151,7 +151,9 @@ ${readable("recipe_scheduling.bookings")}`,
     },
     blocks: {
       bookings: { names: { booking: { subject: false } } },
-      "custom-fields": {},
+      "custom-fields": {
+        options: { valueWrite: { booking: "bookings.manage" } },
+      },
       "share-links": {},
       "state-machine": {
         options: {

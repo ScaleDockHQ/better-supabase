@@ -355,7 +355,8 @@
               "BS738",
               "BS739",
               "BS740",
-              "BS741"
+              "BS741",
+              "BS742"
             ]
           },
           "severity": { "enum": ["error", "warning", "info"] },

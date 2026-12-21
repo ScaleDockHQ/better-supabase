@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:02291e106e369a171587a15b7d5043e128f9d2d798d44b84bb16834d5a4e5ef6
+-- @bsb-hash sha256:b50e366ff53e3853c4859b00db49ca8ae9ad8c0b70cf530f317d64c26aac8a11
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -271,7 +271,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case set_field_value.subject_type
+  if not (auth.role() = 'service_role' or case set_field_value.subject_type
     when 'message' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
     when 'channel' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
@@ -337,7 +337,12 @@ begin
     when 'customer' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
     when 'drive_node' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'fields'), false)
     when 'application' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
-    else true
+    when 'contact' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'contacts.write'), false)
+    when 'organization' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'organization.update'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    when 'change_request' then coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)
+    else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
@@ -402,7 +407,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case v_type
+  if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'channel' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
@@ -468,7 +473,12 @@ begin
     when 'customer' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'drive_node' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'fields'), false)
     when 'application' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
-    else true
+    when 'contact' then coalesce(better_supabase.can('tenant', v_tenant, 'contacts.write'), false)
+    when 'organization' then coalesce(better_supabase.can('tenant', v_tenant, 'organization.update'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'change_request' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    else false
   end) then
     raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
@@ -523,7 +533,7 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if not (case v_type
+  if not (auth.role() = 'service_role' or case v_type
     when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'channel' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
@@ -589,7 +599,12 @@ begin
     when 'customer' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
     when 'drive_node' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'fields'), false)
     when 'application' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
-    else true
+    when 'contact' then coalesce(better_supabase.can('tenant', v_tenant, 'contacts.write'), false)
+    when 'organization' then coalesce(better_supabase.can('tenant', v_tenant, 'organization.update'), false)
+    when 'task' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'project' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    when 'change_request' then coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)
+    else false
   end) then
     raise exception 'not allowed to delete fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
