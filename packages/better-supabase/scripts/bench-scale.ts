@@ -14,7 +14,7 @@ import {
 import { benchmarkArgs, paths, sample, workloads } from "./scale-run.ts";
 import { callers, routeServer } from "./scale-workloads.ts";
 
-const { mode, plan } = benchmarkArgs(process.argv.slice(2));
+const { mode, plan, indexed } = benchmarkArgs(process.argv.slice(2));
 
 async function measure(
   dataset: CustomerPlan,
@@ -23,7 +23,7 @@ async function measure(
   record: (kind: string, data: object) => void,
 ) {
   const members = await callers(dataset, api, key);
-  const server = await routeServer();
+  const server = await routeServer(indexed);
   const smoke = dataset.tier === "smoke";
   let startTenant = 0;
   let failures = 0;
@@ -67,7 +67,8 @@ async function measure(
               failures += metrics.failed;
               record("sample", {
                 path,
-                workload,
+                workload:
+                  indexed && workload === "search" ? "searchIndexed" : workload,
                 clients,
                 trial,
                 phase,
@@ -106,6 +107,7 @@ async function run() {
     record("run", {
       format: 1,
       mode,
+      search: indexed ? "indexed" : "contains",
       plan,
       started: new Date().toISOString(),
       node: process.version,
@@ -118,7 +120,7 @@ async function run() {
       memoryBytes: totalmem(),
     });
     const started = performance.now();
-    const fixture = await prepare(connection, plan, mode === "reuse");
+    const fixture = await prepare(connection, plan, mode === "reuse", indexed);
     record("fixture", {
       ...fixture,
       prepareMs: performance.now() - started,
@@ -129,7 +131,7 @@ async function run() {
       mode === "prepare" ? 0 : await measure(plan, api, key, record);
 
     record("after", { resources: await resources(connection) });
-    record("plans", await explain(connection, plan));
+    record("plans", await explain(connection, plan, indexed));
     record("complete", { failures, finished: new Date().toISOString() });
 
     if (failures) {
@@ -141,7 +143,7 @@ async function run() {
 }
 
 if (mode === "plan") {
-  console.log(JSON.stringify(plan));
+  console.log(JSON.stringify(indexed ? { ...plan, search: "indexed" } : plan));
 } else {
   await run();
 }

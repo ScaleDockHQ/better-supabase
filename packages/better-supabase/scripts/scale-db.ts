@@ -146,14 +146,52 @@ async function customerIndexes(db: Client) {
 
 interface Fixture {
   verifiedRows: number;
+  searchIndex: Awaited<ReturnType<typeof prepareSearch>> | undefined;
   triggers: { name: string; enabled: boolean }[];
   indexes: Awaited<ReturnType<typeof customerIndexes>>;
+}
+
+async function prepareSearch(db: Client) {
+  const installed = await db.query(
+    "select 1 where to_regclass('customer_search.name_keys') is not null",
+  );
+
+  const start = performance.now();
+
+  if (!installed.rowCount) {
+    await db.query(
+      readFileSync("supabase/seeds/scale/indexed-search.sql", "utf-8"),
+    );
+  }
+
+  const installMs = installed.rowCount ? null : performance.now() - start;
+
+  const index = await db.query<{ bytes: number }>(`
+    select pg_total_relation_size('customer_search.name_keys')::float8 as bytes
+    where (select relrowsecurity from pg_class where oid = 'customer_search.name_keys'::regclass)
+      and (select count(*) = 2 from pg_trigger where tgrelid = 'public.customers'::regclass
+        and tgname in ('refresh_customer_keys_insert','refresh_customer_keys_update') and tgenabled = 'O')
+      and (select not prosecdef from pg_proc
+        where oid = 'public.search_customer_names(uuid,text,integer)'::regprocedure)`);
+
+  if (!index.rows[0]) {
+    throw new Error(
+      "Expected an invoker RPC, row security and enabled search triggers.",
+    );
+  }
+
+  await db.query(
+    readFileSync("supabase/seeds/scale/indexed-search.test.sql", "utf-8"),
+  );
+
+  return { bytes: index.rows[0].bytes, installMs };
 }
 
 export async function prepare(
   db: Client,
   plan: CustomerPlan,
   reuse: boolean,
+  indexed = false,
 ): Promise<Fixture> {
   const state =
     await db.query(`select 1 from pg_class where oid='public.customers'::regclass
@@ -214,6 +252,8 @@ export async function prepare(
     throw new Error("Unexpected customer distribution or missing membership.");
   }
 
+  const searchIndex = indexed ? await prepareSearch(db) : undefined;
+
   const triggers = await db.query<{ name: string; enabled: boolean }>(`
     select tgname as name, tgenabled in ('O','A') as enabled from pg_trigger
     where tgrelid='public.customers'::regclass and not tgisinternal`);
@@ -227,6 +267,7 @@ export async function prepare(
 
   return {
     verifiedRows: counts.rows.reduce((total, row) => total + row.rows, 0),
+    searchIndex,
     triggers: triggers.rows,
     indexes: await customerIndexes(db),
   };
@@ -257,7 +298,11 @@ interface PgPlan {
 
 type Plans = Record<string, PgPlan | { timeoutMs: number }>;
 
-export async function explain(db: Client, plan: CustomerPlan): Promise<Plans> {
+export async function explain(
+  db: Client,
+  plan: CustomerPlan,
+  indexed = false,
+): Promise<Plans> {
   const org = benchTenant(plan.tenants);
   const { anchor, offset } = pageBounds(plan, plan.tenants);
 
@@ -288,6 +333,23 @@ export async function explain(db: Client, plan: CustomerPlan): Promise<Plans> {
         `${select} and name ilike $2 ${order}`,
         [org, `%${benchName(anchor)}%`],
       ],
+      ...(indexed
+        ? [
+            [
+              "searchIndexed",
+              "select * from public.search_customer_names($1, $2, $3)",
+              [org, benchName(anchor), PAGE],
+            ] as const,
+            [
+              "searchCandidates",
+              `select distinct k.customer_id from customer_search.name_keys k
+               where k.organization_id = $1 and k.fragment = any(
+                 array(select substr(lower($2), i, 7) from generate_series(1, 7) i)
+               )`,
+              [org, benchName(anchor)],
+            ] as const,
+          ]
+        : []),
       [
         "count",
         "select count(*) from public.customers where organization_id=$1",

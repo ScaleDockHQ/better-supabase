@@ -87,11 +87,18 @@ describe("customer scale fixtures", () => {
     const args = ["--tier", "100k", "--distribution", "hot", "--mode", "plan"];
 
     expect(benchmarkArgs(args).plan.rows).toBe(100_000);
+    expect(benchmarkArgs(args).indexed).toBe(false);
+
+    const indexed = benchmarkArgs([...args, "--search", "indexed"]);
+
+    expect(indexed.indexed).toBe(true);
+    expect(indexed.plan).toEqual(benchmarkArgs(args).plan);
 
     for (const invalid of [
       args.slice(2),
       args.slice(0, 4),
       [...args, "--db-url", "postgres://example.org"],
+      [...args, "--search", "prefix"],
       ["--tier", "huge", "--distribution", "spread", "--mode", "run"],
     ]) {
       expect(() => benchmarkArgs(invalid)).toThrow(/Choose|Unknown option/);

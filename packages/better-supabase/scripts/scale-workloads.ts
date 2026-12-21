@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { createSupabase } from "better-supabase";
+import { createSupabase, defineSchema } from "better-supabase";
 import { signLocalJwt } from "better-supabase/testing";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -23,6 +23,24 @@ import {
 } from "./seed-scale-plan.ts";
 
 const bsb = createSupabase(schema);
+
+// The opt-in benchmark RPC is absent from the standard generated fixture.
+type SearchFunctions = {
+  search_customer_names: {
+    Args: { tenant: string; term: string; page_size: number };
+    Returns: {
+      id: string;
+      organizationId: string;
+      name: string;
+      status: string;
+    }[];
+  };
+};
+
+const searchDb = createSupabase(
+  defineSchema<Record<never, never>, unknown, SearchFunctions>(schema.meta),
+);
+
 const select = ["id", "organizationId", "name", "status"] as const;
 const fields = "id,organizationId:organization_id,name,status";
 const orderBy = [{ name: "asc" }, { id: "asc" }] as const;
@@ -50,7 +68,12 @@ function client({ api, key, token }: Caller) {
   });
 }
 
-function operations(caller: Caller, path: Path, workload: Workload) {
+function operations(
+  caller: Caller,
+  path: Path,
+  workload: Workload,
+  indexed: boolean,
+) {
   const { tenant, plan } = caller;
   const organizationId = benchTenant(tenant);
   const { base, anchor, offset } = pageBounds(plan, tenant);
@@ -128,6 +151,23 @@ function operations(caller: Caller, path: Path, workload: Workload) {
 
     const skip = workload === "offset" ? offset : 0;
     const name = benchName(anchor);
+
+    if (indexed && workload === "search") {
+      const args = { tenant: organizationId, term: name, page_size: PAGE };
+
+      if (direct) {
+        const data: unknown = (
+          await connection.rpc("search_customer_names", args).throwOnError()
+        ).data;
+
+        return data;
+      }
+
+      return searchDb
+        .connect(connection)
+        .$rpc("search_customer_names", args)
+        .orThrow();
+    }
 
     if (direct) {
       const query = raw().select(fields).eq("organization_id", organizationId);
@@ -250,7 +290,7 @@ interface RouteServer {
 
 // Each route is bound to one authenticated caller and one workload. No
 // request supplies a database URL, tenant or row payload.
-export async function routeServer(): Promise<RouteServer> {
+export async function routeServer(indexed = false): Promise<RouteServer> {
   const routes = new Map<string, ReturnType<typeof operations>>();
 
   const server = createServer((request, response) => {
@@ -286,7 +326,7 @@ export async function routeServer(): Promise<RouteServer> {
       routes.clear();
     },
     worker(caller: Caller, path: Path, workload: Workload) {
-      const run = operations(caller, path, workload);
+      const run = operations(caller, path, workload, indexed);
       const authorization = `Bearer ${crypto.randomUUID()}`;
 
       if (path === "http") {
