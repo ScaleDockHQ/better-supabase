@@ -281,6 +281,112 @@ describe("purchaseOrderFunctions unchecked, rendered", () => {
     ).toThrow(/purchaseOrderFunctions must be a boolean/u);
   });
 
+  it("writes taxRateBps independently of purchaseOrderTaxLines and skips it when disabled", () => {
+    const disabled = sqlOf(stock, "inventory", appOrders());
+
+    expect(bodyOf(disabled, "upsert_purchase_order_unchecked")).not.toContain(
+      "taxRateBps",
+    );
+    expect(bodyOf(disabled, "purchase_order_tax_lines")).toBe("");
+
+    const bpsNoSummary = sqlOf(stock, "inventory", {
+      modules: { inventory: { tables: { purchaseOrderTaxLines: null } } },
+    });
+
+    const bpsSave = bodyOf(bpsNoSummary, "upsert_purchase_order");
+
+    expect(bpsSave).toContain('"tax_rate_bps"');
+    expect(bpsSave).toContain('"tax_code"');
+    expect(bpsSave).toContain("e ? 'taxRateBps'");
+    expect(bpsSave).not.toContain("purchase_order_tax_lines");
+    expect(bodyOf(bpsNoSummary, "purchase_order_tax_lines")).toBe("");
+
+    const base = appOrders({ lineRates: "percent" });
+    const inv = base.modules?.["inventory"];
+
+    const percentNoSummary = sqlOf([...stock, "invoices"], "inventory", {
+      ...base,
+      modules: {
+        inventory: {
+          ...inv,
+          columns: {
+            ...inv?.columns,
+            purchaseOrderLines: {
+              ...inv?.columns?.["purchaseOrderLines"],
+              taxRateBps: "vat_rate",
+            },
+          },
+        },
+      },
+    });
+
+    const percentSave = bodyOf(
+      percentNoSummary,
+      "upsert_purchase_order_unchecked",
+    );
+
+    expect(percentSave).toContain('"vat_rate"');
+    expect(percentSave).toContain("((e ->> 'taxRateBps')::integer / 100.0)");
+    expect(percentSave).toContain("better_supabase.column_default");
+    expect(bodyOf(percentNoSummary, "purchase_order_tax_lines")).toBe("");
+
+    const invoicesSql = sqlOf(
+      [...stock, "document-links", "invoices"],
+      "invoices",
+      {
+        ...base,
+        modules: {
+          inventory: {
+            ...inv,
+            options: {
+              ...inv?.options,
+              purchaseOrderFunctions: true,
+              purchaseSupplier: undefined,
+            },
+            columns: {
+              ...inv?.columns,
+              purchaseOrders: {
+                ...inv?.columns?.["purchaseOrders"],
+                supplierType: undefined,
+              },
+              purchaseOrderLines: {
+                ...inv?.columns?.["purchaseOrderLines"],
+                taxRateBps: "vat_rate",
+              },
+            },
+          },
+        },
+      },
+    );
+
+    expect(bodyOf(invoicesSql, "invoice_from_purchase_order")).toContain(
+      'round(y."vat_rate" * 100)::integer',
+    );
+  });
+
+  it("uses mapped purchase order statuses in reconcile_incoming and available_to_promise", () => {
+    const mapped = sqlOf(stock, "inventory", appOrders());
+
+    expect(bodyOf(mapped, "reconcile_incoming")).toContain(
+      `o."status" in ('sent', 'partially_received')`,
+    );
+    expect(bodyOf(mapped, "available_to_promise")).toContain(
+      `o."status" in ('sent', 'partially_received')`,
+    );
+    expect(bodyOf(mapped, "available_to_promise")).toContain(
+      'l."quantity_canceled"',
+    );
+
+    const defaults = sqlOf(stock, "inventory");
+
+    expect(bodyOf(defaults, "reconcile_incoming")).toContain(
+      `o."status" in ('ordered', 'partially_received')`,
+    );
+    expect(bodyOf(defaults, "available_to_promise")).toContain(
+      `o."status" in ('ordered', 'partially_received')`,
+    );
+  });
+
   it("needs the one supplier type when the type column is mapped away", () => {
     expect(() =>
       sqlOf(stock, "inventory", {
@@ -580,3 +686,229 @@ end $$;`),
     });
   },
 );
+
+const OTHER_TENANT = "22222222-2222-4222-8222-222222222222";
+
+const APP_WITH_VAT = `${APP}
+alter table public.purchase_order_lines
+  add column vat_rate numeric(5, 2) not null default 0 check (vat_rate >= 0 and vat_rate <= 100);
+`;
+
+const appOrdersWithVat = (): BlockSqlLayout => {
+  const base = appOrders({ lineRates: "percent" });
+  const inv = base.modules?.["inventory"];
+
+  return {
+    ...base,
+    modules: {
+      inventory: {
+        ...inv,
+        columns: {
+          ...inv?.columns,
+          purchaseOrderLines: {
+            ...inv?.columns?.["purchaseOrderLines"],
+            taxRateBps: "vat_rate",
+          },
+        },
+      },
+    },
+  };
+};
+
+describe(
+  "mapped percent tax, reconcile_incoming and available_to_promise",
+  BOOT,
+  () => {
+    const files = () =>
+      renderBlocks([...stock, "contacts"], appOrdersWithVat());
+
+    const app = database(
+      () => [ROLES, APP_WITH_VAT, ...schemaOf(files())],
+      () => dataOf(files()),
+    );
+
+    it("stores fractional percent rates without tax summary tables and validates invalid rates", async () => {
+      await expect(
+        app.run(
+          scene(`  v_order := (${saveApp(
+            "v_a",
+            `jsonb_build_array(
+              jsonb_build_object('variantId', v_variant, 'quantity', 2, 'unitCost', '1000', 'taxRateBps', 725, 'fields', jsonb_build_object('product_id', v_product, 'title', 'Reduced', 'position', 0)),
+              jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '500', 'taxRateBps', 2100, 'fields', jsonb_build_object('product_id', v_product, 'title', 'Standard', 'position', 1)),
+              jsonb_build_object('variantId', v_variant, 'quantity', 3, 'unitCost', '100', 'fields', jsonb_build_object('product_id', v_product, 'title', 'Defaulted', 'position', 2))
+            )`,
+          )} ->> 'id')::uuid;
+  if (select string_agg(position || ':' || vat_rate::text, ',' order by position) from public.purchase_order_lines where purchase_order_id = v_order) <> '0:7.25,1:21.00,2:0.00' then
+    raise exception 'rates %', (select string_agg(position || ':' || vat_rate::text, ',' order by position) from public.purchase_order_lines where purchase_order_id = v_order);
+  end if;
+${refused(saveApp("v_a", `jsonb_build_array(jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '100', 'taxRateBps', -1, 'fields', jsonb_build_object('product_id', v_product, 'title', 'Neg')))`), "INVENTORY_LINES_INVALID")}
+${refused(saveApp("v_a", `jsonb_build_array(jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '100', 'taxRateBps', 100001, 'fields', jsonb_build_object('product_id', v_product, 'title', 'High')))`), "INVENTORY_LINES_INVALID")}
+${refused(saveApp("v_a", `jsonb_build_array(jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '100', 'taxRateBps', null, 'fields', jsonb_build_object('product_id', v_product, 'title', 'Null')))`), "INVENTORY_LINES_INVALID")}
+${refused(saveApp("v_a", `jsonb_build_array(jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '100', 'taxRateBps', 'abc', 'fields', jsonb_build_object('product_id', v_product, 'title', 'Bad')))`), "INVENTORY_LINES_INVALID")}`),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
+    it("reconciles mapped incoming stock, inserts missing levels, clears stale values and respects filters", async () => {
+      await expect(
+        app.run(
+          scene(`  declare
+    v_product2 uuid;
+    v_variant2 uuid;
+    v_other_product uuid;
+    v_other_variant uuid;
+    v_other_loc uuid;
+    v_po_missing uuid;
+    v_po_partial uuid;
+    v_po_over uuid;
+    v_po_noloc uuid;
+    v_po_draft uuid;
+    v_po_other uuid;
+    v_changed integer;
+  begin
+    v_product2 := (better_supabase.upsert_product('${TENANT}', null, 'Tee 2', null, null, 'physical') ->> 'id')::uuid;
+    v_variant2 := (better_supabase.upsert_variant(v_product2, null, 'TEE-2', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
+    v_other_product := (better_supabase.upsert_product('${OTHER_TENANT}', null, 'Other', null, null, 'physical') ->> 'id')::uuid;
+    v_other_variant := (better_supabase.upsert_variant(v_other_product, null, 'OTH', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
+    v_other_loc := (better_supabase.upsert_location('${OTHER_TENANT}', null, 'O1', 'Other', 'warehouse') ->> 'id')::uuid;
+
+    -- Sent order inserted directly (no stock_levels row exists yet for v_variant at v_a): 10 - 3 canceled - 1 received = 6 open.
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency, expected_on)
+    values ('${TENANT}', '${SUPPLIER}', v_a, 'sent', 'EUR', '2030-05-01') returning id into v_po_missing;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${TENANT}', v_po_missing, v_product, v_variant, 'Tee', 10, 3, 1, 1000);
+
+    -- Partially received order at v_a: 5 open -> total 11 at (v_variant, v_a).
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency, expected_on)
+    values ('${TENANT}', '${SUPPLIER}', v_a, 'partially_received', 'EUR', '2030-05-10') returning id into v_po_partial;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${TENANT}', v_po_partial, v_product, v_variant, 'Tee', 7, 0, 2, 1000);
+
+    -- Over-received line at v_b: must clamp to 0 and not create a stock_levels row.
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency)
+    values ('${TENANT}', '${SUPPLIER}', v_b, 'partially_received', 'EUR') returning id into v_po_over;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${TENANT}', v_po_over, v_product, v_variant, 'Tee', 2, 0, 5, 1000);
+
+    -- Sent order without a location: adds nothing to stock_levels.incoming.
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency, expected_on)
+    values ('${TENANT}', '${SUPPLIER}', null, 'sent', 'EUR', '2030-05-15') returning id into v_po_noloc;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${TENANT}', v_po_noloc, v_product, v_variant, 'Tee', 4, 0, 0, 1000);
+
+    -- Draft order: ignored.
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency)
+    values ('${TENANT}', '${SUPPLIER}', v_a, 'draft', 'EUR') returning id into v_po_draft;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${TENANT}', v_po_draft, v_product, v_variant, 'Tee', 9, 0, 0, 1000);
+
+    -- Stale incoming on v_variant2 at v_a, and another tenant's sent order.
+    insert into better_supabase.stock_levels (tenant_id, variant_id, location_id, incoming)
+    values ('${TENANT}', v_variant2, v_a, 8), ('${OTHER_TENANT}', v_other_variant, v_other_loc, 99);
+    insert into public.purchase_orders (organization_id, supplier_id, deliver_to_id, status, currency)
+    values ('${OTHER_TENANT}', '${SUPPLIER}', v_other_loc, 'sent', 'EUR') returning id into v_po_other;
+    insert into public.purchase_order_lines (organization_id, purchase_order_id, product_id, variant_id, title, quantity_ordered, quantity_canceled, quantity_received, unit_cost_cents)
+    values ('${OTHER_TENANT}', v_po_other, v_other_product, v_other_variant, 'Other', 12, 0, 0, 1000);
+
+    -- Variant-scoped reconcile updates only v_variant, leaving v_variant2 stale.
+    v_changed := better_supabase.reconcile_incoming('${TENANT}', v_variant);
+    if v_changed <> 1
+      or (select incoming from better_supabase.stock_levels where variant_id = v_variant and location_id = v_a) <> 11
+      or exists (select 1 from better_supabase.stock_levels where variant_id = v_variant and location_id = v_b)
+      or (select incoming from better_supabase.stock_levels where variant_id = v_variant2 and location_id = v_a) <> 8
+      or (select incoming from better_supabase.stock_levels where variant_id = v_other_variant and location_id = v_other_loc) <> 99 then
+      raise exception 'scoped reconcile %', v_changed;
+    end if;
+
+    -- Full tenant reconcile clears v_variant2 stale incoming and leaves v_variant and other tenant untouched.
+    v_changed := better_supabase.reconcile_incoming('${TENANT}');
+    if v_changed <> 1
+      or (select incoming from better_supabase.stock_levels where variant_id = v_variant2 and location_id = v_a) <> 0
+      or (select incoming from better_supabase.stock_levels where variant_id = v_other_variant and location_id = v_other_loc) <> 99 then
+      raise exception 'full reconcile %', v_changed;
+    end if;
+
+    -- Second run changes nothing.
+    if better_supabase.reconcile_incoming('${TENANT}') <> 0 then
+      raise exception 'second reconcile changed rows';
+    end if;
+
+    -- Receiving against the reconciled order decrements incoming accurately.
+    select id into v_line from public.purchase_order_lines where purchase_order_id = v_po_missing;
+    perform better_supabase.receive_purchase_order_unchecked(v_po_missing, jsonb_build_array(jsonb_build_object('lineId', v_line, 'quantity', 2)));
+    if (select incoming from better_supabase.stock_levels where variant_id = v_variant and location_id = v_a) <> 9
+      or better_supabase.reconcile_incoming('${TENANT}', v_variant) <> 0 then
+      raise exception 'post-receipt incoming mismatch';
+    end if;
+
+    -- available_to_promise sees mapped sent/partially_received orders, subtracts canceled/received and honors location and until.
+    v_result := better_supabase.available_to_promise('${TENANT}', v_variant, v_a, '2030-05-10');
+    if (v_result ->> 'onHand')::numeric <> 2
+      or jsonb_array_length(v_result -> 'buckets') <> 2
+      or (v_result -> 'buckets' -> 0 ->> 'date') <> '2030-05-01'
+      or (v_result -> 'buckets' -> 0 ->> 'incoming')::numeric <> 4
+      or (v_result -> 'buckets' -> 0 ->> 'available')::numeric <> 6
+      or (v_result -> 'buckets' -> 1 ->> 'date') <> '2030-05-10'
+      or (v_result -> 'buckets' -> 1 ->> 'incoming')::numeric <> 5
+      or (v_result -> 'buckets' -> 1 ->> 'available')::numeric <> 11 then
+      raise exception 'atp filtered %', v_result;
+    end if;
+
+    -- With location null and no until, includes the null-location sent order on 2030-05-15 (4 more -> 15 available).
+    v_result := better_supabase.available_to_promise('${TENANT}', v_variant);
+    if jsonb_array_length(v_result -> 'buckets') <> 3
+      or (v_result -> 'buckets' -> 2 ->> 'date') <> '2030-05-15'
+      or (v_result -> 'buckets' -> 2 ->> 'incoming')::numeric <> 4
+      or (v_result -> 'buckets' -> 2 ->> 'available')::numeric <> 15 then
+      raise exception 'atp unfiltered %', v_result;
+    end if;
+
+    -- With until before the second order, excludes later buckets.
+    v_result := better_supabase.available_to_promise('${TENANT}', v_variant, v_a, '2030-05-05');
+    if jsonb_array_length(v_result -> 'buckets') <> 1 then
+      raise exception 'atp until %', v_result;
+    end if;
+  end;`),
+        ),
+      ).resolves.toBeUndefined();
+    });
+  },
+);
+
+describe("default basis points without purchaseOrderTaxLines", BOOT, () => {
+  const files = () =>
+    renderBlocks(stock, {
+      modules: { inventory: { tables: { purchaseOrderTaxLines: null } } },
+    });
+
+  const blocks = database(
+    () => [ROLES, ...schemaOf(files())],
+    () => dataOf(files()),
+  );
+
+  it("writes taxRateBps and taxCode on lines and reconciles default statuses", async () => {
+    await expect(
+      blocks.run(
+        scene(`  v_order := (better_supabase.upsert_purchase_order('${TENANT}', null, v_a, 'company', 'acme', 'EUR', '2030-06-01T00:00:00Z',
+    jsonb_build_array(
+      jsonb_build_object('variantId', v_variant, 'quantity', 5, 'unitCost', '1000', 'taxRateBps', 725, 'taxCode', 'NL-R')
+    ), null) ->> 'id')::uuid;
+  select tax_rate_bps, tax_code into v_row from better_supabase.purchase_order_lines where purchase_order_id = v_order;
+  if v_row.tax_rate_bps <> 725 or v_row.tax_code <> 'NL-R' then
+    raise exception 'bps line %', to_jsonb(v_row);
+  end if;
+  ${refused(`better_supabase.upsert_purchase_order('${TENANT}', v_order, v_a, 'company', 'acme', 'EUR', null, jsonb_build_array(jsonb_build_object('variantId', v_variant, 'quantity', 1, 'unitCost', '100', 'taxRateBps', 100001)), null)`, "INVENTORY_LINES_INVALID")}
+  update better_supabase.purchase_orders set status = 'ordered' where id = v_order;
+  if better_supabase.reconcile_incoming('${TENANT}') <> 1
+    or (select incoming from better_supabase.stock_levels where variant_id = v_variant and location_id = v_a) <> 5
+    or better_supabase.reconcile_incoming('${TENANT}') <> 0 then
+    raise exception 'default reconcile failed';
+  end if;
+  v_result := better_supabase.available_to_promise('${TENANT}', v_variant, v_a);
+  if (v_result -> 'buckets' -> 0 ->> 'incoming')::numeric <> 5 then
+    raise exception 'default atp %', v_result;
+  end if;`),
+      ),
+    ).resolves.toBeUndefined();
+  });
+});
