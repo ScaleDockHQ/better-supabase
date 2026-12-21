@@ -246,6 +246,7 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
       "unit",
       "discountKind",
       "discountBps",
+      "discountAmount",
       "taxRateBps",
       "taxCode",
       "section",

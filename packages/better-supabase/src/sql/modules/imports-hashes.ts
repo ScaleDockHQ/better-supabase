@@ -61,6 +61,7 @@ ${serviceGrant(`${fn("export_import_hashes")}(${id}, text, text)`)}
 
 -- Keyset-paginated record map of a source as typed columns, avoiding jsonb
 -- construction and unbounded scans on large imports.
+drop function if exists ${fn("export_import_hashes_page")}(${id}, text, text, text, text, text, text, integer);
 create or replace function ${fn("export_import_hashes_page")}(
   p_tenant_id ${id},
   p_source text,
@@ -69,7 +70,8 @@ create or replace function ${fn("export_import_hashes_page")}(
   p_after_entity text default null,
   p_after_scope text default null,
   p_after_key text default null,
-  p_limit integer default 1000
+  p_limit integer default 1000,
+  p_after_role text default null
 )
 returns table (
   entity text,
@@ -100,16 +102,28 @@ as $$
     and (export_import_hashes_page.p_role is null or x.${x("role")} = export_import_hashes_page.p_role)
     and (
       export_import_hashes_page.p_after_entity is null
-      or (x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}) > (
-        export_import_hashes_page.p_after_entity,
-        coalesce(export_import_hashes_page.p_after_scope, ''),
-        coalesce(export_import_hashes_page.p_after_key, '')
+      or (
+        export_import_hashes_page.p_after_role is not null
+        and (x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}, x.${x("role")}) > (
+          export_import_hashes_page.p_after_entity,
+          coalesce(export_import_hashes_page.p_after_scope, ''),
+          coalesce(export_import_hashes_page.p_after_key, ''),
+          export_import_hashes_page.p_after_role
+        )
+      )
+      or (
+        export_import_hashes_page.p_after_role is null
+        and (x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}) > (
+          export_import_hashes_page.p_after_entity,
+          coalesce(export_import_hashes_page.p_after_scope, ''),
+          coalesce(export_import_hashes_page.p_after_key, '')
+        )
       )
     )
   order by x.${x("entity")}, x.${x("scope")}, x.${x("externalKey")}, x.${x("role")}
   limit least(greatest(coalesce(export_import_hashes_page.p_limit, 1000), 1), 10000)
 $$;
-${serviceGrant(`${fn("export_import_hashes_page")}(${id}, text, text, text, text, text, text, integer)`)}
+${serviceGrant(`${fn("export_import_hashes_page")}(${id}, text, text, text, text, text, text, integer, text)`)}
 `;
 }
 
@@ -127,7 +141,17 @@ export const HASH_CONTRACT = [
   },
   {
     name: "export_import_hashes_page",
-    args: ["{id}", "text", "text", "text", "text", "text", "text", "integer"],
+    args: [
+      "{id}",
+      "text",
+      "text",
+      "text",
+      "text",
+      "text",
+      "text",
+      "integer",
+      "text",
+    ],
     returns: "table",
   },
 ] as const;

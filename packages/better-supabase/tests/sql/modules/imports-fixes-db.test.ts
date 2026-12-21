@@ -363,6 +363,33 @@ begin
     raise exception 'unexpected keyset page counts: % and %', v_page1_count, v_page2_count;
   end if;
 
+  -- Multi-role pagination (p_role is null) with p_after_role does not skip trailing roles across pages.
+  insert into better_supabase.import_records (tenant_id, source, entity, scope, external_key, role, subject_type, subject_id, content_hash, first_run_id, last_run_id)
+  values
+    ('${TENANT}'::uuid, 'multi', 'doc', '', 'K-1', 'alpha', 'parent', gen_random_uuid()::text, 'h1', v_run, v_run),
+    ('${TENANT}'::uuid, 'multi', 'doc', '', 'K-1', 'beta', 'parent', gen_random_uuid()::text, 'h2', v_run, v_run),
+    ('${TENANT}'::uuid, 'multi', 'doc', '', 'K-1', 'gamma', 'parent', gen_random_uuid()::text, 'h3', v_run, v_run),
+    ('${TENANT}'::uuid, 'multi', 'doc', '', 'K-2', 'alpha', 'parent', gen_random_uuid()::text, 'h4', v_run, v_run);
+
+  select entity, scope, external_key, role into v_last
+    from better_supabase.export_import_hashes_page(
+      '${TENANT}'::uuid, 'multi', null, null, null, null, null, 2
+    )
+    order by entity, scope, external_key, role
+    offset 1 limit 1;
+  if v_last.external_key <> 'K-1' or v_last.role <> 'beta' then
+    raise exception 'unexpected multi-role page 1 cursor: %', v_last;
+  end if;
+
+  select count(*) into v_page2_count
+    from better_supabase.export_import_hashes_page(
+      '${TENANT}'::uuid, 'multi', null, null,
+      v_last.entity, v_last.scope, v_last.external_key, 10, v_last.role
+    );
+  if v_page2_count <> 2 then
+    raise exception 'expected 2 remaining rows (K-1/gamma and K-2/alpha), got %', v_page2_count;
+  end if;
+
   -- Error fallback isolates a broken item while still committing valid siblings.
   alter table public.children alter column parent_id set not null;
   v_out := better_supabase.import_upsert_batch(v_run, 'child', '[
