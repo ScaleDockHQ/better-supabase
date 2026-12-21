@@ -119,7 +119,12 @@ export function cachedLife(
   };
 }
 
-export { sessionIdTag, sessionTag, tableTags } from "../server/cache-tags.ts";
+export {
+  recordTags,
+  sessionIdTag,
+  sessionTag,
+  tableTags,
+} from "../server/cache-tags.ts";
 
 /** The next read waits for fresh data instead of serving the stale entry. */
 const EXPIRE_NOW = { expire: 0 } as const;

@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
--- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:c6fa9e62a372800159d9bc28c23cda2649bc516266f4efc46cd9d431baaee564
+-- @bsb-block custom-fields@6 managed
+-- @bsb-hash sha256:82fec42c41806cb976653b663d3c3d5419b30254d18405a605d30e884dbaa1c3
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -161,6 +161,90 @@ revoke execute on function "better_supabase"."get_field_values"(uuid, text, text
 
 grant execute
   on function "better_supabase"."get_field_values"(uuid, text, text)
+  to authenticated, service_role;
+
+-- Plain custom field values with definition metadata for up to 200 distinct
+-- subjects of one type, keyed by subject id. Sensitive and encrypted fields are
+-- excluded for every caller.
+
+create or replace function "better_supabase"."get_field_values_for_subjects" (
+  tenant       uuid,
+  subject_type text,
+  subject_ids  text[]
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
+declare
+  v_ids text[];
+  v_values jsonb;
+begin
+  select coalesce(array_agg(s.id), '{}'::text[]) into v_ids
+  from (
+    select distinct u as id
+    from unnest(coalesce(get_field_values_for_subjects.subject_ids, '{}'::text[])) u
+    where u is not null
+    limit 201
+  ) s;
+  if cardinality(v_ids) > 200 then
+    raise exception 'at most 200 distinct subject ids per batch' using errcode = '22023', hint = 'CUSTOM_FIELD_INVALID';
+  end if;
+  if cardinality(v_ids) = 0 then
+    return '{}'::jsonb;
+  end if;
+  with requested(id) as (
+    select u from unnest(v_ids) u
+  ),
+  allowed as materialized (
+    select req.id
+    from requested req
+    where auth.role() = 'service_role'
+      or coalesce(better_supabase.can('tenant', get_field_values_for_subjects.tenant, 'custom_fields.read'), false)
+  ),
+  grouped as (
+    select
+      a.id as subject_id,
+      jsonb_agg(
+        jsonb_build_object(
+          'id', v."id",
+          'text', v."value_text",
+          'definitionId', d."id",
+          'key', d."key",
+          'label', d."label",
+          'type', d."type"
+        )
+        order by d."key", v."id"
+      ) as items
+    from allowed a
+    join "large_app"."field_values" v
+      on v."tenant_id" = get_field_values_for_subjects.tenant
+     and v."subject_type" = get_field_values_for_subjects.subject_type
+     and v."subject_id" = a.id
+    join "large_app"."field_definitions" d
+      on d."id" = v."definition_id"
+     and d."tenant_id" = get_field_values_for_subjects.tenant
+     and d."entity" = get_field_values_for_subjects.subject_type
+    where not coalesce(d."sensitive", false) and not coalesce(d."encrypted", false)
+    group by a.id
+  )
+  select
+    coalesce(jsonb_object_agg(req.id, coalesce(g.items, '[]'::jsonb)), '{}'::jsonb)
+  into v_values
+  from requested req
+  left join grouped g on g.subject_id = req.id;
+  return v_values;
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."get_field_values_for_subjects"(uuid, text, text[])
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."get_field_values_for_subjects"(uuid, text, text[])
   to authenticated, service_role;
 
 create or replace function "better_supabase"."set_field_value" (

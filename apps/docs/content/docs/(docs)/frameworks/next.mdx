@@ -1077,8 +1077,11 @@ On the client, render `ActionDefaultsProvider` from `better-supabase/react` in a
 Client Component with `onSuccess` and `onError` callbacks. `useAction`,
 `useOptimisticAction` and `useActionForm` call them with the whole outcome when
 the call has no callback of its own, so a toast needs no `startTransition`
-block. `defineTags(["customers"])` returns `tags.customers(tenant)`, one tag
-function that a reader's `tags` option and an action's `tags` both use.
+block. `defineTags(["customers"])` returns `tags.customers(tenant)` for table
+and tenant tags, plus `tags.customers.record(id)` (`bsb:customers:<id>`) and
+`tags.customers.record(id, tenant)` (`bsb:customers@<tenant>:<id>`) for single
+records. Readers and actions call the same formatter so both sides name the
+same tag.
 
 ## The app's own context
 
@@ -1096,7 +1099,9 @@ export const app = bsb.withContext(async (session, base) => ({
 ## Cache tags
 
 Every mutation invalidates `bsb:<table>`, its tenant's `bsb:<table>@<tenant>`
-and `bsb:<table>:<id>`: with
+(or `bsb:<table>@*` without a tenant), and for each changed row both
+`bsb:<table>:<id>` and `bsb:<table>@<tenant>:<id>` (`bsb:<table>@*:<id>`
+without a tenant): with
 `updateTag` inside server actions (read-your-writes), and with
 `revalidateTag(tag, { expire: 0 })` elsewhere, so the next read after a
 write in a route handler waits for fresh data instead of serving the stale
@@ -1141,15 +1146,54 @@ async function customerList(tenant: string) {
 }
 ```
 
-The read is tagged `bsb:customers@<tenant>` and `bsb:customers@*`. A
-mutation invalidates `bsb:customers`, the tag of its tenant (from the
-request context, such as the memberships extension's), or `bsb:customers@*` when it
-has none, and the tags of the rows it changed. Reads without a `tenant` keep
-`bsb:<table>`, which every mutation of the table invalidates, and so does a
-read across tenants (`{ tenant: "*" }`), which carries `bsb:<table>` as well
-as `bsb:<table>@*`. `bsb.tag`
-takes the same option as its third argument, and `tagFor(table, undefined,
-{ tenant })` builds the tag.
+The read is tagged `bsb:customers@<tenant>` and `bsb:customers@*`. A single-row
+read with a tenant (`bsb.tags(spec.customers.get(id), { tenant })`,
+`bsb.tag("customers", id, { tenant })`, or `bsb.cached({ tables: ["customers"], id })`
+in a tenant scope) also carries `bsb:customers@<tenant>:<id>` and
+`bsb:customers@*:<id>`, leaving out the global `bsb:customers:<id>` so a write
+to the same id in another tenant leaves it cached. A mutation invalidates
+`bsb:customers`, the tag of its tenant (from the request context, such as the
+memberships extension's), or `bsb:customers@*` when it has none, and both the
+global and tenant-scoped tags of the rows it changed. Reads without a `tenant`
+keep `bsb:<table>` (and `bsb:<table>:<id>` for a row), which every mutation of
+the table or row invalidates, and so does a read across tenants
+(`{ tenant: "*" }`), which carries the unscoped and `@*` tags together.
+`tagFor(table, undefined, { tenant })` builds the table tag and
+`tagFor(table, id, { tenant })` builds the tenant-scoped row tag.
+
+For manual reads and writes that must keep list and detail entries separate,
+declare one tag map with `defineTags` and pass the matching record tag on both
+sides:
+
+```ts
+import { defineTags } from "better-supabase/next";
+import { cacheTag } from "next/cache";
+
+export const tags = defineTags(["customers"]);
+
+export async function customerDetail(tenant: string, customerId: string) {
+  "use cache";
+  cacheTag(tags.customers.record(customerId, tenant));
+  return loadCustomer(tenant, customerId);
+}
+
+export const renameCustomer = bsb.action(
+  {
+    tenant: (input: { tenant: string; customerId: string; name: string }) =>
+      input.tenant,
+    tags: ({ tenant, input }) => [
+      tags.customers.record(input.customerId, tenant),
+    ],
+  },
+  async ({ db }, input) =>
+    db.customers.update(input.customerId, { name: input.name }),
+);
+```
+
+A read tagged manually with a single `tags.customers.record(id, tenant)` tag is
+not expired by a tenant-less write or by an RPC or bulk write that reports no
+row ids. Expire the matching tag explicitly in the write path, or also attach a
+table or tenant tag when broader writes must expire that read.
 
 ### Tags and private caches
 

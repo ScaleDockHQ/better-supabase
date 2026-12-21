@@ -491,4 +491,120 @@ $$;`,
       /applies only to layout "keyed"/u,
     );
   });
+
+  it("batches keyed reads across records, enforces the 200-id cap and respects ordering and access", async () => {
+    const product2 = "77777777-7777-4777-8777-777777777777";
+    const missing = "88888888-8888-4888-8888-888888888888";
+
+    await expect(
+      run(
+        `do $$
+declare
+  v_batch jsonb;
+  v_hint text;
+  v_ids text[];
+begin
+  insert into public.products (id, organization_id) values ('${product2}', '${TENANT}');
+  ${AS_ALICE}
+  perform better_supabase.set_field_value('${TENANT}', 'product', '${PRODUCT}', 'b', 'B', 'text', '"b"', '10');
+  perform better_supabase.set_field_value('${TENANT}', 'product', '${PRODUCT}', 'a', 'A', 'text', '"a"', '2');
+  perform better_supabase.set_field_value('${TENANT}', 'product', '${product2}', 'c', 'C', 'number', '42', '1');
+
+  if better_supabase.get_field_values_for_subjects('${TENANT}', 'product', '{}'::text[]) <> '{}'::jsonb then
+    raise exception 'empty batch must return {}';
+  end if;
+
+  v_batch := better_supabase.get_field_values_for_subjects(
+    '${TENANT}',
+    'product',
+    array['${PRODUCT}', '${product2}', '${missing}', '${PRODUCT}', null]
+  );
+  if (select count(*) from jsonb_object_keys(v_batch)) <> 3 then
+    raise exception 'expected 3 distinct keys, got %', v_batch;
+  end if;
+  if v_batch -> '${PRODUCT}' -> 0 ->> 'key' <> 'a' or v_batch -> '${PRODUCT}' -> 1 ->> 'key' <> 'b' then
+    raise exception 'rank order broken: %', v_batch -> '${PRODUCT}';
+  end if;
+  if (v_batch -> '${product2}' -> 0 -> 'value')::int <> 42 then
+    raise exception 'second product wrong: %', v_batch -> '${product2}';
+  end if;
+  if v_batch -> '${missing}' <> '[]'::jsonb then
+    raise exception 'missing product should be []: %', v_batch -> '${missing}';
+  end if;
+
+  select array_agg(gen_random_uuid()::text) into v_ids from generate_series(1, 200);
+  v_batch := better_supabase.get_field_values_for_subjects('${TENANT}', 'product', v_ids || array[v_ids[1]]);
+  if (select count(*) from jsonb_object_keys(v_batch)) <> 200 then
+    raise exception '200 distinct ids with duplicate failed';
+  end if;
+
+  begin
+    perform better_supabase.get_field_values_for_subjects('${TENANT}', 'product', v_ids || array[gen_random_uuid()::text]);
+    v_hint := 'none';
+  exception when others then
+    get stacked diagnostics v_hint = pg_exception_hint;
+  end;
+  if v_hint <> 'CUSTOM_FIELD_INVALID' then
+    raise exception 'expected CUSTOM_FIELD_INVALID for 201 ids, got %', v_hint;
+  end if;
+end;
+$$;`,
+        RANKED_LAYOUT,
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      run(
+        `do $$
+declare
+  v_batch jsonb;
+begin
+  insert into public.attributes (organization_id, product_id, key, label, value_type, text_value)
+  values ('${TENANT}', '${PRODUCT}', 'color', 'Color', 'text', 'red');
+  insert into public.attributes (organization_id, asset_id, key, label, value_type, text_value)
+  values ('${TENANT}', '${ASSET}', 'serial', 'Serial', 'text', 'A1');
+  ${AS_ALICE}
+  v_batch := better_supabase.get_field_values_for_subjects('${TENANT}', 'product', array['${PRODUCT}', '${FOREIGN}']);
+  if v_batch -> '${PRODUCT}' <> '[]'::jsonb or v_batch -> '${FOREIGN}' <> '[]'::jsonb then
+    raise exception 'denied product should return []: %', v_batch;
+  end if;
+  v_batch := better_supabase.get_field_values_for_subjects('${TENANT}', 'asset', array['${ASSET}']);
+  if jsonb_array_length(v_batch -> '${ASSET}') <> 1 or v_batch -> '${ASSET}' -> 0 ->> 'key' <> 'serial' then
+    raise exception 'allowed asset should return row: %', v_batch;
+  end if;
+  v_batch := better_supabase.get_field_values_for_subjects('${OTHER}', 'asset', array['${ASSET}']);
+  if v_batch -> '${ASSET}' <> '[]'::jsonb then
+    raise exception 'other tenant should return []: %', v_batch;
+  end if;
+end;
+$$;`,
+        KEYED_LAYOUT,
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      run(
+        `do $$
+declare
+  v_batch jsonb;
+begin
+  insert into public.attributes (organization_id, product_id, key, label, value_type, text_value)
+  values ('${TENANT}', '${PRODUCT}', 'color', 'Color', 'text', 'red');
+  insert into public.attributes (organization_id, asset_id, key, label, value_type, text_value)
+  values ('${TENANT}', '${ASSET}', 'serial', 'Serial', 'text', 'A1');
+  ${AS_ALICE}
+  v_batch := better_supabase.get_field_values_for_subjects('${TENANT}', 'product', array['${PRODUCT}']);
+  if v_batch -> '${PRODUCT}' <> '[]'::jsonb then
+    raise exception 'record-denied product should return []: %', v_batch;
+  end if;
+  v_batch := better_supabase.get_field_values_for_subjects('${TENANT}', 'asset', array['${ASSET}']);
+  if v_batch -> '${ASSET}' <> '[]'::jsonb then
+    raise exception 'tenant-denied asset should return []: %', v_batch;
+  end if;
+end;
+$$;`,
+        READ_LAYOUT,
+      ),
+    ).resolves.toBeUndefined();
+  });
 });

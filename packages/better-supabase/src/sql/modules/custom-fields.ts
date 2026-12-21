@@ -1,5 +1,4 @@
 import type { CustomFieldsEvents } from "../../blocks/custom-fields/events.ts";
-import type { CustomFieldType } from "../../core/contracts/field-formats.ts";
 import type {
   BlockSqlContext,
   BlockSqlContractFunction,
@@ -17,7 +16,7 @@ import {
   customFieldValueCheck,
   formatValidatorSql,
 } from "../format-checks.ts";
-import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
+import { rankAfter } from "../rank-sql.ts";
 import { loadRecord } from "../record-guard.ts";
 import {
   ensureCheck,
@@ -28,16 +27,13 @@ import {
 } from "../shared.ts";
 import { subjectReadable } from "../subjects.ts";
 import { archiveFunctions } from "./custom-fields-archive.ts";
+import { normalizedBatchValues } from "./custom-fields-batch.ts";
 import {
   FIELD_LIST_FUNCTIONS,
   fieldListFunctions,
   fieldListsOn,
 } from "./custom-fields-filter.ts";
-import {
-  hideDefinition,
-  hideValue,
-  sensitiveFlagGuard,
-} from "./custom-fields-guard.ts";
+import { hideValue, sensitiveFlagGuard } from "./custom-fields-guard.ts";
 import {
   checkSubjectColumns,
   fieldReadGate,
@@ -47,7 +43,11 @@ import {
   keyedOptions,
   recordReadSubjects,
 } from "./custom-fields-keyed.ts";
-import { listDefinitions } from "./custom-fields-list.ts";
+import {
+  encryptDefinition,
+  listDefinitions,
+  rankDefinition,
+} from "./custom-fields-list.ts";
 import {
   FIELD_VALUE_ENTITY_COLUMN,
   entityCheck,
@@ -65,18 +65,7 @@ import {
   scopeMatch,
 } from "./custom-fields-scope.ts";
 import { fieldValueWrite } from "./custom-fields-write.ts";
-import { FIELD_CIPHER_PREFIX } from "./field-encryption.ts";
 import { OPERATIONS } from "./permissions-model.ts";
-
-/** The custom field types whose values `encrypt_field_definition` encrypts. */
-const ENCRYPTABLE_TYPES: readonly CustomFieldType[] = [
-  "text",
-  "email",
-  "url",
-  "bsn",
-  "iban",
-  "phone_e164",
-];
 
 const EVENTS: BlockSqlEvents<CustomFieldsEvents> = {
   "field_definition.created": {
@@ -584,6 +573,30 @@ begin${encrypted === "" ? "" : `\n  v_key := ${encryption?.fn("field_key")}('ten
 end;
 $$;
 ${userGrant(`${ctx.fn("get_field_values")}(${ctx.idType}, text, text${perEntity ? ", uuid" : ""})`)}
+${normalizedBatchValues(ctx, {
+  definitions,
+  values,
+  subjects,
+  recordSubjects,
+  readAccess,
+  read,
+  inline,
+  ranked,
+  rank,
+  perEntity,
+  entityColumn: FIELD_VALUE_ENTITY_COLUMN,
+  scopeCheck:
+    !inline && scopesOn(ctx)
+      ? scopeMatch(
+          ctx,
+          subjects,
+          "d",
+          "get_field_values_for_subjects.subject_type",
+          "a.id",
+        )
+      : undefined,
+  audited,
+})}
 
 drop function if exists ${ctx.fn("set_field_value")}(${ctx.idType}, text, text, uuid, text${perEntity ? "" : ", uuid"});\ncreate or replace function ${ctx.fn("set_field_value")}(tenant ${ctx.idType}, subject_type text, subject_id text, definition uuid, value text${perEntity ? ", legal_entity uuid default null" : ""})
 returns jsonb
@@ -808,55 +821,6 @@ function encryptedValues(
   ];
 }
 
-/**
- * `encrypt_field_definition(definition)`: turns encryption on for a text field
- * and encrypts the values it already has with the tenant's data key. There is
- * no way back: a field that holds ciphertext stays encrypted.
- */
-function encryptDefinition(
-  ctx: BlockSqlContext,
-  definitions: string,
-  values: string,
-  manage: string,
-): string {
-  const encryption = ctx.of("field-encryption");
-  const id = ctx.col("definitions", "id");
-  const encrypted = ctx.col("definitions", "encrypted");
-  const valueText = ctx.col("values", "valueText");
-
-  return `
--- Encrypts a text field and the values it already has. It can't be undone.
-create or replace function ${ctx.fn("encrypt_field_definition")}(definition uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_tenant ${ctx.idType};
-  v_type text;
-  v_key text;
-begin
-  ${loadRecord(`select ${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "type")} into v_tenant, v_type from ${definitions} where ${id} = encrypt_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
-  end if;
-  if v_type not in (${ENCRYPTABLE_TYPES.map((type) => sqlString(type)).join(", ")}) then
-    ${fail("FIELD_NOT_ENCRYPTABLE", "only text fields can be encrypted", "22023")}
-  end if;
-  v_key := ${encryption.fn("field_key")}('tenant:' || v_tenant::text, true);
-  update ${definitions} set ${encrypted} = true where ${id} = encrypt_field_definition.definition;
-  update ${values} set ${valueText} = ${encryption.fn("field_seal")}(v_key, ${valueText})
-  where ${ctx.col("values", "definition")} = encrypt_field_definition.definition
-    and ${valueText} is not null
-    and left(${valueText}, ${String(FIELD_CIPHER_PREFIX.length)}) <> ${sqlString(FIELD_CIPHER_PREFIX)};
-  return true;
-end;
-$$;
-${userGrant(`${ctx.fn("encrypt_field_definition")}(uuid)`)}
-`;
-}
-
 /** The type check, named so a later release can widen it. */
 function typeCheck(ctx: BlockSqlContext, definitions: string): string {
   const column = ctx.colName("definitions", "type");
@@ -866,38 +830,6 @@ function typeCheck(ctx: BlockSqlContext, definitions: string): string {
     ctx.naming.rename("bsb_field_definitions_type"),
     `${sqlIdent(column)} in (${CUSTOM_FIELD_TYPES.map(sqlString).join(", ")})`,
   );
-}
-
-function rankDefinition(
-  ctx: BlockSqlContext,
-  definitions: string,
-  rank: string,
-  manage: string,
-): string {
-  return `
--- Sets a field's rank key, from rankBetween over its neighbours' keys.
-create or replace function ${ctx.fn("rank_field_definition")}(definition uuid, rank text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_tenant ${ctx.idType};
-begin
-  if rank_field_definition.rank is null or rank_field_definition.rank !~ ${RANK_KEY_PATTERN} then
-    ${fail("CUSTOM_FIELD_RANK_INVALID", "not a rank key", "22023")}
-  end if;
-  ${loadRecord(`select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = rank_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
-  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
-    ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
-  end if;
-  update ${definitions} set ${rank} = rank_field_definition.rank where ${ctx.col("definitions", "id")} = rank_field_definition.definition;
-  return true;
-end;
-$$;
-${userGrant(`${ctx.fn("rank_field_definition")}(uuid, text)`)}
-`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -917,6 +849,16 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "{id}",
         "text",
         "text",
+        ...(perEntityValues(ctx) ? (["uuid"] as const) : []),
+      ],
+      returns: "jsonb",
+    },
+    {
+      name: "get_field_values_for_subjects",
+      args: [
+        "{id}",
+        "text",
+        "text[]",
         ...(perEntityValues(ctx) ? (["uuid"] as const) : []),
       ],
       returns: "jsonb",
@@ -1040,7 +982,7 @@ export const CUSTOM_FIELDS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 5,
+  version: 6,
   contributes: {
     imports: fieldValueImportTargets,
     "field-encryption": encryptedValues,
@@ -1052,6 +994,12 @@ export const CUSTOM_FIELDS: BlockSqlDefinition = {
       from: 4,
       description:
         "field_definitions gains the nullable scope_type and scope_id columns: a definition scoped to a parent record (one pipeline, one project) applies only to that parent's records. scope_field_definition sets the scope and list_subject_field_definitions reads the definitions of one record. A tenant-wide definition keeps both columns null.",
+      sql: () => "",
+    },
+    {
+      from: 5,
+      description:
+        "Adds get_field_values_for_subjects(tenant, subject_type, subject_ids[, legal_entity]) for batched reads across up to 200 distinct records of one type. Normalized rows include definition metadata and exclude sensitive and encrypted fields.",
       sql: () => "",
     },
   ],

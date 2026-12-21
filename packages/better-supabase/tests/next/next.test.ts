@@ -1302,6 +1302,16 @@ describe("createNext", () => {
       "bsb:customers@org-1",
       "bsb:customers@*",
     );
+
+    await bsb.cached({ tables: ["customers"], id: "c1" });
+
+    expect(mocks.cacheTag).toHaveBeenLastCalledWith(
+      `bsb:session:${USER}`,
+      "bsb:customers@org-1",
+      "bsb:customers@*",
+      "bsb:customers@org-1:c1",
+      "bsb:customers@*:c1",
+    );
   });
 
   it("derives bsb.cached() tags from a read set", async () => {
@@ -1830,6 +1840,7 @@ describe("createNext", () => {
       [tagFor("customers"), { expire: 0 }],
       ["bsb:customers@*", { expire: 0 }],
       [tagFor("customers", "c1"), { expire: 0 }],
+      ["bsb:customers@*:c1", { expire: 0 }],
     ]);
 
     bsb.tag("customers", "c1");
@@ -1907,10 +1918,11 @@ describe("createNext", () => {
       [tagFor("customers")],
       ["bsb:customers@*"],
       [tagFor("customers", "c1")],
+      ["bsb:customers@*:c1"],
     ]);
   });
 
-  it("scopes table tags to the tenant of the read and of the mutation", async () => {
+  it("scopes table and row tags to the tenant of the read and of the mutation", async () => {
     const executor: Executor = {
       name: "fake",
       execute: () => Promise.resolve(ok({ rows: [{ id: "c1" }], count: 1 })),
@@ -1925,8 +1937,12 @@ describe("createNext", () => {
       ["bsb:customers"],
       ["bsb:customers@t1"],
       ["bsb:customers:c1"],
+      ["bsb:customers@t1:c1"],
     ]);
     expect(mocks.updateTag.mock.calls.flat()).not.toContain("bsb:customers@t2");
+    expect(mocks.updateTag.mock.calls.flat()).not.toContain(
+      "bsb:customers@t2:c1",
+    );
 
     bsb.tag("customers", undefined, { tenant: "t1" });
 
@@ -1935,23 +1951,45 @@ describe("createNext", () => {
       "bsb:customers@*",
     );
 
+    bsb.tag("customers", "c1", { tenant: "t1" });
+
+    expect(mocks.cacheTag).toHaveBeenLastCalledWith(
+      "bsb:customers@t1",
+      "bsb:customers@*",
+      "bsb:customers@t1:c1",
+      "bsb:customers@*:c1",
+    );
+
     bsb.tags(betterSupabase.spec.customers.get("c1"), { tenant: "t1" });
 
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers@t1",
       "bsb:customers@*",
-      "bsb:customers:c1",
+      "bsb:customers@t1:c1",
+      "bsb:customers@*:c1",
     );
     expect(tagFor("customers", undefined, { tenant: "t1" })).toBe(
       "bsb:customers@t1",
     );
+    expect(tagFor("customers", "c1", { tenant: "t1" })).toBe(
+      "bsb:customers@t1:c1",
+    );
 
-    // A read across tenants carries the table tag, which t1's update above invalidated.
+    // A read across tenants carries the table and row tags, which t1's update above invalidated.
     bsb.tag("customers", undefined, { tenant: "*" });
 
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       "bsb:customers",
       "bsb:customers@*",
+    );
+
+    bsb.tag("customers", "c1", { tenant: "*" });
+
+    expect(mocks.cacheTag).toHaveBeenLastCalledWith(
+      "bsb:customers",
+      "bsb:customers@*",
+      "bsb:customers:c1",
+      "bsb:customers@*:c1",
     );
   });
 });

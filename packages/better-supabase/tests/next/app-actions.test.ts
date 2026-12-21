@@ -149,6 +149,7 @@ describe("createNextActions", () => {
       "bsb:customers",
       "bsb:customers@*",
       "bsb:customers:c1",
+      "bsb:customers@*:c1",
     ]);
 
     const add = actions.blockAction(

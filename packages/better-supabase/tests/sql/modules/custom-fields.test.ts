@@ -563,4 +563,139 @@ describe("custom-fields module", () => {
     );
     expect(sql).toContain(`not d."sensitive"`);
   });
+
+  describe("get_field_values_for_subjects", () => {
+    const batchOf = (sql: string): string => {
+      const start = sql.indexOf(
+        `create or replace function "better_supabase"."get_field_values_for_subjects"`,
+      );
+
+      return sql.slice(start, sql.indexOf("$$;", start));
+    };
+
+    it("renders a set-based normalized batch read with definition metadata and no protected fields", () => {
+      const sql = sqlOf(
+        { modules: { "custom-fields": { options: { auditReads: true } } } },
+        ["field-encryption", "audit"],
+      );
+
+      const batch = batchOf(sql);
+
+      expect(batch).toContain(
+        `"get_field_values_for_subjects"(tenant uuid, subject_type text, subject_ids text[])`,
+      );
+      expect(batch).toMatch(/returns jsonb\s+language plpgsql\s+stable/u);
+      expect(batch).toContain("'definitionId', d.\"id\"");
+      expect(batch).toContain("'rank', d.\"rank\"");
+      expect(batch).toContain(
+        `and d."tenant_id" = get_field_values_for_subjects.tenant`,
+      );
+      expect(batch).toContain(
+        `and d."entity" = get_field_values_for_subjects.subject_type`,
+      );
+      expect(batch).toContain(`not coalesce(d."sensitive", false)`);
+      expect(batch).toContain(`not coalesce(d."encrypted", false)`);
+      expect(batch).not.toContain("field_open");
+      expect(batch).not.toContain("field_key");
+      expect(batch).not.toContain("audit_event");
+      expect(batch).not.toContain(`"get_field_values"(`);
+      expect(batch).toContain("CUSTOM_FIELD_INVALID");
+    });
+
+    it("adds legal_entity resolution per record and definition with legal-entities", () => {
+      const sql = sqlOf({}, [
+        "memberships",
+        "permissions",
+        "settings",
+        "legal-entities",
+      ]);
+
+      const batch = batchOf(sql);
+
+      const rerunnable = sqlOf({ rerunnable: true }, [
+        "memberships",
+        "permissions",
+        "settings",
+        "legal-entities",
+      ]);
+
+      expect(rerunnable).toContain(
+        `drop function if exists "better_supabase"."get_field_values_for_subjects"(uuid, text, text[]);`,
+      );
+      expect(batch).toContain(
+        `"get_field_values_for_subjects"(tenant uuid, subject_type text, subject_ids text[], legal_entity uuid default null)`,
+      );
+      expect(batch).toContain(
+        `select distinct on (x."subject_id", x."definition_id") x.*`,
+      );
+      expect(batch).toContain(
+        `order by x."subject_id", x."definition_id", x.legal_entity_id nulls last`,
+      );
+    });
+
+    it("uses record read gates and scopes in the batch read", () => {
+      const sql = sqlOf(
+        {
+          subjects: {
+            drive_node: driveSubject(),
+            deal: {
+              table: "app.deals",
+              idType: "uuid",
+              permissions: { read: "deals.read" },
+            },
+          },
+          modules: {
+            "custom-fields": {
+              options: {
+                readAccess: "record",
+                scopes: { deal: { pipeline: "pipeline_id" } },
+              },
+            },
+          },
+        },
+        ["subjects", "drive"],
+      );
+
+      const batch = batchOf(sql);
+
+      expect(batch).toContain(`when 'drive_node' then`);
+      expect(batch).toContain(
+        `coalesce("better_supabase"."drive_node_readable"(s."id"), false)`,
+      );
+      expect(batch).toContain(`s."pipeline_id"::text = d."scope_id"`);
+      expect(batch).toContain(`(req.id)::uuid`);
+    });
+
+    it("keeps inline rows as id and text and audits inline reads when auditReads is on", () => {
+      const plain = batchOf(
+        sqlOf({
+          modules: { "custom-fields": { options: { layout: "inline" } } },
+        }),
+      );
+
+      expect(plain).toMatch(/returns jsonb\s+language plpgsql\s+stable/u);
+      expect(plain).toContain(
+        `jsonb_build_object('id', v."id", 'text', v."value_text")`,
+      );
+      expect(plain).not.toContain("'definitionId'");
+      expect(plain).not.toContain("audit_event");
+
+      const audited = batchOf(
+        sqlOf(
+          {
+            modules: {
+              "custom-fields": {
+                options: { layout: "inline", auditReads: true },
+              },
+            },
+          },
+          ["audit"],
+        ),
+      );
+
+      expect(audited).toMatch(/returns jsonb\s+language plpgsql\s+volatile/u);
+      expect(audited).toContain("event_type => 'field_value.viewed'");
+      expect(audited).toContain("category => 'read'");
+    });
+  });
 });

@@ -290,6 +290,25 @@ const page = await db.deals
 
 `field.<key>` filters take a value or a list of values; a record matches when each named field holds one of its values, as an exact text match. A sort by `field.<key>` orders as text and `fieldNumber.<key>` as a number, and a record without a value sorts first. The SQL form is `filters.fields` and `filters.sort` (`field` or `fieldNumber`) with `filters.sortField`. Sensitive and encrypted fields never filter or sort, so a list can't expose a value `get_field_values` would hide, and the caller needs `custom_fields.read`. The lookups go through three helpers (`field_filter_subjects`, `field_sort_definition`, `field_sort_value`), because the field tables answer only to the block's functions.
 
+## Reading values for a list
+
+Read plain field values for a page of records of one type in a single RPC call with `readValuesFor` (normalized and inline layouts) or `readFieldsFor` (keyed layout):
+
+```ts
+const byProduct = await db.customFields
+  .readValuesFor({
+    type: "product",
+    ids: products.map((product) => product.id),
+  })
+  .orThrow();
+
+const rows = byProduct[productId] ?? [];
+```
+
+Both methods call `get_field_values_for_subjects(tenant, subject_type, subject_ids[, legal_entity])`, which accepts up to 200 distinct record ids and rejects larger batches with `CUSTOM_FIELD_INVALID`. Duplicate ids are deduplicated, an empty list returns `{}` without an RPC call, and missing, empty or unreadable records map to `[]`.
+
+In the normalized layout, each row carries `id`, `text`, `definitionId`, `key`, `label`, `type` and `rank` (when ranked), ordered by `rank` and then `key`. Sensitive and encrypted definitions are always excluded before aggregation, even for callers who hold the sensitive permission or `service_role`, and no decryption runs on the batch path. Archived definitions stay readable, and `scope: { legalEntity }` resolves legal-entity overrides per record and definition with fallback to the organization value. In the inline layout, each row keeps `{ id, text }`, and `options.auditReads: true` records one `field_value.viewed` audit entry per distinct nonempty record.
+
 ## Keyed layout
 
 `options.layout: "keyed"` keeps each field on its value row, the way a table of
@@ -298,16 +317,17 @@ and its value sits in the column of that type (`valueNumber` for `number`,
 `rating` and `currency`, `valueDate`, `valueBool`, `valueJson` for `json` and
 `multi_option`, `valueUrl` and `valueEmail` when you map them, `valueText`
 for the rest). There are no definition or option tables, and the module writes
-three functions instead of the definition ones:
+four functions instead of the definition ones:
 
 | Function                                                                                            | What it does                                                                                                                                                                                                   |
 | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `set_field_value(tenant, subject_type, subject_id, key, label, type, value jsonb, rank, if_absent)` | Sets the field `key` of the record: a new row, or the existing one with its label, type and value replaced. Every other value column is set to null. `if_absent` fails with `FIELD_EXISTS` instead of updating |
 | `get_field_values(tenant, subject_type, subject_id)`                                                | The record's fields as `{ id, subjectType, subjectId, key, label, type, rank, value, createdAt, updatedAt }`, ordered by `rank` and then `key`                                                                 |
+| `get_field_values_for_subjects(tenant, subject_type, subject_ids)`                                  | The fields of up to 200 distinct records of one type, keyed by record id, with the same row shape, ordering and access checks as `get_field_values`                                                            |
 | `delete_field_value(value_id)`                                                                      | Removes one value and records `field_value.deleted`                                                                                                                                                            |
 
 The client calls them as `setField(record, { key, label, type, value, rank?,
-ifAbsent? })`, `readFields(record)` and `deleteValue(id)`. Writing needs
+ifAbsent? })`, `readFields(record)`, `readFieldsFor({ type, ids })` and `deleteValue(id)`. Writing needs
 `custom_fields.manage`, a record that exists in the tenant, and the record's
 `fields` or `write` action when [`config.recordTypes`](/docs/blocks/sql#actions-granted-per-row)
 declares one (such as `fields: "product.update"`), else the key

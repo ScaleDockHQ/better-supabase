@@ -2,7 +2,7 @@
 -- pipeline applies only to that pipeline's deals, and page_deals filters and
 -- sorts on custom values. The admin (…00a1) owns Acme (…0001).
 begin;
-select plan(18);
+select plan(19);
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;
@@ -131,6 +131,20 @@ select is(
     better_supabase.get_field_values('00000000-0000-4000-8000-000000000001', 'deal', '00000000-0000-4000-8000-00000000d1a1')) v),
   3::bigint,
   'a record reads the values of the fields that apply to it'
+);
+select is(
+  (select jsonb_build_object(
+    'a1', (select jsonb_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(res -> '00000000-0000-4000-8000-00000000d1a1') e),
+    'b1', (select jsonb_agg(e ->> 'key' order by e ->> 'key') from jsonb_array_elements(res -> '00000000-0000-4000-8000-00000000d1b1') e)
+  ) from (
+    select better_supabase.get_field_values_for_subjects(
+      '00000000-0000-4000-8000-000000000001',
+      'deal',
+      array['00000000-0000-4000-8000-00000000d1a1', '00000000-0000-4000-8000-00000000d1b1']
+    ) as res
+  ) q),
+  '{"a1": ["region", "seats"], "b1": ["seats"]}'::jsonb,
+  'batch read applies parent scope per deal and excludes sensitive fields'
 );
 
 -- The import target of field values holds the same scope.
