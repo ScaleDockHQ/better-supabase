@@ -44,7 +44,12 @@ import {
 } from "./permissions-model.ts";
 import { operationsSql } from "./permissions-operations.ts";
 import { platformClaim, hasPlatformRoles } from "./permissions-platform.ts";
-import { providerOf, providerSql } from "./permissions-provider.ts";
+import {
+  notSuspended,
+  providerOf,
+  providerSql,
+  providerTenantFilter,
+} from "./permissions-provider.ts";
 import { canReachSql } from "./permissions-reach.ts";
 import {
   catalogRoleFunctions,
@@ -686,16 +691,6 @@ revoke execute on function better_supabase.can_assign_as(uuid, ${ctx.idType}, te
 const CALLER_ONLY = `raise exception 'The provider access model answers for the caller only (blocks.permissions.model)'
       using errcode = '0A000', hint = 'ACCESS_CALLER_ONLY';`;
 
-function notSuspended(
-  ctx: BlockSqlContext,
-  tenant: string,
-  user: string,
-): string {
-  const suspended = membershipSuspended(ctx, tenant, user);
-
-  return suspended === undefined ? "" : `\n    and not ${suspended}`;
-}
-
 function providerFunctions(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
@@ -771,12 +766,7 @@ security definer
 set search_path = ''
 as $$
   select t.id::${id} from ${idsWith("tenant_ids_with.permission")} as t(id)
-  where better_supabase.cap_allows(tenant_ids_with.permission)
-    and ${supportPermissionOpen("tenant_ids_with.permission")}
-    and not better_supabase.user_disabled(auth.uid())
-    and not better_supabase.tenant_disabled(t.id::${id})
-    and ${supportTenantMatch("t.id")}${signInMatch(ctx, `t.id::${id}`)}
-    ${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
+  where ${providerTenantFilter(ctx, "tenant_ids_with.permission", "t.id", `t.id::${id}`)}
 $$;
 
 -- blocks.permissions.functions.canAssign, else authorization.functions.canAssign,

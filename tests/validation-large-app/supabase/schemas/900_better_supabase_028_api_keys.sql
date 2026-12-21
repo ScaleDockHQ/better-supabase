@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:48616e67789b97b6a0217ef9d6149152ebe09cb957db58bf6099b0dd9f39e158
+-- @bsb-hash sha256:91a02cbdd4f3abd6903cd016e98845e8f05b340a05df686d7d48e2548f86260e
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -141,6 +141,11 @@ begin
     select 1 from unnest(coalesce(scopes, '{}')) s
     where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
       or exists (
+        with direct_grants as materialized (
+          select g.id::text as id from large_app.authz_organization_ids_with(s) as g(id)
+          where personal and tenant is null and s is not null
+            and better_supabase.interactive_session()
+        )
         select 1 from (
           select tenant where tenant is not null
           union all
@@ -151,7 +156,18 @@ begin
             select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from unnest('{timeline.read,api_keys.manage,api_keys.own,attachments.manage,attachments.read,attachments.upload,audit.revert,audit.view,comments.create,comments.moderate,comments.read,crm.read,custom_fields.manage,custom_fields.read,custom_fields.read_sensitive,deals.manage,deals.read,deals.write,drive.create,drive.manage,drive.read,imports.manage,members.invite,members.remove,members.update_role,notifications.read,notifications.send,numbering.assign,numbering.read,organization.delete,data_lifecycle.export,organization.transfer_ownership,organization.update,people.manage,people.read,people.view-sensitive,pipelines.manage,pipelines.read,platform.invite,platform.users.manage,reminders.manage,reminders.read,settings.manage,settings.read,settings.update,share_links.create,share_links.read,impersonation.revoke,tags.manage,tags.read,teams.manage,teams.read,webhook.manage,webhook.view,tasks.manage,tasks.read,tasks.write}'::text[]) c(scope_key) where scope_key <> all ('{organization.delete,organization.transfer_ownership,platform.invite,platform.users.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
+          else (case
+            when t.id::text in (select id from direct_grants)
+              and better_supabase.cap_allows(s)
+                and (select better_supabase.support_kind_allows_permission(s))
+                and not better_supabase.user_disabled(auth.uid())
+                and not better_supabase.tenant_disabled(t.id)
+                and (
+                coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+                or (select better_supabase.support_session_live())
+              ) and t.id::text = coalesce((select better_supabase.support_tenant_id()), t.id::text) then true
+            else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
+          end)
         end)
       )
   ) then
