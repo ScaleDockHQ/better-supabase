@@ -1358,7 +1358,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_064_imports.sql",
-      "hash": "sha256:4a31581fcb321416252a0fc7b5779f9667774b3dd370f48b234c2c421f7ffb1c",
+      "hash": "sha256:9ba9e0be16bf2b096e337eface271517f87fd08298e65d47e8f83f885b01053a",
       "task": "sql"
     },
     {
