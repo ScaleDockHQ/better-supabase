@@ -336,7 +336,7 @@ function fromPurchaseOrder(ctx: BlockSqlContext, n: InvoiceNames): string {
 
   const optional = (column: "taxCode" | "taxRateBps"): string =>
     inventory.has("purchaseOrderLines", column)
-      ? `, '${column}', y.${pl(column)}`
+      ? `, '${column}', ${lineColumn(inventory, "purchaseOrderLines", "y", column)}`
       : "";
 
   return `

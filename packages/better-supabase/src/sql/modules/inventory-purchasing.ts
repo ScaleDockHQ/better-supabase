@@ -396,18 +396,33 @@ export function purchaseOrderFunctions(
 
   const numbered = ctx.has("purchaseOrders", "number");
 
-  // Tax lines exist when the line carries a rate and the table is there.
-  const taxLines =
-    ctx.hasTable("purchaseOrderTaxLines") &&
-    ctx.has("purchaseOrderLines", "taxRateBps");
+  // A line's rate and code write whenever the lines table has those columns;
+  // summary tax lines exist when the table is there alongside the rate column.
+  const lineTaxRate = ctx.has("purchaseOrderLines", "taxRateBps");
+  const lineTaxCode = ctx.has("purchaseOrderLines", "taxCode");
+
+  const taxLines = ctx.hasTable("purchaseOrderTaxLines") && lineTaxRate;
 
   const pt = columns(ctx, "purchaseOrderTaxLines");
   const taxTable = taxLines ? ctx.table("purchaseOrderTaxLines") : "";
 
   const codeOn =
-    taxLines &&
-    ctx.has("purchaseOrderTaxLines", "taxCode") &&
-    ctx.has("purchaseOrderLines", "taxCode");
+    taxLines && ctx.has("purchaseOrderTaxLines", "taxCode") && lineTaxCode;
+
+  const lineTaxRateValue = lineTaxRate
+    ? (() => {
+        const rate = lineRateValue(
+          ctx,
+          "purchaseOrderLines",
+          "taxRateBps",
+          "(e ->> 'taxRateBps')::integer",
+        );
+
+        return ctx.owns("purchaseOrderLines")
+          ? rate
+          : `case when e ? 'taxRateBps' then ${rate} else better_supabase.column_default(${sqlString(lines)}, ${sqlString(ctx.colName("purchaseOrderLines", "taxRateBps"))}, (null::${lines}).${pl("taxRateBps")}) end`;
+      })()
+    : "";
 
   // A variant costed in another currency than the order's takes the cost at the
   // order's exchange rate, in the minor units of its own currency.
@@ -526,7 +541,7 @@ ${userGrant(`${fn("purchase_order_tax_lines")}(uuid)`)}
   return `
 -- Creates a draft purchase order (purchase_order null) or replaces a draft's
 -- fields and lines. lines: [{ "variantId": uuid, "quantity": n, "unitCost": "minor units"
--- }], and per line "taxRateBps" and "taxCode" when the order keeps tax lines.
+-- }], and per line "taxRateBps" and "taxCode" when the lines table keeps them.
 -- supplier_type and supplier_id name a config.recordTypes record, or are both null.${rated ? "\n-- exchange_rate is what one unit of the order's currency is worth in the\n-- currency the variants are costed in; null keeps the one the draft has." : ""}${lineExtras.length > 0 || orderExtras.length > 0 ? "\n-- fields, on the order and on each line, holds the columns your files add." : ""}
 ${dropOlder}create or replace function ${fn(save)}(tenant ${ctx.idType}, purchase_order uuid, location uuid, supplier_type text, supplier_id text, currency text, expected_at timestamptz, lines jsonb, note text${numbered ? ", number text default null" : ""}${rated ? ", exchange_rate numeric default null" : ""}${fieldsArg.param})
 returns jsonb
@@ -571,7 +586,7 @@ ${
   }  if ${save}.currency is null or ${currencyUnits}(${save}.currency) is null then
     ${fail("INVENTORY_CURRENCY_INVALID", "the currency must be an ISO 4217 code", "22023")}
   end if;
-  ${linesCheck(`${save}.lines`, "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${taxLines ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}${lineExtras.length > 0 ? `\n        or coalesce(jsonb_typeof(e -> 'fields'), 'object') not in ('object', 'null')` : ""}`, { repeat: repeatVariants(ctx), empty: true })}
+  ${linesCheck(`${save}.lines`, "variantId", `\n        or coalesce(e ->> 'unitCost', '') !~ ${UNIT_COST}${lineTaxRate ? `\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '') !~ '^[0-9]{1,6}$')\n        or (e ? 'taxRateBps' and coalesce(e ->> 'taxRateBps', '0') ~ '^[0-9]{1,6}$' and (e ->> 'taxRateBps')::integer > 100000)` : ""}${lineExtras.length > 0 ? `\n        or coalesce(jsonb_typeof(e -> 'fields'), 'object') not in ('object', 'null')` : ""}`, { repeat: repeatVariants(ctx), empty: true })}
   ${linesVariantCheck(ctx, `${save}.lines`, `${save}.tenant`)}
   if v_id is null then
     insert into ${orders} (${po("tenant")}, ${po("location")}${typed ? `, ${po("supplierType")}` : ""}, ${po("supplierId")}, ${po("currency")}, ${po("expectedAt")}, ${po("note")}${numbered ? `, ${po("number")}` : ""}${orderFields.columns})
@@ -601,8 +616,8 @@ ${
   end if;`
       : ""
   }
-  insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${taxLines ? `, ${pl("taxRateBps")}${ctx.has("purchaseOrderLines", "taxCode") ? `, ${pl("taxCode")}` : ""}` : ""}${lineFields.columns})
-  select ${save}.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${taxLines ? `, ${lineRateValue(ctx, "purchaseOrderLines", "taxRateBps", "(e ->> 'taxRateBps')::integer")}${ctx.has("purchaseOrderLines", "taxCode") ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}` : ""}${lineFields.values}
+  insert into ${lines} (${pl("tenant")}, ${pl("order")}, ${pl("variant")}, ${pl("quantity")}, ${pl("unitCost")}${lineTaxRate ? `, ${pl("taxRateBps")}` : ""}${lineTaxCode ? `, ${pl("taxCode")}` : ""}${lineFields.columns})
+  select ${save}.tenant, v_id, (e ->> 'variantId')::uuid, (e ->> 'quantity')::numeric, (e ->> 'unitCost')::bigint${lineTaxRate ? `, ${lineTaxRateValue}` : ""}${lineTaxCode ? ", nullif(trim(e ->> 'taxCode'), '')" : ""}${lineFields.values}
   from jsonb_array_elements(${save}.lines) e;${taxLines ? rebuildTaxLines : ""}${savedEvent}
   return jsonb_build_object('id', v_id, 'status', 'draft'${numbered ? `, 'number', (select x.${po("number")} from ${orders} x where x.${po("id")} = v_id)` : ""});${
     numbered

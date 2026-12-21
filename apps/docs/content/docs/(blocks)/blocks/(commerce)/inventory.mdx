@@ -896,6 +896,9 @@ When your own lines table keeps the rate as a percentage, such as
 `vat_rate numeric(5, 2)`, set `lineRates: "percent"` and map `taxRateBps` to
 that column. The API still takes basis points, and the block writes 2100 as
 `21.00`, as the [invoices](/docs/blocks/invoices) and quotes blocks do.
+Mapping `purchaseOrderTaxLines` to `null` skips the summary table and
+`purchase_order_tax_lines` while still validating and writing `taxRateBps` (and
+`taxCode` when mapped) on each purchase order line.
 
 ### Receipts
 

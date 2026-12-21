@@ -12,10 +12,10 @@ numbers and the report records them once a maintainer runs it.
 
 | Package                      | Floor                                              | Passes `minimumReleaseAge` |
 | ---------------------------- | -------------------------------------------------- | -------------------------- |
-| `eve`                        | 1.18.0 (bundles a core that runs Workflow spec 11) | 2026-12-18 02:30 UTC       |
-| `workflow`, `@workflow/core` | 5.13.0                                             | 2026-12-17 22:24 UTC       |
-| `@workflow/world`            | 5.5.1                                              | 2026-12-16 22:36 UTC       |
-| `@workflow/world-postgres`   | 5.8.0                                              | 2026-12-16 22:39 UTC       |
+| `eve`                        | 1.21.0 (bundles a core that runs Workflow spec 11) | 2026-12-20 04:05 UTC       |
+| `workflow`, `@workflow/core` | 5.13.1                                             | 2026-12-19 20:30 UTC       |
+| `@workflow/world`            | 5.5.2                                              | 2026-12-19 20:30 UTC       |
+| `@workflow/world-postgres`   | 5.8.1                                              | 2026-12-19 20:31 UTC       |
 
 eve 1.1.0 bundles core 5.6.1 and world 5.2.2, so it is not the supported line.
 eve checks only the major of the `@workflow/world` range. eve 1.17 and later
