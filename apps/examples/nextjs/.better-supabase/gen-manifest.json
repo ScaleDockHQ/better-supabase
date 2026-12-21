@@ -308,7 +308,7 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql",
-      "hash": "sha256:1882bec878d447c305175e9dda51a85c48fe357dc4962f015c0e8eb433bae18c",
+      "hash": "sha256:5eb4893bb0aa7db8ce49d8bdd51b6aedbbe257b5358e2476a861006c4378383f",
       "task": "sql"
     },
     {
@@ -1343,7 +1343,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_061_custom_fields.sql",
-      "hash": "sha256:d74bfc57a671e7ca28045390d9b68a6766e45746aea09a101d7c492020e1c613",
+      "hash": "sha256:5456fb258d19a55b997b8a578c7fe5617a14c26b16e12b7fc5fb34ced6b52dbc",
       "task": "sql"
     },
     {

@@ -675,7 +675,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "CUSTOM_FIELD_ARCHIVED": "Field is archived; restore it first.",
   "CUSTOM_FIELD_ENTITY_UNKNOWN": "The entity is not a registered subject type.",
   "CUSTOM_FIELD_FORBIDDEN": "Not allowed to manage custom fields.",
-  "CUSTOM_FIELD_INVALID": "Offset paging was removed; pass after, the nextCursor of the previous page.",
+  "CUSTOM_FIELD_INVALID": "At most 200 distinct subject ids per batch.",
   "CUSTOM_FIELD_NOT_FOUND": "Field not found.",
   "CUSTOM_FIELD_PACK_CONFLICT": "The field already exists and doesn't belong to this pack.",
   "CUSTOM_FIELD_PACK_INVALID": "A field pack is an object with apiVersion 1.",

@@ -22,7 +22,8 @@ import {
   subjectReadable,
   subjectsOption,
 } from "../subjects.ts";
-import { hideValue } from "./custom-fields-guard.ts";
+import { keyedBatchValues } from "./custom-fields-batch.ts";
+import { fieldReadGate, hideValue } from "./custom-fields-guard.ts";
 
 /** The value column each field type is stored in, when the table maps it. */
 /**
@@ -175,27 +176,7 @@ export function recordReadSubjects(
   });
 }
 
-/**
- * The read check of `get_field_values`: `record` for the subject types in
- * `byRecord`, `tenant` for the others, or `record` alone when every subject
- * reads by record under the module's own `readAccess: "record"`.
- */
-export function fieldReadGate(
-  type: string,
-  byRecord: readonly (readonly [string, Subject])[],
-  all: boolean,
-  checks: { readonly record: string; readonly tenant: string },
-): string {
-  if (all) {
-    return checks.record;
-  }
-
-  if (byRecord.length === 0) {
-    return checks.tenant;
-  }
-
-  return `(case when ${type} in (${byRecord.map(([name]) => sqlString(name)).join(", ")}) then ${checks.record} else ${checks.tenant} end)`;
-}
+export { fieldReadGate } from "./custom-fields-guard.ts";
 
 const boundSubjects = (ctx: BlockSqlContext): readonly BoundSubject[] =>
   boundOf(fieldSubjects(ctx), "blocks.custom-fields.on");
@@ -632,6 +613,16 @@ begin
 end;
 $$;
 ${userGrant(`${fn("get_field_values")}(${ctx.idType}, text, text)`)}
+${keyedBatchValues(ctx, {
+  values,
+  subjects,
+  recordSubjects,
+  allRecordRead: all,
+  readPermission: (type, tenant) => allowed("read", type, tenant),
+  subjectMatch: (alias, type, id) => subjectMatch(ctx, alias, type, id),
+  rowJson: (alias) => rowJson(ctx, alias, integerRank),
+  order,
+})}
 
 -- Removes one field value.
 create or replace function ${fn("delete_field_value")}(value_id uuid)
@@ -680,6 +671,11 @@ export function keyedContract(): readonly BlockSqlContractFunction[] {
     {
       name: "get_field_values",
       args: ["{id}", "text", "text"],
+      returns: "jsonb",
+    },
+    {
+      name: "get_field_values_for_subjects",
+      args: ["{id}", "text", "text[]"],
       returns: "jsonb",
     },
     {

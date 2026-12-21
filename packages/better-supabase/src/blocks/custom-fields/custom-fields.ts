@@ -28,6 +28,7 @@ import {
   foundOrNotFound,
   tenantOrOption,
 } from "../../core/entity-list.ts";
+import { dbError } from "../../core/errors.ts";
 import {
   neighborsForIndex,
   rankBetweenResult,
@@ -36,6 +37,7 @@ import { AsyncResult } from "../../core/result.ts";
 import {
   blockCall,
   isRecord,
+  nullableText,
   optionalText,
   recordOf,
   recordsOf,
@@ -119,6 +121,28 @@ export interface FieldDefinitionDetail extends FieldDefinition {
    */
   readonly archivedAt?: string;
 }
+
+/** One field value row from `readValuesFor` in the inline layout. */
+export interface InlineFieldValue {
+  readonly id: string;
+  readonly text: string | null;
+}
+
+/**
+ * One field value row from `readValuesFor` in the normalized layout, carrying
+ * its definition metadata. Sensitive and encrypted fields are never returned.
+ */
+export interface NormalizedFieldValue extends InlineFieldValue {
+  readonly definitionId: string;
+  readonly key: string;
+  readonly label: string;
+  /** A `CustomFieldType`, or the value an adopted table stores. */
+  readonly type: string;
+  readonly rank?: string;
+}
+
+/** One field value row from `readValuesFor` (normalized or inline layout). */
+export type BatchFieldValue = NormalizedFieldValue | InlineFieldValue;
 
 /**
  * One field value in the keyed layout, as `readFields` and `setField` return
@@ -252,6 +276,17 @@ export interface CustomFields {
     scope?: FieldEntityScope | undefined;
   }): AsyncResult<unknown>;
   /**
+   * Plain custom field values for up to 200 distinct records of one type, keyed
+   * by record id. Missing, unreadable or empty records map to `[]`. Normalized
+   * rows include definition metadata in rank then key order and always exclude
+   * sensitive and encrypted fields; inline rows keep `{ id, text }`.
+   */
+  readValuesFor(input: {
+    type: string;
+    ids: readonly string[];
+    scope?: FieldEntityScope | undefined;
+  }): AsyncResult<Readonly<Record<string, readonly BatchFieldValue[]>>>;
+  /**
    * Sets one custom field value of `subject`. Setting a value again replaces
    * it, so a call never fails on the (subject, field) key.
    */
@@ -266,6 +301,15 @@ export interface CustomFields {
    * then by key.
    */
   readFields(subject: RecordRef): AsyncResult<FieldValue[]>;
+  /**
+   * Keyed layout: every field of up to 200 distinct records of one type, keyed
+   * by record id, in rank order and then by key. Missing, unreadable or empty
+   * records map to `[]`.
+   */
+  readFieldsFor(input: {
+    type: string;
+    ids: readonly string[];
+  }): AsyncResult<Readonly<Record<string, readonly FieldValue[]>>>;
   /**
    * Keyed layout: sets the field `key` of `subject`, creating it or updating
    * its label, type and value.
@@ -294,6 +338,31 @@ export interface CustomFields {
     input: { subject: RecordRef; inputs: readonly SetFieldInput[] },
     options?: BulkCallOptions,
   ): AsyncResult<BulkReport>;
+}
+
+const MAX_BATCH_SUBJECTS = 200;
+
+function batchFieldValueOf(value: unknown): BatchFieldValue {
+  const row = recordOf(value, "field value");
+  const id = textOf(row["id"]);
+  const text = nullableText(row["text"]);
+  const definitionId = optionalText(row["definitionId"]);
+
+  if (definitionId === undefined) {
+    return { id, text };
+  }
+
+  const rank = optionalText(row["rank"]);
+
+  return {
+    id,
+    text,
+    definitionId,
+    key: textOf(row["key"]),
+    label: textOf(row["label"]),
+    type: textOf(row["type"]),
+    ...(rank === undefined ? {} : { rank }),
+  };
 }
 
 function fieldValueOf(value: unknown): FieldValue {
@@ -527,6 +596,46 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
           (value) => value,
         ),
       ),
+    readValuesFor: ({ type, ids, scope }) =>
+      tenant().andThen((organizationId) => {
+        const unique = [...new Set(ids)];
+
+        if (unique.length > MAX_BATCH_SUBJECTS) {
+          return AsyncResult.err(
+            dbError(
+              "invalid_input",
+              `At most ${String(MAX_BATCH_SUBJECTS)} distinct subject ids per batch, got ${String(unique.length)}`,
+              { hint: "CUSTOM_FIELD_INVALID" },
+            ),
+          );
+        }
+
+        if (unique.length === 0) {
+          return AsyncResult.ok({});
+        }
+
+        return call(
+          "get_field_values_for_subjects",
+          {
+            tenant: organizationId,
+            subject_type: type,
+            subject_ids: unique,
+            ...entityArg(scope),
+          },
+          (value) => {
+            const found = isRecord(value) ? value : {};
+
+            return Object.fromEntries(
+              unique.map((id) => [
+                id,
+                (Array.isArray(found[id]) ? found[id] : []).map(
+                  batchFieldValueOf,
+                ),
+              ]),
+            );
+          },
+        );
+      }),
     setValue: ({ subject, definitionId, value, scope }) =>
       tenant().andThen((organizationId) =>
         call(
@@ -554,6 +663,39 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
           (value) => (Array.isArray(value) ? value : []).map(fieldValueOf),
         ),
       ),
+    readFieldsFor: ({ type, ids }) =>
+      tenant().andThen((organizationId) => {
+        const unique = [...new Set(ids)];
+
+        if (unique.length > MAX_BATCH_SUBJECTS) {
+          return AsyncResult.err(
+            dbError(
+              "invalid_input",
+              `At most ${String(MAX_BATCH_SUBJECTS)} distinct subject ids per batch, got ${String(unique.length)}`,
+              { hint: "CUSTOM_FIELD_INVALID" },
+            ),
+          );
+        }
+
+        if (unique.length === 0) {
+          return AsyncResult.ok({});
+        }
+
+        return call(
+          "get_field_values_for_subjects",
+          { tenant: organizationId, subject_type: type, subject_ids: unique },
+          (value) => {
+            const found = isRecord(value) ? value : {};
+
+            return Object.fromEntries(
+              unique.map((id) => [
+                id,
+                (Array.isArray(found[id]) ? found[id] : []).map(fieldValueOf),
+              ]),
+            );
+          },
+        );
+      }),
     setField: ({ subject, input }) =>
       tenant().andThen((organizationId) =>
         call(

@@ -1,5 +1,7 @@
+import type { CustomFieldType } from "../../core/contracts/field-formats.ts";
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlString } from "../../core/template.ts";
 import {
   filterAny,
   filterFlag,
@@ -7,10 +9,22 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { RANK_KEY_PATTERN } from "../rank-sql.ts";
 import { loadRecord } from "../record-guard.ts";
 import { fail, userGrant } from "../shared.ts";
 import { hideDefinition } from "./custom-fields-guard.ts";
 import { packsOn, scopesOn } from "./custom-fields-packs.ts";
+import { FIELD_CIPHER_PREFIX } from "./field-encryption.ts";
+
+/** The custom field types whose values `encrypt_field_definition` encrypts. */
+const ENCRYPTABLE_TYPES: readonly CustomFieldType[] = [
+  "text",
+  "email",
+  "url",
+  "bsn",
+  "iban",
+  "phone_e164",
+];
 
 /** The JSON of definition row `alias`, as `list_field_definitions` returns it. */
 export function definitionJson(
@@ -187,5 +201,86 @@ begin
 end;
 $$;
 ${userGrant(`${ctx.fn("get_field_definition")}(uuid)`)}
+`;
+}
+
+export function rankDefinition(
+  ctx: BlockSqlContext,
+  definitions: string,
+  rank: string,
+  manage: string,
+): string {
+  return `
+-- Sets a field's rank key, from rankBetween over its neighbours' keys.
+create or replace function ${ctx.fn("rank_field_definition")}(definition uuid, rank text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant ${ctx.idType};
+begin
+  if rank_field_definition.rank is null or rank_field_definition.rank !~ ${RANK_KEY_PATTERN} then
+    ${fail("CUSTOM_FIELD_RANK_INVALID", "not a rank key", "22023")}
+  end if;
+  ${loadRecord(`select ${ctx.col("definitions", "tenant")} into v_tenant from ${definitions} where ${ctx.col("definitions", "id")} = rank_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
+  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
+    ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
+  end if;
+  update ${definitions} set ${rank} = rank_field_definition.rank where ${ctx.col("definitions", "id")} = rank_field_definition.definition;
+  return true;
+end;
+$$;
+${userGrant(`${ctx.fn("rank_field_definition")}(uuid, text)`)}
+`;
+}
+
+/**
+ * `encrypt_field_definition(definition)`: turns encryption on for a text field
+ * and encrypts the values it already has with the tenant's data key. There is
+ * no way back: a field that holds ciphertext stays encrypted.
+ */
+export function encryptDefinition(
+  ctx: BlockSqlContext,
+  definitions: string,
+  values: string,
+  manage: string,
+): string {
+  const encryption = ctx.of("field-encryption");
+  const id = ctx.col("definitions", "id");
+  const encrypted = ctx.col("definitions", "encrypted");
+  const valueText = ctx.col("values", "valueText");
+
+  return `
+-- Encrypts a text field and the values it already has. It can't be undone.
+create or replace function ${ctx.fn("encrypt_field_definition")}(definition uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant ${ctx.idType};
+  v_type text;
+  v_key text;
+begin
+  ${loadRecord(`select ${ctx.col("definitions", "tenant")}, ${ctx.col("definitions", "type")} into v_tenant, v_type from ${definitions} where ${id} = encrypt_field_definition.definition;`, fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002"), hideDefinition(ctx, "v_tenant", fail("CUSTOM_FIELD_NOT_FOUND", "field not found", "P0002")))}
+  if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
+    ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to manage custom fields")}
+  end if;
+  if v_type not in (${ENCRYPTABLE_TYPES.map((type) => sqlString(type)).join(", ")}) then
+    ${fail("FIELD_NOT_ENCRYPTABLE", "only text fields can be encrypted", "22023")}
+  end if;
+  v_key := ${encryption.fn("field_key")}('tenant:' || v_tenant::text, true);
+  update ${definitions} set ${encrypted} = true where ${id} = encrypt_field_definition.definition;
+  update ${values} set ${valueText} = ${encryption.fn("field_seal")}(v_key, ${valueText})
+  where ${ctx.col("values", "definition")} = encrypt_field_definition.definition
+    and ${valueText} is not null
+    and left(${valueText}, ${String(FIELD_CIPHER_PREFIX.length)}) <> ${sqlString(FIELD_CIPHER_PREFIX)};
+  return true;
+end;
+$$;
+${userGrant(`${ctx.fn("encrypt_field_definition")}(uuid)`)}
 `;
 }

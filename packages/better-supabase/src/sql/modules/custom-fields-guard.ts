@@ -1,8 +1,32 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { Subject } from "../subjects.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { AUTH_ROLE_SERVICE, recordGuard } from "../record-guard.ts";
 import { fail } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+
+/**
+ * The read check of `get_field_values`: `record` for the subject types in
+ * `byRecord`, `tenant` for the others, or `record` alone when every subject
+ * reads by record under the module's own `readAccess: "record"`.
+ */
+export function fieldReadGate(
+  type: string,
+  byRecord: readonly (readonly [string, Subject])[],
+  all: boolean,
+  checks: { readonly record: string; readonly tenant: string },
+): string {
+  if (all) {
+    return checks.record;
+  }
+
+  if (byRecord.length === 0) {
+    return checks.tenant;
+  }
+
+  return `(case when ${type} in (${byRecord.map(([name]) => sqlString(name)).join(", ")}) then ${checks.record} else ${checks.tenant} end)`;
+}
 
 /**
  * Runs `missing`, the answer for an id that doesn't exist, unless the caller

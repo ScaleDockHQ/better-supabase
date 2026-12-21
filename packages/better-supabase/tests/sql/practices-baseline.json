@@ -228,7 +228,7 @@
     "table-without-created-at": 2
   },
   "custom-fields": {
-    "security-definer-functions": 110,
+    "security-definer-functions": 116,
     "fractional-number-column": 1,
     "table-without-created-at": 1
   },

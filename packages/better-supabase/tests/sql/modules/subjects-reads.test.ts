@@ -208,6 +208,12 @@ describe("read logging", () => {
     expect(sqlOf(files, "custom-fields")).toContain(
       `${READ_CALL}get_field_values.subject_type, get_field_values.subject_id, null, 'custom-fields', 'get_field_values');`,
     );
+    expect(sqlOf(files, "custom-fields")).toContain(
+      `${READ_CALL}get_field_values_for_subjects.subject_type, v_subject, null, 'custom-fields', 'get_field_values_for_subjects');`,
+    );
+    expect(sqlOf(files, "custom-fields")).toMatch(
+      /"get_field_values_for_subjects"\([^)]*\)\s+returns jsonb\s+language plpgsql\s+volatile/u,
+    );
     expect(sqlOf(files, "comments")).toMatch(
       /"list_comments"\([^)]*\)\s+returns jsonb\s+language plpgsql\s+volatile/u,
     );
