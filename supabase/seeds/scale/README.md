@@ -35,6 +35,48 @@ on the stack. Repeat `run` to restore the original statuses after writes.
 `pnpm db:seed:scale` has separate tiers for the example, including notes
 and events. Do not combine those tiers with this benchmark.
 
+## Compare indexed substring search
+
+The default `--search contains` keeps the original `ILIKE` and repository
+`contains` requests. On PostgreSQL 17, `texticlike` is not leakproof. Under
+RLS the planner can filter an entire tenant after the visibility check,
+even with `customers_name_trgm_idx` present.
+
+On a dedicated stack, compare the two paths on the same customers:
+
+```sh
+node packages/better-supabase/scripts/bench-scale.ts --tier 100k --distribution hot --mode run
+node packages/better-supabase/scripts/bench-scale.ts --tier 100k --distribution hot --mode reuse --search indexed
+```
+
+`--search indexed` installs `indexed-search.sql` once after loading or
+verifying the dataset, including in `reuse` mode. `plan` never installs it.
+This benchmark-only SQL takes a write lock on customers during backfill.
+The extra table, indexes, triggers and RPC remain on this stack. Use a fresh
+stack for a baseline without the extra write cost. The `fixture.searchIndex`
+record reports the additional bytes and first installation time. Setup runs
+`indexed-search.test.sql` in a transaction that rolls back. It checks literal
+matching, order, permission denial, tenant isolation and key maintenance.
+
+`searchIndexed` uses the same clients, input name, projection, page size,
+ordering, verification and time limits as `search`. The direct path calls
+`rpc("search_customer_names", ...)`, and the repository and HTTP paths use
+`db.$rpc` with the same arguments. The function runs as the caller, requires
+`customers.read` in the active organization and reads the original customers
+under RLS. The `plans` record includes the original `search`, the invoker
+function `searchIndexed` and its separate `searchCandidates` lookup.
+
+The key table stores distinct seven-character slices of each lowercased
+name starting at positions 7, 14, 21 and so on. Any substring of at least
+13 characters covers one of those positions and the next six characters.
+The first seven possible slices of the term therefore include a key of
+every match. The RPC deduplicates candidate ids and checks the escaped
+literal with `ILIKE` before sorting or limiting. Shorter terms still scan.
+Common fragments can return many candidates. Inserts and renames maintain
+keys synchronously. Writers must be able to read the customer and its keys,
+or a rename that would leave stale keys fails. This opt-in experiment does
+not change the library's `contains` implementation or the default schema.
+
 ## Fixture
 
 Both distributions reserve 1,000 organizations and grant the local fixture
