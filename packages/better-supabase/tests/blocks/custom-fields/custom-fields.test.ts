@@ -559,4 +559,223 @@ describe("createCustomFields", () => {
       ],
     ]);
   });
+
+  it("reads a 100-record page in one call, deduplicating ids and filling missing records", async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => `p-${String(i)}`);
+
+    const fake = fakeTransport({
+      get_field_values_for_subjects: {
+        "p-0": [
+          {
+            id: "v1",
+            text: "gold",
+            definitionId: "d1",
+            key: "tier",
+            label: "Tier",
+            type: "text",
+            rank: "V",
+          },
+          {
+            id: "v2",
+            text: null,
+            definitionId: "d2",
+            key: "notes",
+            label: "Notes",
+            type: "text",
+            rank: null,
+          },
+        ],
+      },
+    });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const result = await fields
+      .readValuesFor({ type: "product", ids: [...ids, "p-0", "p-1"] })
+      .orThrow();
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toEqual([
+      "get_field_values_for_subjects",
+      { tenant: "org-1", subject_type: "product", subject_ids: ids },
+    ]);
+    expect(Object.keys(result)).toHaveLength(100);
+    expect(result["p-0"]).toEqual([
+      {
+        id: "v1",
+        text: "gold",
+        definitionId: "d1",
+        key: "tier",
+        label: "Tier",
+        type: "text",
+        rank: "V",
+      },
+      {
+        id: "v2",
+        text: null,
+        definitionId: "d2",
+        key: "notes",
+        label: "Notes",
+        type: "text",
+      },
+    ]);
+    expect(result["p-1"]).toEqual([]);
+    expect(result["p-99"]).toEqual([]);
+  });
+
+  it("reads inline batch rows without inventing metadata and forwards legalEntity only when set", async () => {
+    const fake = fakeTransport({
+      get_field_values_for_subjects: {
+        "c-1": [
+          { id: "v1", text: "" },
+          { id: "v2", text: null },
+        ],
+      },
+    });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const values = await fields
+      .readValuesFor({
+        type: "contact",
+        ids: ["c-1", "c-2"],
+        scope: { legalEntity: "le-1" },
+      })
+      .orThrow();
+
+    expect(values).toEqual({
+      "c-1": [
+        { id: "v1", text: "" },
+        { id: "v2", text: null },
+      ],
+      "c-2": [],
+    });
+    expect(fake.calls).toEqual([
+      [
+        "get_field_values_for_subjects",
+        {
+          tenant: "org-1",
+          subject_type: "contact",
+          subject_ids: ["c-1", "c-2"],
+          legal_entity: "le-1",
+        },
+      ],
+    ]);
+  });
+
+  it("handles empty batches without a transport call and enforces the 200 distinct id limit", async () => {
+    const fake = fakeTransport({ get_field_values_for_subjects: {} });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    expect(
+      await fields.readValuesFor({ type: "product", ids: [] }).orThrow(),
+    ).toEqual({});
+    expect(
+      await fields.readFieldsFor({ type: "product", ids: [] }).orThrow(),
+    ).toEqual({});
+    expect(fake.calls).toHaveLength(0);
+
+    const exact = Array.from({ length: 200 }, (_, i) => `id-${String(i)}`);
+
+    await fields
+      .readValuesFor({ type: "product", ids: [...exact, "id-0"] })
+      .orThrow();
+
+    expect(fake.calls).toHaveLength(1);
+
+    const tooMany = Array.from({ length: 201 }, (_, i) => `id-${String(i)}`);
+
+    expect(
+      await fields.readValuesFor({ type: "product", ids: tooMany }),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_input", hint: "CUSTOM_FIELD_INVALID" },
+    });
+    expect(
+      await fields.readFieldsFor({ type: "product", ids: tooMany }),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_input", hint: "CUSTOM_FIELD_INVALID" },
+    });
+    expect(fake.calls).toHaveLength(1);
+
+    const untenant = createCustomFields({ transport: fake.transport });
+
+    expect(
+      await untenant.readValuesFor({ type: "product", ids: [] }),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_request", hint: "TENANT_REQUIRED" },
+    });
+    expect(
+      await untenant.readFieldsFor({ type: "product", ids: [] }),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_request", hint: "TENANT_REQUIRED" },
+    });
+  });
+
+  it("reads keyed fields in batch and fills missing records with empty lists", async () => {
+    const row = {
+      id: "v1",
+      subjectType: "employees",
+      subjectId: "e1",
+      key: "badge",
+      label: "Badge",
+      type: "number",
+      value: 7,
+      rank: "1",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: null,
+    };
+
+    const fake = fakeTransport({
+      get_field_values_for_subjects: { e1: [row] },
+    });
+
+    const fields = createCustomFields({
+      transport: fake.transport,
+      tenant: "org-1",
+    });
+
+    const result = await fields
+      .readFieldsFor({ type: "employees", ids: ["e1", "e2", "e1"] })
+      .orThrow();
+
+    expect(result).toEqual({
+      e1: [
+        {
+          id: "v1",
+          subject: EMPLOYEE,
+          key: "badge",
+          label: "Badge",
+          type: "number",
+          value: 7,
+          rank: "1",
+          createdAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+      e2: [],
+    });
+    expect(fake.calls).toEqual([
+      [
+        "get_field_values_for_subjects",
+        {
+          tenant: "org-1",
+          subject_type: "employees",
+          subject_ids: ["e1", "e2"],
+        },
+      ],
+    ]);
+  });
 });

@@ -1,5 +1,6 @@
 export {
   createCustomFields,
+  type BatchFieldValue,
   type CustomFields,
   type CustomFieldsOptions,
   type FieldDefinition,
@@ -8,6 +9,8 @@ export {
   type FieldScope,
   type FieldDefinitionDetail,
   type FieldValue,
+  type InlineFieldValue,
+  type NormalizedFieldValue,
   type SetFieldInput,
 } from "./custom-fields.ts";
 

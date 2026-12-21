@@ -8398,6 +8398,7 @@
       "fieldValueItems"
     ],
     "types": [
+      "BatchFieldValue",
       "CustomFields",
       "CustomFieldsEvents",
       "CustomFieldsOptions",
@@ -8411,6 +8412,8 @@
       "FieldScope",
       "FieldValue",
       "FieldValueMapping",
+      "InlineFieldValue",
+      "NormalizedFieldValue",
       "SetFieldInput"
     ]
   },
