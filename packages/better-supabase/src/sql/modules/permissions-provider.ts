@@ -5,6 +5,9 @@ import type {
 } from "../module-types.ts";
 
 import { fillTemplate } from "../../core/access-sql.ts";
+import { supportPermissionOpen, supportTenantMatch } from "../actor-guard.ts";
+import { membershipSuspended } from "../shared.ts";
+import { signInMatch } from "./mfa-sign-in-policy.ts";
 
 /** The authorization provider the `provider` model needs, its id type checked. */
 export function providerOf(
@@ -44,4 +47,29 @@ export function providerSql(
     scope: provider.scope,
     ...values,
   });
+}
+
+export function notSuspended(
+  ctx: BlockSqlContext,
+  tenant: string,
+  user: string,
+): string {
+  const suspended = membershipSuspended(ctx, tenant, user);
+
+  return suspended === undefined ? "" : `\n    and not ${suspended}`;
+}
+
+/** The caller and tenant gates on a provider's direct grants. */
+export function providerTenantFilter(
+  ctx: BlockSqlContext,
+  permission: string,
+  tenant: string,
+  typedTenant: string = tenant,
+): string {
+  return `better_supabase.cap_allows(${permission})
+    and ${supportPermissionOpen(permission)}
+    and not better_supabase.user_disabled(auth.uid())
+    and not better_supabase.tenant_disabled(${typedTenant})
+    and ${supportTenantMatch(tenant)}${signInMatch(ctx, typedTenant)}
+    ${notSuspended(ctx, typedTenant, "auth.uid()")}`;
 }

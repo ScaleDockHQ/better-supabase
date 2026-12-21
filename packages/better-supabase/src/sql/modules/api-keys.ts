@@ -26,6 +26,7 @@ import {
 } from "../shared.ts";
 import { accessModel, moduleOperations } from "./permissions-model.ts";
 import { interactiveOnlyKeys } from "./permissions-operations.ts";
+import { providerSql, providerTenantFilter } from "./permissions-provider.ts";
 
 const EVENTS: BlockSqlEvents<ApiKeysEvents> = {
   "api_key.created": {
@@ -264,11 +265,35 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const catalog = scopeCatalog(ctx, layout, interactive);
 
-  const held = (scopes: string, tenant: string): string =>
+  // member_can compares the provider's ids as text. Casting them to the
+  // tenant type could turn a noncanonical id into a grant.
+  const direct =
+    ctx.scope.kind === "tenant" &&
+    mapsScopes &&
+    accessModel(ctx) === "provider" &&
+    layout.accessProvider
+      ? {
+          ids: providerSql(layout.accessProvider, "idsWith", {
+            permission: "s",
+          }),
+          filter: providerTenantFilter(
+            ctx.of("permissions"),
+            "s",
+            "t.id",
+          ).trim(),
+        }
+      : undefined;
+
+  const held = (
+    scopes: string,
+    tenant: string,
+    grants?: HeldScopeCheck["direct"],
+  ): string =>
     heldScopeCheck({
       scopes,
       tenant,
       catalog,
+      direct: grants,
       // can_reach also counts a permission the creator holds only on some rows
       // (through a share or a row condition), when the provider says so.
       can: (id, key) =>
@@ -502,7 +527,7 @@ begin
     ) then
       ${fail("API_KEY_FORBIDDEN", "Not allowed to create API keys for every tenant")}
     end if;
-  end if;${scopeCheck}${interactiveCheck}${withinToken("scopes")}${wildcard}${held("scopes", "tenant")}
+  end if;${scopeCheck}${interactiveCheck}${withinToken("scopes")}${wildcard}${held("scopes", "tenant", direct)}
   if expires_at is not null and expires_at <= now() then
     ${fail("API_KEY_EXPIRED", "expires_at is in the past", "22023")}
   end if;
@@ -813,6 +838,7 @@ interface HeldScopeCheck {
   readonly tenant: string;
   /** The keys a pattern scope stands for, from `scopeCatalog`. */
   readonly catalog: string | undefined;
+  readonly direct: { ids: string; filter: string } | undefined;
   readonly can: (tenant: string, key: string) => string;
   /** The set of tenants the caller belongs to. */
   readonly memberTenants: string;
@@ -825,7 +851,24 @@ interface HeldScopeCheck {
  * narrowed. The service role is not checked.
  */
 function heldScopeCheck(check: HeldScopeCheck): string {
-  const exact = check.can("t.id", "s");
+  const direct = check.direct
+    ? `
+        with direct_grants as materialized (
+          select g.id::text as id from ${check.direct.ids} as g(id)
+          where personal and tenant is null and s is not null
+            and better_supabase.interactive_session()
+        )`
+    : "";
+
+  const scalar = check.can("t.id", "s");
+
+  const exact = check.direct
+    ? `(case
+            when t.id::text in (select id from direct_grants)
+              and ${check.direct.filter.replaceAll("\n", "\n            ")} then true
+            else ${scalar}
+          end)`
+    : scalar;
 
   const holds =
     check.catalog === undefined
@@ -842,7 +885,7 @@ function heldScopeCheck(check: HeldScopeCheck): string {
   if not (${SERVICE_CALLER}) and exists (
     select 1 from unnest(coalesce(${check.scopes}, '{}')) s
     where (${check.tenant} is null and not exists (select 1 from ${check.memberTenants} as m(id)))
-      or exists (
+      or exists (${direct}
         select 1 from (
           select ${check.tenant} where ${check.tenant} is not null
           union all
