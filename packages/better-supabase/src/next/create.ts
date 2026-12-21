@@ -46,7 +46,6 @@ import { isReadSet, readSetTables } from "../core/read-set.ts";
 import { isFunctionSpec, isQuerySpec } from "../core/spec.ts";
 import { validate } from "../core/standard.ts";
 import { byteSizeOf } from "../core/stats.ts";
-import { tagFor } from "../core/tags.ts";
 import { ACCOUNT_PARTS } from "../server/account-parts.ts";
 import { adapterBase } from "../server/adapter-base.ts";
 import { bearerRequest, handle } from "../server/adapter.ts";
@@ -90,6 +89,7 @@ import {
   nextCache,
   nextCacheAttached,
   onTagCalls,
+  recordTags,
   supportTag,
   tableTags,
   tagCallCollectors,
@@ -1127,7 +1127,7 @@ export function createNext<
     tag(table, id, tagOptions = {}) {
       applyCacheTags([
         ...tableTags(table, tagOptions),
-        ...(id === undefined ? [] : [tagFor(table, id)]),
+        ...(id === undefined ? [] : recordTags(table, id, tagOptions)),
       ]);
     },
 
@@ -1173,7 +1173,9 @@ export function createNext<
           spec.method === "get" &&
           (typeof id === "string" || typeof id === "number")
         ) {
-          tags.add(tagFor(spec.table, id));
+          for (const tag of recordTags(spec.table, id, tagOptions)) {
+            tags.add(tag);
+          }
         }
       }
 

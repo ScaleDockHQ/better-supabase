@@ -6,28 +6,30 @@ export interface TagOptions {
 }
 
 /**
- * `bsb:<table>`, `bsb:<table>:<id>`, or `bsb:<table>@<tenant>` for a read
- * scoped to one tenant. Mutations invalidate the table tag, the tag of their
- * tenant (`bsb:<table>@*` without one) and the tags of the changed rows.
+ * `bsb:<table>`, `bsb:<table>:<id>`, `bsb:<table>@<tenant>`, or
+ * `bsb:<table>@<tenant>:<id>` for a row read scoped to one tenant. Mutations
+ * invalidate the table tag, the tag of their tenant (`bsb:<table>@*` without
+ * one), and the global and tenant-scoped tags of the changed rows.
  */
 export function tagFor(
   table: string,
   id?: string | number,
   options: TagOptions = {},
 ): string {
-  if (id !== undefined) {
-    return `bsb:${table}:${String(id)}`;
-  }
+  const scope =
+    options.tenant === undefined
+      ? `bsb:${table}`
+      : `bsb:${table}@${options.tenant}`;
 
-  return options.tenant === undefined
-    ? `bsb:${table}`
-    : `bsb:${table}@${options.tenant}`;
+  return id === undefined ? scope : `${scope}:${String(id)}`;
 }
 
 /**
  * The tags a mutation invalidates: `bsb:<table>` for every table in the target,
  * the tenant's `bsb:<table>@<tenant>` (every tenant's `bsb:<table>@*` when the
- * mutation has no tenant) and `bsb:<table>:<id>` per changed row.
+ * mutation has no tenant), and `bsb:<table>:<id>` plus
+ * `bsb:<table>@<tenant>:<id>` (`bsb:<table>@*:<id>` without a tenant) per
+ * changed row.
  */
 export function cacheTagsOf(target: CacheTarget): string[] {
   const tenant = { tenant: target.tenant ?? "*" };
@@ -38,7 +40,7 @@ export function cacheTagsOf(target: CacheTarget): string[] {
   }
 
   for (const id of target.ids) {
-    tags.push(tagFor(target.table, id));
+    tags.push(tagFor(target.table, id), tagFor(target.table, id, tenant));
   }
 
   return tags;

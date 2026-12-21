@@ -14,8 +14,8 @@ export interface TableTagEntry {
 
 /**
  * One tag function per table: `tags.customers("org-1")` is
- * `bsb:customers@org-1`, `tags.customers.record("c-1", "org-1")` is
- * `bsb:customers:c-1`.
+ * `bsb:customers@org-1`, `tags.customers.record("c-1")` is `bsb:customers:c-1`,
+ * and `tags.customers.record("c-1", "org-1")` is `bsb:customers@org-1:c-1`.
  */
 export type TableTagFunctions<T extends string> = {
   readonly [K in T]: TableTagEntry;

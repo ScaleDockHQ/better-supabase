@@ -30,6 +30,10 @@ describe("encodeCacheTag", () => {
     expect(encodeCacheTag("bsb:orders@acme")).toBe("bsb:orders@acme");
     expect(encodeCacheTag("bsb:orders@*")).toBe("bsb:orders@*");
     expect(encodeCacheTag("bsb:orders:018f-ab")).toBe("bsb:orders:018f-ab");
+    expect(encodeCacheTag("bsb:orders@acme:018f-ab")).toBe(
+      "bsb:orders@acme:018f-ab",
+    );
+    expect(encodeCacheTag("bsb:orders@*:018f-ab")).toBe("bsb:orders@*:018f-ab");
   });
 
   it("removes the comma of a composite key and every URL delimiter", () => {
@@ -64,7 +68,9 @@ describe("vercelRuntimeCacheAdapter", () => {
       "bsb:orders",
       "bsb:orders@acme",
       "bsb:orders:1",
+      "bsb:orders@acme:1",
       "bsb:orders:a~2cb",
+      "bsb:orders@acme:a~2cb",
     ]);
   });
 
@@ -77,7 +83,7 @@ describe("vercelRuntimeCacheAdapter", () => {
 
     const sizes = cache.expireTag.mock.calls.map(([tags]) => tags.length);
 
-    expect(sizes).toEqual([16, 16, 10]);
+    expect(sizes).toEqual([16, 16, 16, 16, 16, 2]);
   });
 
   it("expires kept tags encoded, in calls of 16", async () => {
@@ -555,6 +561,21 @@ describe("vercelCdnCache", () => {
       "bsb:orders",
       "bsb:orders@*",
       "bsb:orders:9",
+      "bsb:orders@*:9",
+    ]);
+
+    await cdn.invalidate({
+      table: "orders",
+      tables: ["orders"],
+      ids: ["9"],
+      tenant: "acme",
+    });
+
+    expect(functions.invalidateByTag).toHaveBeenLastCalledWith([
+      "bsb:orders",
+      "bsb:orders@acme",
+      "bsb:orders:9",
+      "bsb:orders@acme:9",
     ]);
   });
 

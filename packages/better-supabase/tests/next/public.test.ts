@@ -113,7 +113,8 @@ describe("bsb.public()", () => {
     expect(mocks.cacheTag).toHaveBeenCalledWith(
       "bsb:plans@org-1",
       "bsb:plans@*",
-      "bsb:plans:pro",
+      "bsb:plans@org-1:pro",
+      "bsb:plans@*:pro",
     );
   });
 
