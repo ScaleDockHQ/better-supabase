@@ -148,8 +148,8 @@ otherwise. Payloads sealed for another recipient stay closed.
 
 ### Rolling out 5.8
 
-`workflow` 5.13 and eve 1.18 need `@workflow/world` 5.5.1 and
-`@workflow/world-postgres` 5.8.0. Upgrade the SQL module first
+`workflow` 5.13.1 and eve 1.21 need `@workflow/world` 5.5.2 and
+`@workflow/world-postgres` 5.8.1. Upgrade the SQL module first
 (`better-supabase upgrade`), then deploy the app. `workflow-sdk` version 11
 adds `workflow_events.consumed_through`, `workflow_runs.app_prefix`, two
 retention indexes on `workflow_runs`, and the `workflow_lock_keys`,
