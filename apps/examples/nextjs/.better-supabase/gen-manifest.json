@@ -1253,7 +1253,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_043_workflow_sdk.sql",
-      "hash": "sha256:1f8705a955858021ec3c79c57c6f5ecad4811269da34d75b7147a01ab8c8792e",
+      "hash": "sha256:727b8296099a8c5e412f443b8a0eb918486630d2b6e18e6746ab218f1a82eef7",
       "task": "sql"
     },
     {
