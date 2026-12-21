@@ -10,7 +10,6 @@ import type {
 import type { BlockOptions } from "../core/block-helpers.ts";
 import type { BlockHooks } from "../core/block-hooks.ts";
 import type { BlockNaming } from "../core/block-names.ts";
-import type { BlockCallPlan } from "../core/block-plan.ts";
 import type {
   BlockTransport,
   DbTransportSource,
@@ -35,7 +34,6 @@ import {
 } from "../core/block-helpers.ts";
 import { withBlockHooks, wrapTransport } from "../core/block-hooks.ts";
 import { blockNames } from "../core/block-names.ts";
-import { planBlockCall } from "../core/block-plan.ts";
 import {
   dbTransport,
   rpcTransport,
@@ -259,34 +257,6 @@ export interface BlockSet<B extends BlockMap, M extends EventMap> {
     },
   ): ClientOf<B[K]>;
   /**
-   * The SQL call one block method would make over `db`, without making it:
-   * `run` gets the block's client, built like `client(db, key, options)` but
-   * over `planBlockCall`'s transport. The arguments come from the block's own
-   * code, so an app function that writes more rows can call the block function
-   * with them in one transaction.
-   *
-   * ```ts
-   * const plan = await blockSet.plan(ctx.db, "quotes", (quotes) =>
-   *   quotes.update({ quoteId, input }),
-   * );
-   * if (plan.ok) {
-   *   await ctx.db.$rpc("update_quote_with_discounts", {
-   *     p_quote_id: quoteId,
-   *     p_attrs: plan.data.args["attrs"],
-   *     p_discounts: discounts,
-   *   });
-   * }
-   * ```
-   */
-  plan<const K extends CreatedKeys<B>>(
-    db: BlockClientSource,
-    key: K,
-    run: (client: ClientOf<B[K]>) => PromiseLike<unknown>,
-    options?: Omit<BlockClientOptions, "transport"> & {
-      readonly hooks?: BlockHooks<ClientOf<B[K]>>;
-    },
-  ): AsyncResult<BlockCallPlan>;
-  /**
    * The clients of the blocks for the service role, by property, over one
    * `rpcTransport(admin)`: each client calls the API schema its generated entry
    * names (`entry.api`), so no call site restates it. A client is built when
@@ -429,16 +399,6 @@ export function defineBlocks<
       // SAFETY: `build(key)` returns the client of the block under `key`.
       return builder.build(String(key)) as never;
     },
-    plan: (db, key, run, options = {}) =>
-      planBlockCall(
-        (transport) =>
-          // SAFETY: `build(key)` returns the client of the block under `key`.
-          blockBuilder(
-            clientContext(db, { config, ...options, transport }),
-            blocks,
-          ).build(String(key)) as never,
-        run,
-      ),
     describe: (key) => {
       if (!surfaces.has(key)) {
         surfaces.set(key, describeInstance(config, blocks, key));

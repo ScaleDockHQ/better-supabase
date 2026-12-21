@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { Executor } from "../../src/core/executor.ts";
 
 import { commentsBlock } from "../../src/blocks/comments/index.ts";
-import { createBlockClient, defineBlocks } from "../../src/blocks/index.ts";
+import {
+  createBlockClient,
+  defineBlocks,
+  describeBlockCall,
+} from "../../src/blocks/index.ts";
 
 /** A `Db` stand-in whose executor records each function call. */
 function fakeDb(tenant: string | undefined) {
@@ -90,7 +94,7 @@ describe("BlockSet.client", () => {
     expect(set.client(other, "comments")).not.toBe(set.client(db, "comments"));
   });
 
-  it("plans a block method's call without calling the db", async () => {
+  it("describes a set block's call without calling the db", async () => {
     const set = defineBlocks(
       { comments: { schema: "better_supabase", options: {} } },
       { comments: commentsBlock },
@@ -98,11 +102,13 @@ describe("BlockSet.client", () => {
 
     const { db, rpc } = fakeDb("org-5");
 
-    const plan = await set.plan(db, "comments", (comments) =>
-      comments.list({ subject: deal }),
-    );
+    const described = await describeBlockCall({
+      build: (options) => set.client(db, "comments", options),
+      fn: "list_comments",
+      run: (comments) => comments.list({ subject: deal }),
+    });
 
-    expect(plan.data).toMatchObject({
+    expect(described.data).toMatchObject({
       schema: "better_supabase",
       fn: "list_comments",
       args: { tenant: "org-5", subject_type: "deal", subject_id: "d1" },

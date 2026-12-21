@@ -201,7 +201,10 @@ export const ARTIFACTS: readonly Artifact[] = [
       "scripts/adoptable-tables.ts",
     ],
     // The catalog renders SQL without the api schema, the only reader of the list.
-    excludes: [`${LIB}/src/sql/client-functions.generated.ts`],
+    excludes: [
+      `${LIB}/src/sql/client-functions.generated.ts`,
+      `${LIB}/src/sql/block-function-args.generated.ts`,
+    ],
     outputs: [
       `${LIB}/src/preset/catalog.generated.ts`,
       `${LIB}/src/preset/block-catalog.generated.ts`,
@@ -248,7 +251,10 @@ export const ARTIFACTS: readonly Artifact[] = [
       `${LIB}/src/sql/**`,
       "scripts/build-client-functions.ts",
     ],
-    outputs: [`${LIB}/src/sql/client-functions.generated.ts`],
+    outputs: [
+      `${LIB}/src/sql/client-functions.generated.ts`,
+      `${LIB}/src/sql/block-function-args.generated.ts`,
+    ],
     write: pnpm("client-functions"),
     check: pnpm("client-functions:check"),
     needs: [],
