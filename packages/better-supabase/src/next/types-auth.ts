@@ -10,6 +10,7 @@ import type {
 import type { AuthSession } from "../auth/view.ts";
 import type { CurrentUser } from "../server/current-user.ts";
 import type { AuthOutageHook } from "../server/entries/session.ts";
+import type { RefreshPolicy } from "../server/request-kind.ts";
 
 export interface ProxyOptions<C = unknown, P = unknown> {
   /**
@@ -50,6 +51,13 @@ export interface ProxyOptions<C = unknown, P = unknown> {
    * `bsb-refresh` and `bsb-ended` for the phases that ran.
    */
   readonly serverTiming?: boolean;
+  /**
+   * Whether a request may refresh an expiring session cookie: `true` (default,
+   * every request), `"navigation"` (skips prefetch requests), `false`, or a
+   * predicate. Set `"navigation"` so prefetches do not call Auth or spend
+   * single-use refresh tokens.
+   */
+  readonly refresh?: RefreshPolicy;
   /**
    * Refresh a session whose token expires within this many seconds. A token
    * outside the window is verified locally and never refreshed. Defaults to

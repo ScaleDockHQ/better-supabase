@@ -101,9 +101,10 @@ export interface VercelRuntimeCacheAdapterOptions {
    * Who fills a missing `bsb.durableCached()` entry. Without it the lease is a
    * lock entry in the Runtime Cache, which two instances can both take;
    * `postgresDurableCacheLease({ client })` takes it in one Postgres statement,
-   * so one instance fills.
+   * so one instance fills. Pass `false` to skip the lock entry and its round
+   * trips; concurrent fills inside one process still coalesce.
    */
-  readonly lease?: DurableCacheLease;
+  readonly lease?: DurableCacheLease | false;
   /** Epoch milliseconds clock used to order tag expiry against fills. */
   readonly now?: () => number;
 }
@@ -282,6 +283,10 @@ export function vercelRuntimeCacheAdapter(
       );
     },
     lease: async (key, holder, ttlMs) => {
+      if (options.lease === false) {
+        return true;
+      }
+
       if (options.lease) {
         return options.lease.lease(key, holder, ttlMs);
       }
@@ -300,6 +305,10 @@ export function vercelRuntimeCacheAdapter(
       return (await open().get(lock)) === holder;
     },
     release: async (key, holder) => {
+      if (options.lease === false) {
+        return;
+      }
+
       if (options.lease) {
         await options.lease.release(key, holder);
 

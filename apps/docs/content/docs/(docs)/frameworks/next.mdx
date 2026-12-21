@@ -76,8 +76,7 @@ export const config = {
 };
 ```
 
-The proxy is the only place sessions are refreshed, and only for page
-loads, client navigations and server actions, never for prefetches. With a
+The proxy is the only place sessions are refreshed. With a
 valid token it does nothing: no auth request, no cookie write. When it does
 refresh, the new cookie is forwarded to the Server Components rendering the
 same request, and the response gets `no-store` headers.
@@ -106,9 +105,13 @@ A token is refreshed only when it expires within `leeway`
 (`auth.leeway`, else 60). Outside that window the proxy parses the cookie
 and verifies the token locally, with no fetch. After a refresh it stores the
 new session in the [session memo](/docs/frameworks/next-islands), so the
-render that follows doesn't verify it again. Every request the proxy matches refreshes, prefetches included, so a
+render that follows doesn't verify it again. By default (`refresh: true`),
+every request the proxy matches refreshes, prefetches included, so a
 prefetch of a page whose token expired renders signed in, and `protect`
-never caches a redirect to sign-in for it. Parallel requests that carry the
+never caches a redirect to sign-in for it. Pass `refresh: "navigation"` to
+skip refreshes on prefetch requests so prefetches do not call Auth or spend
+single-use refresh tokens, or pass `false` or a `(request) => boolean`
+predicate. Parallel requests that carry the
 same refresh token (a burst of prefetches, or islands loading together)
 share one call to Auth, so the single-use refresh token is spent once
 ([details](/docs/auth/sessions#refreshing)). When two instances still race,
@@ -154,7 +157,7 @@ order, so `permissionsOf(session, tenant, { catalog: proxyPermissions })` in
 
 `createProxy(betterSupabase, options)` takes the `createNext` options (`env`,
 `auth`, `leeway`) and the proxy options (`before`, `protect`, `after`,
-`verifySession`, `serverTiming`) in one object. It leaves out the options that
+`refresh`, `verifySession`, `serverTiming`) in one object. It leaves out the options that
 only configure the server side (`support`, `postgres`, `kept`, `authorizer`,
 `authorization`, `versions`, `credentials`, `audit` and `approval`): the proxy
 never reads them, and passing them pulls their stores and drivers into its

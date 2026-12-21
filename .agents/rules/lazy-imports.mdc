@@ -71,9 +71,7 @@ Imports stay at the top of the module. The exceptions are optional
     main thread when it fails) and the generator's own module by a variable
     specifier in `src/cli/generators/worker.ts` and
     `src/testing/generator.ts` and the shell completion engine (`__complete`) in
-    `src/cli/core/run.ts`,
-    `fastest-levenshtein` for the unknown-command and
-    unknown-option suggestions in `src/cli/core/parse.ts`, the prompts in
+    `src/cli/core/run.ts`, the prompts in
     `src/cli/bin.ts`, the arktype-backed typegen entries in
     `src/cli/introspect/typegen.ts`, Ajv and the vendored official schemas
     that only `spec validate` needs (`src/cli/spec/render.ts` and

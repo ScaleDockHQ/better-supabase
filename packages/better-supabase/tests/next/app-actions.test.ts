@@ -8,11 +8,19 @@ import { createNext, createNextActions } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
-const mocks = vi.hoisted(() => ({ headers: new Headers() }));
+const mocks = vi.hoisted(() => ({
+  headers: new Headers(),
+  after: vi.fn<(work: () => unknown) => void>(),
+}));
 
 vi.mock(import("next/headers.js"), () => ({
   headers: () => Promise.resolve(mocks.headers),
   cookies: () => Promise.resolve({ set: vi.fn(), getAll: () => [] } as never),
+}));
+
+vi.mock(import("next/server.js"), async (original) => ({
+  ...(await original()),
+  after: mocks.after as never,
 }));
 
 vi.mock(import("next/cache.js"), () => ({
@@ -53,6 +61,7 @@ const bsb = createNext(createSupabase(schema), {
 
 beforeEach(async () => {
   refuseAll.mockReset();
+  mocks.after.mockReset();
   mocks.headers = new Headers({
     authorization: `Bearer ${await signer.sign({
       sub: "11111111-1111-4111-8111-111111111111",
@@ -152,5 +161,94 @@ describe("createNextActions", () => {
 
     expect(await add(undefined)).toMatchObject({ ok: true, data: "added" });
     expect(expire).toHaveBeenLastCalledWith(["bsb:notes", "bsb:notes@*"]);
+  });
+
+  it("awaits durable tag expiry before bsb.action() resolves so an immediate read sees fresh data", async () => {
+    let time = 1000;
+    const baseStore = memoryDurableCacheStore({ now: () => time });
+    const expireGate = Promise.withResolvers<void>();
+
+    const store = {
+      ...baseStore,
+      expireTags: async (tags: readonly string[]) => {
+        await expireGate.promise;
+        time += 10;
+        await baseStore.expireTags(tags);
+      },
+    };
+
+    const app = createNext(createSupabase(schema), {
+      ...serverOptions,
+      cacheTags: false,
+      durableCache: { store },
+    });
+
+    let version = 1;
+    const fill = vi.fn(() => Promise.resolve({ version }));
+
+    const read = app.durableCached(() => fill(), {
+      name: "notes-list",
+      tables: ["notes"],
+    });
+
+    expect(await read()).toEqual({ version: 1 });
+
+    const save = app.action({ invalidates: ["notes"] }, () => {
+      version = 2;
+
+      return "saved";
+    });
+
+    let settled = false;
+
+    const pending = save(undefined).then((result) => {
+      settled = true;
+
+      return result;
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+
+    expect(settled).toBe(false);
+
+    expireGate.resolve();
+
+    expect(await pending).toMatchObject({ ok: true, data: "saved" });
+    expect(await read()).toEqual({ version: 2 });
+    expect(fill).toHaveBeenCalledTimes(2);
+  });
+
+  it("defers durable tag expiry through waitUntil when refresh is false", async () => {
+    let time = 2000;
+    const baseStore = memoryDurableCacheStore({ now: () => time });
+    const expireGate = Promise.withResolvers<void>();
+
+    const store = {
+      ...baseStore,
+      expireTags: async (tags: readonly string[]) => {
+        await expireGate.promise;
+        time += 10;
+        await baseStore.expireTags(tags);
+      },
+    };
+
+    const app = createNext(createSupabase(schema), {
+      ...serverOptions,
+      cacheTags: false,
+      durableCache: { store },
+    });
+
+    const save = app.action(
+      { invalidates: ["notes"], refresh: false },
+      () => "saved",
+    );
+
+    expect(await save(undefined)).toMatchObject({ ok: true, data: "saved" });
+    expect(mocks.after).toHaveBeenCalledOnce();
+
+    expireGate.resolve();
+    await (mocks.after.mock.calls[0]?.[0]() as Promise<unknown>);
   });
 });

@@ -224,36 +224,107 @@ export function isVariadic(definition: ArgDef): boolean {
 const kebab = (name: string): string =>
   name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
+function editDistance(a: string, b: string, maxDistance: number): number {
+  if (a === b) {
+    return 0;
+  }
+
+  if (Math.abs(a.length - b.length) > maxDistance) {
+    return maxDistance + 1;
+  }
+
+  let left = a;
+  let right = b;
+
+  if (left.length < right.length) {
+    left = b;
+    right = a;
+  }
+
+  if (right.length === 0) {
+    return left.length;
+  }
+
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  let current = Array.from({ length: right.length + 1 }, () => 0);
+
+  for (let i = 1; i <= left.length; i += 1) {
+    current[0] = i;
+
+    let rowMin = i;
+    const leftChar = left[i - 1];
+
+    for (let j = 1; j <= right.length; j += 1) {
+      const cost = leftChar === right[j - 1] ? 0 : 1;
+
+      const value = Math.min(
+        (previous[j] ?? 0) + 1,
+        (current[j - 1] ?? 0) + 1,
+        (previous[j - 1] ?? 0) + cost,
+      );
+
+      current[j] = value;
+
+      if (value < rowMin) {
+        rowMin = value;
+      }
+    }
+
+    if (rowMin > maxDistance) {
+      return maxDistance + 1;
+    }
+
+    const swap = previous;
+    previous = current;
+    current = swap;
+  }
+
+  return previous[right.length] ?? maxDistance + 1;
+}
+
 /**
  * The registered name closest to a mistyped one, if it is close enough to be a
  * typo.
  */
-export async function closestName(
+export function closestName(
   name: string,
   names: readonly string[],
-): Promise<string | undefined> {
+): string | undefined {
   if (names.length === 0) {
     return undefined;
   }
 
-  // Loaded only to suggest a fix for a typo, so a correct run never pays for it.
-  const { closest, distance } = await import("fastest-levenshtein");
-  const candidate = closest(name, [...names]);
+  const maxDistance = Math.max(2, Math.floor(name.length / 3));
+  let best: string | undefined;
+  let bestDistance = maxDistance + 1;
 
-  return distance(name, candidate) <= Math.max(2, Math.floor(name.length / 3))
-    ? candidate
-    : undefined;
+  for (const candidate of names) {
+    const limit = bestDistance - 1;
+
+    if (limit < 0) {
+      break;
+    }
+
+    const distance = editDistance(name, candidate, limit);
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+
+  return best;
 }
 
 /**
  * Rejects what citty would ignore: unknown options, values outside an enum, and
  * positionals the command doesn't declare.
  */
-export async function checkArgs(
+export function checkArgs(
   args: ArgsDef,
   argv: readonly string[],
   usage: string,
-): Promise<void> {
+): void {
   const definitions: ArgsDef = { ...args, ...GLOBAL_ARGS };
   const long = new Map<string, readonly [string, ArgDef]>();
   const short = new Map<string, readonly [string, ArgDef]>();
@@ -277,8 +348,8 @@ export async function checkArgs(
   const takesValue = (definition: ArgDef): boolean =>
     definition.type === "string" || definition.type === "enum";
 
-  const unknownOption = async (option: string): Promise<never> => {
-    const suggestion = await closestName(option, [...long.keys()]);
+  const unknownOption = (option: string): never => {
+    const suggestion = closestName(option, [...long.keys()]);
 
     throw new CliError(
       "unknown_flag",
@@ -329,7 +400,7 @@ export async function checkArgs(
         (option.startsWith("no-") ? long.get(option.slice(3)) : undefined);
 
       if (!found || (found !== long.get(option) && takesValue(found[1]))) {
-        await unknownOption(option);
+        unknownOption(option);
       }
 
       const [name, definition] = found!;

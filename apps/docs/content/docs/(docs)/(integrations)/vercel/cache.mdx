@@ -147,6 +147,12 @@ await runtime.set("customers:list", rows, {
 });
 ```
 
+By default, a `bsb.durableCached()` miss writes a short lock entry in the
+Runtime Cache to narrow cross-instance stampedes. Pass `{ lease: false }` to
+skip the lock entry and its round trips while keeping in-process fill
+coalescing, or pass `{ lease: postgresDurableCacheLease({ client }) }` to take
+the lease in Postgres.
+
 On Vercel, a purge by tag covers the CDN, the Runtime Cache and the Next.js
 Data Cache together, so one adapter is enough for a Vercel-only app. Both
 adapters send at most 16 tags per call, the most Vercel accepts, and
