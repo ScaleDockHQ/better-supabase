@@ -124,7 +124,7 @@ function unsupported(message: string): DbError {
  *
  * `fn` names a block function, and `args` is typed from that function's SQL
  * signature. Those names and signatures are public API under semver: a breaking
- * change to one ships in a major release.
+ * change to one ships in a minor release before 1.0 and a major release after.
  *
  * The method must make exactly one call, to `fn`; otherwise the result is an
  * `unsupported` error. Input the method refuses comes back as its error, and a
