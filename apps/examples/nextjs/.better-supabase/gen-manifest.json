@@ -1448,7 +1448,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_081_inventory.sql",
-      "hash": "sha256:1484152c257107e621f0439af0f87d6b3db0b77444a8cdbdc3993d8bdbd9b729",
+      "hash": "sha256:06af01562d4103b2f72e8373c155da7cb79de189fa343663f0fc1e8862e2deaa",
       "task": "sql"
     },
     {

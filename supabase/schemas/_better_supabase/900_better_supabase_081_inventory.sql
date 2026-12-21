@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:b5c23a035824e6201dc3083ead17df14f22d32a721920ea8a2224d9af9ace58c
+-- @bsb-hash sha256:4ec622d51a7b23864ab749a26d4a74edf06b207e537dd63d3881deb92b546fbf
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4447,7 +4447,7 @@ grant execute on function "better_supabase"."cancel_transfer"(uuid) to authentic
 
 -- Creates a draft purchase order (purchase_order null) or replaces a draft's
 -- fields and lines. lines: [{ "variantId": uuid, "quantity": n, "unitCost": "minor units"
--- }], and per line "taxRateBps" and "taxCode" when the order keeps tax lines.
+-- }], and per line "taxRateBps" and "taxCode" when the lines table keeps them.
 -- supplier_type and supplier_id name a config.recordTypes record, or are both null.
 -- exchange_rate is what one unit of the order's currency is worth in the
 -- currency the variants are costed in; null keeps the one the draft has.
@@ -5309,27 +5309,44 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', reconcile_incoming.tenant, 'inventory.manage'), false)) then
     raise exception 'not allowed to reconcile incoming stock' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
-  with expected as (
+  with open_lines as (
     select l."variant_id" as variant_id,
       o."location_id" as location_id,
-      coalesce(sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)), 0) as qty
+      sum(greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0)) as qty
     from "better_supabase"."purchase_order_lines" l
     join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
     where o."tenant_id" = reconcile_incoming.tenant
-      and o."status"::text in ('ordered', 'partially_received')
+      and o."status" in ('ordered', 'partially_received')
       and (reconcile_incoming.variant is null or l."variant_id" = reconcile_incoming.variant)
       and o."location_id" is not null
     group by l."variant_id", o."location_id"
-  )
-  update "better_supabase"."stock_levels" x
-    set "incoming" = coalesce(e.qty, 0),
-        "updated_at" = now()
-    from (select distinct "variant_id" as v, "location_id" as loc from "better_supabase"."stock_levels" where "tenant_id" = reconcile_incoming.tenant and (reconcile_incoming.variant is null or "variant_id" = reconcile_incoming.variant)) s
-    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+  ), expected as (
+    select open_lines.variant_id, open_lines.location_id, open_lines.qty
+    from open_lines
+    where open_lines.qty > 0
+    union all
+    select x."variant_id", x."location_id", 0::numeric
+    from "better_supabase"."stock_levels" x
     where x."tenant_id" = reconcile_incoming.tenant
-      and x."variant_id" = s.v
-      and x."location_id" = s.loc
-      and x."incoming" is distinct from coalesce(e.qty, 0);
+      and (reconcile_incoming.variant is null or x."variant_id" = reconcile_incoming.variant)
+      and x."incoming" <> 0
+      and not exists (
+        select 1
+        from open_lines
+        where open_lines.variant_id = x."variant_id"
+          and open_lines.location_id = x."location_id"
+          and open_lines.qty > 0
+      )
+  )
+  insert into "better_supabase"."stock_levels" as x ("tenant_id", "variant_id", "location_id", "incoming")
+  select reconcile_incoming.tenant, expected.variant_id, expected.location_id, expected.qty
+  from expected
+  order by expected.variant_id, expected.location_id
+  on conflict ("variant_id", "location_id") do update
+    set "incoming" = excluded."incoming",
+        "updated_at" = now()
+    where x."tenant_id" = reconcile_incoming.tenant
+      and x."incoming" is distinct from excluded."incoming";
   get diagnostics v_updated = row_count;
   return v_updated;
 end;
@@ -5370,13 +5387,14 @@ begin
   
   with raw_events as (
       select coalesce(l."expected_at"::date, o."expected_at"::date, current_date) as bucket_date,
-        greatest(l."quantity_ordered" - l."quantity_received", 0) as incoming,
+        greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0) as incoming,
         0::numeric as demand
       from "better_supabase"."purchase_order_lines" l
       join "better_supabase"."purchase_orders" o on o."id" = l."purchase_order_id"
       where o."tenant_id" = available_to_promise.tenant
         and l."variant_id" = available_to_promise.variant
-        and o."status"::text in ('ordered', 'partially_received')
+        and o."status" in ('ordered', 'partially_received')
+        and greatest(l."quantity_ordered" - l."quantity_canceled" - l."quantity_received", 0) > 0
         and (available_to_promise.location is null or o."location_id" = available_to_promise.location)
       union all
       select coalesce(a."due_at"::date, current_date) as bucket_date,
