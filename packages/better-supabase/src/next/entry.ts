@@ -6,9 +6,14 @@ import type { AuthState } from "../auth/resolve.ts";
 import type { AuthSession } from "../auth/view.ts";
 import type { CacheScope, CachedOptions, CachedStage } from "./types.ts";
 
-import { tagFor } from "../core/tags.ts";
 import { applyCacheTags } from "./cache-tags.ts";
-import { cachedLife, sessionIdTag, supportTag, tableTags } from "./cache.ts";
+import {
+  cachedLife,
+  recordTags,
+  sessionIdTag,
+  supportTag,
+  tableTags,
+} from "./cache.ts";
 
 /** What `applyCacheEntry` reads from the scope's context. */
 export interface CacheEntryScope<C, P> {
@@ -113,16 +118,16 @@ export function applyCacheEntry<C, P>(input: CacheEntryScope<C, P>): void {
 
   const sessionId = typeof claimed === "string" ? claimed : undefined;
 
+  const tagOptions = tenant === undefined ? {} : { tenant };
+
   const tags = [
     ...(view.kind === "user" ? input.userTags(view.user.id) : []),
     ...(sessionId === undefined ? [] : [sessionIdTag(sessionId)]),
     ...(ctx.support ? [supportTag(ctx.support.session.id)] : []),
     ...(entry.tags ?? []),
-    ...tables.flatMap((table) =>
-      tableTags(table, tenant === undefined ? {} : { tenant }),
-    ),
+    ...tables.flatMap((table) => tableTags(table, tagOptions)),
     ...(first !== undefined && entry.id !== undefined
-      ? [tagFor(first, entry.id)]
+      ? recordTags(first, entry.id, tagOptions)
       : []),
   ];
 

@@ -41,3 +41,23 @@ export function tableTags(table: string, options: TagOptions): string[] {
         tagFor(table, undefined, { tenant: "*" }),
       ];
 }
+
+/**
+ * The row tags of a read: the tenant's and every tenant's, or the global row's.
+ * A read scoped to one tenant leaves out the global `bsb:<table>:<id>` so a
+ * write to the same id in another tenant leaves it cached. A read across
+ * tenants (`"*"`) carries `bsb:<table>:<id>` as well as `bsb:<table>@*:<id>`.
+ */
+export function recordTags(
+  table: string,
+  id: string | number,
+  options: TagOptions,
+): string[] {
+  if (options.tenant === "*") {
+    return [tagFor(table, id), tagFor(table, id, options)];
+  }
+
+  return options.tenant === undefined
+    ? [tagFor(table, id)]
+    : [tagFor(table, id, options), tagFor(table, id, { tenant: "*" })];
+}

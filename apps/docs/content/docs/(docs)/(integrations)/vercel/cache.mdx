@@ -21,12 +21,14 @@ types it structurally, so you pass its functions in.
 
 Every cached read carries tags (see [Caching](/docs/concepts/caching)):
 
-| Tag                    | Expired by                                                         |
-| ---------------------- | ------------------------------------------------------------------ |
-| `bsb:<table>`          | any change to the table                                            |
-| `bsb:<table>@<tenant>` | a change inside one tenant                                         |
-| `bsb:<table>@*`        | a change to any tenant                                             |
-| `bsb:<table>:<id>`     | a change to one row (composite keys join their parts with a comma) |
+| Tag                         | Expired by                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------- |
+| `bsb:<table>`               | any change to the table                                                                 |
+| `bsb:<table>@<tenant>`      | a change inside one tenant                                                              |
+| `bsb:<table>@*`             | a change to any tenant                                                                  |
+| `bsb:<table>:<id>`          | a change to one row (composite keys join their parts with a comma)                      |
+| `bsb:<table>@<tenant>:<id>` | a change to one row inside one tenant                                                   |
+| `bsb:<table>@*:<id>`        | a tenant-less change to one row (carried alongside `@<tenant>:<id>` on automatic reads) |
 
 The adapters send tags through `encodeCacheTag`. It escapes the characters
 Vercel splits or parses on (the comma, spaces, `?` and `&`) as `~HH` per UTF-8

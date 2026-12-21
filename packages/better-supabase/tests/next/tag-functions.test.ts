@@ -18,6 +18,8 @@ describe("defineTags", () => {
     expect(tags.customers.list("org-1")).toBe("bsb:customers@org-1");
     expect(tags.customers.tenant("org-1")).toBe("bsb:customers@org-1");
     expect(tags.customers.record("c-1")).toBe("bsb:customers:c-1");
-    expect(tags.customers.record("c-1", "org-1")).toBe("bsb:customers:c-1");
+    expect(tags.customers.record("c-1", "org-1")).toBe(
+      "bsb:customers@org-1:c-1",
+    );
   });
 });
