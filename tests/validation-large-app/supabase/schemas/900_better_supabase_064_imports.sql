@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:0e479e2642ca2b15b7d61115a1f631f93934bec4e2e9abf6fc0d889d672e2e16
+-- @bsb-hash sha256:109b2549eb9e3d62db38a5df9a93974402bd8a7d2bd96dc72b3a8cda3045eaf1
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2910,6 +2910,7 @@ grant execute on function "better_supabase"."export_import_hashes"(uuid, text, t
 
 -- Keyset-paginated record map of a source as typed columns, avoiding jsonb
 -- construction and unbounded scans on large imports.
+
 create or replace function "better_supabase"."export_import_hashes_page" (
   p_tenant_id    uuid,
   p_source       text,
@@ -2918,7 +2919,8 @@ create or replace function "better_supabase"."export_import_hashes_page" (
   p_after_entity text    default null,
   p_after_scope  text    default null,
   p_after_key    text    default null,
-  p_limit        integer default 1000
+  p_limit        integer default 1000,
+  p_after_role   text    default null
 )
   RETURNS TABLE (
     entity       text,
@@ -2949,10 +2951,22 @@ create or replace function "better_supabase"."export_import_hashes_page" (
     and (export_import_hashes_page.p_role is null or x."role" = export_import_hashes_page.p_role)
     and (
       export_import_hashes_page.p_after_entity is null
-      or (x."entity", x."scope", x."external_key") > (
-        export_import_hashes_page.p_after_entity,
-        coalesce(export_import_hashes_page.p_after_scope, ''),
-        coalesce(export_import_hashes_page.p_after_key, '')
+      or (
+        export_import_hashes_page.p_after_role is not null
+        and (x."entity", x."scope", x."external_key", x."role") > (
+          export_import_hashes_page.p_after_entity,
+          coalesce(export_import_hashes_page.p_after_scope, ''),
+          coalesce(export_import_hashes_page.p_after_key, ''),
+          export_import_hashes_page.p_after_role
+        )
+      )
+      or (
+        export_import_hashes_page.p_after_role is null
+        and (x."entity", x."scope", x."external_key") > (
+          export_import_hashes_page.p_after_entity,
+          coalesce(export_import_hashes_page.p_after_scope, ''),
+          coalesce(export_import_hashes_page.p_after_key, '')
+        )
       )
     )
   order by x."entity", x."scope", x."external_key", x."role"
@@ -2961,12 +2975,14 @@ $$;
 
 revoke execute
   on function
-    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer,
+    text)
   from public, anon, authenticated;
 
 grant execute
   on function
-    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer)
+    "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer,
+    text)
   to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
