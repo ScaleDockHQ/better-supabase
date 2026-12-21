@@ -6,7 +6,7 @@ import { subjectReadable } from "../subjects.ts";
 import { fieldReadGate } from "./custom-fields-guard.ts";
 
 /** The most distinct subject ids one batch read accepts. */
-export const MAX_BATCH_SUBJECTS = 200;
+const MAX_BATCH_SUBJECTS = 200;
 
 const FN = "get_field_values_for_subjects";
 
