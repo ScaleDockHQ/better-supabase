@@ -3325,7 +3325,7 @@
       "BlockEnv",
       "BlockEnvKey",
       "BlockFields",
-      "BlockFunctionArgs",
+      "BlockFunctionArguments",
       "BlockFunctionName",
       "BlockHint",
       "BlockHints",

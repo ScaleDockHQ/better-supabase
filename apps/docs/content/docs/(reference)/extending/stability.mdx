@@ -104,7 +104,7 @@ rename breaks the database, not the build. They follow these rules:
 
 The argument names and types of the functions the TypeScript clients call are
 public API in the same way, because `describeBlockCall` hands them to app
-functions that call the block function directly (`BlockFunctionArgs` types
+functions that call the block function directly (`BlockFunctionArguments` types
 them). A change that adds an argument with a default is compatible. Renaming,
 removing or retyping an argument, or adding one without a default, is a
 breaking change: it ships in a minor release before 1.0 and a major release

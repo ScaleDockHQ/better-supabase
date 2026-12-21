@@ -289,7 +289,7 @@ gives you the block function's arguments without calling the database:
 The result is that call as `{ schema, fn, args }`, with the arguments in the
 form a transport sends them (dates and money as text). The block's own code
 builds them, so they match what the method sends. `args` is typed from the
-function's SQL signature (`BlockFunctionArgs`), and those function names and
+function's SQL signature (`BlockFunctionArguments`), and those function names and
 arguments are [public API](/docs/extending/stability#sql-module-objects-and-claims)
 under semver. A method that calls another
 function first, or makes more than one call, fails with `unsupported`. Input

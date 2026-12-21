@@ -13,7 +13,7 @@ export type BlockJson =
  * wire form a `BlockTransport` sends, by function name. Read from the
  * function's SQL signature, so they are part of the public SQL surface.
  */
-export interface BlockFunctionArgs {
+export interface BlockFunctionArguments {
   readonly accept_e_invoice: { readonly delivery: string | null; readonly issued_on?: string | null };
   readonly accept_guest_invite: { readonly token: string | null };
   readonly accept_invitation: { readonly token: string | null };
@@ -2929,4 +2929,4 @@ export interface BlockFunctionArgs {
 }
 
 /** The name of a block function a TypeScript client calls. */
-export type BlockFunctionName = keyof BlockFunctionArgs;
+export type BlockFunctionName = keyof BlockFunctionArguments;

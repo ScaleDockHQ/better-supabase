@@ -1,5 +1,5 @@
 import type {
-  BlockFunctionArgs,
+  BlockFunctionArguments,
   BlockFunctionName,
 } from "../sql/block-function-args.generated.ts";
 import type { StorageApi, StorageBucketApi } from "../storage/storage-api.ts";
@@ -27,7 +27,7 @@ export interface BlockCallDescription<
    * amount text, without the ones left `undefined`. Typed from the function's
    * SQL signature.
    */
-  readonly args: BlockFunctionArgs[F];
+  readonly args: BlockFunctionArguments[F];
 }
 
 interface RecordedCall {

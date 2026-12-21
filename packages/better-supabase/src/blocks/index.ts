@@ -301,7 +301,7 @@ export type {
 } from "../core/describe-block-call.ts";
 
 export type {
-  BlockFunctionArgs,
+  BlockFunctionArguments,
   BlockFunctionName,
   BlockJson,
 } from "../sql/block-function-args.generated.ts";

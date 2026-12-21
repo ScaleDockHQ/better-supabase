@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { Executor } from "../../src/core/executor.ts";
-import type { BlockFunctionArgs } from "../../src/sql/block-function-args.generated.ts";
+import type { BlockFunctionArguments } from "../../src/sql/block-function-args.generated.ts";
 
 import { createQuotes } from "../../src/blocks/quotes/index.ts";
 import { money } from "../../src/commerce/money.ts";
@@ -171,7 +171,7 @@ describe("describeBlockCall", () => {
     const described = await describeUpdate();
 
     expectTypeOf(described.data?.args).toEqualTypeOf<
-      BlockFunctionArgs["update_quote"] | undefined
+      BlockFunctionArguments["update_quote"] | undefined
     >();
 
     expect(described.data?.args.attrs).toMatchObject({ title: "Rollout" });
