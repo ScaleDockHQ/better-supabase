@@ -89,4 +89,24 @@ describe("BlockSet.client", () => {
     expect(set.client(db, "comments")).toBe(set.client(db, "comments"));
     expect(set.client(other, "comments")).not.toBe(set.client(db, "comments"));
   });
+
+  it("plans a block method's call without calling the db", async () => {
+    const set = defineBlocks(
+      { comments: { schema: "better_supabase", options: {} } },
+      { comments: commentsBlock },
+    );
+
+    const { db, rpc } = fakeDb("org-5");
+
+    const plan = await set.plan(db, "comments", (comments) =>
+      comments.list({ subject: deal }),
+    );
+
+    expect(plan.data).toMatchObject({
+      schema: "better_supabase",
+      fn: "list_comments",
+      args: { tenant: "org-5", subject_type: "deal", subject_id: "d1" },
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

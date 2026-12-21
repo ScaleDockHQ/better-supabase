@@ -270,6 +270,65 @@ for the one block: `transport` replaces `dbTransport(db)`, and `tenant`
 replaces the `Db`'s tenant, for a job that works in an organization other
 than the caller's.
 
+## One transaction with your own writes
+
+Each block method is its own call, and over the Data API each call is its own
+transaction. When your app writes rows of its own that must change together
+with a block's row, such as a quote and the discounts your app keeps beside
+it, write one SQL function that calls the block function and then makes your
+writes. `blockSet.plan(db, key, run, options?)` gives you the block function's
+arguments without calling the database: `run` gets the block's client and
+calls one method, and the result is the call that method would make, as
+`{ schema, fn, args }` with the arguments in wire form (dates and money as
+text). The block's own code builds them, so they match what the method sends,
+and input the method refuses comes back as its error.
+
+```ts
+const plan = await blockSet
+  .plan(ctx.db, "quotes", (quotes) => quotes.update({ quoteId, input }))
+  .orThrow();
+
+await ctx.db
+  .$rpc("update_quote_with_discounts", {
+    p_quote_id: quoteId,
+    p_attrs: plan.args["attrs"],
+    p_discounts: discounts,
+  })
+  .orThrow();
+```
+
+```sql
+create or replace function public.update_quote_with_discounts(
+  p_quote_id uuid,
+  p_attrs jsonb,
+  p_discounts jsonb
+) returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform better_supabase.update_quote(p_quote_id, p_attrs);
+  perform public.replace_quote_discounts(p_quote_id, p_discounts);
+end;
+$$;
+```
+
+The function runs as the caller, so the block function's checks and every
+table's policies still apply, and a failure in your writes rolls back the
+block's change. `planBlockCall(build, run)` does the same for a client you
+build yourself, where `build` gets the planning transport:
+
+```ts
+const plan = await planBlockCall(
+  (transport) => createQuotes({ transport }),
+  (quotes) => quotes.update({ quoteId, input }),
+);
+```
+
+A method that reads before it writes plans its first read, and one that makes
+no call fails with `unsupported`.
+
 ## A block's own options
 
 `with` sets options one block gets on top of the shared ones, such as the

@@ -292,6 +292,10 @@ export type {
   RpcClient,
 } from "../core/block-transport.ts";
 
+export { planBlockCall } from "../core/block-plan.ts";
+
+export type { BlockCallPlan } from "../core/block-plan.ts";
+
 export { blockNames } from "../core/block-names.ts";
 
 export type { BlockNaming } from "../core/block-names.ts";
