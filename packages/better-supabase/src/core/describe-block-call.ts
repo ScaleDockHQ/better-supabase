@@ -9,7 +9,7 @@ import type { DbError } from "./errors.ts";
 import { encodeArguments } from "../ir/wire.ts";
 import { dbError, dbErrorOf } from "./errors.ts";
 import { isRecord } from "./guards.ts";
-import { AsyncResult, err, ok } from "./result.ts";
+import { AsyncResult, err, ok, toDbError } from "./result.ts";
 
 /**
  * The SQL function call a block method makes, with its arguments in wire form,
@@ -154,13 +154,7 @@ export function describeBlockCall<C, F extends BlockFunctionName>(
         options.build({ transport, storage: refusingStorage() }),
       );
     } catch (cause) {
-      return err(
-        dbErrorOf(cause) ??
-          dbError(
-            "unexpected",
-            cause instanceof Error ? cause.message : String(cause),
-          ),
-      );
+      return err(toDbError(cause));
     }
 
     const [first, ...rest] = calls;
