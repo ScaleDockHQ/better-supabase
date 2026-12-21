@@ -11,6 +11,7 @@ import type { ProxyOptions } from "./types.ts";
 
 import { endedSessionOf } from "../auth/ended-sessions.ts";
 import { outageResponse } from "../server/entries/session.ts";
+import { refreshFor } from "../server/request-kind.ts";
 import { REQUEST_ID_HEADER } from "./collector.ts";
 import {
   isRedirect,
@@ -83,11 +84,13 @@ export function proxyHandler<C, P>(
     const verifySession =
       sessionCheck !== undefined && shouldCheckSession(request, sessionCheck);
 
+    const refresh = refreshFor(proxyOptions.refresh, request) ?? true;
+
     const [early, resolution] = await Promise.all([
       proxyOptions.before?.(request),
       base
         .resolve(request, {
-          refresh: true,
+          refresh,
           ...verifyOption(proxyRecorder),
           ...(verifySession ? { verifySession } : {}),
           // Under "bootstrap" the render's session check is the only one:
@@ -184,7 +187,11 @@ export function proxyHandler<C, P>(
         forwarded[REQUEST_ID_HEADER] = id;
       }
 
-      if (Object.keys(forwarded).length > 0 || early) {
+      if (
+        Object.keys(forwarded).length > 0 ||
+        (early !== undefined &&
+          !response.headers.has("x-middleware-override-headers"))
+      ) {
         overrideRequestHeaders(response, request, forwarded);
       }
     }

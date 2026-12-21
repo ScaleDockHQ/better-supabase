@@ -40,6 +40,12 @@ export function overrideRequestHeaders(
   set: Readonly<Record<string, string>>,
 ): void {
   const listed = response.headers.get(OVERRIDE);
+  const entries = Object.entries(set);
+
+  if (entries.length === 0 && listed !== null) {
+    return;
+  }
+
   const current = new Headers();
 
   if (listed === null) {
@@ -56,7 +62,7 @@ export function overrideRequestHeaders(
     }
   }
 
-  for (const [name, value] of Object.entries(set)) {
+  for (const [name, value] of entries) {
     current.set(name, value);
   }
 
