@@ -52,7 +52,8 @@ a call without one fails with `invalid_request` and the hint
 Setting a value again replaces it, so `setValue` never fails on the key of
 record and field, and an encrypted value is sealed once. `updateValue({ id,
 value })` changes one value row by its id and `deleteValue(id)` removes it. Both
-need `custom_fields.manage` and the record's `fields` action, and fail with
+need `custom_fields.manage` and the right to change the record (see
+[who writes values](#who-writes-values)), and fail with
 `CUSTOM_FIELD_VALUE_NOT_FOUND` for an unknown id; `updateValue` also fails with
 `CUSTOM_FIELD_VALUE_INVALID` for a value the field's format refuses. The SQL functions
 are `update_field_value(value_id, value)` and `delete_field_value(value_id)`.
@@ -110,11 +111,40 @@ A sensitive value is returned only when `can` passes for the field's `permission
 
 Saving a sensitive definition with `sensitive` off needs that same permission,
 so a caller who only manages fields cannot open a sensitive field to every
-reader. Setting, changing or deleting a value also checks the record: with the
-`subjects` block, `can_subject(type, id, 'fields')` when the record type
-declares a `fields` permission, else `can_subject(type, id, 'write')` when it
-declares `write`. Declare one of them on every record type whose fields only
-some members may change, such as employees.
+reader.
+
+## Who writes values
+
+`custom_fields.manage` lets a caller manage field definitions. Setting,
+changing or deleting a value also needs the right to change the record, and a
+record type without a check is refused (`FIELD_SUBJECT_FORBIDDEN`), so the
+manage key alone never writes values on a record the caller can't change. Each
+type takes the first check that applies:
+
+1. With the `subjects` block, `can_subject(type, id, 'fields')` when the record
+   type declares a `fields` permission, else `can_subject(type, id, 'write')`
+   when it declares `write`.
+2. The tenant permission `options.valueWrite` maps the type to.
+3. The key `options.valueWrite["*"]` names for every other type.
+
+```ts title="better-supabase.config.ts"
+{
+  block: "custom-fields",
+  options: {
+    valueWrite: {
+      expense: "expense.update",
+      invoice: "invoice.update",
+    },
+  },
+}
+```
+
+A type that declares `fields` or `write` can't also be in `valueWrite`; `gen`
+fails on it. `"*": "custom_fields.manage"` makes the manage key enough again
+for every type `valueWrite` doesn't name; set it only when every member who
+manages fields may change every record. The service role passes
+every check, and `better-supabase doctor` reports each record type no check
+covers (BS742).
 
 ## Encrypted fields
 
@@ -299,9 +329,10 @@ four functions instead of the definition ones:
 The client calls them as `setField(record, { key, label, type, value, rank?,
 ifAbsent? })`, `readFields(record)`, `readFieldsFor({ type, ids })` and `deleteValue(id)`. Writing needs
 `custom_fields.manage`, a record that exists in the tenant, and the record's
-`fields` action when [`config.recordTypes`](/docs/blocks/sql#actions-granted-per-row)
-declares one (such as `fields: "product.update"`); a value that doesn't fit its type fails with
-`CUSTOM_FIELD_VALUE_INVALID`.
+`fields` or `write` action when [`config.recordTypes`](/docs/blocks/sql#actions-granted-per-row)
+declares one (such as `fields: "product.update"`), else the key
+`options.valueWrite` maps the type to ([who writes values](#who-writes-values));
+a value that doesn't fit its type fails with `CUSTOM_FIELD_VALUE_INVALID`.
 
 A record type can name its own tenant keys in `on.<type>.keys`, so the people
 who edit products also edit product fields without holding
@@ -405,7 +436,8 @@ A new field without a rank goes after the record's last one.
 ```
 
 The normalized and inline layouts keep their functions. In them too,
-`set_field_value` asks the record's `fields` action when its type declares one.
+`set_field_value` checks the record as [who writes values](#who-writes-values)
+describes.
 
 ## Over your own tables
 

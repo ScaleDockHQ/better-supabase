@@ -573,6 +573,76 @@ describe("data-lifecycle module", () => {
       expect(sql).not.toContain("subject_type in ('chart', 'note')");
     });
 
+    it("checks a personal record's export action instead of the tenant's export permission", () => {
+      const sql = subjectSql(["subjects", "data-lifecycle"], {
+        subjects: {
+          ...SUBJECTS,
+          thread: {
+            table: "public.threads",
+            idType: "uuid",
+            permissions: { export: { owner: "owner_id" } },
+          },
+        },
+      });
+
+      expect(sql).toContain(
+        `when request_subject_export.subject_type in ('thread') then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'export'), false)`,
+      );
+    });
+
+    it("needs the record's read action on top of the export permission", () => {
+      const sql = subjectSql(["subjects", "data-lifecycle"], {
+        subjects: {
+          ...SUBJECTS,
+          invoice: {
+            table: "public.invoices",
+            idType: "uuid",
+            permissions: { read: "invoices.read" },
+          },
+        },
+      });
+
+      expect(sql).toContain(
+        `when 'invoice' then coalesce("better_supabase"."can_subject"(request_subject_export.subject_type, request_subject_export.subject_id, 'read'), false)`,
+      );
+    });
+
+    it("exports a conversation or message only to a caller who reads the conversation", () => {
+      const sql = subjectSql(["subjects", "messaging", "data-lifecycle"], {
+        subjects: {
+          ...SUBJECTS,
+          conversation: {
+            table: "better_supabase.conversations",
+            idType: "uuid",
+            tenant: "tenant_id",
+          },
+          message: {
+            table: "better_supabase.messages",
+            idType: "uuid",
+            tenant: "tenant_id",
+          },
+        },
+      });
+
+      expect(sql).toContain(
+        `when 'conversation' then coalesce("better_supabase"."can_conversation"((request_subject_export.subject_id)::uuid, 'read'), false)`,
+      );
+      expect(sql).toContain(
+        `when 'message' then exists (select 1 from "better_supabase"."messages" m where m."id" = (request_subject_export.subject_id)::uuid and coalesce("better_supabase"."can_conversation"(m."conversation_id", 'read'), false))`,
+      );
+    });
+
+    it("leaves the export omissions and credential columns out of the record's row", () => {
+      const sql = subjectSql(["subjects", "data-lifecycle"], {
+        subjects: SUBJECTS,
+      });
+
+      expect(sql).toContain(
+        `- array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');`,
+      );
+    });
+
     it("refuses every record without the subjects module's manage check", () => {
       const sql = subjectSql(["data-lifecycle"], { subjects: SUBJECTS });
 

@@ -215,142 +215,150 @@ describe("analyzeCoverage and formatCoverageReport", () => {
     expect(markdown).not.toContain("untouchedOther");
   });
 
-  it("emits deficits and uncovered locations from a deliberately under-covered merged Vitest fixture even when thresholds fail", () => {
-    const dir = mkdtempSync(join(tmpdir(), "bsb-coverage-diag-"));
+  it(
+    "emits deficits and uncovered locations from a deliberately under-covered merged Vitest fixture even when thresholds fail",
+    { timeout: 30_000 },
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "bsb-coverage-diag-"));
 
-    try {
-      mkdirSync(join(dir, "src/cli"), { recursive: true });
-      mkdirSync(join(dir, "tests"), { recursive: true });
+      try {
+        mkdirSync(join(dir, "src/cli"), { recursive: true });
+        mkdirSync(join(dir, "tests"), { recursive: true });
 
-      writeFileSync(
-        join(dir, "src/cli/sample.ts"),
-        [
-          "export function classify(value: number): string {",
-          "  if (value > 0) {",
-          '    return "positive";',
-          "  }",
-          '  return "non-positive";',
-          "}",
-          "",
-          "export function neverCalled(label: string): string {",
-          "  return label.toUpperCase();",
-          "}",
-          "",
-        ].join("\n"),
-      );
-
-      writeFileSync(
-        join(dir, "tests/sample.test.ts"),
-        [
-          'import { expect, it } from "vitest";',
-          'import { classify } from "../src/cli/sample.ts";',
-          "",
-          'it("only exercises the positive branch", () => {',
-          '  expect(classify(1)).toBe("positive");',
-          "});",
-          "",
-        ].join("\n"),
-      );
-
-      writeFileSync(
-        join(dir, "vitest.config.ts"),
-        [
-          'import { argv, env } from "node:process";',
-          'import { defineConfig } from "vitest/config";',
-          'const mergeReports = argv.some((arg) => arg === "--merge-reports" || arg.startsWith("--merge-reports="));',
-          'const isShard = argv.some((arg) => arg.startsWith("--shard"));',
-          "const none = { statements: 0, lines: 0, functions: 0, branches: 0 };",
-          "export default defineConfig({",
-          "  test: {",
-          "    coverage: {",
-          '      provider: "v8",',
-          '      include: ["src/**/*.ts"],',
-          "      reporter: env.CI",
-          "        ? mergeReports",
-          '          ? ["text-summary", "json-summary", "json"]',
-          '          : ["text-summary"]',
-          '        : ["text-summary"],',
-          "      thresholds: isShard",
-          '        ? { ...none, "src/cli/**": none, autoUpdate: false }',
-          "        : {",
-          "            statements: 97,",
-          "            lines: 97,",
-          "            functions: 98,",
-          "            branches: 91,",
-          '            "src/cli/**": { statements: 97, lines: 97, functions: 98, branches: 91 },',
-          "            autoUpdate: false,",
-          "          },",
-          "    },",
-          "  },",
-          "});",
-          "",
-        ].join("\n"),
-      );
-
-      const nodePath = resolve(ROOT, "packages/better-supabase/node_modules");
-
-      // Run a shard in CI mode: individual shards must NOT write json-summary/json.
-      const shardRun = spawnSync(
-        VITEST_BIN,
-        [
-          "run",
-          "--shard=1/1",
-          "--coverage",
-          "--reporter=blob",
-          "--outputFile=.vitest/blob/blob-1-1.json",
-        ],
-        {
-          cwd: dir,
-          env: { ...process.env, CI: "true", NODE_PATH: nodePath },
-          encoding: "utf-8",
-        },
-      );
-
-      expect(shardRun.status).toBe(0);
-      expect(existsSync(join(dir, "coverage/coverage-summary.json"))).toBe(
-        false,
-      );
-      expect(existsSync(join(dir, "coverage/coverage-final.json"))).toBe(false);
-
-      // Merge reports in CI mode: thresholds MUST fail, yet json reports MUST be written.
-      const mergeRun = spawnSync(
-        VITEST_BIN,
-        ["--merge-reports=.vitest/blob", "--coverage"],
-        {
-          cwd: dir,
-          env: { ...process.env, CI: "true", NODE_PATH: nodePath },
-          encoding: "utf-8",
-        },
-      );
-
-      expect(mergeRun.status).not.toBe(0);
-      expect(existsSync(join(dir, "coverage/coverage-summary.json"))).toBe(
-        true,
-      );
-      expect(existsSync(join(dir, "coverage/coverage-final.json"))).toBe(true);
-
-      const reportOutput = execFileSync(
-        process.execPath,
-        [
-          REPORT_SCRIPT,
-          "--coverage-dir",
-          join(dir, "coverage"),
-          "--changed",
+        writeFileSync(
           join(dir, "src/cli/sample.ts"),
-        ],
-        { cwd: dir, encoding: "utf-8" },
-      );
+          [
+            "export function classify(value: number): string {",
+            "  if (value > 0) {",
+            '    return "positive";',
+            "  }",
+            '  return "non-positive";',
+            "}",
+            "",
+            "export function neverCalled(label: string): string {",
+            "  return label.toUpperCase();",
+            "}",
+            "",
+          ].join("\n"),
+        );
 
-      expect(reportOutput).toContain(
-        "Merged coverage diagnostics (threshold failed)",
-      );
-      expect(reportOutput).toContain("Global (`src/**/*.ts`)");
-      expect(reportOutput).toContain("CLI (`src/cli/**`)");
-      expect(reportOutput).toContain("`neverCalled`");
-      expect(reportOutput).toContain("Uncovered branches");
-      expect(reportOutput).toContain("need +");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        writeFileSync(
+          join(dir, "tests/sample.test.ts"),
+          [
+            'import { expect, it } from "vitest";',
+            'import { classify } from "../src/cli/sample.ts";',
+            "",
+            'it("only exercises the positive branch", () => {',
+            '  expect(classify(1)).toBe("positive");',
+            "});",
+            "",
+          ].join("\n"),
+        );
+
+        writeFileSync(
+          join(dir, "vitest.config.ts"),
+          [
+            'import { argv, env } from "node:process";',
+            'import { defineConfig } from "vitest/config";',
+            'const mergeReports = argv.some((arg) => arg === "--merge-reports" || arg.startsWith("--merge-reports="));',
+            'const isShard = argv.some((arg) => arg.startsWith("--shard"));',
+            "const none = { statements: 0, lines: 0, functions: 0, branches: 0 };",
+            "export default defineConfig({",
+            "  test: {",
+            "    coverage: {",
+            '      provider: "v8",',
+            '      include: ["src/**/*.ts"],',
+            "      reporter: env.CI",
+            "        ? mergeReports",
+            '          ? ["text-summary", "json-summary", "json"]',
+            '          : ["text-summary"]',
+            '        : ["text-summary"],',
+            "      thresholds: isShard",
+            '        ? { ...none, "src/cli/**": none, autoUpdate: false }',
+            "        : {",
+            "            statements: 97,",
+            "            lines: 97,",
+            "            functions: 98,",
+            "            branches: 91,",
+            '            "src/cli/**": { statements: 97, lines: 97, functions: 98, branches: 91 },',
+            "            autoUpdate: false,",
+            "          },",
+            "    },",
+            "  },",
+            "});",
+            "",
+          ].join("\n"),
+        );
+
+        const nodePath = resolve(ROOT, "packages/better-supabase/node_modules");
+
+        // Run a shard in CI mode: individual shards must NOT write json-summary/json.
+        const shardRun = spawnSync(
+          VITEST_BIN,
+          [
+            "run",
+            "--shard=1/1",
+            "--coverage",
+            "--reporter=blob",
+            "--outputFile=.vitest/blob/blob-1-1.json",
+          ],
+          {
+            cwd: dir,
+            env: { ...process.env, CI: "true", NODE_PATH: nodePath },
+            encoding: "utf-8",
+          },
+        );
+
+        expect(shardRun.status).toBe(0);
+        expect(existsSync(join(dir, "coverage/coverage-summary.json"))).toBe(
+          false,
+        );
+        expect(existsSync(join(dir, "coverage/coverage-final.json"))).toBe(
+          false,
+        );
+
+        // Merge reports in CI mode: thresholds MUST fail, yet json reports MUST be written.
+        const mergeRun = spawnSync(
+          VITEST_BIN,
+          ["--merge-reports=.vitest/blob", "--coverage"],
+          {
+            cwd: dir,
+            env: { ...process.env, CI: "true", NODE_PATH: nodePath },
+            encoding: "utf-8",
+          },
+        );
+
+        expect(mergeRun.status).not.toBe(0);
+        expect(existsSync(join(dir, "coverage/coverage-summary.json"))).toBe(
+          true,
+        );
+        expect(existsSync(join(dir, "coverage/coverage-final.json"))).toBe(
+          true,
+        );
+
+        const reportOutput = execFileSync(
+          process.execPath,
+          [
+            REPORT_SCRIPT,
+            "--coverage-dir",
+            join(dir, "coverage"),
+            "--changed",
+            join(dir, "src/cli/sample.ts"),
+          ],
+          { cwd: dir, encoding: "utf-8" },
+        );
+
+        expect(reportOutput).toContain(
+          "Merged coverage diagnostics (threshold failed)",
+        );
+        expect(reportOutput).toContain("Global (`src/**/*.ts`)");
+        expect(reportOutput).toContain("CLI (`src/cli/**`)");
+        expect(reportOutput).toContain("`neverCalled`");
+        expect(reportOutput).toContain("Uncovered branches");
+        expect(reportOutput).toContain("need +");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

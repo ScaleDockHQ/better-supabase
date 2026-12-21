@@ -35,6 +35,7 @@ export type CustomFieldsSqlOptions = {
    * pipeline applies only to the deals of that pipeline (ADR 1330).
    */
   readonly scopes?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly valueWrite?: Readonly<Record<string, string>>;
 };
 
 export const customFieldsSqlOptions: BlockOptionsSchema<CustomFieldsSqlOptions> =
@@ -48,4 +49,5 @@ export const customFieldsSqlOptions: BlockOptionsSchema<CustomFieldsSqlOptions> 
       option.unknown<
         Readonly<Record<string, Readonly<Record<string, string>>>>
       >(),
+    valueWrite: option.unknown<Readonly<Record<string, string>>>(),
   });

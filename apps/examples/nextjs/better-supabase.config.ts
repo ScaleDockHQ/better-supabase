@@ -984,6 +984,13 @@ export default defineConfig({
       options: {
         auditReads: true,
         scopes: { deal: { pipeline: "pipeline_id" } },
+        valueWrite: {
+          contact: "contacts.write",
+          organization: "organization.update",
+          task: "custom_fields.manage",
+          project: "custom_fields.manage",
+          change_request: "custom_fields.manage",
+        },
       },
     },
     // `work.setState` writes through a definer function: bulk rows run as the

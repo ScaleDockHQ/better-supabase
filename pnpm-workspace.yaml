@@ -523,6 +523,10 @@ overrides:
   # launch-editor <=2.14.1 lets a crafted path bypass its existence check on
   # Windows (high); it arrives through @changesets/cli and @nuxt/devtools.
   launch-editor: ">=2.14.2"
+  # plist <5.0.1 has uncontrolled recursion in its binary parser (high); it
+  # arrives through expo > @expo/config-plugins > xcode > simple-plist, whose
+  # latest release still asks for plist ^3. Remove once simple-plist allows 5.
+  "simple-plist>plist": ^5.0.1
   # devalue <=5.9.2 (high), nanoid 4 to 5.1.15 (high), hono <4.13.7 and
   # @hono/node-server <1.19.15 (moderate) arrive through the Workflow SDK
   # (@workflow/core, @workflow/world-testing).

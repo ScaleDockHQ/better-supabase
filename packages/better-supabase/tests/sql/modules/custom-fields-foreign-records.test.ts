@@ -15,6 +15,13 @@ describe("custom fields of another organization", BOOT, () => {
     // through the extensions schema.
     blocks: ["field-encryption", "custom-fields"],
     prelude: "create schema if not exists extensions;",
+    layout: {
+      modules: {
+        "custom-fields": {
+          options: { valueWrite: { customer: "customers.update" } },
+        },
+      },
+    },
     setup: [
       seed(
         "field",

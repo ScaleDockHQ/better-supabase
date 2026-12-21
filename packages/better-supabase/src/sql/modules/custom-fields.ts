@@ -25,7 +25,7 @@ import {
   schemaPreamble,
   userGrant,
 } from "../shared.ts";
-import { subjectActionCheck, subjectReadable } from "../subjects.ts";
+import { subjectReadable } from "../subjects.ts";
 import { archiveFunctions } from "./custom-fields-archive.ts";
 import { normalizedBatchValues } from "./custom-fields-batch.ts";
 import {
@@ -36,7 +36,6 @@ import {
 import { hideValue, sensitiveFlagGuard } from "./custom-fields-guard.ts";
 import {
   checkSubjectColumns,
-  FIELD_ACTIONS,
   fieldReadGate,
   fieldSubjects,
   keyedContract,
@@ -65,6 +64,7 @@ import {
   scopeFunctions,
   scopeMatch,
 } from "./custom-fields-scope.ts";
+import { fieldValueWrite } from "./custom-fields-write.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const EVENTS: BlockSqlEvents<CustomFieldsEvents> = {
@@ -119,6 +119,7 @@ const NAMES: BlockSqlNames = {
     "readAccess",
     "packs",
     "scopes",
+    "valueWrite",
   ],
   tables: {
     definitions: {
@@ -279,12 +280,11 @@ ${keyedFields(
     );
   }
 
-  const subjectWrite = subjectActionCheck(
-    ctx,
-    subjects,
-    { type: "set_field_value.subject_type", id: "set_field_value.subject_id" },
-    FIELD_ACTIONS,
-  );
+  const subjectWrite = fieldValueWrite(ctx, subjects, {
+    type: "set_field_value.subject_type",
+    id: "set_field_value.subject_id",
+    tenant: "set_field_value.tenant",
+  });
 
   const definitions = ctx.table("definitions");
   const ranked = !inline && ctx.has("definitions", "rank");
@@ -433,12 +433,11 @@ ${packColumns(ctx, definitions)}${scopeColumns(ctx, definitions)}`
   end if;`
       : "";
 
-  const valueWrite = subjectActionCheck(
-    ctx,
-    subjects,
-    { type: "v_type", id: "v_subject" },
-    FIELD_ACTIONS,
-  );
+  const valueWrite = fieldValueWrite(ctx, subjects, {
+    type: "v_type",
+    id: "v_subject",
+    tenant: "v_tenant",
+  });
 
   const sealed = (value: string, tenant: string, definition: string): string =>
     encrypted === ""
@@ -610,14 +609,10 @@ declare
 begin
   if not (auth.role() = 'service_role' or ${ctx.scope.can("set_field_value.tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to set custom fields")}
-  end if;${
-    subjectWrite === undefined
-      ? ""
-      : `
+  end if;
   if not ${subjectWrite} then
     ${fail("FIELD_SUBJECT_FORBIDDEN", "not allowed to set fields on this record")}
-  end if;`
-  }${
+  end if;${
     inline
       ? ""
       : `
@@ -683,14 +678,10 @@ begin
   )}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to set custom fields")}
-  end if;${
-    valueWrite === undefined
-      ? ""
-      : `
+  end if;
   if not ${valueWrite} then
     ${fail("FIELD_SUBJECT_FORBIDDEN", "not allowed to set fields on this record")}
-  end if;`
-  }${
+  end if;${
     definitionOn
       ? `
   if exists (select 1 from ${definitions} d where d.${ctx.col("definitions", "id")} = v_definition and not (${customFieldValueCheck(`d.${ctx.col("definitions", "type")}`, "update_field_value.value", ctx.schemaName)})) then
@@ -738,14 +729,10 @@ begin
   )}
   if not (auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)}) then
     ${fail("CUSTOM_FIELD_FORBIDDEN", "not allowed to delete this field value")}
-  end if;${
-    valueWrite === undefined
-      ? ""
-      : `
+  end if;
   if not ${valueWrite} then
     ${fail("FIELD_SUBJECT_FORBIDDEN", "not allowed to delete fields on this record")}
-  end if;`
-  }
+  end if;
   delete from ${values} where ${ctx.col("values", "id")} = delete_field_value.value_id;
   ${ctx.record({
     type: "field_value.deleted",

@@ -92,7 +92,10 @@ const BLOCKS: AnyBlocksConfig = {
       },
       asset: { table: "public.assets", idType: "uuid", column: "asset_id" },
     },
-    options: { layout: "keyed" },
+    options: {
+      layout: "keyed",
+      valueWrite: { product: "products.write", asset: "assets.write" },
+    },
   },
 };
 
@@ -121,7 +124,7 @@ const RANKED: AnyBlocksConfig = {
   "custom-fields": {
     ...ENTRY,
     columns: { values: { ...ENTRY.columns!["values"], rank: "position" } },
-    options: { layout: "keyed", rankType: "integer" },
+    options: { ...ENTRY.options, rankType: "integer" },
   },
 };
 
@@ -137,7 +140,7 @@ const READ_SUBJECTS = {
 const READ_MODULES: AnyBlocksConfig = {
   "custom-fields": {
     ...ENTRY,
-    options: { layout: "keyed", readAccess: "record" },
+    options: { ...ENTRY.options, readAccess: "record" },
   },
 };
 

@@ -94,7 +94,13 @@ insert into public.items (id, organization_id, owner_id) values
 const INLINE_FILES = renderBlocks(["audit", "custom-fields"], {
   modules: {
     audit: { options: { blockTables: "none" } },
-    "custom-fields": { options: { layout: "inline", auditReads: true } },
+    "custom-fields": {
+      options: {
+        layout: "inline",
+        auditReads: true,
+        valueWrite: { contact: "contacts.update" },
+      },
+    },
   },
 });
 

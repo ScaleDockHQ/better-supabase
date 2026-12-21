@@ -270,6 +270,74 @@ for the one block: `transport` replaces `dbTransport(db)`, and `tenant`
 replaces the `Db`'s tenant, for a job that works in an organization other
 than the caller's.
 
+## One transaction with your own writes
+
+Each block method is its own call, and over the Data API each call is its own
+transaction. When your app writes rows of its own that must change together
+with a block's row, such as a quote and the discounts your app keeps beside
+it, write one SQL function that calls the block function and then makes your
+writes. `describeBlockCall({ build, fn, run })` from `better-supabase/blocks`
+gives you the block function's arguments without calling the database:
+
+- `build` gets a recording transport and a Storage stub and returns a client
+  built with exactly those options, such as
+  `(options) => blockSet.client(db, key, options)`. Add no hooks or
+  idempotency, because they would run for real.
+- `fn` names the function the method must call, such as `update_quote`.
+- `run` calls one method of the client.
+
+The result is that call as `{ schema, fn, args }`, with the arguments in the
+form a transport sends them (dates and money as text). The block's own code
+builds them, so they match what the method sends. `args` is typed from the
+function's SQL signature (`BlockFunctionArguments`), and those function names and
+arguments are [public API](/docs/extending/stability#sql-module-objects-and-claims)
+under semver. A method that calls another
+function first, or makes more than one call, fails with `unsupported`. Input
+the method refuses comes back as its error, and a `run` that throws comes back
+as an `unexpected` error. Ports a block was given with `with`, such as an HTTP
+provider, still run as configured, so describe only methods that write
+through SQL.
+
+```ts
+import { describeBlockCall } from "better-supabase/blocks";
+
+const call = await describeBlockCall({
+  build: (options) => blockSet.client(ctx.db, "quotes", options),
+  fn: "update_quote",
+  run: (quotes) => quotes.update({ quoteId, input }),
+}).orThrow();
+
+await ctx.db
+  .$rpc("update_quote_with_discounts", {
+    p_quote_id: quoteId,
+    p_attrs: call.args.attrs,
+    p_discounts: discounts,
+  })
+  .orThrow();
+```
+
+```sql
+create or replace function public.update_quote_with_discounts(
+  p_quote_id uuid,
+  p_attrs jsonb,
+  p_discounts jsonb
+) returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform better_supabase.update_quote(p_quote_id, p_attrs);
+  perform public.replace_quote_discounts(p_quote_id, p_discounts);
+end;
+$$;
+```
+
+The function runs as the caller, so the block function's checks and every
+table's policies still apply, and a failure in your writes rolls back the
+block's change. A client you build yourself works the same way, such as
+`build: (options) => createQuotes(options)`.
+
 ## A block's own options
 
 `with` sets options one block gets on top of the shared ones, such as the

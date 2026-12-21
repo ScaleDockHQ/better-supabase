@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:ddc3567da5087849054f034e47a199c9b9346ffbc9242bfc35ed0df541c1f670
+-- @bsb-hash sha256:a124275a6d8cf1fd1042dea4f8d1bbd472cb91afd493b03dd33b760c8d23e943
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1637,9 +1637,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -1698,6 +1700,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   
   insert into "better_supabase"."data_exports" ("subject", "tenant_id", "subject_type", "subject_id", "format")
@@ -2342,7 +2347,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:e95c5847bf359335f2066b9fda3c69f8b59cf2bd52aa04e82f6b9fba1a87810b
+-- @bsb-hash sha256:ea0e74068583a053689d46d535a719fa9845bf25d1498ff89cf4750721040e26
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5302,9 +5307,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -5364,6 +5371,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."notification_events" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
@@ -6490,7 +6500,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:a341f12f23f0a1a35192e9af2ee8af43c277d900a06757e88f131d3f9cc156a5
+-- @bsb-hash sha256:19a73a0bf7d753d8af980e3745397aadf6deac22c0a1a64fe8862557a96509d7
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8131,9 +8141,11 @@ grant all on "app_private"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "app_private"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -8192,6 +8204,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "app_private"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   
   insert into "app_private"."data_exports" ("subject", "tenant_id", "subject_type", "subject_id", "format")
@@ -8836,7 +8851,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:784729a88680314c9070a92aa01f7f172be714493ab7b40443e2041ed5c9b688
+-- @bsb-hash sha256:08f6290a321cc63d3890607d6897cafa0c4b541642b63347383720a0c5b11bd4
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10472,9 +10487,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -10533,6 +10550,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   
   insert into "better_supabase"."data_exports" ("subject", "tenant_id", "subject_type", "subject_id", "format")
@@ -11703,7 +11723,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:d0c033868b12356267313a1ec3eb473c2da7af1ebe01728ad28552b725222ad1
+-- @bsb-hash sha256:2d8387a9ef20a6152d7f7f12295607b0635bcf6942f8dceb23c45f74e40a7967
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13314,9 +13334,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -13375,6 +13397,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   
   insert into "better_supabase"."data_exports" ("subject", "tenant_id", "subject_type", "subject_id", "format")
@@ -14018,7 +14043,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:ff3a165c2a110e4cbf918103ebbc391f712c65bf67b86cb6cca5506e65b34aa1
+-- @bsb-hash sha256:0deab4dca64e8aa723a9d248be1acf63858bd675c468b586fac78d3cb1b44542
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15654,9 +15679,11 @@ grant all on "better_supabase"."data_export_contents" to service_role;
 
 -- One record's data (subject 'record'): its own row, decrypted through its
 -- table's reveal function as the caller, and every installed module's rows
--- attached to it. Needs the export permission in the record's tenant or the
--- record's manage action. An open export of the record by the caller is
--- returned instead of a second one.
+-- attached to it. A record type with an export action needs it; any other
+-- needs the export permission in the record's tenant or the record's manage
+-- action, and the record's read action when the type has one. Columns the
+-- exports leave out and credential columns stay out of the record's row. An
+-- open export of the record by the caller is returned instead of a second one.
 create or replace function "better_supabase"."request_subject_export"(subject_type text, subject_id text, format text default 'ndjson')
 returns jsonb
 language plpgsql
@@ -15715,6 +15742,9 @@ begin
     using request_subject_export.subject_id;
     v_record := (v_record - coalesce(v_sealed, '{}'::text[])) || coalesce(v_plain, '{}'::jsonb);
   end if;
+  v_record := v_record
+    - array(select o from "better_supabase"."data_lifecycle_tables"() t, unnest(t.omit) o where t.name = v_name)
+    - array(select k from jsonb_object_keys(v_record) k where k ~* 'token|secret|_hash|password|api_key|license_key');
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
   
   insert into "better_supabase"."data_exports" ("subject", "org_id", "subject_type", "subject_id", "format")

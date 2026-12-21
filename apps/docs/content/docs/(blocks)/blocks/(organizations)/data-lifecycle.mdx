@@ -295,9 +295,36 @@ The subject type is one declared in [`config.recordTypes`](/docs/repository/reco
 or by an app table. The caller needs `organization.export` in the record's
 organization, or the record's `manage` action when the subject declares one,
 so a clinician who manages a chart can export it without exporting the whole
-organization. Anyone else, an unknown record and an anonymous caller are
-refused (`DATA_EXPORT_FORBIDDEN`); an unknown type or a format other than
-`ndjson` and `csv` fails with `DATA_EXPORT_SUBJECT` or `DATA_EXPORT_FORMAT`.
+organization. When the record type declares a `read` action, the caller must
+also be able to read the record (`can_subject(type, id, 'read')`), and a
+[messaging](/docs/blocks/messaging) conversation or message needs the caller to
+read its conversation, so a private conversation reaches only its members.
+Anyone else, an unknown record and an anonymous caller are refused
+(`DATA_EXPORT_FORBIDDEN`); an unknown type or a format other than `ndjson` and
+`csv` fails with `DATA_EXPORT_SUBJECT` or `DATA_EXPORT_FORMAT`.
+
+A record that belongs to one person, such as an AI chat thread, declares an
+`export` action. Its check then decides alone, and the organization's export
+permission is not enough:
+
+```ts title="better-supabase.config.ts"
+recordTypes: {
+  chat_thread: {
+    table: "public.chat_threads",
+    idType: "uuid",
+    permissions: { export: { owner: "owner_user_id" } },
+  },
+},
+```
+
+`export` takes every form of a record action: a key, `owner`, `rows`, `check`
+for a function that also lets participants in, and `also` to require the
+organization's export permission on top.
+
+The record's own row leaves out the columns the table's exports omit (its
+`omit` list and `omitPattern`) and every column whose name looks like a
+credential (`token`, `secret`, `_hash`, `password`, `api_key`,
+`license_key`), such as a share link token.
 
 Encrypted columns are decrypted through the table's `<table>_reveal`
 function as the caller, so the reads land in the audit trail when the table

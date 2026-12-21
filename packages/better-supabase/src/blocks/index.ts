@@ -292,6 +292,20 @@ export type {
   RpcClient,
 } from "../core/block-transport.ts";
 
+export { describeBlockCall } from "../core/describe-block-call.ts";
+
+export type {
+  BlockCallDescription,
+  DescribeBlockCallClientOptions,
+  DescribeBlockCallOptions,
+} from "../core/describe-block-call.ts";
+
+export type {
+  BlockFunctionArguments,
+  BlockFunctionName,
+  BlockJson,
+} from "../sql/block-function-args.generated.ts";
+
 export { blockNames } from "../core/block-names.ts";
 
 export type { BlockNaming } from "../core/block-names.ts";
