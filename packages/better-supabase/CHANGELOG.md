@@ -1,5 +1,42 @@
 # better-supabase
 
+## 0.122.0
+
+### Minor Changes
+
+- [#1544](https://github.com/ScaleDockHQ/better-supabase/pull/1544) [`d9a483c`](https://github.com/ScaleDockHQ/better-supabase/commit/d9a483cc377e4352da40c9817e23c3960a47e3fa) Thanks [@martijn00](https://github.com/martijn00)! - Raise the optional peer minimums for `@nestjs/common` (`>=12.7.3 <13`), `@orpc/server` (`>=2.0.0-beta.55 <3`), `eve` (`>=1.21.0 <2`), `workflow` (`>=5.13.1 <6`), `@workflow/world` (`>=5.5.2 <5.6`) and `@workflow/world-postgres` (`>=5.8.1 <5.9`), and update `WORKFLOW_WORLD_PROTOCOL` and the Supabase World DDL metadata to `@workflow/world` 5.5.2 and `@workflow/world-postgres` 5.8.1.
+
+- [#1545](https://github.com/ScaleDockHQ/better-supabase/pull/1545) [`3cebadd`](https://github.com/ScaleDockHQ/better-supabase/commit/3cebaddef9eea4fca814ed2973acd49fa37a4ad3) Thanks [@martijn00](https://github.com/martijn00)! - `better-supabase/blocks/custom-fields` adds batched reads across up to 200 distinct records of one type through `get_field_values_for_subjects(tenant, subject_type, subject_ids[, legal_entity])` (module version 6) and the typed client methods `readValuesFor` and `readFieldsFor` (`BatchFieldValue`, `NormalizedFieldValue`, `InlineFieldValue`). Normalized batch rows include definition metadata in rank then key order and always exclude sensitive and encrypted fields without decrypting; inline rows keep `{ id, text }`, and keyed rows reuse `FieldValue`.
+
+- [#1538](https://github.com/ScaleDockHQ/better-supabase/pull/1538) [`2860eaf`](https://github.com/ScaleDockHQ/better-supabase/commit/2860eaf8007b12218811bb2c4895dc557dfbedc7) Thanks [@martijn00](https://github.com/martijn00)! - Add proxy refresh controls, optional lease-free Vercel Runtime Cache fills, and navigation caching fixes:
+  
+  - Add `ProxyOptions.refresh` and widen `RefreshPolicy` to accept `"navigation"`, so `createProxy()` and `bsb.proxy()` can skip session cookie refreshes on prefetch requests (`refresh: "navigation"`), disable refreshes (`false`), or decide per request with a predicate.
+  - Allow `lease: false` in `VercelRuntimeCacheAdapterOptions` (`vercelRuntimeCacheAdapter(getCache, { lease: false })`) to skip Runtime Cache lock-entry round trips on durable cache misses while keeping in-process fill coalescing.
+  - Await durable cache tag expiry in `bsb.action()` and `invalidate()` before calling `refresh()`, and defer durable tag expiry through `waitUntil` when `refresh` is `false`.
+  - Check Next.js's active work unit in `bsb.durableCached()` and skip `cacheLife()` outside cache scopes instead of catching a thrown error on every non-cached call.
+  - Preserve the durable entry's `stale` flag in `bsb.currentUser()`'s durable memo so stale cached bootstrap rows do not seed `authzVersion`.
+  - Skip rewriting `x-middleware-request-*` headers in `proxyHandler` and `overrideRequestHeaders` when `before` already sets `x-middleware-override-headers` and no extra headers are forwarded.
+
+- [#1539](https://github.com/ScaleDockHQ/better-supabase/pull/1539) [`434e504`](https://github.com/ScaleDockHQ/better-supabase/commit/434e504c5b3d931b562c6e47b33d61dbbac7ef6c) Thanks [@martijn00](https://github.com/martijn00)! - `queue` adds `better_supabase.job_queue_stats_many(queues text[])` and optional `QueueProvider.statsMany`. Calling `queue.stats()` for more than one queue reads every queue in one database call and falls back to per-queue `job_queue_stats` when the database has not been synced yet or the API schema does not expose the batched function.
+
+- [#1547](https://github.com/ScaleDockHQ/better-supabase/pull/1547) [`b31e71d`](https://github.com/ScaleDockHQ/better-supabase/commit/b31e71d4ee8389b2a8b76b9d1e50e1ea7436ebbf) Thanks [@martijn00](https://github.com/martijn00)! - `tagFor(table, id, { tenant })` and `defineTags(tables).<table>.record(id, tenant)` now include the tenant (`bsb:<table>@<tenant>:<id>`) instead of dropping it, while one-argument `.record(id)` keeps `bsb:<table>:<id>`. `cacheTagsOf` invalidates both the global row tag and the tenant-scoped row tag (`bsb:<table>@*:<id>` for writes without a tenant), and tenant-scoped reads through `bsb.tag`, `bsb.tags`, `bsb.cached` and `bsb.public` tag entries with `bsb:<table>@<tenant>:<id>` and `bsb:<table>@*:<id>` so a write to the same row id in another tenant leaves them cached.
+
+### Patch Changes
+
+- [#1543](https://github.com/ScaleDockHQ/better-supabase/pull/1543) [`b2fb4ec`](https://github.com/ScaleDockHQ/better-supabase/commit/b2fb4ec3f13634941b84147346ca646ef53504bb) Thanks [@martijn00](https://github.com/martijn00)! - With an authorization provider, `create_api_key` now looks up direct grants once per exact scope when a signed-in user creates a personal key across tenants. It still checks each membership for permissions held through shares or row conditions when no direct grant applies. Run `better-supabase upgrade` and migrate the generated function to use the change.
+
+- [#1535](https://github.com/ScaleDockHQ/better-supabase/pull/1535) [`65477dc`](https://github.com/ScaleDockHQ/better-supabase/commit/65477dc79d3ad77c10f86b60826e3998a6359a65) Thanks [@mick340](https://github.com/mick340)! - The billing block now replaces a tenant's Stripe customer that Stripe no longer has (deleted, from another account or test mode, or seed data) when checkout, the portal, `updateCustomer` or the tax id methods hit `No such customer`, and tries the call once more. The new `replace_billing_customer` function swaps the stored id only while it still holds the missing one, so racing requests share one customer; run `better-supabase upgrade` to add it.
+
+- [#1533](https://github.com/ScaleDockHQ/better-supabase/pull/1533) [`db38f63`](https://github.com/ScaleDockHQ/better-supabase/commit/db38f634ba14090165cbacef5e4d2953aec61372) Thanks [@martijn00](https://github.com/martijn00)! - `gen` groups composite foreign key aliases without comparing every pair of relations. `doctor` reuses read sets across trials when checking for redundant defaults. MCP tools spend less time measuring and shortening large JSON results.
+
+- [#1540](https://github.com/ScaleDockHQ/better-supabase/pull/1540) [`8927cdb`](https://github.com/ScaleDockHQ/better-supabase/commit/8927cdb2f67d47f0b6c1a902eb2d770836404338) Thanks [@martijn00](https://github.com/martijn00)! - `export_import_hashes_page` in the `imports` block now accepts an optional `p_after_role` cursor parameter so multi-role pagination (`p_role is null`) compares all four ordering columns `(entity, scope, external_key, role)` and does not drop trailing roles across page boundaries.
+  
+  `send_quote` in the `quotes` block now copies `discountAmount` from `quote_lines` into `quote_version_lines` when `versionLines` is enabled and both tables declare `discountAmount`.
+
+- [#1536](https://github.com/ScaleDockHQ/better-supabase/pull/1536) [`8c75625`](https://github.com/ScaleDockHQ/better-supabase/commit/8c756256667270c550684fdbb7d3a394a143ec47) Thanks [@martijn00](https://github.com/martijn00)! - Replace the bundled `fastest-levenshtein` dependency in `better-supabase/cli` with an inline edit-distance helper for unknown command and option suggestions.
+
+- [#1542](https://github.com/ScaleDockHQ/better-supabase/pull/1542) [`ef3f0f3`](https://github.com/ScaleDockHQ/better-supabase/commit/ef3f0f3d0380dc7df9ba4d1ff5ae38be68711170) Thanks [@martijn00](https://github.com/martijn00)! - The inventory block now validates and writes mapped `purchaseOrderLines.taxRateBps` (including `lineRates: "percent"`) and `taxCode` columns even when `purchaseOrderTaxLines` is mapped to `null`, while keeping summary tax lines and `purchase_order_tax_lines` conditional on that table. `invoice_from_purchase_order` reads mapped purchase order line tax rates through `lineRates`, and `reconcile_incoming` and `available_to_promise` now use mapped `purchaseOrders.status` values, subtract `quantityCanceled`, and insert missing `stock_levels` rows with positive incoming stock while clearing stale ones.
+
 ## 0.121.0
 
 ### Minor Changes
