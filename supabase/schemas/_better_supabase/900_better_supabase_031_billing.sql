@@ -1,6 +1,6 @@
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:cb4f611b7a52ec8e6935717ac19ba5d9a94af5064245fb31b8d4cccc55fed373
+-- @bsb-hash sha256:5c14921ad0f3ef5812a7ba691371639bb8cc7e258c156259b307beda62ecd7a3
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -118,6 +118,37 @@ begin
   );
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer" (
+  tenant   uuid,
+  previous text,
+  customer text
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    perform "better_supabase".emit_event('billing.customer_linked', jsonb_build_object('organizationId', replace_billing_customer.tenant::text, 'customerId', replace_billing_customer.customer), 'organizations/' || replace_billing_customer.tenant::text, (replace_billing_customer.tenant)::text, 'billing.customer_linked:' || replace_billing_customer.tenant::text || ':' || replace_billing_customer.customer, 'better-supabase/billing');
+  perform better_supabase.audit_event(
+    event_type => 'billing.customer_linked',
+    category => 'billing',
+    target_type => 'billing_customer',
+    record_id => replace_billing_customer.customer,
+    tenant => (replace_billing_customer.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', replace_billing_customer.tenant::text, 'customerId', replace_billing_customer.customer),
+    idempotency_key => 'billing.customer_linked:' || replace_billing_customer.tenant::text || ':' || replace_billing_customer.customer
+  );
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -757,6 +788,10 @@ revoke execute
   from public, anon, authenticated;
 
 revoke execute
+  on function "better_supabase"."replace_billing_customer"(uuid, text, text)
+  from public, anon, authenticated;
+
+revoke execute
   on function "better_supabase"."billing_seat_count"(uuid)
   from public, anon, authenticated;
 
@@ -801,6 +836,10 @@ grant execute on function "better_supabase"."link_billing_account"(uuid, text) t
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+
+grant execute
+  on function "better_supabase"."replace_billing_customer"(uuid, text, text)
+  to service_role;
 
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 
@@ -1376,6 +1415,23 @@ revoke execute
   from public, anon, authenticated;
 
 grant execute on function "api"."link_billing_customer"(uuid, text) to service_role;
+
+create or replace function "api"."replace_billing_customer" (
+  tenant   uuid,
+  previous text,
+  customer text
+)
+  returns text
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."replace_billing_customer"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."replace_billing_customer"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute on function "api"."replace_billing_customer"(uuid, text, text) to service_role;
 
 create or replace function "api"."billing_seat_count" (
   tenant uuid

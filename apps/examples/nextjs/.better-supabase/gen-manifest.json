@@ -1178,7 +1178,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_031_billing.sql",
-      "hash": "sha256:cca7f1b54dfc7dd8685a1a5c918238a36eec0f3f06220b34332fe2843919285e",
+      "hash": "sha256:21d9209ac1981c0daeaabd54385438d54b8cd1e6806080de044421aaade07c7f",
       "task": "sql"
     },
     {

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:a3d20f389db3097818cd7596b1b3a6c53a4d603db5b738571243c21613263f02
+-- @bsb-hash sha256:1a3079544304e28d6c4af054760ee4b7331da90b8178d81da64a52f38f4df1af
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -81,6 +81,24 @@ begin
     null;
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    null;
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -616,6 +634,7 @@ revoke execute on function "better_supabase"."billing_account"(uuid) from public
 revoke execute on function "better_supabase"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
@@ -631,6 +650,7 @@ grant execute on function "better_supabase"."billing_account"(uuid) to authentic
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 grant execute on function "better_supabase"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_status"(uuid) to authenticated, service_role;
@@ -824,7 +844,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:0ee035d296d694f43353345eb1ff1e956e3980d98c7b7f3d210e3458bab635bb
+-- @bsb-hash sha256:ddfac3663fc2a9e804ac3cbf18b976bdf5ab2b30d96a21eb240d4452def226e9
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -915,6 +935,33 @@ begin
   );
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    perform "better_supabase".emit_event('billing.customer_linked', jsonb_build_object('organizationId', replace_billing_customer.tenant::text, 'customerId', replace_billing_customer.customer), 'organizations/' || replace_billing_customer.tenant::text, (replace_billing_customer.tenant)::text, 'billing.customer_linked:' || replace_billing_customer.tenant::text || ':' || replace_billing_customer.customer, 'better-supabase/billing');
+  perform better_supabase.audit_event(
+    event_type => 'billing.customer_linked',
+    category => 'billing',
+    target_type => 'billing_customer',
+    record_id => replace_billing_customer.customer,
+    tenant => (replace_billing_customer.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', replace_billing_customer.tenant::text, 'customerId', replace_billing_customer.customer),
+    idempotency_key => 'billing.customer_linked:' || replace_billing_customer.tenant::text || ':' || replace_billing_customer.customer
+  );
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -1459,6 +1506,7 @@ revoke execute on function "better_supabase"."billing_account"(uuid) from public
 revoke execute on function "better_supabase"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
@@ -1474,6 +1522,7 @@ grant execute on function "better_supabase"."billing_account"(uuid) to authentic
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 grant execute on function "better_supabase"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_status"(uuid) to authenticated, service_role;
@@ -1679,7 +1728,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:629a0051b185a97f5649fa67878099a459be3371ed259b43f9fbd2a306abcb58
+-- @bsb-hash sha256:a9cc3ccb9d54efdbf32fa8cb71c03510c992b31c2b14e05143fd4e063863c082
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1764,6 +1813,24 @@ begin
     null;
   end if;
   return (select b."stripe_customer_id" from "app_private"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "app_private"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "app_private"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    null;
+  end if;
+  return (select b."stripe_customer_id" from "app_private"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -2299,6 +2366,7 @@ revoke execute on function "app_private"."billing_account"(uuid) from public, an
 revoke execute on function "app_private"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "app_private"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "app_private"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "app_private"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "app_private"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "app_private"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "app_private"."billing_status"(uuid) from public, anon;
@@ -2314,6 +2382,7 @@ grant execute on function "app_private"."billing_account"(uuid) to authenticated
 grant execute on function "app_private"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "app_private"."billing_customer_tenant"(text) to service_role;
 grant execute on function "app_private"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "app_private"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "app_private"."billing_seat_count"(uuid) to service_role;
 grant execute on function "app_private"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "app_private"."billing_status"(uuid) to authenticated, service_role;
@@ -2507,7 +2576,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:c79bbd37e41c11e80d5692fb410e9ad70e85114fe6b069723a37054c8e7d69cc
+-- @bsb-hash sha256:89ddfc3165a53d439be0eb82a39adb6a8437d779527f56aab0b3ca76c50b5147
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2587,6 +2656,24 @@ begin
     null;
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    null;
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -3122,6 +3209,7 @@ revoke execute on function "better_supabase"."billing_account"(uuid) from public
 revoke execute on function "better_supabase"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
@@ -3137,6 +3225,7 @@ grant execute on function "better_supabase"."billing_account"(uuid) to authentic
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 grant execute on function "better_supabase"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_status"(uuid) to authenticated, service_role;
@@ -3540,6 +3629,15 @@ as $$ select "better_supabase"."link_billing_customer"($1, $2) $$;
 revoke execute on function "api"."link_billing_customer"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."link_billing_customer"(uuid, text) to service_role;
 
+create or replace function "api"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."replace_billing_customer"($1, $2, $3) $$;
+revoke execute on function "api"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
+grant execute on function "api"."replace_billing_customer"(uuid, text, text) to service_role;
+
 create or replace function "api"."billing_seat_count"(tenant uuid)
 returns integer
 language sql
@@ -3624,7 +3722,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:4037d28be1026b80a431754a3d257601799c9b7bde70de3a678ff4998b7e50fb
+-- @bsb-hash sha256:431521a545f482c43ec434589249eeaa09e3d097d82ae367235108576e5b2589
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3703,6 +3801,24 @@ begin
     null;
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."tenant_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    null;
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."tenant_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -4238,6 +4354,7 @@ revoke execute on function "better_supabase"."billing_account"(uuid) from public
 revoke execute on function "better_supabase"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
@@ -4253,6 +4370,7 @@ grant execute on function "better_supabase"."billing_account"(uuid) to authentic
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 grant execute on function "better_supabase"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_status"(uuid) to authenticated, service_role;
@@ -4443,7 +4561,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:8a71ba8bc60d9f22830242b79a6095154c6fb589c68bca1a91dbf564ebf80d68
+-- @bsb-hash sha256:e6916be897fa1b5f4517f801b5202b180d2441cff0672e18ab82b6cef66bdbf1
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4523,6 +4641,24 @@ begin
     null;
   end if;
   return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."org_id" = link_billing_customer.tenant);
+end;
+$$;
+
+create or replace function "better_supabase"."replace_billing_customer"(tenant uuid, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."billing_customers" as b set "stripe_customer_id" = replace_billing_customer.customer
+  where b."org_id" = replace_billing_customer.tenant
+    and b."stripe_customer_id" = replace_billing_customer.previous;
+  if found then
+    null;
+  end if;
+  return (select b."stripe_customer_id" from "better_supabase"."billing_customers" b where b."org_id" = replace_billing_customer.tenant);
 end;
 $$;
 
@@ -5058,6 +5194,7 @@ revoke execute on function "better_supabase"."billing_account"(uuid) from public
 revoke execute on function "better_supabase"."link_billing_account"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_customer_tenant"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."link_billing_customer"(uuid, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_seat_count"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_subscription_item"(uuid, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
@@ -5073,6 +5210,7 @@ grant execute on function "better_supabase"."billing_account"(uuid) to authentic
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_customer_tenant"(text) to service_role;
 grant execute on function "better_supabase"."link_billing_customer"(uuid, text) to service_role;
+grant execute on function "better_supabase"."replace_billing_customer"(uuid, text, text) to service_role;
 grant execute on function "better_supabase"."billing_seat_count"(uuid) to service_role;
 grant execute on function "better_supabase"."billing_subscription_item"(uuid, text) to service_role;
 grant execute on function "better_supabase"."billing_status"(uuid) to authenticated, service_role;

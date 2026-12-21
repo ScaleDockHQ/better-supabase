@@ -425,6 +425,36 @@ begin
 end;
 $$;
 
+create or replace function ${fn("replace_billing_customer")}(tenant ${id}, previous text, customer text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update ${t} as b set ${c("customer")} = replace_billing_customer.customer
+  where b.${c("tenant")} = replace_billing_customer.tenant
+    and b.${c("customer")} = replace_billing_customer.previous;
+  if found then
+    ${ctx.record({
+      type: "billing.customer_linked",
+      payload:
+        "jsonb_build_object('organizationId', replace_billing_customer.tenant::text, 'customerId', replace_billing_customer.customer)",
+      subject: "'organizations/' || replace_billing_customer.tenant::text",
+      tenant: "replace_billing_customer.tenant",
+      key: "'billing.customer_linked:' || replace_billing_customer.tenant::text || ':' || replace_billing_customer.customer",
+      audit: {
+        category: "billing",
+        targetType: "billing_customer",
+        recordId: "replace_billing_customer.customer",
+      },
+    })}
+  end if;
+  return (select b.${c("customer")} from ${t} b where b.${c("tenant")} = replace_billing_customer.tenant);
+end;
+$$;
+
 -- Links tenant to a Stripe Accounts v2 account once. Returns the account that
 -- is linked, which is the earlier one when two calls raced.
 create or replace function ${fn("link_billing_account")}(tenant ${id}, account text)
@@ -779,6 +809,7 @@ revoke execute on function ${fn("billing_account")}(${id}) from public, anon;
 revoke execute on function ${fn("link_billing_account")}(${id}, text) from public, anon, authenticated;
 revoke execute on function ${fn("billing_customer_tenant")}(text) from public, anon, authenticated;
 revoke execute on function ${fn("link_billing_customer")}(${id}, text) from public, anon, authenticated;
+revoke execute on function ${fn("replace_billing_customer")}(${id}, text, text) from public, anon, authenticated;
 revoke execute on function ${fn("billing_seat_count")}(${id}) from public, anon, authenticated;
 revoke execute on function ${fn("billing_subscription_item")}(${id}, text) from public, anon, authenticated;
 revoke execute on function ${fn("billing_status")}(${id}) from public, anon;
@@ -794,6 +825,7 @@ grant execute on function ${fn("billing_account")}(${id}) to authenticated, serv
 grant execute on function ${fn("link_billing_account")}(${id}, text) to service_role;
 grant execute on function ${fn("billing_customer_tenant")}(text) to service_role;
 grant execute on function ${fn("link_billing_customer")}(${id}, text) to service_role;
+grant execute on function ${fn("replace_billing_customer")}(${id}, text, text) to service_role;
 grant execute on function ${fn("billing_seat_count")}(${id}) to service_role;
 grant execute on function ${fn("billing_subscription_item")}(${id}, text) to service_role;
 grant execute on function ${fn("billing_status")}(${id}) to authenticated, service_role;
@@ -828,6 +860,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "billing_customer", args: ["{id}"], returns: "text" },
     { name: "billing_customer_tenant", args: ["text"], returns: "{id}" },
     { name: "link_billing_customer", args: ["{id}", "text"], returns: "text" },
+    {
+      name: "replace_billing_customer",
+      args: ["{id}", "text", "text"],
+      returns: "text",
+    },
     { name: "billing_account", args: ["{id}"], returns: "text" },
     { name: "link_billing_account", args: ["{id}", "text"], returns: "text" },
     { name: "billing_seat_count", args: ["{id}"], returns: "integer" },
