@@ -49,15 +49,15 @@ catalog:
   "@op-engineering/op-sqlite": 18.2.5
   "@openfeature/server-sdk": 1.23.0
   "@opentelemetry/api": 1.9.1
-  "@orpc/contract": 2.0.0-beta.54
-  "@orpc/openapi": 2.0.0-beta.54
-  "@orpc/server": 2.0.0-beta.54
+  "@orpc/contract": 2.0.0-beta.55
+  "@orpc/openapi": 2.0.0-beta.55
+  "@orpc/server": 2.0.0-beta.55
   "@playwright/test": 1.66.1
   "@powersync/common": 2.5.1
   "@powersync/react-native": 2.4.4
   "@react-native-async-storage/async-storage": 3.2.1
   "@react-native-community/netinfo": 12.1.2
-  "@react-native/metro-config": 0.88.1
+  "@react-native/metro-config": 0.88.2
   "@shopify/flash-list": 2.3.3
   "@solidjs/start": 2.2.5
   "@streamdown/code": 2.0.1
@@ -110,10 +110,10 @@ catalog:
   # workflow-sdk SQL module before these move. Move the set together, with
   # `pnpm regen workflow-ddl` and a new module version (ADR 1458);
   # dependabot.yml holds it at these pins.
-  "@workflow/vitest": 5.0.26
-  "@workflow/world": 5.5.1
-  "@workflow/world-postgres": 5.8.0
-  "@workflow/world-testing": 5.1.17
+  "@workflow/vitest": 5.0.27
+  "@workflow/world": 5.5.2
+  "@workflow/world-postgres": 5.8.1
+  "@workflow/world-testing": 5.1.18
   "@wrksz/themes": 2.1.2
   "@xyflow/react": 13.1.0
   ai: 7.1.15
@@ -148,7 +148,7 @@ catalog:
   # Bundles its own Workflow core and world, so it moves with the World set
   # (tests/eve/eve.test.ts checks its spec against the World's). It peers on
   # ai ^7.1.4.
-  eve: 1.18.0
+  eve: 1.21.0
   expo: 58.1.4
   expo-constants: 58.0.16
   expo-linking: 58.0.17
@@ -213,7 +213,7 @@ catalog:
   react-dom: 19.3.1
   # The versions in expo@58 bundledNativeModules.json; Expo SDK 58 supports
   # React Native 0.88 only.
-  react-native: 0.88.1
+  react-native: 0.88.2
   react-native-safe-area-context: 5.11.1
   react-native-screens: 4.31.0
   react-native-web: 0.21.4
@@ -248,8 +248,8 @@ catalog:
   vite: 8.4.4
   vitest: 5.1.2
   vue: 3.5.48
-  # Moves with the World set above: core 5.13 goes with world 5.5.1.
-  workflow: 5.13.0
+  # Moves with the World set above: core 5.13.1 goes with world 5.5.2.
+  workflow: 5.13.1
   yaml: 2.9.1
   # Parts the shadcn CLI installs into the Next.js example (chat, command,
   # chart, calendar, resizable) and the helpers its chat tests script with.
@@ -311,13 +311,13 @@ catalogs:
     "@chat-adapter/catalog": ">=4.49.0 <5"
     "@chat-adapter/whatsapp": ">=4.49.0 <5"
     chat: ">=4.49.0 <5"
-    "@nestjs/common": ">=12.6.3 <13"
+    "@nestjs/common": ">=12.7.3 <13"
     "@next/playwright": ">=16.4.6 <17"
     # 1.10 is newer, but @supabase/lite 0.11 depends on @sentry/node 10, whose
     # @opentelemetry/core 2 caps the API below 1.10.
     "@opentelemetry/api": ">=1.9.1 <2"
     # A pre-release line (AGENTS.md "Pre-release pins"); <3 admits 2.0 stable.
-    "@orpc/server": ">=2.0.0-beta.54 <3"
+    "@orpc/server": ">=2.0.0-beta.55 <3"
     # Two majors: 2.0.0 adds config keys to 1.14 and breaks no call, so a
     # project on either reads its config the same way.
     "@supabase/config": ">=1.14.1 <3"
@@ -343,7 +343,7 @@ catalogs:
     typescript: ">=5.0.0"
     elysia: ">=1.4.32 <2"
     expo-server: ">=58.1.0 <59"
-    eve: ">=1.18.0 <2"
+    eve: ">=1.21.0 <2"
     express: ">=5.3.0 <6"
     fastify: ">=5.12.8 <6"
     # Two majors: H3 1 is the h3/v1 entry that Nitro 2 and Nuxt 4 run
@@ -369,7 +369,7 @@ catalogs:
     stripe: ">=23.2.0 <24"
     temporal-polyfill: ">=1.0.8"
     valibot: ">=1.5.0 <2"
-    workflow: ">=5.13.0 <6"
+    workflow: ">=5.13.1 <6"
     yjs: ">=13.6.33 <14"
     zod: ">=4.6.7 <5"
     undici: ">=8.14.0 <9"
@@ -377,8 +377,8 @@ catalogs:
     mammoth: ">=1.13.0 <2"
     fast-xml-parser: ">=5.12.1 <6"
     # The Supabase World speaks the 5.5 world protocol; world-postgres moves with it.
-    "@workflow/world": ">=5.5.1 <5.6"
-    "@workflow/world-postgres": ">=5.8.0 <5.9"
+    "@workflow/world": ">=5.5.2 <5.6"
+    "@workflow/world-postgres": ">=5.8.1 <5.9"
     # The integrations below are typed structurally or loaded on first use, so
     # better-supabase imports none of them. The peer range still tells
     # package managers which releases the conformance tests cover (ADR 0036).
@@ -413,20 +413,6 @@ blockExoticSubdeps: true
 engineStrict: true
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
-minimumReleaseAgeExclude:
-  # Published 2026-12-19 23:52 UTC; remove after 2026-12-20 23:53 UTC.
-  - ultracite@8.4.0
-  # Published 2026-12-19 13:21 UTC; remove after 2026-12-20 13:22 UTC.
-  - knip@6.57.0
-  - globster@1.0.2
-  # Published 2026-12-19 16:35 UTC; remove after 2026-12-20 16:36 UTC.
-  - fumadocs-mdx@16.1.6
-  # Published 2026-12-19 14:05 UTC; remove after 2026-12-20 14:06 UTC.
-  - svelte@5.62.0
-  # Published 2026-12-19 18:03 UTC; remove after 2026-12-20 18:04 UTC.
-  - elysia@1.4.34
-  # Published 2026-12-19 17:00 UTC; remove after 2026-12-20 17:01 UTC.
-  - tinyexec@1.6.0
 trustPolicy: no-downgrade
 # Releases older than 30 days are trusted as they are; several of the
 # transitive packages predate npm provenance.
@@ -537,9 +523,6 @@ overrides:
   # launch-editor <=2.14.1 lets a crafted path bypass its existence check on
   # Windows (high); it arrives through @changesets/cli and @nuxt/devtools.
   launch-editor: ">=2.14.2"
-  # uuid <11.1.1 (moderate) arrives through @expo/config-plugins > xcode, which
-  # requires the CommonJS build that 11 still ships.
-  "xcode>uuid": 11.1.1
   # devalue <=5.9.2 (high), nanoid 4 to 5.1.15 (high), hono <4.13.7 and
   # @hono/node-server <1.19.15 (moderate) arrive through the Workflow SDK
   # (@workflow/core, @workflow/world-testing).

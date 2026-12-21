@@ -1,12 +1,12 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:cf3f3f341301a60d2317dc82e3625164632bb35b96e758c3e7e2c6a7ca549da0
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-hash sha256:50449cc5e2a4687bfed43415fce3fd71809c431680dfd50ff2eb5727f8b36916
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.1).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -1026,12 +1026,12 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:cf3f3f341301a60d2317dc82e3625164632bb35b96e758c3e7e2c6a7ca549da0
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-hash sha256:50449cc5e2a4687bfed43415fce3fd71809c431680dfd50ff2eb5727f8b36916
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.1).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -2051,8 +2051,8 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:f70edef60d0c6bdeb51874d8f182b2378b33400bc06dc684344634430279ff25
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-hash sha256:fce2a0dc3110c0eed46abfbb2801e3893b91467ccabb477d97e3693b9cb7e908
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -2061,7 +2061,7 @@ grant usage on schema "app_private" to anon, authenticated, service_role;
 alter default privileges for role postgres in schema "app_private" revoke all on tables from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on sequences from public, anon, authenticated;
 alter default privileges for role postgres in schema "app_private" revoke all on functions from public, anon, authenticated;
--- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.1).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;
@@ -3081,12 +3081,12 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:11494733baddc7878d2cc656335dfcb632f3c5ee40abd196aaf76dbabbf16b84
--- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
+-- @bsb-hash sha256:7cb94c3e01d0271bfede4f7e80549298a4f90d13edaca0985facdbed133c842f
+-- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- The Workflow SDK World's tables (@workflow/world-postgres 5.8.0).
+-- The Workflow SDK World's tables (@workflow/world-postgres 5.8.1).
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 create schema if not exists workflow;

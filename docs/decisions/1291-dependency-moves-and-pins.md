@@ -139,15 +139,15 @@ remain.
 
 ### Current pins of the tracked lines
 
-Checked against `pnpm-workspace.yaml` and the source on 2026-12-18; the Supabase CLI line on
+Checked against `pnpm-workspace.yaml` and the source on 2026-12-21; the Supabase CLI line on
 2026-12-16.
 
 | Line                 | Catalog pin                                                                                            | Peer range or floor                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| eve                  | 1.18.0                                                                                                 | `>=1.18.0 <2`                                                     |
-| `workflow`           | 5.13.0                                                                                                 | `>=5.13.0 <6`                                                     |
-| `@workflow/world`    | 5.5.1 (`WORKFLOW_WORLD_PROTOCOL` 5.5.1)                                                                | `>=5.5.1 <5.6`                                                    |
-| `@workflow/*` (rest) | world-postgres 5.8.0, world-testing 5.1.17, vitest 5.0.26                                              | world-postgres `>=5.8.0 <5.9`                                     |
+| eve                  | 1.21.0                                                                                                 | `>=1.21.0 <2`                                                     |
+| `workflow`           | 5.13.1                                                                                                 | `>=5.13.1 <6`                                                     |
+| `@workflow/world`    | 5.5.2 (`WORKFLOW_WORLD_PROTOCOL` 5.5.2)                                                                | `>=5.5.2 <5.6`                                                    |
+| `@workflow/*` (rest) | world-postgres 5.8.1, world-testing 5.1.18, vitest 5.0.27                                              | world-postgres `>=5.8.1 <5.9`                                     |
 | `ai`                 | 7.1.10                                                                                                 | `>=7.1.10 <8`                                                     |
 | `@ai-sdk/*`          | anthropic 4.0.123, harness 2.0.2, mcp 2.0.117, react 4.0.206, sandbox-vercel 1.0.214, workflow 2.0.132 | floors at the pins (harness 2 needs the set), next major excluded |
 | Supabase CLI         | `supabase` 3.6.0 (`SUPABASE_CLI_TESTED` 3.6.0)                                                         | floor 3.6.0                                                       |
@@ -155,7 +155,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-18; the Supabase
 | TypeScript           | `typescript` 7.1.2, `oxlint-tsgolint` 7.1.2000; `ts70` catalog 7.0.2, `ts6` catalog 6.0.3              | `>=5.0.0`                                                         |
 | ultracite            | 8.3.2                                                                                                  | none                                                              |
 | supports-color       | 11.0.0, one copy by override                                                                           | none                                                              |
-| Expo                 | `expo` 58.1.1, `expo-router` 58.0.34, `expo-server` 58.1.1, `react-native` 0.88.1                      | `expo-server >=58.1.0 <59`                                        |
+| Expo                 | `expo` 58.1.1, `expo-router` 58.0.34, `expo-server` 58.1.1, `react-native` 0.88.2                      | `expo-server >=58.1.0 <59`                                        |
 
 ## Ledger
 
@@ -181,6 +181,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-18; the Supabase
 | this record                                                                           | 2026-12-20 | TypeScript 7.1.2 and `oxlint-tsgolint` 7.1.2000 for the toolchain; the `ts71` catalog (7.1.0-beta) replaced by a `ts70` catalog that keeps 7.0.2 under test                                                                                                                                                                                                                                                                                                                                                              | in force                                                       |
 | [1457](1457-durable-harness-agents-on-the-supabase-world.md)                          | 2026-12-18 | AI SDK set to `ai` 7.1.10 and `@ai-sdk/harness` 2.0.2; eve 1.16.0, chat 4.49.0, Next.js 16.5.3, turbo 2.11.17; three trust exclusions, approved 2026-12-18                                                                                                                                                                                                                                                                                                                                                               | in force                                                       |
 | [1458](1458-move-the-supabase-world-to-world-postgres-5-8.md)                         | 2026-12-18 | World set to `workflow` 5.13.0, `@workflow/world` 5.5.1, world-postgres 5.8.0; eve 1.18.0; Vercel functions 4.0.3, connect 3.0.3, firewall 2.0.2; seven trust exclusions approved 2026-12-18                                                                                                                                                                                                                                                                                                                             | in force                                                       |
+| this record                                                                           | 2026-12-21 | Align `@orpc/*` 2.0.0-beta.55, `eve` 1.21.0, `workflow` 5.13.1, `@workflow/world` 5.5.2, `@workflow/world-postgres` 5.8.1, `@workflow/vitest` 5.0.27, `@workflow/world-testing` 5.1.18, `react-native` 0.88.2 and `@react-native/metro-config` 0.88.2; raise optional peer floors for `@nestjs/common`, `@orpc/server`, `eve` and the Workflow packages; remove expired release-age exclusions and the unused `xcode>uuid` override                                                                                      | in force                                                       |
 
 ## Alternatives considered
 

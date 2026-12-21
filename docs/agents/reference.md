@@ -64,8 +64,8 @@ ADR. `scripts/check-adrs.ts` checks the index and `archive/`.
 
 | Package                           | Version        | Why                                                         |
 | --------------------------------- | -------------- | ----------------------------------------------------------- |
-| `@orpc/server`                    | 2.0.0-beta.54  | `better-supabase/orpc` targets oRPC 2, which has no stable  |
-| `@orpc/contract`, `@orpc/openapi` | 2.0.0-beta.54  | move with `@orpc/server`                                    |
+| `@orpc/server`                    | 2.0.0-beta.55  | `better-supabase/orpc` targets oRPC 2, which has no stable  |
+| `@orpc/contract`, `@orpc/openapi` | 2.0.0-beta.55  | move with `@orpc/server`                                    |
 | `c12`                             | 4.0.0-rc.4     | loads a `.ts` config through Node type stripping (ADR 0003) |
 | `@supabase/pg-delta`              | 1.0.0-alpha.66 | `db diff` plans with its library (ADR 1171)                 |
 | `@supabase/pg-topo`               | 1.0.0-alpha.10 | pg-delta's peer (ADR 1171)                                  |

@@ -2,7 +2,10 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { serialAssetsOf } from "./inventory-extension-tables.ts";
+import {
+  purchaseTemplates,
+  serialAssetsOf,
+} from "./inventory-extension-tables.ts";
 import {
   stockPeriodCheckSql,
   stockRequestGuardSql,
@@ -71,6 +74,10 @@ ${userGrant(`${fn("set_home_bin")}(${ctx.idType}, uuid, uuid, uuid)`)}`
             ? ` - l.${pl("quantityCanceled")}`
             : "";
 
+          const notTemplate = purchaseTemplates(ctx)
+            ? `\n      and o.${po("template")} is null`
+            : "";
+
           return `
 -- Recomputes stored incoming quantities on stock_levels from open purchase order lines (B7).
 create or replace function ${fn("reconcile_incoming")}(tenant ${ctx.idType}, variant uuid default null)
@@ -85,27 +92,44 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("reconcile_incoming.tenant", adjust)}) then
     ${forbidden("not allowed to reconcile incoming stock")}
   end if;
-  with expected as (
+  with open_lines as (
     select l.${pl("variant")} as variant_id,
       o.${po("location")} as location_id,
-      coalesce(sum(greatest(l.${pl("quantity")}${canceled} - l.${pl("received")}, 0)), 0) as qty
+      sum(greatest(l.${pl("quantity")}${canceled} - l.${pl("received")}, 0)) as qty
     from ${lines} l
     join ${orders} o on o.${po("id")} = l.${pl("order")}
     where o.${po("tenant")} = reconcile_incoming.tenant
-      and o.${po("status")}::text in ('ordered', 'partially_received')
+      and ${ctx.is("purchaseOrders", "status", `o.${po("status")}`, ["ordered", "partially_received"])}${notTemplate}
       and (reconcile_incoming.variant is null or l.${pl("variant")} = reconcile_incoming.variant)
       and o.${po("location")} is not null
     group by l.${pl("variant")}, o.${po("location")}
-  )
-  update ${levels} x
-    set ${lv("incoming")} = coalesce(e.qty, 0),
-        ${lv("updatedAt")} = now()
-    from (select distinct ${lv("variant")} as v, ${lv("location")} as loc from ${levels} where ${lv("tenant")} = reconcile_incoming.tenant and (reconcile_incoming.variant is null or ${lv("variant")} = reconcile_incoming.variant)) s
-    left join expected e on e.variant_id = s.v and e.location_id = s.loc
+  ), expected as (
+    select open_lines.variant_id, open_lines.location_id, open_lines.qty
+    from open_lines
+    where open_lines.qty > 0
+    union all
+    select x.${lv("variant")}, x.${lv("location")}, 0::numeric
+    from ${levels} x
     where x.${lv("tenant")} = reconcile_incoming.tenant
-      and x.${lv("variant")} = s.v
-      and x.${lv("location")} = s.loc
-      and x.${lv("incoming")} is distinct from coalesce(e.qty, 0);
+      and (reconcile_incoming.variant is null or x.${lv("variant")} = reconcile_incoming.variant)
+      and x.${lv("incoming")} <> 0
+      and not exists (
+        select 1
+        from open_lines
+        where open_lines.variant_id = x.${lv("variant")}
+          and open_lines.location_id = x.${lv("location")}
+          and open_lines.qty > 0
+      )
+  )
+  insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${lv("incoming")})
+  select reconcile_incoming.tenant, expected.variant_id, expected.location_id, expected.qty
+  from expected
+  order by expected.variant_id, expected.location_id
+  on conflict (${lv("variant")}, ${lv("location")}) do update
+    set ${lv("incoming")} = excluded.${lv("incoming")},
+        ${lv("updatedAt")} = now()
+    where x.${lv("tenant")} = reconcile_incoming.tenant
+      and x.${lv("incoming")} is distinct from excluded.${lv("incoming")};
   get diagnostics v_updated = row_count;
   return v_updated;
 end;
@@ -175,16 +199,25 @@ begin
               })()
             : "";
 
+          const canceled = ctx.has("purchaseOrderLines", "quantityCanceled")
+            ? ` - l.${pl("quantityCanceled")}`
+            : "";
+
+          const notTemplate = purchaseTemplates(ctx)
+            ? `\n        and o.${po("template")} is null`
+            : "";
+
           return `
   with raw_events as (
       select ${expectedDate} as bucket_date,
-        greatest(l.${pl("quantity")} - l.${pl("received")}, 0) as incoming,
+        greatest(l.${pl("quantity")}${canceled} - l.${pl("received")}, 0) as incoming,
         0::numeric as demand
       from ${lines} l
       join ${orders} o on o.${po("id")} = l.${pl("order")}
       where o.${po("tenant")} = available_to_promise.tenant
         and l.${pl("variant")} = available_to_promise.variant
-        and o.${po("status")}::text in ('ordered', 'partially_received')${
+        and ${ctx.is("purchaseOrders", "status", `o.${po("status")}`, ["ordered", "partially_received"])}${notTemplate}
+        and greatest(l.${pl("quantity")}${canceled} - l.${pl("received")}, 0) > 0${
           ctx.has("purchaseOrders", "location")
             ? `\n        and (available_to_promise.location is null or o.${po("location")} = available_to_promise.location)`
             : ""
