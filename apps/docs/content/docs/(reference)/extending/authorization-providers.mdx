@@ -277,6 +277,52 @@ calendar block's `accessFunctions` and the drive block's `roleFunctions` take
 hand-written function; the calendar feeds use `rowsWithFor` to check the
 link's creator.
 
+#### Parent-derived row visibility
+
+When child records inherit visibility from a parent record (for example, a
+thread that inherits an audience from its parent channel or connection), point
+the child record type's `permissions` entry at the provider's row set with
+`rows`. The provider computes the visible child row ids in SQL, and
+`better_supabase.can_subject` calls `rowsWith` for the signed-in caller while
+`better_supabase.can_subject_for` calls `rowsWithFor` for trusted server work:
+
+```ts title="better-supabase.config.ts"
+import { defineConfig } from "better-supabase/config";
+
+export default defineConfig({
+  auth: {
+    authorization: {
+      apiVersion: 1,
+      name: "app-authz",
+      scopes: [{ name: "organization", idType: "uuid" }],
+      tenantScope: "organization",
+      functions: {
+        idsWith: "authz.{scope}_ids_with({permission})",
+        isPlatform: "authz.is_platform({permission})",
+        rowsWith: "authz.rows_{resource}({permission}, {ids})",
+        rowsWithFor: "authz.rows_{resource}_for({user}, {permission})",
+      },
+    },
+  },
+  blocks: ["permissions", "subjects"],
+  recordTypes: {
+    thread: {
+      table: "public.threads",
+      idType: "uuid",
+      tenant: "organization_id",
+      permissions: { read: { key: "thread.read", rows: "thread" } },
+    },
+  },
+});
+```
+
+Passing `{ids}` in `rowsWith` lets the provider filter a candidate subset when
+checking a single record or a page of ids, without changing
+`AuthorizationProvider` v1 or built-in block defaults. Because `can_subject`
+unions `idsWith` and `rowsWith` for the same permission key, keep row-scoped
+keys such as `thread.read` out of tenant-wide `idsWith` grants when access
+depends on the parent row's audience.
+
 `roleOn` is for a provider whose roles are not permission keys, such as a role
 table or a relation graph. It names the role itself, so the drive block's
 `roleFunctions.node: { rows }` without `roles` asks it once per node, and with
