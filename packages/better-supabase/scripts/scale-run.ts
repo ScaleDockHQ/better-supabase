@@ -7,6 +7,7 @@ import { CUSTOMER_VOLUMES, customerPlan } from "./seed-scale-plan.ts";
 
 export function benchmarkArgs(args: string[]): {
   mode: "run" | "prepare" | "reuse" | "plan";
+  indexed: boolean;
   plan: CustomerPlan;
 } {
   const { values } = parseArgs({
@@ -15,10 +16,11 @@ export function benchmarkArgs(args: string[]): {
       tier: { type: "string" },
       distribution: { type: "string" },
       mode: { type: "string" },
+      search: { type: "string", default: "contains" },
     },
   });
 
-  const { tier, distribution, mode } = values;
+  const { tier, distribution, mode, search } = values;
 
   if (tier !== "smoke" && tier !== "100k" && tier !== "1m" && tier !== "10m") {
     throw new Error(
@@ -39,7 +41,15 @@ export function benchmarkArgs(args: string[]): {
     throw new Error("Choose --mode plan|prepare|run|reuse.");
   }
 
-  return { mode, plan: customerPlan(tier, distribution) };
+  if (search !== "contains" && search !== "indexed") {
+    throw new Error("Choose --search contains|indexed.");
+  }
+
+  return {
+    mode,
+    indexed: search === "indexed",
+    plan: customerPlan(tier, distribution),
+  };
 }
 
 const stackStatus = v.object({
