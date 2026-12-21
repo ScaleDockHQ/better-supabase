@@ -95,6 +95,63 @@ const batches = (
   return steps;
 };
 
+// Unlike the example tiers, the benchmark varies only the customers table.
+export const CUSTOMER_VOLUMES = {
+  smoke: 1000,
+  "100k": 100_000,
+  "1m": 1_000_000,
+  "10m": 10_000_000,
+} as const;
+
+export type CustomerTier = keyof typeof CUSTOMER_VOLUMES;
+
+export type Distribution = "hot" | "spread";
+
+export interface CustomerPlan {
+  readonly tier: CustomerTier;
+  readonly distribution: Distribution;
+  readonly rows: number;
+  readonly tenants: number;
+  readonly perTenant: number;
+  readonly steps: readonly SeedStep[];
+}
+
+export function customerPlan(
+  tier: CustomerTier,
+  distribution: Distribution,
+): CustomerPlan {
+  const rows = CUSTOMER_VOLUMES[tier];
+  // Hold membership cardinality constant while varying the customer skew.
+  const slots = tier === "smoke" ? 4 : 1000;
+  const tenants = distribution === "hot" ? 1 : slots;
+  const perTenant = rows / tenants;
+
+  return {
+    tier,
+    distribution,
+    rows,
+    tenants,
+    perTenant,
+    steps: [
+      ...batches("tenants", "benchmark-tenants.sql", slots, ROW_BATCH, {}),
+      ...batches("customers", "benchmark-customers.sql", rows, ROW_BATCH, {
+        perTenant,
+      }),
+    ],
+  };
+}
+
+export const BENCH_USER = "00000000-0000-4000-8000-0000000000a1";
+
+export const benchTenant = (n: number): string =>
+  `ba5e0000-0000-4000-9000-${n.toString(16).padStart(12, "0")}`;
+
+export const benchCustomer = (n: number): string =>
+  `ba5e0000-0000-4000-a000-${n.toString(16).padStart(12, "0")}`;
+
+export const benchName = (n: number): string =>
+  `Scale ${String(n).padStart(8, "0")}`;
+
 export const tierSpec = (tier: Tier, tenants?: number): TierSpec => {
   const spec = TIERS[tier];
 

@@ -334,9 +334,12 @@ const BLOCK_CONFIG = "\0block-config";
  */
 async function renderOf(
   config: ResolvedConfig,
+  readSetsFrom: ResolvedConfig,
   defaults?: DefaultRead[],
 ): Promise<ReadonlyMap<string, string>> {
-  const layout = await layoutFor(config, {}, config.blockNames);
+  // Trials change block and record defaults, never the project's read-set
+  // modules. Their imports belong to the original config for this run.
+  const layout = await layoutFor(config, {}, config.blockNames, readSetsFrom);
 
   const { value: files, reads } = collectDefaultReads(() =>
     renderBlocks(config.blockNames, layout),
@@ -542,7 +545,7 @@ async function probeWithin(
   const deadline = budgetMs === undefined ? undefined : started + budgetMs;
   const candidates = candidatesOf(config);
   const reads: DefaultRead[] = [];
-  const base = await renderOf(config, reads);
+  const base = await renderOf(config, config, reads);
   const baseMs = Date.now() - started;
   const verdicts = verdictsOf(candidates, reads);
   const equal = candidates.filter((_, index) => verdicts[index] === "equal");
@@ -580,7 +583,10 @@ async function probeWithin(
       const trial = patched(config, [...found, ...removed]);
 
       // A trial's module texts are read for this render only.
-      return sameRender(base, await forgettingNewTexts(() => renderOf(trial)));
+      return sameRender(
+        base,
+        await forgettingNewTexts(() => renderOf(trial, config)),
+      );
     } catch {
       return false;
     }

@@ -116,6 +116,8 @@
         "*.mts",
         "scripts/**",
         "package.json",
+        "packages/better-supabase/scripts/scale-run.ts",
+        "packages/better-supabase/scripts/seed-scale-plan.ts",
         "packages/better-supabase/src/**"
       ]
     },
@@ -130,6 +132,8 @@
         "*.mts",
         "scripts/**",
         "package.json",
+        "packages/better-supabase/scripts/scale-run.ts",
+        "packages/better-supabase/scripts/seed-scale-plan.ts",
         "packages/better-supabase/src/**"
       ]
     },
@@ -198,7 +202,12 @@
       "outputs": ["doctor.sarif"]
     },
     "//#test:scripts": {
-      "inputs": ["scripts/*.ts"]
+      "inputs": [
+        "scripts/*.ts",
+        "packages/better-supabase/scripts/scale-run.ts",
+        "packages/better-supabase/scripts/seed-scale-plan.ts",
+        "supabase/seeds/scale/*.sql"
+      ]
     },
     "//#check:migration-order": {
       "cache": false

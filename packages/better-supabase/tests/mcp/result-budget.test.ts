@@ -175,6 +175,32 @@ describe("fitValue", () => {
 
     expect(value).toMatchObject({ at: "1970-01-01T00:00:00.000Z" });
   });
+
+  it("measures and cuts the same JSON representation once", () => {
+    const body = "a".repeat(100_000);
+    const toJSON = vi.fn(() => ({ id: 123n, body }));
+    const expected = { id: "123", body: "aaa" };
+    const result = fitValue({ toJSON }, bytes(expected));
+
+    expect(toJSON).toHaveBeenCalledOnce();
+    expect(result).toEqual({
+      value: expected,
+      cuts: [{ path: "/body", bytes: 100_002, kept: 5 }],
+    });
+  });
+
+  it("counts JSON escapes and multibyte characters at exact byte boundaries", () => {
+    for (const prefix of ['"\\\n', "é漢", "a\u{1F600}", "plain"]) {
+      const input = `${prefix}x`.padEnd(80, "y");
+      const limit = bytes(prefix);
+      const result = fitValue(input, limit);
+
+      expect(result.value).toBe(prefix);
+      expect(result.cuts).toEqual([
+        { path: "", bytes: bytes(input), kept: limit },
+      ]);
+    }
+  });
 });
 
 describe("budgetedResult", () => {
