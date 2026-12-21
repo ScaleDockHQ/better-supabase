@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block queue@18 managed
--- @bsb-hash sha256:510de88749973c8ae1af97e8de5febae03e23a6bc39085f03dafdb82e4b65d40
+-- @bsb-hash sha256:b8928cdd187d6c3ae0970add011546970d4ec45af3f37edb6c67b56d0e904f8b
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -570,6 +570,31 @@ begin
   end loop;
   return retried;
 end;
+$$;
+
+-- Counts for many queues in one round trip, matching job_queue_stats(queue).
+create or replace function better_supabase.job_queue_stats_many (
+  queues text[]
+)
+  RETURNS TABLE (
+    queue              text,
+    ready              bigint,
+    in_flight          bigint,
+    delayed            bigint,
+    dead               bigint,
+    oldest_age_seconds double precision
+  )
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
+  select q.name, s.ready, s.in_flight, s.delayed, s.dead, s.oldest_age_seconds
+  from (
+    select distinct u.name
+    from unnest(coalesce(job_queue_stats_many.queues, '{}')) as u(name)
+  ) q
+  cross join lateral better_supabase.job_queue_stats(q.name) s;
 $$;
 
 create or replace function better_supabase.schedule_has_work (
@@ -1149,6 +1174,12 @@ grant execute on function better_supabase.replay_dead_job(text, bigint) to servi
 revoke execute on function better_supabase.job_queue_stats(text) from public, anon, authenticated;
 
 grant execute on function better_supabase.job_queue_stats(text) to service_role;
+
+revoke execute
+  on function better_supabase.job_queue_stats_many(text[])
+  from public, anon, authenticated;
+
+grant execute on function better_supabase.job_queue_stats_many(text[]) to service_role;
 
 revoke execute on function better_supabase.get_job(text, bigint) from public, anon, authenticated;
 

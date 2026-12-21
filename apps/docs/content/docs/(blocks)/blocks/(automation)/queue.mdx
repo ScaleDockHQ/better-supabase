@@ -217,11 +217,14 @@ await jobs.retryDead("send_email").orThrow(); // the newest 1000
 | `oldestAgeSeconds` | the age of the oldest message that isn't done, null when none       |
 
 `stats` takes a list of queue names and defaults to every queue
-`createQueue` declared. `listDead` returns stored payloads without
-validating them, since the schema may have changed since. All three call
-`better_supabase.job_queue_stats`, `list_dead_jobs` and `retry_dead_jobs`,
-so they need a SQL connection or the API transport described in
-[Without a database connection](#without-a-database-connection).
+`createQueue` declared. When more than one queue is requested, it batches the
+read through `better_supabase.job_queue_stats_many` in one database call and
+falls back to per-queue `better_supabase.job_queue_stats` until the database
+module is upgraded. `listDead` returns stored payloads without validating them,
+since the schema may have changed since. All three call
+`better_supabase.job_queue_stats`, `job_queue_stats_many`, `list_dead_jobs` and
+`retry_dead_jobs`, so they need a SQL connection or the API transport described
+in [Without a database connection](#without-a-database-connection).
 
 ### Reading one message
 

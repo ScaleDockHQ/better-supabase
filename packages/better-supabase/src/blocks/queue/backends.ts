@@ -326,6 +326,13 @@ export interface QueueProvider extends ScheduleProvider {
   /** Counts for one queue. Absent when the backend can't. */
   stats?(queue: string): Promise<QueueStats>;
   /**
+   * Counts for several queues in one call. Absent when the backend reads one
+   * queue at a time.
+   */
+  statsMany?(
+    queues: readonly string[],
+  ): Promise<Readonly<Record<string, QueueStats>>>;
+  /**
    * One message's run record; `null` when the id is unknown or purged. Absent
    * when the backend can't.
    */
@@ -488,6 +495,10 @@ interface StatsRow {
   readonly oldest_age_seconds: string | number | null;
 }
 
+interface QueueStatsRow extends StatsRow {
+  readonly queue: string;
+}
+
 const statsOf = (row: StatsRow | undefined): QueueStats => ({
   ready: Number(row?.ready ?? 0),
   inFlight: Number(row?.in_flight ?? 0),
@@ -498,6 +509,21 @@ const statsOf = (row: StatsRow | undefined): QueueStats => ({
       ? null
       : Number(row.oldest_age_seconds),
 });
+
+const statsMapOf = (
+  queues: readonly string[],
+  rows: readonly QueueStatsRow[],
+): Readonly<Record<string, QueueStats>> => {
+  const byQueue = new Map<string, QueueStatsRow>();
+
+  for (const row of rows) {
+    byQueue.set(row.queue, row);
+  }
+
+  return Object.fromEntries(
+    queues.map((queue) => [queue, statsOf(byQueue.get(queue))] as const),
+  );
+};
 
 interface OnceRow {
   readonly id: string | number;
@@ -625,6 +651,18 @@ export function sqlQueueProvider(
 
       return statsOf(row);
     },
+    async statsMany(queues) {
+      if (queues.length === 0) {
+        return {};
+      }
+
+      const rows = await sql.queryRaw<QueueStatsRow>(
+        "select * from better_supabase.job_queue_stats_many($1)",
+        [[...queues]],
+      );
+
+      return statsMapOf(queues, rows);
+    },
     listDead: (queue, limit, before) =>
       sql.queryRaw<DeadJobRow>(
         "select * from better_supabase.list_dead_jobs($1, $2, $3)",
@@ -742,6 +780,7 @@ const PARAMS = {
   extend_job_lease: ["queue", "job_id", "attempt", "lease"],
   replay_dead_job: ["queue", "job_id"],
   job_queue_stats: ["queue"],
+  job_queue_stats_many: ["queues"],
   get_job: ["queue", "job_id"],
   list_dead_jobs: ["queue", "max_rows", "before_id"],
   retry_dead_jobs: ["queue", "ids", "batch"],
@@ -919,6 +958,13 @@ export function transportQueueProvider(
       queueRunOf(await call("get_job", queue, jobId)),
     stats: async (queue) =>
       statsOf((await rows<StatsRow>("job_queue_stats", queue))[0]),
+    statsMany: async (queues) =>
+      queues.length === 0
+        ? {}
+        : statsMapOf(
+            queues,
+            await rows<QueueStatsRow>("job_queue_stats_many", [...queues]),
+          ),
     listDead: (queue, limit, before) =>
       rows<DeadJobRow>("list_dead_jobs", queue, limit, before ?? null),
     retryDead: (queue, ids, limit) =>

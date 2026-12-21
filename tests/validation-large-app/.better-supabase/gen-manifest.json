@@ -218,7 +218,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_007_queue.sql",
-      "hash": "sha256:854e1bc879f654285a905cdfc3d7dbbb34b184be0d880d3e964dcbd4998c9480",
+      "hash": "sha256:6754189bb658d17958641c074bbfd240fe03162874157c5d9f8a6f01733399bb",
       "task": "sql"
     },
     {
