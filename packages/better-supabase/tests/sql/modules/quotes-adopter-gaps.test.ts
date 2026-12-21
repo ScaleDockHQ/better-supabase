@@ -547,4 +547,31 @@ $$;`,
       ),
     ).rejects.toThrow(/only the service role names who opened a quote/);
   });
+
+  it("copies line discountAmount into quote_version_lines on send_quote when versionLines is enabled", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+  v_discount bigint;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Fixed Discount", "currency": "EUR"}'::jsonb,
+    '[{"description": "Setup", "unitAmount": "10000", "discountAmount": "1500"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.send_quote(v_id);
+  select vl.discount_amount into v_discount
+  from better_supabase.quote_version_lines vl
+  join better_supabase.quote_versions v on v.id = vl.version_id
+  where v.quote_id = v_id;
+  if v_discount is distinct from 1500 then
+    raise exception 'expected quote_version_lines.discount_amount = 1500, got %', v_discount;
+  end if;
+end;
+$$;`,
+        { quotes: { options: { versionLines: true } } },
+        ["quotes"],
+      ),
+    ).resolves.toBeUndefined();
+  });
 });
