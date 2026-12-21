@@ -199,6 +199,7 @@ describe("transportQueueProvider", () => {
       dead: 3,
       oldestAgeSeconds: 4.5,
     });
+    expect(await backend.statsMany!([])).toEqual({});
     expect(await backend.statsMany!(["emails", "sms"])).toEqual({
       emails: {
         ready: 1,

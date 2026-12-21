@@ -2007,6 +2007,30 @@ describe("queue health", () => {
     }
   });
 
+  it("returns empty stats for an empty list and surfaces non-missing errors from job_queue_stats_many", async () => {
+    const empty = fakeSql();
+    const emptyJobs = createQueue({ sql: empty.sql, queues });
+
+    expect(await emptyJobs.stats([]).orThrow()).toEqual({});
+    expect(await sqlQueueProvider(empty.sql).statsMany!([])).toEqual({});
+    expect(empty.calls).toEqual([]);
+
+    const denied = fakeSql([
+      [
+        "job_queue_stats_many",
+        { throws: pgError("42501", "permission denied") },
+      ],
+    ]);
+
+    const deniedJobs = createQueue({ sql: denied.sql, queues });
+
+    expect(await deniedJobs.stats()).toMatchObject({
+      ok: false,
+      error: { code: "42501" },
+    });
+    expect(denied.calls).toHaveLength(1);
+  });
+
   it("answers zeros for a queue with no row and refuses over pgmq_public", async () => {
     const fake = fakeSql([
       [
