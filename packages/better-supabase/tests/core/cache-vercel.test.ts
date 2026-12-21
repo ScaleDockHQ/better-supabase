@@ -154,6 +154,100 @@ describe("vercelRuntimeCacheAdapter", () => {
     expect(cache.set).not.toHaveBeenCalled();
   });
 
+  it("skips lease lock round trips on miss when lease is false while still coalescing in-process", async () => {
+    const createBackend = () => {
+      const entries = new Map<string, unknown>();
+
+      return {
+        get: vi.fn(async (key: string) => entries.get(key)),
+        set: vi.fn(async (key: string, value: unknown) => {
+          entries.set(key, value);
+        }),
+        delete: vi.fn(async (key: string) => {
+          entries.delete(key);
+        }),
+        expireTag: vi.fn(async () => undefined),
+      };
+    };
+
+    const leasedBackend = createBackend();
+
+    const leasedCache = createDurableCache({
+      store: vercelRuntimeCacheAdapter(() => leasedBackend),
+    });
+
+    await leasedCache.serve({
+      name: "orders",
+      key: "kept:orders",
+      tags: ["bsb:orders"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "v1",
+    });
+
+    // Wait for background release() to finish.
+    await vi.waitFor(() => {
+      expect(leasedBackend.delete).toHaveBeenCalledOnce();
+    });
+
+    // Default lock lease: 1 key get + 2 lease gets + 1 release get = 4 gets,
+    // 1 lease set + 1 key set = 2 sets, 1 release delete = 7 total backend calls.
+    expect(leasedBackend.get).toHaveBeenCalledTimes(4);
+    expect(leasedBackend.set).toHaveBeenCalledTimes(2);
+    expect(leasedBackend.delete).toHaveBeenCalledOnce();
+
+    const noLeaseBackend = createBackend();
+
+    const noLeaseCache = createDurableCache({
+      store: vercelRuntimeCacheAdapter(() => noLeaseBackend, { lease: false }),
+    });
+
+    const fill = vi.fn(async () => "v2");
+
+    const [first, second] = await Promise.all([
+      noLeaseCache.serve({
+        name: "orders",
+        key: "kept:orders",
+        tags: ["bsb:orders"],
+        revalidate: 60,
+        expire: 300,
+        fill,
+      }),
+      noLeaseCache.serve({
+        name: "orders",
+        key: "kept:orders",
+        tags: ["bsb:orders"],
+        revalidate: 60,
+        expire: 300,
+        fill,
+      }),
+    ]);
+
+    expect(first.value).toBe("v2");
+    expect(second.value).toBe("v2");
+    expect(fill).toHaveBeenCalledOnce();
+    // With lease: false: 1 get per concurrent caller before flights dedup + 1 set, 0 lease calls.
+    expect(noLeaseBackend.set).toHaveBeenCalledOnce();
+    expect(noLeaseBackend.delete).not.toHaveBeenCalled();
+
+    noLeaseBackend.get.mockClear();
+    noLeaseBackend.set.mockClear();
+
+    await noLeaseCache.serve({
+      name: "invoices",
+      key: "kept:invoices",
+      tags: ["bsb:invoices"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "i1",
+    });
+
+    // Single miss with lease: false: 1 get + 1 set = 2 backend calls (5 fewer than default).
+    expect(noLeaseBackend.get).toHaveBeenCalledOnce();
+    expect(noLeaseBackend.set).toHaveBeenCalledOnce();
+    expect(noLeaseBackend.delete).not.toHaveBeenCalled();
+  });
+
   it("sets the lock entry with a ttl in whole seconds", async () => {
     const cache = fakeCache();
     const adapter = vercelRuntimeCacheAdapter(() => cache);

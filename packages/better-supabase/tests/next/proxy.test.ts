@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server.js";
+import { NextRequest, NextResponse } from "next/server.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthState } from "../../src/auth/resolve.ts";
@@ -287,6 +287,116 @@ describe("before and protect", () => {
     expect(response.headers.get("location")).toBe(
       "https://app.test/nl/dashboard",
     );
+  });
+
+  it("skips rewriting x-middleware-request-* when before already set override headers and nothing is forwarded", async () => {
+    const deleted: string[] = [];
+
+    const { response } = await run(
+      page(await expiring(3600, "r-intl-fresh"), { "accept-language": "nl" }),
+      {
+        before: (request) => {
+          const headers = new Headers(request.headers);
+          headers.set("x-next-intl-locale", "nl");
+
+          const early = NextResponse.rewrite(
+            new URL("/nl/dashboard", request.url),
+            { request: { headers } },
+          );
+
+          const originalDelete = early.headers.delete.bind(early.headers);
+
+          vi.spyOn(early.headers, "delete").mockImplementation((name) => {
+            deleted.push(name);
+            originalDelete(name);
+          });
+
+          return early;
+        },
+      },
+    );
+
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://app.test/nl/dashboard",
+    );
+    expect(
+      response.headers.get("x-middleware-request-x-next-intl-locale"),
+    ).toBe("nl");
+    expect(
+      deleted.filter((name) => name.startsWith("x-middleware-request-")),
+    ).toEqual([]);
+  });
+
+  it("still forwards mutated request.headers when before returns a plain rewrite without override headers", async () => {
+    const { response } = await run(page(await expiring(3600, "r-mutated")), {
+      before: (request) => {
+        request.headers.set("x-portal-path", "/quote/1");
+
+        return NextResponse.rewrite(new URL("/nl/dashboard", request.url));
+      },
+    });
+
+    expect(response.headers.get("x-middleware-override-headers")).toContain(
+      "x-portal-path",
+    );
+    expect(response.headers.get("x-middleware-request-x-portal-path")).toBe(
+      "/quote/1",
+    );
+  });
+});
+
+describe("proxy refresh policy", () => {
+  it.each([
+    { "next-router-prefetch": "1" },
+    { "next-router-segment-prefetch": "/_tree" },
+    { "x-middleware-prefetch": "1" },
+    { purpose: "prefetch" },
+    { "sec-purpose": "prefetch;prerender" },
+  ])(
+    'skips refreshing an expiring cookie on prefetch %o with refresh: "navigation"',
+    async (headers) => {
+      const { response, auth: state } = await run(
+        page(await expiring(20, `r-nav-${Object.keys(headers)[0]!}`), headers),
+        { refresh: "navigation" },
+      );
+
+      expect(auth).not.toHaveBeenCalled();
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(state).toMatchObject({ kind: "user", user: { id: USER } });
+    },
+  );
+
+  it('returns expired without calling Auth for an already-expired prefetch under refresh: "navigation"', async () => {
+    const { response, auth: state } = await run(
+      page(await expiring(-10, "r-nav-expired"), { "sec-purpose": "prefetch" }),
+      { refresh: "navigation" },
+    );
+
+    expect(auth).not.toHaveBeenCalled();
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(state).toEqual({ kind: "none", reason: "expired" });
+  });
+
+  it('still refreshes document loads and client navigations under refresh: "navigation"', async () => {
+    const doc = await run(page(await expiring(20, "r-nav-doc")), {
+      refresh: "navigation",
+    });
+
+    expect(auth).toHaveBeenCalledOnce();
+    expect(doc.response.headers.getSetCookie().join("\n")).toContain(NAME);
+
+    auth.mockClear();
+
+    const rsc = await run(
+      page(await expiring(20, "r-nav-rsc"), {
+        "sec-fetch-dest": "empty",
+        rsc: "1",
+      }),
+      { refresh: "navigation" },
+    );
+
+    expect(auth).toHaveBeenCalledOnce();
+    expect(rsc.response.headers.getSetCookie().join("\n")).toContain(NAME);
   });
 });
 

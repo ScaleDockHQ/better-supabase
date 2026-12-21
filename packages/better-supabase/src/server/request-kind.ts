@@ -50,15 +50,22 @@ export function isDocumentLoad(request: Request): boolean {
 }
 
 /**
- * Whether a request may refresh an expired session: always, never, or a
- * predicate.
+ * Whether a request may refresh an expired session: always (`true`), never
+ * (`false`), non-prefetch requests only (`"navigation"`), or a predicate.
  */
-export type RefreshPolicy = boolean | ((request: Request) => boolean);
+export type RefreshPolicy =
+  | boolean
+  | "navigation"
+  | ((request: Request) => boolean);
 
 /** `policy` for one request; `undefined` when no policy is set. */
 export function refreshFor(
   policy: RefreshPolicy | undefined,
   request: Request,
 ): boolean | undefined {
+  if (policy === "navigation") {
+    return !isPrefetch(request);
+  }
+
   return typeof policy === "function" ? policy(request) : policy;
 }
