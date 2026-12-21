@@ -5,7 +5,10 @@ import type { CustomerPlan } from "./seed-scale-plan.ts";
 
 import { CUSTOMER_VOLUMES, customerPlan } from "./seed-scale-plan.ts";
 
-export function benchmarkArgs(args: string[]) {
+export function benchmarkArgs(args: string[]): {
+  mode: "run" | "prepare" | "reuse" | "plan";
+  plan: CustomerPlan;
+} {
   const { values } = parseArgs({
     args,
     options: {
@@ -50,7 +53,11 @@ const stackStatus = v.object({
   }),
 });
 
-export function localEndpoints(json: string, root: string, branch: string) {
+export function localEndpoints(
+  json: string,
+  root: string,
+  branch: string,
+): { db: string; api: string; key: string } {
   // CLI status also includes private keys. Never put it in a validation error.
   const parsed = v.safeParse(stackStatus, JSON.parse(json));
 
@@ -116,7 +123,10 @@ export type Path = (typeof paths)[number];
 export const PAGE = 25;
 export const BATCH = 10;
 
-export function pageBounds(plan: CustomerPlan, tenant: number) {
+export function pageBounds(
+  plan: CustomerPlan,
+  tenant: number,
+): { base: number; anchor: number; offset: number } {
   const base = (tenant - 1) * plan.perTenant;
 
   const depth = Math.min(
@@ -127,7 +137,16 @@ export function pageBounds(plan: CustomerPlan, tenant: number) {
   return { base, anchor: base + depth + 1, offset: Math.min(depth, 10_000) };
 }
 
-export function measures(samples: number[], elapsedMs: number) {
+interface Measures {
+  successes: number;
+  successesPerSecond: number;
+  elapsedMs: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+}
+
+export function measures(samples: number[], elapsedMs: number): Measures {
   const times = samples.toSorted((a, b) => a - b);
 
   const percentile = (p: number) =>
@@ -143,11 +162,20 @@ export function measures(samples: number[], elapsedMs: number) {
   };
 }
 
+interface Sample extends Measures {
+  attempts: number;
+  errors: Record<string, number>;
+  failed: number;
+  cpuUserMs: number;
+  cpuSystemMs: number;
+  rssPeakBytes: number;
+}
+
 export async function sample(
   clients: number,
   limit: number,
   run: (n: number, worker: number) => Promise<void>,
-) {
+): Promise<Sample> {
   const latency: number[] = [];
   const errors: Record<string, number> = {};
   let attempts = 0;

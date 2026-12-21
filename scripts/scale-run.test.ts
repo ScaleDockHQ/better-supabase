@@ -8,14 +8,14 @@ import {
   PAGE,
   pageBounds,
   sample,
-} from "./scale-run.ts";
+} from "../packages/better-supabase/scripts/scale-run.ts";
 import {
   benchCustomer,
   benchName,
   benchTenant,
   customerPlan,
   renderStep,
-} from "./seed-scale-plan.ts";
+} from "../packages/better-supabase/scripts/seed-scale-plan.ts";
 
 describe("customer scale fixtures", () => {
   it.each([

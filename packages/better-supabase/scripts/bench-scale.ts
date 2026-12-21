@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { cpus, platform, totalmem } from "node:os";
 
-import type { CustomerPlan } from "../../../scripts/seed-scale-plan.ts";
+import type { CustomerPlan } from "./seed-scale-plan.ts";
 
 import {
   explain,
@@ -10,13 +10,8 @@ import {
   prepare,
   resources,
   stack,
-} from "../../../scripts/scale-db.ts";
-import {
-  benchmarkArgs,
-  paths,
-  sample,
-  workloads,
-} from "../../../scripts/scale-run.ts";
+} from "./scale-db.ts";
+import { benchmarkArgs, paths, sample, workloads } from "./scale-run.ts";
 import { callers, routeServer } from "./scale-workloads.ts";
 
 const { mode, plan } = benchmarkArgs(process.argv.slice(2));

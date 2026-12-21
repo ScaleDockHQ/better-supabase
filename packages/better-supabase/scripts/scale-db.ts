@@ -14,7 +14,7 @@ import {
   renderStep,
 } from "./seed-scale-plan.ts";
 
-export function stack() {
+export function stack(): ReturnType<typeof localEndpoints> {
   if (!statSync(".git").isFile()) {
     throw new Error("Use a dedicated linked worktree for the scale benchmark.");
   }
@@ -32,7 +32,7 @@ export function stack() {
   return localEndpoints(status, process.cwd(), branch);
 }
 
-export async function openDatabase(url: string) {
+export async function openDatabase(url: string): Promise<Client> {
   const client = new Client({
     connectionString: url,
     connectionTimeoutMillis: 5000,
@@ -144,7 +144,17 @@ async function customerIndexes(db: Client) {
   return indexes.rows;
 }
 
-export async function prepare(db: Client, plan: CustomerPlan, reuse: boolean) {
+interface Fixture {
+  verifiedRows: number;
+  triggers: { name: string; enabled: boolean }[];
+  indexes: Awaited<ReturnType<typeof customerIndexes>>;
+}
+
+export async function prepare(
+  db: Client,
+  plan: CustomerPlan,
+  reuse: boolean,
+): Promise<Fixture> {
   const state =
     await db.query(`select 1 from pg_class where oid='public.customers'::regclass
     and relrowsecurity and current_setting('session_replication_role')='origin'
@@ -222,10 +232,11 @@ export async function prepare(db: Client, plan: CustomerPlan, reuse: boolean) {
   };
 }
 
-export async function resources(db: Client) {
-  const { rows } = await db.query<
-    Record<string, string | number>
-  >(`select version(), pg_database_size(current_database())::float8 as database_bytes,
+type Resources = Record<string, string | number>;
+
+export async function resources(db: Client): Promise<Resources | undefined> {
+  const { rows } =
+    await db.query<Resources>(`select version(), pg_database_size(current_database())::float8 as database_bytes,
     pg_table_size('public.customers')::float8 as table_bytes,
     pg_indexes_size('public.customers')::float8 as index_bytes,
     pg_total_relation_size('public.customers')::float8 as total_bytes,
@@ -244,7 +255,9 @@ interface PgPlan {
   readonly "Execution Time": number;
 }
 
-export async function explain(db: Client, plan: CustomerPlan) {
+type Plans = Record<string, PgPlan | { timeoutMs: number }>;
+
+export async function explain(db: Client, plan: CustomerPlan): Promise<Plans> {
   const org = benchTenant(plan.tenants);
   const { anchor, offset } = pageBounds(plan, plan.tenants);
 
@@ -252,7 +265,7 @@ export async function explain(db: Client, plan: CustomerPlan) {
     "select id, organization_id, name, status from public.customers where organization_id=$1";
 
   const order = `order by name,id limit ${PAGE}`;
-  const plans: Record<string, PgPlan | { timeoutMs: number }> = {};
+  const plans: Plans = {};
   await db.query(
     "begin read only; set local role authenticated; set local statement_timeout='60s'",
   );

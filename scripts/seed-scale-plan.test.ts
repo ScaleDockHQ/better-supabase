@@ -8,7 +8,7 @@ import {
   renderStep,
   SEED_RUN,
   tierSpec,
-} from "./seed-scale-plan.ts";
+} from "../packages/better-supabase/scripts/seed-scale-plan.ts";
 
 describe("seed-scale-plan", () => {
   it("counts the customers of a tier", () => {

@@ -5,22 +5,22 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import * as v from "valibot";
 
-import type { Path, Workload } from "../../../scripts/scale-run.ts";
-import type { CustomerPlan } from "../../../scripts/seed-scale-plan.ts";
+import type { Path, Workload } from "./scale-run.ts";
+import type { CustomerPlan } from "./seed-scale-plan.ts";
 
-import { BATCH, PAGE, pageBounds } from "../../../scripts/scale-run.ts";
-import {
-  BENCH_USER,
-  benchCustomer,
-  benchName,
-  benchTenant,
-} from "../../../scripts/seed-scale-plan.ts";
 import {
   createDurableCache,
   durableCacheKey,
   memoryDurableCacheStore,
 } from "../src/core/durable-cache.ts";
 import { schema } from "../tests/fixtures/generated-camel.ts";
+import { BATCH, PAGE, pageBounds } from "./scale-run.ts";
+import {
+  BENCH_USER,
+  benchCustomer,
+  benchName,
+  benchTenant,
+} from "./seed-scale-plan.ts";
 
 const bsb = createSupabase(schema);
 const select = ["id", "organizationId", "name", "status"] as const;
