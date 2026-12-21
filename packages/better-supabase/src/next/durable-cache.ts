@@ -1,3 +1,5 @@
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external.js";
+
 import type { AuthState } from "../auth/resolve.ts";
 import type { AuthSession } from "../auth/view.ts";
 import type { CacheAdapter } from "../core/cache.ts";
@@ -51,6 +53,18 @@ import { cacheKeyOf } from "./session-handle.ts";
 
 const DEFAULT_REVALIDATE = 300;
 const DEFAULT_EXPIRE = 86_400;
+
+/**
+ * Whether the current work unit is a Next.js cache scope that accepts
+ * `cacheLife()`.
+ */
+function inCacheScope(): boolean {
+  const type = workUnitAsyncStorage.getStore()?.type;
+
+  return (
+    type === "cache" || type === "private-cache" || type === "unstable-cache"
+  );
+}
 
 /**
  * A function call that must not be stored. Thrown from the fill so the kept
@@ -210,7 +224,7 @@ interface DurableStore {
    * Next.js. A store the app named is opened for it; the default memory store
    * only when a kept function already ran. Failures are logged.
    */
-  readonly expireTags: (tags: readonly string[]) => void;
+  readonly expireTags: (tags: readonly string[]) => Promise<void>;
   /** The same, resolving once the store has expired them; rejects on failure. */
   readonly expireTagsNow: (tags: readonly string[]) => Promise<void>;
 }
@@ -275,13 +289,12 @@ export function durableStore(
     }
   };
 
-  const expireTags = (tags: readonly string[]): void => {
+  const expireTags = (tags: readonly string[]): Promise<void> =>
     expireTagsNow(tags).catch((cause: unknown) => {
       events.logger.warn("bsb.durableCached() could not expire its tags", {
         cause,
       });
     });
-  };
 
   return { current, attach, expireTags, expireTagsNow };
 }
@@ -334,6 +347,10 @@ export function durableCacheBinding<
     options: DurableCachedOptions<string, A>,
   ): DurableCachedFunction<A, R> & {
     in(resolved: DurableCacheScope<Ctx, C, P>, ...args: A): Promise<R>;
+    servedIn(
+      resolved: DurableCacheScope<Ctx, C, P>,
+      ...args: A
+    ): Promise<DurableCachedServed<R>>;
   } => {
     const revalidate = options.life?.revalidate ?? DEFAULT_REVALIDATE;
     const expire = Math.max(options.life?.expire ?? DEFAULT_EXPIRE, revalidate);
@@ -371,19 +388,21 @@ export function durableCacheBinding<
         life: { stale: revalidate, revalidate, expire },
       });
 
-      try {
-        applyCacheEntry({
-          ctx,
-          view,
-          scope,
-          tenant,
-          entry,
-          userTags: deps.userTags,
-          warn: undefined,
-        });
-      } catch {
-        // Outside a "use cache" scope `cacheLife` throws: there is no entry
-        // to apply the tags to.
+      if (inCacheScope()) {
+        try {
+          applyCacheEntry({
+            ctx,
+            view,
+            scope,
+            tenant,
+            entry,
+            userTags: deps.userTags,
+            warn: undefined,
+          });
+        } catch {
+          // A cache wrapper that does not accept cacheLife still serves from
+          // the durable store.
+        }
       }
 
       // A support session reads with restrictions a shared entry can't carry,
@@ -500,6 +519,8 @@ export function durableCacheBinding<
       served: (...args: A) => run(undefined, args),
       in: (resolved: DurableCacheScope<Ctx, C, P>, ...args: A) =>
         valueOf(run(undefined, args, resolved)),
+      servedIn: (resolved: DurableCacheScope<Ctx, C, P>, ...args: A) =>
+        run(undefined, args, resolved),
     });
   };
 
@@ -625,8 +646,8 @@ export function durableCacheBinding<
 
     return Object.assign(
       (key: string, run: () => Promise<CurrentUserRow>) =>
-        memo(key, () =>
-          build((_ctx: Ctx, _key: string) => run(), {
+        memo(key, async () => {
+          const served = await build((_ctx: Ctx, _key: string) => run(), {
             name: `current-user:${call.rpc}`,
             tables: [
               ...new Set([
@@ -635,8 +656,12 @@ export function durableCacheBinding<
               ]),
             ],
             life: { revalidate },
-          }).in(scope, key),
-        ),
+          }).servedIn(scope, key);
+
+          return served.stale
+            ? { ...served.value, cacheStale: true }
+            : served.value;
+        }),
       memo.has ? { has: memo.has } : {},
     );
   };

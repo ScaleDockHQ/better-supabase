@@ -34,7 +34,7 @@ export async function refreshCallerCache(
  * the user from the server's verified sessions.
  */
 export function sessionEviction(
-  invalidate: (tags: readonly string[]) => void,
+  invalidate: (tags: readonly string[]) => void | Promise<void>,
   userTags: (userId: string) => readonly string[],
   server: { evictSession(userId: string): Promise<void> },
 ): (
@@ -42,7 +42,7 @@ export function sessionEviction(
   options?: { readonly tags?: readonly string[] },
 ) => Promise<void> {
   return async (userId, options = {}) => {
-    invalidate([...userTags(userId), ...(options.tags ?? [])]);
+    await invalidate([...userTags(userId), ...(options.tags ?? [])]);
     await server.evictSession(userId);
   };
 }

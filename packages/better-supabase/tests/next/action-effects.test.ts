@@ -7,11 +7,11 @@ const mocks = vi.hoisted(() => ({ refresh: vi.fn<() => void>() }));
 vi.mock(import("next/cache.js"), () => ({ refresh: mocks.refresh }));
 
 describe("applyActionEffects", () => {
-  it("expires the table tags, the computed tags, then refreshes", () => {
+  it("expires the table tags, the computed tags, then refreshes", async () => {
     const expire = vi.fn<(tags: readonly string[]) => void>();
     mocks.refresh.mockClear();
 
-    applyActionEffects(
+    await applyActionEffects(
       {
         invalidates: ["customers"],
         tags: ({ tenant, data }) => [`agenda:${tenant}:${String(data)}`],
@@ -26,10 +26,41 @@ describe("applyActionEffects", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
-  it("does nothing without options", () => {
+  it("awaits async tag expiry before calling refresh", async () => {
+    const order: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    mocks.refresh.mockReset();
+    mocks.refresh.mockImplementation(() => {
+      order.push("refresh");
+    });
+
+    const pending = applyActionEffects(
+      { invalidates: ["customers"], refresh: true },
+      { tenant: "org-1", input: {}, data: "a1" },
+      async () => {
+        await gate.promise;
+        order.push("expired");
+      },
+    );
+
+    await Promise.resolve();
+
+    expect(order).toEqual([]);
+
+    gate.resolve();
+    await pending;
+
+    expect(order).toEqual(["expired", "refresh"]);
+  });
+
+  it("does nothing without options", async () => {
     const expire = vi.fn<(tags: readonly string[]) => void>();
     mocks.refresh.mockClear();
-    applyActionEffects({}, { tenant: undefined, input: {}, data: 1 }, expire);
+    await applyActionEffects(
+      {},
+      { tenant: undefined, input: {}, data: 1 },
+      expire,
+    );
 
     expect(expire).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();

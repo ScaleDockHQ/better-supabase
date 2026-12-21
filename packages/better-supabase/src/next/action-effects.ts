@@ -24,24 +24,24 @@ export interface ActionEffects {
  * `tags` it computes from the tenant, input and data), then refreshes the
  * client router when `refresh` is set, so the page shows the write.
  */
-export function applyActionEffects(
+export async function applyActionEffects(
   effects: ActionEffects,
   scope: {
     readonly tenant: string | undefined;
     readonly input: unknown;
     readonly data: unknown;
   },
-  expire: (tags: readonly string[]) => void,
-): void {
+  expire: (tags: readonly string[]) => void | Promise<void>,
+): Promise<void> {
   if (effects.invalidates) {
-    expire(
+    await expire(
       effects.invalidates.flatMap((table) => tableTags(table, { tenant: "*" })),
     );
   }
 
   if (effects.tags) {
     // SAFETY: `input` is the validated input the action's own `tags` is typed to take.
-    expire(effects.tags({ ...scope, input: scope.input as never }));
+    await expire(effects.tags({ ...scope, input: scope.input as never }));
   }
 
   if (effects.refresh) {
