@@ -23,6 +23,7 @@ import type {
 import { blockEmitter } from "../../core/block-events.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { dbError } from "../../core/errors.ts";
+import { consoleLogger } from "../../core/logger.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { entitlementMembers } from "../entitlements/entitlements.ts";
 import {
@@ -37,14 +38,16 @@ import {
 } from "../shared.ts";
 import { lazyStripe } from "../stripe.ts";
 import { acceptContractOnStripe, planBaseAmount } from "./contracts.ts";
+import { customerRepair } from "./customer-repair.ts";
 import { billingReads } from "./reads.ts";
 import {
-  ORGANIZATION_KEY,
   SEAT_EVENT,
   accountParams,
   checkoutParams,
   customerIdOf,
+  customerParams,
   isStripeEvent,
+  retryKey,
   metadataTenant,
   stripeCall,
   subscriptionItemOf,
@@ -201,11 +204,7 @@ export function createBilling(options: BillingOptions): Billing {
 
       const created = await withStripe((client) =>
         client.customers.create(
-          {
-            ...(details.email === undefined ? {} : { email: details.email }),
-            ...(details.name === undefined ? {} : { name: details.name }),
-            metadata: { [ORGANIZATION_KEY]: organizationId },
-          },
+          customerParams(organizationId, details),
           // Two first calls racing for one organization get one customer.
           { idempotencyKey: `customer:${organizationId}` },
         ),
@@ -226,6 +225,17 @@ export function createBilling(options: BillingOptions): Billing {
 
       return linked;
     });
+
+  const { withCustomer, withParty } = customerRepair({
+    stripe,
+    call,
+    link: ({ organizationId, customerId }) => link(organizationId, customerId),
+    linked: (data) => {
+      emit("billing.customer_linked", data);
+    },
+    logger: options.logger ?? consoleLogger,
+    enabled: !accountMode,
+  });
 
   /**
    * Whom Stripe bills for the tenant, without creating anyone: the account
@@ -876,9 +886,12 @@ export function createBilling(options: BillingOptions): Billing {
               return ok([]);
             }
 
-            const listed = await withStripe(async (client) =>
-              client.customers.listTaxIds?.(customerId, { limit: 100 }),
-            );
+            const listed = await withCustomer({
+              organizationId,
+              customerId,
+              work: async ({ client, customerId: id }) =>
+                client.customers.listTaxIds?.(id, { limit: 100 }),
+            });
 
             if (!listed.ok) {
               return listed;
@@ -890,12 +903,15 @@ export function createBilling(options: BillingOptions): Billing {
           }),
     addTaxId: ({ organizationId, taxId }) =>
       ensureCustomer({ organizationId }).andThen(async (customerId) => {
-        const created = await withStripe(async (client) =>
-          client.customers.createTaxId?.(customerId, {
-            type: taxId.type,
-            value: taxId.value,
-          }),
-        );
+        const created = await withCustomer({
+          organizationId,
+          customerId,
+          work: async ({ client, customerId: id }) =>
+            client.customers.createTaxId?.(id, {
+              type: taxId.type,
+              value: taxId.value,
+            }),
+        });
 
         if (!created.ok) {
           return created;
@@ -915,9 +931,12 @@ export function createBilling(options: BillingOptions): Billing {
           );
         }
 
-        const deleted = await withStripe(async (client) =>
-          client.customers.deleteTaxId?.(customerId, taxId),
-        );
+        const deleted = await withCustomer({
+          organizationId,
+          customerId,
+          work: async ({ client, customerId: id }) =>
+            client.customers.deleteTaxId?.(id, taxId),
+        });
 
         if (!deleted.ok) {
           return deleted;
@@ -929,17 +948,20 @@ export function createBilling(options: BillingOptions): Billing {
       }),
     updateCustomer: ({ organizationId, update }) =>
       ensureCustomer({ organizationId }).andThen(async (customerId) => {
-        const updated = await withStripe(async (client) =>
-          client.customers.update?.(customerId, {
-            ...(update.email === undefined ? {} : { email: update.email }),
-            ...(update.name === undefined ? {} : { name: update.name }),
-            ...(update.phone === undefined ? {} : { phone: update.phone }),
-            ...(update.address === undefined
-              ? {}
-              : { address: update.address }),
-            ...update.params,
-          }),
-        );
+        const updated = await withCustomer({
+          organizationId,
+          customerId,
+          work: async ({ client, customerId: id }) =>
+            client.customers.update?.(id, {
+              ...(update.email === undefined ? {} : { email: update.email }),
+              ...(update.name === undefined ? {} : { name: update.name }),
+              ...(update.phone === undefined ? {} : { phone: update.phone }),
+              ...(update.address === undefined
+                ? {}
+                : { address: update.address }),
+              ...update.params,
+            }),
+        });
 
         if (!updated.ok) {
           return updated;
@@ -980,30 +1002,35 @@ export function createBilling(options: BillingOptions): Billing {
 
             const mode = checkout.mode ?? "subscription";
 
-            return withStripe(async (client) => {
-              const params = checkoutParams(
-                {
-                  mode,
-                  client_reference_id: organizationId,
-                  line_items: lineItems,
-                  success_url: checkout.successUrl,
-                  ...(checkout.cancelUrl === undefined
-                    ? {}
-                    : { cancel_url: checkout.cancelUrl }),
-                },
-                checkout.params,
-                organizationId,
-                party,
-              );
+            return withParty({
+              organizationId,
+              party,
+              details: checkout,
+              work: async ({ client, party: payer, retried }) => {
+                const params = checkoutParams(
+                  {
+                    mode,
+                    client_reference_id: organizationId,
+                    line_items: lineItems,
+                    success_url: checkout.successUrl,
+                    ...(checkout.cancelUrl === undefined
+                      ? {}
+                      : { cancel_url: checkout.cancelUrl }),
+                  },
+                  checkout.params,
+                  organizationId,
+                  payer,
+                );
 
-              const session = await client.checkout.sessions.create(
-                params,
-                checkout.idempotencyKey === undefined
-                  ? undefined
-                  : { idempotencyKey: checkout.idempotencyKey },
-              );
+                const key = retryKey(checkout.idempotencyKey, payer, retried);
 
-              return { id: session.id, url: session.url ?? undefined };
+                const session = await client.checkout.sessions.create(
+                  params,
+                  key === undefined ? undefined : { idempotencyKey: key },
+                );
+
+                return { id: session.id, url: session.url ?? undefined };
+              },
             });
           }),
         ),
@@ -1017,13 +1044,17 @@ export function createBilling(options: BillingOptions): Billing {
           );
         }
 
-        return withStripe(async (client) => {
-          const session = await client.billingPortal.sessions.create({
-            ...party,
-            return_url: portal.returnUrl,
-          });
+        return withParty({
+          organizationId,
+          party,
+          work: async ({ client, party: payer }) => {
+            const session = await client.billingPortal.sessions.create({
+              ...payer,
+              return_url: portal.returnUrl,
+            });
 
-          return { url: session.url };
+            return { url: session.url };
+          },
         });
       }),
     status: (organizationId) =>

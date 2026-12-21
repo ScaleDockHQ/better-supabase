@@ -186,6 +186,7 @@ export async function layoutFor(
   config: ResolvedConfig,
   args: SqlFlags,
   names: readonly string[],
+  readSetsFrom: ResolvedConfig = config,
 ): Promise<BlockSqlLayout> {
   const entitlementsProvider = entitlementsProviderFor(config, names);
 
@@ -201,7 +202,9 @@ export async function layoutFor(
   return moduleLayoutFor(config, {
     names,
     testsDir: args["tests-dir"],
-    readSets: resolved.has("read-sets") ? await compiledReadSets(config) : [],
+    readSets: resolved.has("read-sets")
+      ? await compiledReadSets(readSetsFrom)
+      : [],
     ...(entitlementsProvider ? { entitlementsProvider } : {}),
     ...(accessProvider ? { accessProvider } : {}),
     permissionCatalog: permissionKeysFor(config),

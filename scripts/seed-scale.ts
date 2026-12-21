@@ -20,7 +20,7 @@ import {
   planSeed,
   renderStep,
   tierSpec,
-} from "./seed-scale-plan.ts";
+} from "../packages/better-supabase/scripts/seed-scale-plan.ts";
 
 const BATCH = 500_000;
 const AUDIT_ROWS = 5_000_000;

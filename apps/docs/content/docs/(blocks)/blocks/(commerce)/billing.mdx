@@ -111,6 +111,16 @@ replace them. The customer, `client_reference_id` and
 again afterwards, so your own metadata never drops the tenant link. `portal` returns `not_found`
 (`BILLING_NO_CUSTOMER`) before the tenant has a customer.
 
+When Stripe no longer has the linked customer (deleted in the Dashboard, made
+in another account or test mode, or seed data), `checkout`, `portal`,
+`updateCustomer` and the tax id methods create a new customer, replace the
+stored id only if it still holds the missing one, and try the call once more.
+A concurrent request that replaced it first wins, and the other one uses its
+customer. The block logs a `warn` with `organizationId`, `previousCustomerId`
+and `customerId`. Other Stripe errors, and a second failure, come back as
+before. With `customerAccounts` the block never replaces a customer, and
+`reportUsageToStripe` never creates one.
+
 ### Billing tenants as Stripe accounts
 
 Stripe's Accounts v2 API models a business as one `v2.core.account` with
@@ -755,6 +765,7 @@ plan's entitlements on their next request. `verifyStripeWebhook` checks the
 | `billing_platform_customers()`                                               | `authenticated`, `service_role` | every linked customer: `tenant`, `customer`, `email`, `name`, `created`, for platform staff |
 | `billing_all_customers()`                                                    | `authenticated`, `service_role` | the same rows as `jsonb`, for `allCustomers()`                                              |
 | `link_billing_customer(tenant, customer)`                                    | `service_role`                  | the linked customer; records it on a row that has only an account                           |
+| `replace_billing_customer(tenant, previous, customer)`                       | `service_role`                  | the linked customer after replacing `previous`, which the first of two racing calls wins    |
 | `link_billing_account(tenant, account)`                                      | `service_role`                  | the linked account                                                                          |
 | `billing_customer_tenant(customer)`                                          | `service_role`                  | the tenant id of a customer or an account id                                                |
 | `billing_seat_count(tenant)`                                                 | `service_role`                  | the seat count                                                                              |

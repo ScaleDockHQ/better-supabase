@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import * as fresh from "../../src/cli/fresh-import.ts";
 import {
   mergeRestated,
   probeRestated,
   probeRestatedReport,
 } from "../../src/cli/restated-probe.ts";
 import { resolveConfig } from "../../src/config/index.ts";
+import { createSupabase } from "../../src/core/define.ts";
+import { defineReadSet } from "../../src/core/read-set.ts";
 import { stubProvider } from "../fixtures/authorization-provider.ts";
+import { schema } from "../fixtures/generated-camel.ts";
 
 const config = (claimFormat: string) =>
   resolveConfig(
@@ -15,6 +19,42 @@ const config = (claimFormat: string) =>
   );
 
 describe("probeRestated", () => {
+  it("imports read sets once across trials and reloads them for the next config", async () => {
+    const configure = () =>
+      resolveConfig(
+        {
+          blocks: {
+            memberships: { options: { claimFormat: "array" } },
+            "read-sets": {},
+          },
+          gen: { readSets: ["reads.ts"] },
+        },
+        "/project",
+      );
+
+    const chrome = defineReadSet(createSupabase(schema), "chrome", {}, (s) => ({
+      customers: s.customers.count(),
+    }));
+
+    const load = vi.spyOn(fresh, "importFresh").mockResolvedValue({ chrome });
+
+    try {
+      const report = await probeRestatedReport(configure());
+
+      expect(report.trials).toBeGreaterThan(0);
+      expect(load).toHaveBeenCalledOnce();
+
+      const next = configure();
+      load.mockRejectedValueOnce(new Error("changed read set"));
+
+      await expect(probeRestated(next)).rejects.toThrow("changed read set");
+      await expect(probeRestated(next)).resolves.toEqual(report.entries);
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      load.mockRestore();
+    }
+  });
+
   it("reports an option equal to its default", async () => {
     const entries = await probeRestated(config("array"));
 
