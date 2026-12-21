@@ -244,4 +244,58 @@ describe("bsb.cached({ durableReads })", () => {
     expect(second.data).toEqual(first.data);
     expect(dataCalls()).toBe(1);
   });
+
+  it("does not seed authzVersion when serving a stale durable bootstrap entry", async () => {
+    let time = 10_000;
+    const store = memoryDurableCacheStore({ now: () => time });
+    const seed = vi.fn<(userId: string, version: number) => void>();
+
+    const makeWithVersions = () =>
+      createNext(createSupabase(schema), {
+        env: {
+          url: PROJECT_URL,
+          publishableKey: "sb_publishable_test",
+          jwksUrl: new URL(`${PROJECT_URL}/auth/v1/.well-known/jwks.json`),
+        },
+        cacheTags: false,
+        auth: { jwks: signer.jwks },
+        durableCache: { store },
+        versions: {
+          get: () => undefined,
+          set: () => undefined,
+          evict: () => undefined,
+          seed,
+        } as never,
+      });
+
+    await signIn(ALICE);
+    rest.mockImplementation(async () =>
+      Response.json({
+        session_active: true,
+        authz_version: 5,
+        tenant: null,
+        data: { name: "Alice" },
+      }),
+    );
+
+    await makeWithVersions().currentUser({
+      rpc: "app",
+      durable: { life: { revalidate: 0 } },
+    });
+
+    expect(seed).toHaveBeenCalledExactlyOnceWith(ALICE, 5);
+
+    seed.mockClear();
+
+    await tick();
+    time += 1000;
+
+    const stale = await makeWithVersions().currentUser({
+      rpc: "app",
+      durable: { life: { revalidate: 0 } },
+    });
+
+    expect(stale.data).toEqual({ name: "Alice" });
+    expect(seed).not.toHaveBeenCalled();
+  });
 });

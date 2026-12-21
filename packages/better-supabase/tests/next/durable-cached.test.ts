@@ -10,9 +10,23 @@ import { schema } from "../fixtures/generated-camel.ts";
 
 const mocks = vi.hoisted(() => ({
   headers: new Headers(),
+  workUnitType: "private-cache" as string | undefined,
   cacheLife: vi.fn<(profile: unknown) => void>(),
   cacheTag: vi.fn<(...tags: string[]) => void>(),
 }));
+
+vi.mock(
+  import("next/dist/server/app-render/work-unit-async-storage.external.js"),
+  () =>
+    ({
+      workUnitAsyncStorage: {
+        getStore: () =>
+          mocks.workUnitType === undefined
+            ? undefined
+            : { type: mocks.workUnitType },
+      },
+    }) as never,
+);
 
 vi.mock("next/headers.js", () => ({
   cookies: () => Promise.resolve({ getAll: () => [] }),
@@ -68,6 +82,7 @@ describe("bsb.durableCached()", () => {
 
   beforeEach(() => {
     mocks.headers = new Headers();
+    mocks.workUnitType = "private-cache";
     mocks.cacheLife.mockReset();
     mocks.cacheTag.mockReset();
     fill.mockClear();
@@ -173,16 +188,38 @@ describe("bsb.durableCached()", () => {
 
   it("applies its tags and life to an enclosing cache entry", async () => {
     await signIn(ALICE);
-    await read("c5");
 
-    expect(mocks.cacheLife).toHaveBeenLastCalledWith({
-      stale: 300,
-      revalidate: 300,
-      expire: 86_400,
+    for (const type of ["cache", "private-cache", "unstable-cache"]) {
+      mocks.workUnitType = type;
+      mocks.cacheLife.mockClear();
+      mocks.cacheTag.mockClear();
+
+      await read(`c5-${type}`);
+
+      expect(mocks.cacheLife).toHaveBeenLastCalledWith({
+        stale: 300,
+        revalidate: 300,
+        expire: 86_400,
+      });
+      expect(mocks.cacheTag.mock.lastCall).toEqual(
+        expect.arrayContaining(["bsb:customers"]),
+      );
+    }
+  });
+
+  it("skips cacheLife outside a cache work unit without throwing", async () => {
+    await signIn(ALICE);
+    mocks.workUnitType = "request";
+    mocks.cacheLife.mockImplementation(() => {
+      throw new Error("cacheLife() can only be used inside a use cache scope");
     });
-    expect(mocks.cacheTag.mock.lastCall).toEqual(
-      expect.arrayContaining(["bsb:customers"]),
-    );
+
+    expect(await read("c5-request")).toEqual({
+      userId: ALICE,
+      id: "c5-request",
+    });
+    expect(mocks.cacheLife).not.toHaveBeenCalled();
+    expect(mocks.cacheTag).not.toHaveBeenCalled();
   });
 
   it("reads through for a token that fails to verify", async () => {

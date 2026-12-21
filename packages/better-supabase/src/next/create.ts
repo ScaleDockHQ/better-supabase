@@ -188,9 +188,25 @@ function actionRuntime<
   );
 
   /** Expires `tags` in Next.js and in the durable cache store. */
-  const invalidate = (tags: readonly string[]): void => {
+  const invalidate = async (
+    tags: readonly string[],
+    invalidateOptions?: { readonly refresh?: boolean },
+  ): Promise<void> => {
     invalidateAll(tags);
-    store.expireTags(tags);
+
+    if (tags.length === 0 || !store.current()) {
+      return;
+    }
+
+    const pending = store.expireTags(tags);
+
+    if (invalidateOptions?.refresh === false) {
+      proxy.waitUntil(pending);
+
+      return;
+    }
+
+    await pending;
   };
 
   const userTags = (userId: string): readonly string[] =>
@@ -333,10 +349,16 @@ function actionRuntime<
         }
 
         if (settled.ok) {
-          applyActionEffects(
+          await applyActionEffects(
             actionOptions,
             { tenant, input: parsed, data: settled.data },
-            invalidate,
+            (tags) =>
+              invalidate(
+                tags,
+                actionOptions.refresh === false
+                  ? { refresh: false }
+                  : undefined,
+              ),
           );
 
           if (actionOptions.evictSession && ctx.auth.kind === "user") {
@@ -482,7 +504,7 @@ export function createNext<
   const { statsForHandle, recordOn, missed } = recording;
 
   const forget = (userId: string): void => {
-    invalidate(userTags(userId));
+    void invalidate(userTags(userId), { refresh: false });
     base.evictSession(userId).catch((cause: unknown) => {
       events.logger.warn("Could not evict the user's session", { cause });
     });
@@ -1061,7 +1083,7 @@ export function createNext<
       });
 
       if (resolution.auth.kind === "user") {
-        invalidate(userTags(resolution.auth.user.id));
+        await invalidate(userTags(resolution.auth.user.id));
       }
 
       return {
@@ -1088,7 +1110,7 @@ export function createNext<
 
       const stopped = await base.support.stop(resolution.auth, id);
       flushAfter();
-      invalidate([
+      await invalidate([
         supportTag(id),
         ...(resolution.auth.kind === "user"
           ? userTags(resolution.auth.user.id)

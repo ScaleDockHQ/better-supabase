@@ -155,6 +155,11 @@ export interface CurrentUserRow {
   readonly subjectTenant?: string | null;
   /** The wrapper's raw `permissions` payload, in either wire form. */
   readonly permissions?: unknown;
+  /**
+   * `true` when served from a stale durable cache entry rather than a fresh
+   * read.
+   */
+  readonly cacheStale?: boolean;
 }
 
 /**
@@ -418,7 +423,7 @@ export async function currentUserWith<C, P, T, S extends ReadSet = ReadSet>(
 
       await deps.evictSession(view.user.id);
     }
-  } else if (row.authzVersion !== null) {
+  } else if (row.authzVersion !== null && !row.cacheStale) {
     await deps.versions?.seed?.(view.user.id, row.authzVersion);
   }
 
