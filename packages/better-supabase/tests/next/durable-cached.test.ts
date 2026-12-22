@@ -4,6 +4,7 @@ import type { DurableCacheSkip } from "../../src/core/durable-cache.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
 import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
+import { ok } from "../../src/core/result.ts";
 import { createNext } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
@@ -335,5 +336,35 @@ describe("bsb.expireTags()", () => {
 
   it("resolves with no tags", async () => {
     await expect(writer.expireTags([])).resolves.toBeUndefined();
+  });
+
+  it("expires the durable store on a repository write before any durable read", async () => {
+    const sharedStore = memoryDurableCacheStore();
+    const expire = vi.spyOn(sharedStore, "expireTags");
+    const writerDefinition = createSupabase(schema);
+
+    createNext(writerDefinition, {
+      env,
+      cacheTags: false,
+      auth: { jwks: signer.jwks },
+      durableCache: { store: sharedStore },
+    });
+
+    const db = writerDefinition.connect(
+      {
+        name: "fake",
+        execute: () => Promise.resolve(ok({ rows: [{ id: "c1" }], count: 1 })),
+      },
+      { tenant: "org-1" },
+    );
+
+    await db.customers.update("c1", { name: "Acme" }).orThrow();
+
+    expect(expire).toHaveBeenCalledExactlyOnceWith([
+      "bsb:customers",
+      "bsb:customers@org-1",
+      "bsb:customers:c1",
+      "bsb:customers@org-1:c1",
+    ]);
   });
 });

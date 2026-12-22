@@ -187,6 +187,13 @@ function actionRuntime<
     recordTagCalls,
   );
 
+  // A writer process (a route handler, API service or action-only bundle) may
+  // never open the store for a read. Attach its mutation listener before the
+  // first repository write.
+  if (options.durableCache?.store) {
+    store.attach(options.durableCache.store);
+  }
+
   /** Expires `tags` in Next.js and in the durable cache store. */
   const invalidate = async (
     tags: readonly string[],
@@ -433,13 +440,7 @@ export function createNextActions<
   "action" | "blockAction"
 > {
   const createStarted = performance.now();
-  const { actions, store } = actionRuntime(betterSupabase, options, false);
-
-  // An action-only bundle never opens the store for a read. Attach its
-  // mutation listener before the first repository write.
-  if (options.durableCache?.store) {
-    store.attach(options.durableCache.store);
-  }
+  const { actions } = actionRuntime(betterSupabase, options, false);
 
   recordCold("create", performance.now() - createStarted);
 
