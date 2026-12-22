@@ -1,5 +1,21 @@
 # better-supabase
 
+## 0.123.0
+
+### Minor Changes
+
+- [#1548](https://github.com/ScaleDockHQ/better-supabase/pull/1548) [`7ea7b55`](https://github.com/ScaleDockHQ/better-supabase/commit/7ea7b554214ab929b1c9b8a90a74c3d572b506b8) Thanks [@mick340](https://github.com/mick340)! - `describeBlockCall({ build, fn, run })` from `better-supabase/blocks` returns the SQL call a block method makes, as `{ schema, fn, args }` with the arguments in wire form, without calling the database or Storage. The method must make exactly one call, to `fn`. The block's own code builds the arguments, so an app function can call the block function with them and make its own writes in the same transaction, for example a quote update together with the discounts the app keeps beside it. `args` is typed per function from its SQL signature through the new `BlockFunctionArguments` type, and the names and arguments of the functions the clients call are now documented as public API under semver.
+
+### Patch Changes
+
+- [#1548](https://github.com/ScaleDockHQ/better-supabase/pull/1548) [`c740d59`](https://github.com/ScaleDockHQ/better-supabase/commit/c740d59e96364c8922cbe84f4ca63acd6d67bdb5) Thanks [@mick340](https://github.com/mick340)! - Custom fields refuse a value write on a record the caller can't change. `set_field_value`, `update_field_value` and `delete_field_value` no longer let `custom_fields.manage` alone write values on a record type without a check: a type that registers a `fields` or `write` action keeps its `can_subject` check, a type listed in the new `blocks.custom-fields.options.valueWrite` needs the tenant permission it maps to, and every other type is refused with `FIELD_SUBJECT_FORBIDDEN`.
+  
+  To migrate, run `better-supabase doctor`: BS742 names each record type that now refuses values. For each one, add `permissions.write` (or `permissions.fields`) to its `recordTypes` entry, or map it in `valueWrite`, for example `valueWrite: { expense: "expense.update", invoice: "invoice.update" }`. `valueWrite: { "*": "custom_fields.manage" }` restores the old behavior for every unmapped type. Then run `better-supabase upgrade` and generate the migration.
+
+- [#1548](https://github.com/ScaleDockHQ/better-supabase/pull/1548) [`c740d59`](https://github.com/ScaleDockHQ/better-supabase/commit/c740d59e96364c8922cbe84f4ca63acd6d67bdb5) Thanks [@mick340](https://github.com/mick340)! - `request_subject_export` no longer exports a record to every holder of the export permission. A record type that declares an `export` action, such as `permissions: { export: { owner: "owner_user_id" } }` on a personal AI chat thread, is exported only to callers that action lets in. A type that declares `read` also needs the caller to read the record, and a messaging conversation or message needs the caller to read its conversation, so a private conversation reaches only its members. The record's own row now leaves out the columns the table's exports omit and every credential-like column (`token`, `secret`, `_hash`, `password`, `api_key`, `license_key`), such as a share link token.
+  
+  To migrate, declare `permissions.export` on each record type that belongs to one person (its owner column, or a `check` function that also lets participants in), then run `better-supabase upgrade` and generate the migration.
+
 ## 0.122.0
 
 ### Minor Changes

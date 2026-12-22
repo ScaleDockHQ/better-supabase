@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.123.0 (2026-12-22)
+
+- `describeBlockCall({ build, fn, run })` from `better-supabase/blocks` returns the SQL call a block method makes, as `{ schema, fn, args }` with the arguments in wire form, without calling the database or Storage. The method must make exactly one call, to `fn`. The block's own code builds the arguments, so an app function can call the block function with them and make its own writes in the same transaction, for example a quote update together with the discounts the app keeps beside it. `args` is typed per function from its SQL signature through the new `BlockFunctionArguments` type, and the names and arguments of the functions the clients call are now documented as public API under semver.
+- Custom fields refuse a value write on a record the caller can't change. `set_field_value`, `update_field_value` and `delete_field_value` no longer let `custom_fields.manage` alone write values on a record type without a check: a type that registers a `fields` or `write` action keeps its `can_subject` check, a type listed in the new `blocks.custom-fields.options.valueWrite` needs the tenant permission it maps to, and every other type is refused with `FIELD_SUBJECT_FORBIDDEN`.
+
+  To migrate, run `better-supabase doctor`: BS742 names each record type that now refuses values. For each one, add `permissions.write` (or `permissions.fields`) to its `recordTypes` entry, or map it in `valueWrite`, for example `valueWrite: { expense: "expense.update", invoice: "invoice.update" }`. `valueWrite: { "*": "custom_fields.manage" }` restores the old behavior for every unmapped type. Then run `better-supabase upgrade` and generate the migration.
+- `request_subject_export` no longer exports a record to every holder of the export permission. A record type that declares an `export` action, such as `permissions: { export: { owner: "owner_user_id" } }` on a personal AI chat thread, is exported only to callers that action lets in. A type that declares `read` also needs the caller to read the record, and a messaging conversation or message needs the caller to read its conversation, so a private conversation reaches only its members. The record's own row now leaves out the columns the table's exports omit and every credential-like column (`token`, `secret`, `_hash`, `password`, `api_key`, `license_key`), such as a share link token.
+
+  To migrate, declare `permissions.export` on each record type that belongs to one person (its owner column, or a `check` function that also lets participants in), then run `better-supabase upgrade` and generate the migration.
+
 ## 0.122.0 (2026-12-21)
 
 - Raise the optional peer minimums for `@nestjs/common` (`>=12.7.3 <13`), `@orpc/server` (`>=2.0.0-beta.55 <3`), `eve` (`>=1.21.0 <2`), `workflow` (`>=5.13.1 <6`), `@workflow/world` (`>=5.5.2 <5.6`) and `@workflow/world-postgres` (`>=5.8.1 <5.9`), and update `WORKFLOW_WORLD_PROTOCOL` and the Supabase World DDL metadata to `@workflow/world` 5.5.2 and `@workflow/world-postgres` 5.8.1.
