@@ -527,6 +527,11 @@ overrides:
   # arrives through expo > @expo/config-plugins > xcode > simple-plist, whose
   # latest release still asks for plist ^3. Remove once simple-plist allows 5.
   "simple-plist>plist": ^5.0.1
+  # parse5 7 to 8.1.0 mispairs low surrogates, a denial of service (high,
+  # GHSA-wp8c-jm64-5g84); it arrives through vite-plugin-solid >
+  # babel-preset-solid > babel-plugin-jsx-dom-expressions, whose latest release
+  # still asks for parse5 ^7. Remove once that plugin allows 8.1.1.
+  "babel-plugin-jsx-dom-expressions>parse5": ^8.1.1
   # devalue <=5.9.2 (high), nanoid 4 to 5.1.15 (high), hono <4.13.7 and
   # @hono/node-server <1.19.15 (moderate) arrive through the Workflow SDK
   # (@workflow/core, @workflow/world-testing).
