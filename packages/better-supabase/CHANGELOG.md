@@ -1,5 +1,15 @@
 # better-supabase
 
+## 0.124.0
+
+### Minor Changes
+
+- [#1555](https://github.com/ScaleDockHQ/better-supabase/pull/1555) [`61acca4`](https://github.com/ScaleDockHQ/better-supabase/commit/61acca4aebd59579b2799230bd6f9a1a291ae52e) Thanks [@mick340](https://github.com/mick340)! - `reopen_deal` without a stage puts the deal back in the open stage it was last in, instead of always in the pipeline's first open stage. It still uses the first open stage when that stage is archived or the deal was never in an open stage. Pass `stageId` to choose a stage. Run `better-supabase upgrade` to update the function.
+
+### Patch Changes
+
+- [#1553](https://github.com/ScaleDockHQ/better-supabase/pull/1553) [`1f44c5e`](https://github.com/ScaleDockHQ/better-supabase/commit/1f44c5e47cf75ebcb22363a0c468fd954b185f3b) Thanks [@martijn00](https://github.com/martijn00)! - `createNext` attaches a configured `durableCache.store` mutation listener immediately instead of waiting for the first durable read, matching `createNextActions`. Repository writes in processes that only write (such as API routes) now expire durable cache tags before any read opens the store.
+
 ## 0.123.0
 
 ### Minor Changes

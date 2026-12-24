@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.124.0 (2026-12-24)
+
+- `reopen_deal` without a stage puts the deal back in the open stage it was last in, instead of always in the pipeline's first open stage. It still uses the first open stage when that stage is archived or the deal was never in an open stage. Pass `stageId` to choose a stage. Run `better-supabase upgrade` to update the function.
+- `createNext` attaches a configured `durableCache.store` mutation listener immediately instead of waiting for the first durable read, matching `createNextActions`. Repository writes in processes that only write (such as API routes) now expire durable cache tags before any read opens the store.
+
 ## 0.123.0 (2026-12-22)
 
 - `describeBlockCall({ build, fn, run })` from `better-supabase/blocks` returns the SQL call a block method makes, as `{ schema, fn, args }` with the arguments in wire form, without calling the database or Storage. The method must make exactly one call, to `fn`. The block's own code builds the arguments, so an app function can call the block function with them and make its own writes in the same transaction, for example a quote update together with the discounts the app keeps beside it. `args` is typed per function from its SQL signature through the new `BlockFunctionArguments` type, and the names and arguments of the functions the clients call are now documented as public API under semver.
