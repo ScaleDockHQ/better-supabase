@@ -130,6 +130,8 @@ export function dealFunctions(ctx: BlockSqlContext, n: DealNames): string {
   const pipelines = ctx.of("pipelines");
   const stages = pipelines.table("stages");
   const s = (column: string): string => pipelines.col("stages", column);
+  const h = (column: string): string => pipelines.col("history", column);
+  const dealType = sqlString(ctx.resolved.entityNaming.rename("deal"));
 
   const rotting = pipelines.has("stages", "rottingAfterDays")
     ? `st.${s("rottingAfterDays")} is not null and now() - coalesce(x.${d("stageEnteredAt")}, x.${d("createdAt")}) > make_interval(days => st.${s("rottingAfterDays")})`
@@ -664,7 +666,8 @@ end;
 $$;
 revoke execute on function ${fn("mark_deal_won")}(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function ${fn("reopen_deal")}(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -681,8 +684,13 @@ begin
   end if;
   if v_stage is null then
     select st.${s("id")} into v_stage from ${stages} st
+    left join lateral (
+      select max(x.${h("enteredAt")}) as entered_at from ${pipelines.table("history")} x
+      where x.${h("subjectType")} = ${dealType} and x.${h("subjectId")} = v_row.${d("id")}::text
+        and x.${h("toStage")} = st.${s("id")}
+    ) visited on true
     where st.${s("pipeline")} = v_row.${d("pipeline")} and st.${s("archivedAt")} is null and st.${s("outcome")} = 'open'
-    order by st.${s("rank")} collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st.${s("rank")} collate "C" limit 1;
   end if;
   update ${t("deals")} x set ${d("stage")} = v_stage where x.${d("id")} = reopen_deal.deal;
   return (select ${row("x")} from ${t("deals")} x where x.${d("id")} = reopen_deal.deal);

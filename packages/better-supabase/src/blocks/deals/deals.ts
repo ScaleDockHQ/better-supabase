@@ -326,7 +326,10 @@ export interface Deals<F extends object = Record<never, never>> {
     dealId: string;
     reason?: string | undefined;
   }): AsyncResult<Deal<F>>;
-  /** Opens a closed deal again, in `stageId` or the first open stage. */
+  /**
+   * Opens a closed deal again in `stageId`, else in the open stage it was last
+   * in, else in the first open stage.
+   */
   reopen(input: {
     dealId: string;
     stageId?: string | undefined;
