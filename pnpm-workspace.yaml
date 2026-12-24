@@ -509,6 +509,9 @@ overrides:
   # Only optional peers reach for ESLint (see packageExtensions); Oxlint runs
   # the rules, so nothing installs it.
   eslint: "-"
+  # domutils <4.1.0 has two denial of service advisories (high); it arrives
+  # through astro > svgo > css-select 6, which asks for 3.x.
+  "css-select>domutils": 4.1.2
   # source-map-js <1.2.2 has an event-loop denial of service (high); it
   # arrives through next > postcss.
   source-map-js: ">=1.2.2"

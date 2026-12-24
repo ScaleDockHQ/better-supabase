@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:a3dba788dc1acda9d27b1931849a39319ce3b359d601533dd6c1143f84556c05
+-- @bsb-hash sha256:86eecb57685e47ae1d818b4edc6f26847b54acedd1019bba2cb2f5a4fc7c7b4d
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -845,7 +845,8 @@ revoke execute
   on function "better_supabase"."mark_deal_won"(uuid, text)
   from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal" (
   deal  uuid,
   stage uuid
@@ -870,8 +871,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(

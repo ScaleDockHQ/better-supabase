@@ -1498,7 +1498,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_091_deals.sql",
-      "hash": "sha256:0ef5f1b1df1b9506628c0dc8682791ed5624ddb84636c9d52dcf828a9355aafd",
+      "hash": "sha256:c203a27695a9ba17f2252c330a1b082f1277074e0bb18bd671873df2938b0934",
       "task": "sql"
     },
     {

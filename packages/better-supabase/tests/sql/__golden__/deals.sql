@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:7196c85851d9f029096db5b91541a933a4a1fb5f05fb5d30580dbd8fb78b9a3a
+-- @bsb-hash sha256:406afb873a664518cd109b0f2faf81a8964070be1cd4af5062f67410379bc7e1
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -525,7 +525,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -547,8 +548,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -1738,7 +1744,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:f50fb76ea71a3032d2aaa302d254a33642db2c71ed72962feebf67eea9b855ce
+-- @bsb-hash sha256:06ba7ff6ee16e422648d976d7378f33f576fe9f016deb62103ba78e843638d73
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2286,7 +2292,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -2308,8 +2315,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -3659,7 +3671,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:62234ed69963a25a8e4285a2f828f690b2aec265e321f2ae01d31699e76a8d45
+-- @bsb-hash sha256:0edc483a6aea50f907a93cdf1552e54d78b9a4a1f6e962d3f1079824d69fff1c
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4188,7 +4200,8 @@ end;
 $$;
 revoke execute on function "app_private"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "app_private"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -4210,8 +4223,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "app_private"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -5401,7 +5419,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:fd8730c2165c9dc2e2aff3b50e20a4f89154a5a0f1160408089b39fc53531357
+-- @bsb-hash sha256:48efd50114addee665ba545d93c2eaa2ff9edf8986b9764fcc7f90e8a99ea30e
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5925,7 +5943,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -5947,8 +5966,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -7302,7 +7326,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:89c10df29be1e3f68f37bc67d07f6ba7e4286b2e956a9faed6aef8863a957c14
+-- @bsb-hash sha256:d421843024506f79d1bb1818f07a2f5ef6025a0d26176c5850077c1e4dd7c06f
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7819,7 +7843,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -7841,8 +7866,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'number', x."number"::text, 'identifier', x."identifier", 'name', x."name", 'company_type', x."company_type", 'company_id', x."company_id", 'motion', x."motion", 'priority', x."priority", 'owner_id', x."owner_id", 'product', x."product", 'seats', x."seats", 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'currency', x."currency", 'value_period', x."value_period", 'amount_source', x."amount_source", 'pipeline_id', x."pipeline_id", 'stage_id', x."stage_id", 'stage_entered_at', x."stage_entered_at", 'outcome', x."outcome", 'probability', x."probability", 'forecast_category', x."forecast_category", 'opened_on', x."opened_on", 'expected_close_on', x."expected_close_on", 'slipped_from', x."slipped_from", 'push_count', x."push_count", 'closed_at', x."closed_at", 'next_step', x."next_step", 'next_at', x."next_at", 'next_kind', x."next_kind", 'flags', x."flags", 'source', x."source", 'note', x."note", 'lost_reason', x."lost_reason", 'locked', x."locked", 'rank', x."rank", 'archived_at', x."archived_at", 'created_by', x."created_by", 'created_at', x."created_at") || jsonb_build_object('updated_at', x."updated_at", 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(
@@ -9032,7 +9062,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:2ffbd53bed3ec0b6316d8b7e1853d947be81ab7153af8f1a8e9e1584e5a4c139
+-- @bsb-hash sha256:a09caab8d7df43a0eec13da44204f28864f68fdde495a48f42ebbb3511ce910a
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9556,7 +9586,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."mark_deal_won"(uuid, text) from public, anon, authenticated;
 
--- Opens a closed deal again in stage, or its pipeline's first open stage.
+-- Opens a closed deal again in stage, else the open stage it was last in, else
+-- its pipeline's first open stage.
 create or replace function "better_supabase"."reopen_deal"(deal uuid, stage uuid)
 returns jsonb
 language plpgsql
@@ -9578,8 +9609,13 @@ begin
   end if;
   if v_stage is null then
     select st."id" into v_stage from "better_supabase"."pipeline_stages" st
+    left join lateral (
+      select max(x."entered_at") as entered_at from "better_supabase"."pipeline_stage_history" x
+      where x."subject_type" = 'deal' and x."subject_id" = v_row."id"::text
+        and x."to_stage_id" = st."id"
+    ) visited on true
     where st."pipeline_id" = v_row."pipeline_id" and st."archived_at" is null and st."outcome" = 'open'
-    order by st."rank" collate "C" limit 1;
+    order by visited.entered_at desc nulls last, st."rank" collate "C" limit 1;
   end if;
   update "better_supabase"."deals" x set "stage_id" = v_stage where x."id" = reopen_deal.deal;
   return (select to_jsonb(x) || jsonb_build_object('number', x."number"::text, 'amount', x."amount"::text, 'existing_amount', x."existing_amount"::text, 'list_total', x."list_total"::text, 'discount_total', x."discount_total"::text, 'subtotal', x."subtotal"::text, 'tax_total', x."tax_total"::text, 'total', x."total"::text) || jsonb_build_object(

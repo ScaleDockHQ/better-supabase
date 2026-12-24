@@ -266,12 +266,14 @@ describe.skipIf(!live)("deals", () => {
 
       expect(wonForecast.won).toEqual(eur(1_000_000n));
 
+      await s.rows(
+        "update better_supabase.pipeline_stage_history set entered_at = entered_at - interval '1 day' where subject_id = $1 and to_stage_id = $2",
+        [deal.id, pipeline?.stages[0]?.id],
+      );
+
       const reopened = await deals.reopen({ dealId: deal.id }).orThrow();
 
-      expect(reopened).toMatchObject({
-        outcome: "open",
-        stageId: pipeline?.stages[0]?.id,
-      });
+      expect(reopened).toMatchObject({ outcome: "open", stageId: proposal });
       expect(reopened.closedAt).toBeUndefined();
 
       const lost = await deals
@@ -279,6 +281,15 @@ describe.skipIf(!live)("deals", () => {
         .orThrow();
 
       expect(lost).toMatchObject({ outcome: "lost", lostReason: "Budget" });
+
+      await s.rows(
+        "update better_supabase.pipeline_stages set archived_at = now() where id = $1",
+        [proposal],
+      );
+
+      const withoutStage = await deals.reopen({ dealId: deal.id }).orThrow();
+
+      expect(withoutStage.stageId).toBe(pipeline?.stages[0]?.id);
 
       const outcomes = await s.rows<{ type: string }>(
         "select type from better_supabase.outbox_events where tenant_id = $1 and type like 'deal.%' order by created_at",
