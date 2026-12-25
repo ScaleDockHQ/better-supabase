@@ -513,7 +513,7 @@ export function createOrders<
       }
 
       const committed = await tax.commit(
-        { quote: taxQuote, reference: order.data.number },
+        { quote: taxQuote, reference: order.data.number ?? order.data.id },
         { idempotencyKey: `tax:${orderId}` },
       );
 
@@ -754,14 +754,14 @@ export function createOrders<
           reference: order.id,
           capture: options.capture ?? "automatic",
           ...(input.customer === undefined ? {} : { customer: input.customer }),
-          description: `Order ${order.number}`,
+          description: `Order ${order.number ?? order.id}`,
           ...(input.returnUrl === undefined
             ? {}
             : { returnUrl: input.returnUrl }),
           metadata: {
             ...input.metadata,
             orderId: order.id,
-            orderNumber: order.number,
+            ...(order.number === null ? {} : { orderNumber: order.number }),
           },
         },
         { idempotencyKey: `order:${order.id}:payment` },

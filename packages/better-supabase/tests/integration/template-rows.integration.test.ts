@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Result } from "../../src/core/result.ts";
 
+import { createQuotes } from "../../src/blocks/quotes/index.ts";
 import {
   createTemplates,
   sqlTransport,
@@ -157,6 +158,59 @@ describe.skipIf(!live)("template rows", () => {
         expect.stringMatching(/tasks_template_read$/),
         expect.stringMatching(/tasks_template_update$/),
       ]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("updates a template quote, which has no number", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.client.query(
+        "alter table better_supabase.quotes add column if not exists template_id uuid, add column if not exists source_template_id uuid, alter column number drop not null, alter column identifier drop not null",
+      );
+      await s.install(["organizations", "outbox", "templates", "quotes"], {
+        modules: { quotes: { options: { templates: true } } },
+      });
+
+      const owner = await s.user("quote-owner");
+      const tenant = await s.organization(owner);
+
+      await s.client.query("reset role");
+
+      const [template] = await s.rows<{ id: string }>(
+        "insert into better_supabase.templates (tenant_id, type, name) values ($1, 'quote', 'Rollout') returning id",
+        [tenant],
+      );
+
+      await s.as(owner);
+
+      const created = await s.value<{ id: string; number: string | null }>(
+        "better_supabase.create_quote($1, $2::jsonb, '[]'::jsonb)",
+        [
+          tenant,
+          JSON.stringify({ title: "Rollout", templateId: template!.id }),
+        ],
+      );
+
+      expect(created.number).toBeNull();
+
+      await s.asRole(owner);
+
+      const quotes = createQuotes({ transport: sqlTransport(s.sql), tenant });
+
+      const updated = await quotes
+        .update({ quoteId: created.id, input: { title: "Renamed" } })
+        .orThrow();
+
+      expect(updated.title).toBe("Renamed");
+      expect(updated.number).toBeUndefined();
+      expect(updated.identifier).toBeUndefined();
+
+      const page = await quotes.page().orThrow();
+
+      expect(page.items.map((quote) => quote.id)).toEqual([created.id]);
     } finally {
       await s.close();
     }

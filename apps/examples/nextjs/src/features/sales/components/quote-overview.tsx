@@ -61,8 +61,8 @@ export async function QuoteOverview({ query }: { query: RecordListUrlQuery }) {
         id: quote.id,
         quote:
           quote.revision > 1
-            ? `${quote.identifier} rev. ${String(quote.revision)}`
-            : quote.identifier,
+            ? `${quote.identifier ?? quote.title} rev. ${String(quote.revision)}`
+            : (quote.identifier ?? quote.title),
         title: quote.title,
         status: quote.status,
         total: fmtMoney(quote.totals.total),

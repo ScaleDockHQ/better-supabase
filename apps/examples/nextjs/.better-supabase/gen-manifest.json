@@ -2458,7 +2458,7 @@
     },
     {
       "path": "src/lib/supabase/blocks.reads.ts",
-      "hash": "sha256:9789903698f09df9863068711bac35e4feb78769c636869424592a989b3c0525",
+      "hash": "sha256:533616e2da6a1f3d4032c8ba97104a3188201e52eb0d87d6116183eaea0b73b1",
       "task": "types"
     },
     {

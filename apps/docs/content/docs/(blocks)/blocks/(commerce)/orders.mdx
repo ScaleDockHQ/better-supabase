@@ -441,7 +441,9 @@ which orders appear. Sorts are `placedAt` (the default, newest first),
 and `currency` filter, `from` and `to` bound the placed time, and `q`
 searches the number, the email and the external id. The facets are `status`,
 `currency` and `channel`. `orderFacets` and `orderCount` answer under the same
-filters.
+filters. With `options.templates`, `number` is `null` on an order that belongs
+to a [template](/docs/blocks/templates), here and on every order the client
+returns.
 
 ```ts
 const page = await db.orders

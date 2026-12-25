@@ -305,7 +305,7 @@ function orderView(order: Order): OrderView {
   return {
     kind: "order",
     id: order.id,
-    number: order.number,
+    number: order.number ?? order.id,
     status: order.status,
     currency: order.currency,
     lines: linesOf(order.lines),

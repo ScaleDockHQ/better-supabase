@@ -12,7 +12,7 @@ export const ORDER_STATUS_BOARD_RESULT: ReadType = {
       orders: [
         {
           id: "text",
-          number: "text",
+          number: "text?",
           customerId: "text?",
           currency: "text",
           total: "text",
@@ -32,7 +32,8 @@ export interface OrderStatusTotal {
 
 export interface OrderStatusCard {
   readonly id: string;
-  readonly number: string;
+  /** `null` on a template order (`options.templates`). */
+  readonly number: string | null;
   readonly customerId: string | null;
   readonly currency: string;
   readonly total: string;
