@@ -208,6 +208,9 @@ begin
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
       end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
+      end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
@@ -1052,7 +1055,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'deposit_amount', v_row."deposit_amount"::text, 'discount_amount', v_row."discount_amount"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,

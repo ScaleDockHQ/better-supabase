@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:272b1538d952be9af7abc0ca654196ed36b3eedcf4ea2041f2a0666b3432da1b
+-- @bsb-hash sha256:e43917e956a0ac75273a03a065dff136ce1a8f56d3e6cd8bef104c0d839d56fe
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2557,7 +2557,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -4245,6 +4249,9 @@ begin
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
       end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
+      end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
@@ -5253,7 +5260,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:942f1b40ee602098376deb3f2dd3fe9a78b36ee843ba8ee1500c339090a067f4
+-- @bsb-hash sha256:802ade105937c25be759aae3f7e17e7b13da74bd9f7a47736a38db462e0352ec
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8127,7 +8134,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -10000,6 +10011,9 @@ begin
       for update;
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+      end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
       end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
@@ -12144,7 +12158,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:7e6d233bad11a11b8c06525f9ef2e713f937dbc814c5d25fbb58485338d0cb6a
+-- @bsb-hash sha256:57201bced0a180cd624b9a4987f846a2103172a6a05aa1d757b1f8c21f7c6129
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14705,7 +14719,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -16393,6 +16411,9 @@ begin
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
       end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
+      end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
@@ -17401,7 +17422,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:c5f2a0d8cbbefdd7bb178f1adbb3ba4a4137150d2402a9660bc365f7b14b9360
+-- @bsb-hash sha256:2b72362c2437bf06394b8bcda418802ad4afce2c86a338c5e5aede4402004d3a
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19957,7 +19978,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -21645,6 +21670,9 @@ begin
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
       end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
+      end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
@@ -23246,7 +23274,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:4ad9aa92d40f7d0b97c242afac7f29a4ee16801b2632a6463ede63ce8f8e47cb
+-- @bsb-hash sha256:9293f7a49088a3d788148366b971925adbab92ce342c9e5b6af9737e1758bae6
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25782,7 +25810,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -27467,6 +27499,9 @@ begin
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
       end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
+      end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
@@ -28465,7 +28500,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:3000d3294eeb9e46fa7e8560165299ee4b11507bfff386d1ad1eebca9dac1c09
+-- @bsb-hash sha256:8bcc1099c02ba04f2cefcae9cb56fcedb136455022448af2aeb5a4a9cc03ade8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31021,7 +31056,11 @@ begin
     raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
   end if;
   v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
-  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."org_id" = v_row."org_id" and y."idempotency_key" = v_key) then
+  select y."id" into v_release from "better_supabase"."ledger_transactions" y where y."org_id" = v_row."org_id" and y."idempotency_key" = v_key;
+  if v_release is not null then
+    if exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = v_release) then
+      raise exception 'this release was reversed; release the overpayment under a new reference' using errcode = '55000', hint = 'INVOICE_PAYMENT_REVERSED';
+    end if;
     return (to_jsonb(v_row) || jsonb_build_object('tenant_id', v_row."org_id")) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
       'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
       'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
@@ -32708,6 +32747,9 @@ begin
       for update;
       if v_account is null or v_alloc.amount > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = v_account), 0) then
         raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+      end if;
+      if exists (select 1 from "better_supabase"."ledger_transactions" y where y."org_id" = v_tenant and y."idempotency_key" = 'invoice-payment:' || v_ref) then
+        raise exception 'this reference already recorded a payment on the invoice; apply the credit under a new reference' using errcode = '55000', hint = 'INVOICE_ALLOCATION_REFERENCE_USED';
       end if;
       v_pay := "better_supabase"."ledger_post"(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(

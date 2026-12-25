@@ -651,6 +651,9 @@ begin
       if v_account is null or v_alloc.amount > ${available("v_account")} then
         ${fail("INVOICE_CREDIT_INSUFFICIENT", "the party doesn't have this much credit in the invoice's currency", "23514")}
       end if;
+      if exists (select 1 from ${transactions} y where y.${tx("tenant")} = v_tenant and y.${tx("key")} = ${paymentKey("v_ref")}) then
+        ${fail("INVOICE_ALLOCATION_REFERENCE_USED", "this reference already recorded a payment on the invoice; apply the credit under a new reference", "55000")}
+      end if;
       v_pay := ${ledger.fn("ledger_post")}(v_tenant, 'invoice.credit_applied',
         jsonb_build_array(
           jsonb_build_object('account', ${h.ledger.receivable("v_row")}, 'amount', -v_alloc.amount),

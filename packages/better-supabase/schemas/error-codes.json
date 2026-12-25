@@ -4112,7 +4112,7 @@
   },
   {
     "code": "INVOICE_PAYMENT_REVERSED",
-    "message": "this payment is a reversal or is already reversed"
+    "message": "this release was reversed; release the overpayment under a new reference"
   },
   {
     "code": "INVOICE_PAYMENT_TERMS_NOT_FOUND",

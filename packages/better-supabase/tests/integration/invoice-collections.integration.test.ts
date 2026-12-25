@@ -240,6 +240,9 @@ describe.skipIf(!live)("invoice collections", () => {
         .orThrow();
 
       expect(undone.balance).toEqual(eur(-700n));
+      expect(hint(await invoices.releaseOverpayment(release))).toBe(
+        "INVOICE_PAYMENT_REVERSED",
+      );
       expect(
         await invoices
           .partyCredits({ organizationId: org, partyId: party })
@@ -253,6 +256,42 @@ describe.skipIf(!live)("invoice collections", () => {
           }),
         ),
       ).toBe("INVOICE_NOT_OVERPAID");
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("refuses to allocate credit under the reference of a party payment", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const { org, party, invoices, list } = await issued(s, 1);
+      const [first] = list;
+
+      await invoices
+        .recordPartyPayment({
+          organizationId: org,
+          payment: {
+            partyId: party,
+            amount: eur(1000n),
+            allocations: [{ invoiceId: first!.id, amount: eur(400n) }],
+            reference: "bank-7",
+          },
+        })
+        .orThrow();
+
+      await expect(
+        s.rows("select better_supabase.allocate_payment($1, $2, $3)", [
+          org,
+          JSON.stringify({
+            partyId: party,
+            source: "credit",
+            currency: "EUR",
+            reference: "bank-7",
+          }),
+          JSON.stringify([{ invoiceId: first!.id, amount: "600" }]),
+        ]),
+      ).rejects.toMatchObject({ hint: "INVOICE_ALLOCATION_REFERENCE_USED" });
     } finally {
       await s.close();
     }

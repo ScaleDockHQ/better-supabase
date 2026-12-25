@@ -1036,7 +1036,7 @@ export const ERROR_CODES = [
   {"code":"INVOICE_PAYMENT_NOT_FOUND","message":"no such payment on an invoice you can manage"},
   {"code":"INVOICE_PAYMENT_PROVIDER","message":"a payment provider"},
   {"code":"INVOICE_PAYMENT_REFERENCE_REQUIRED","message":"a party payment needs a reference, such as the bank transaction id"},
-  {"code":"INVOICE_PAYMENT_REVERSED","message":"this payment is a reversal or is already reversed"},
+  {"code":"INVOICE_PAYMENT_REVERSED","message":"this release was reversed; release the overpayment under a new reference"},
   {"code":"INVOICE_PAYMENT_TERMS_NOT_FOUND","message":"no such payment terms in this organization"},
   {"code":"INVOICE_PURCHASE_ORDER_INVALID","message":"only a purchase bill refers to a purchase order"},
   {"code":"INVOICE_PURCHASE_ORDER_NOT_FOUND","message":"no such purchase order you can bill"},

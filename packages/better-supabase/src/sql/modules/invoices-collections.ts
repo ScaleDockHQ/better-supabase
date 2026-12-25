@@ -523,7 +523,11 @@ begin
     ${fail("INVOICE_PAYMENT_REFERENCE_REQUIRED", "a release needs a reference, such as the id of the correction", "22023")}
   end if;
   v_key := 'invoice-overpayment:' || v_row.${i("id")}::text || ':' || v_reference;
-  if exists (select 1 from ${ledger.table("transactions")} y where y.${tx("tenant")} = v_row.${i("tenant")} and y.${tx("key")} = v_key) then
+  select y.${tx("id")} into v_release from ${ledger.table("transactions")} y where y.${tx("tenant")} = v_row.${i("tenant")} and y.${tx("key")} = v_key;
+  if v_release is not null then
+    if exists (select 1 from ${ledger.table("transactions")} y where y.${tx("reverses")} = v_release) then
+      ${fail("INVOICE_PAYMENT_REVERSED", "this release was reversed; release the overpayment under a new reference", "55000")}
+    end if;
     return ${h.row("v_row")};
   end if;
   v_party := coalesce(${partyColumns(ctx)
