@@ -41,10 +41,50 @@ describe("columnsSchema", () => {
     expect(check({ region: "us", seats: null })).toHaveProperty("value");
   });
 
-  it("holds numeric and int8 values as strings", () => {
-    expect(check({ region: "us", budget: 10 })).toMatchObject({
-      issues: [{ path: ["budget"] }],
+  it("turns a safe number for a numeric or int8 column into text", () => {
+    const amounts = columnsSchema({
+      hours: "numeric(5, 2) check (hours > 0)",
+      cents: "bigint check (cents >= 0)",
+      steps: "int8[]",
     });
+
+    expect(
+      amounts["~standard"].validate({
+        hours: 37.5,
+        cents: 420_000,
+        steps: [1],
+      }),
+    ).toEqual({ value: { hours: "37.5", cents: "420000", steps: ["1"] } });
+
+    expect(
+      amounts["~standard"].validate({ hours: "37.50", cents: "420000" }),
+    ).toEqual({ value: { hours: "37.50", cents: "420000" } });
+  });
+
+  it.each([
+    ["int8", 2 ** 53],
+    ["int8", 1.5],
+    ["int8", Number.NaN],
+    ["numeric", 2 ** 53],
+    ["numeric", Number.POSITIVE_INFINITY],
+    ["text", 1],
+    ["money", 1],
+  ])("refuses the number a %s column can't take: %s", (type, amount) => {
+    expect(
+      columnsSchema({ amount: type })["~standard"].validate({ amount }),
+    ).toMatchObject({ issues: [{ path: ["amount"] }] });
+  });
+
+  it("types an exact number column as text or a number on input", () => {
+    const typed = columnsSchema({ cents: "int8 not null" });
+
+    expectTypeOf<
+      StandardSchemaV1.InferInput<typeof typed>["cents"]
+    >().toEqualTypeOf<string | number>();
+
+    expectTypeOf<
+      StandardSchemaV1.InferOutput<typeof typed>["cents"]
+    >().toEqualTypeOf<string>();
   });
 
   it("checks each element of an array column", () => {

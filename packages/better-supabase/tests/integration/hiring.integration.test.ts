@@ -9,6 +9,7 @@ import { createHiring } from "../../src/blocks/hiring/index.ts";
 import { createPipelines } from "../../src/blocks/pipelines/index.ts";
 import { withBlockSubjects } from "../../src/config/block-subjects.ts";
 import { sqlTransport } from "../../src/core/block-transport.ts";
+import { columnsSchema } from "../../src/core/columns-schema.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -238,6 +239,55 @@ describe.skipIf(!live)("hiring", () => {
           }),
         ),
       ).toBe("HIRING_APPLICATION_NOT_FOUND");
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("saves numbers in a job's exact number columns and reads them as text", async () => {
+    const s = await BlockSession.open(pool);
+
+    const columns = {
+      hours_per_week: "numeric(5, 2) check (hours_per_week > 0)",
+      salary_min_cents: "bigint",
+    } as const;
+
+    try {
+      await s.install(MODULES, layout);
+      await s.client.query(
+        "alter table better_supabase.job_openings add column if not exists hours_per_week numeric(5, 2), add column if not exists salary_min_cents bigint",
+      );
+      await s.install(MODULES, {
+        ...layout,
+        appColumns: {
+          "better_supabase.job_openings": Object.entries(columns).map(
+            ([name, type]) => ({ name, type }),
+          ),
+        },
+      });
+
+      const owner = await s.user("owner");
+      const org = await s.organization(owner);
+
+      await s.as(owner);
+
+      const job = await createHiring({
+        transport: sqlTransport(s.sql),
+        fields: columnsSchema(columns),
+      })
+        .saveJob({
+          organizationId: org,
+          job: {
+            title: "Engineer",
+            fields: { hours_per_week: 32.5, salary_min_cents: "300000" },
+          },
+        })
+        .orThrow();
+
+      expect(job.fields).toMatchObject({
+        hours_per_week: "32.5",
+        salary_min_cents: "300000",
+      });
     } finally {
       await s.close();
     }
