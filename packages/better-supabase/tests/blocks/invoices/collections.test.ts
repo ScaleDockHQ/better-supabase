@@ -137,6 +137,39 @@ describe("invoices collections", () => {
     ).toEqual([eur(50n)]);
   });
 
+  it("releases an overpayment to the party's credit", async () => {
+    const t = transport({ release_invoice_overpayment: () => INVOICE });
+    const invoices = createInvoices({ transport: t });
+
+    await invoices
+      .releaseOverpayment({ invoiceId: "i1", reference: "correction-1" })
+      .orThrow();
+    await invoices
+      .releaseOverpayment({
+        invoiceId: "i1",
+        reference: "correction-2",
+        amount: eur(150n),
+        actor: { id: "u1", name: "Ann" },
+      })
+      .orThrow();
+
+    expect(t.calls).toEqual([
+      [
+        "release_invoice_overpayment",
+        { invoice: "i1", reference: "correction-1" },
+      ],
+      [
+        "release_invoice_overpayment",
+        {
+          invoice: "i1",
+          reference: "correction-2",
+          amount: "150",
+          actor: { id: "u1", name: "Ann" },
+        },
+      ],
+    ]);
+  });
+
   it("sets and reads dunning levels", async () => {
     const levels = [
       {

@@ -2042,6 +2042,7 @@ export interface BlockFunctionArguments {
   readonly release_document_links: { readonly tenant: string | null; readonly target_type: string | null; readonly target_id: string | null; readonly reason?: string | null };
   readonly release_e_invoice_response: { readonly delivery: string | null; readonly response_id: string | null };
   readonly release_idempotent: { readonly scope: string | null; readonly key: string | null; readonly holder: string | null };
+  readonly release_invoice_overpayment: { readonly invoice: string | null; readonly reference: string | null; readonly amount?: string | number | null; readonly actor?: BlockJson };
   readonly release_lease: { readonly key: string | null; readonly holder: string | null; readonly scope?: string | null };
   readonly release_lease_claim: { readonly scope: string | null; readonly key: string | null; readonly holder: string | null };
   readonly release_ledger_hold: { readonly hold_id: string | null };

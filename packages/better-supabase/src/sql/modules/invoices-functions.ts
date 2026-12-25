@@ -54,6 +54,7 @@ import {
   purchaseApprovalLockedGuard,
   purchaseStandaloneApprovals,
 } from "./invoices-approval.ts";
+import { releasedCreditGuard } from "./invoices-collections.ts";
 import { invoiceFromQuote } from "./invoices-from-quote.ts";
 import { invoiceLedger, paymentKey } from "./invoices-ledger.ts";
 import {
@@ -496,11 +497,14 @@ export function invoiceFunctions(
     `(${alias}.${i("creditedTotal")} > 0 and ${alias}.${i("creditedTotal")} >= ${alias}.${i("total")}${charges ? ` + ${charged(alias)}` : ""})`;
 
   // The status update runs only for a settling status, so the alias keeps the
-  // row (an update that matches nothing would clear it).
+  // row (an update that matches nothing would clear it). The paid total moves
+  // by what was just posted (paidChange) instead of being read from the ledger
+  // alone, because an import can set it without a posting.
   const settle = (
     alias: string,
+    paidChange = "0",
     writtenOff = false,
-    paid = ledger.paidTotal("x"),
+    paid = `greatest(${ledger.paidTotal("x")}, x.${i("paidTotal")} + ${paidChange})`,
   ): string => `
   update ${t("invoices")} x set
     ${i("paidTotal")} = ${paid},
@@ -1161,7 +1165,7 @@ begin
   ])}
   v_was := v_row.${i("status")};
   ${transitionReasonSql("record_invoice_payment.reason")}
-  v_payment := ${ledger.post("v_row", "record_invoice_payment.amount", "coalesce(record_invoice_payment.paid_at, now())", "record_invoice_payment.method", "v_reference", "nullif(trim(record_invoice_payment.note), '')")};${settle("v_row", afterWriteOff)}
+  v_payment := ${ledger.post("v_row", "record_invoice_payment.amount", "coalesce(record_invoice_payment.paid_at, now())", "record_invoice_payment.method", "v_reference", "nullif(trim(record_invoice_payment.note), '')")};${settle("v_row", "record_invoice_payment.amount", afterWriteOff)}
   ${bookSource(ctx, "invoice_payment", "v_payment")}
   ${transitionReasonSql()}
   ${record("invoice.payment_recorded", "v_row", `, 'paymentId', v_payment, 'amount', record_invoice_payment.amount::text, 'balance', ${balance("v_row")}::text`)}
@@ -1478,12 +1482,12 @@ begin
   if (v_meta ->> 'reversal')::boolean is true
     or exists (select 1 from ${ledger.transactions} y where y.${ledger.tx("reverses")} = reverse_invoice_payment.payment) then
     ${conflict("INVOICE_PAYMENT_REVERSED", "this payment is a reversal or is already reversed")}
-  end if;
+  end if;${releasedCreditGuard(ctx, "reverse_invoice_payment.payment")}
   ${transitionActorSql("reverse_invoice_payment.actor", "INVOICE_ACTOR_INVALID")}
   ${transitionReasonSql("reverse_invoice_payment.reason")}
   v_amount := ${ledger.paidTotal("v_row")};
   v_reversal := ${ledger.reverse("v_row", "reverse_invoice_payment.payment", "nullif(trim(reverse_invoice_payment.reason), '')")};
-  v_amount := v_amount - ${ledger.paidTotal("v_row")};${settle("v_row")}
+  v_amount := v_amount - ${ledger.paidTotal("v_row")};${settle("v_row", "(-v_amount)")}
   ${bookReversal(ctx, "invoice_payment_reversal", "v_reversal")}
   ${transitionReasonSql()}
   ${record("invoice.payment_reversed", "v_row", `, 'paymentId', reverse_invoice_payment.payment, 'reversalId', v_reversal, 'amount', v_amount::text, 'balance', ${balance("v_row")}::text, 'reason', nullif(trim(reverse_invoice_payment.reason), '')`, true)}
@@ -1520,7 +1524,7 @@ begin
       where y.${i("original")} = x.${i("id")} and ${kd(`y.${i("kind")}`, ["credit_note"])} and ${st(`y.${i("status")}`, ["draft", "void"], true)}
     ), 0)
   where x.${i("id")} = v_row.${i("id")}
-  returning * into v_row;${settle("v_row", afterWriteOff, recomputedPaid)}
+  returning * into v_row;${settle("v_row", "0", afterWriteOff, recomputedPaid)}
   if ${st(`v_row.${i("status")}`, ["paid"])} and ${st("v_was", ["paid"], true)} and v_paid_at is null then
     ${record("invoice.paid", "v_row", `, 'total', v_row.${i("total")}::text`)}
   end if;

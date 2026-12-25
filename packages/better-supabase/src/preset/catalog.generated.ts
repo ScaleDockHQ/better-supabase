@@ -40262,6 +40262,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.payment_reversed",
           "invoice.match_checked",
           "invoice.credit_applied",
+          "invoice.credit_released",
           "invoice.dunning_escalated",
           "invoice.dunning_paused",
           "invoice.collection_started",

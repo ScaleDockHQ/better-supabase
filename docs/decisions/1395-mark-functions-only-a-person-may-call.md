@@ -50,7 +50,8 @@ an entry in `OPEN_TO_AGENTS`. Each entry must be named in the list below.
 - **It records money that already moved, or a return filed elsewhere.** The
   decision was made at the bank, the provider or the tax office.
   `allocate_payment`, `unallocate_payment`, `apply_bank_rules`,
-  `apply_party_credit`, `open_payment`, `record_financing_payment`,
+  `apply_party_credit`, `release_invoice_overpayment`, `open_payment`,
+  `record_financing_payment`,
   `record_funding_claim_response`, `record_gift_payment`,
   `record_invoice_payment`, `record_party_payment`, `record_rent_payment`,
   `record_rental_payment`, `record_vat_filing`, `reverse_invoice_payment`,

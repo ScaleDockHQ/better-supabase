@@ -22,6 +22,8 @@ from one.
   a replay a no-op. `apply_party_credit` posts `invoice.credit_applied` from
   the credit account to the invoice's receivable, so it shows as a payment
   with method `credit` and `reverse_invoice_payment` moves it back.
+  `release_invoice_overpayment` posts `invoice.credit_released` the other way,
+  from an overpaid invoice's receivable to the credit account.
 - **Books at payment time.** The party's remainder books in the bank journal
   (bank against the party's receivable) when it arrives; applying it books
   nothing, since the receivable was already credited.

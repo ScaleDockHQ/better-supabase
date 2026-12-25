@@ -184,6 +184,18 @@ export interface InvoiceCollections<I> {
       readonly actor?: TransitionActor;
     },
   ): AsyncResult<I>;
+  /**
+   * Moves what a sales invoice was overpaid to its party's credit; `amount`
+   * defaults to all of it. The payments stay on the invoice. Repeating a
+   * `reference` releases once, and `reversePayment` undoes the release while
+   * the party still has the credit.
+   */
+  releaseOverpayment(
+    input: { invoiceId: string; reference: string } & {
+      readonly amount?: Money;
+      readonly actor?: TransitionActor;
+    },
+  ): AsyncResult<I>;
   /** A party's unallocated credit, one amount per currency. */
   partyCredits(input: {
     organizationId: string;
@@ -455,6 +467,15 @@ export function invoiceCollections<I>(
         party_id: partyId,
         invoice: invoiceId,
         amount: amountText(amount),
+        ...(options.actor === undefined ? {} : { actor: options.actor }),
+      }),
+    releaseOverpayment: ({ invoiceId, reference, ...options }) =>
+      invoice("release_invoice_overpayment", {
+        invoice: invoiceId,
+        reference,
+        ...(options.amount === undefined
+          ? {}
+          : { amount: amountText(options.amount) }),
         ...(options.actor === undefined ? {} : { actor: options.actor }),
       }),
     partyCredits: ({ organizationId, partyId }) =>

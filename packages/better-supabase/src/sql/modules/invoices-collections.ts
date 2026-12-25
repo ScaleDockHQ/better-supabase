@@ -49,6 +49,10 @@ export const COLLECTION_EVENTS: BlockSqlEvents<InvoicesEvents> = {
     subject: "invoices",
     payload: [...INVOICE, "paymentId", "partyId", "amount", "balance"],
   },
+  "invoice.credit_released": {
+    subject: "invoices",
+    payload: [...INVOICE, "paymentId", "partyId", "amount", "balance"],
+  },
   "invoice.dunning_escalated": {
     subject: "invoices",
     payload: [
@@ -132,6 +136,38 @@ export const creditCode = (party: string, currency: string): string =>
   `'invoices:credit:' || ${party} || ':' || ${currency}`;
 
 /**
+ * Refuses to reverse a released overpayment the party already spent: the credit
+ * account must still hold what the release put on it.
+ */
+export function releasedCreditGuard(
+  ctx: BlockSqlContext,
+  payment: string,
+): string {
+  if (!hasPartyCredit(ctx)) {
+    return "";
+  }
+
+  const ledger = ctx.of("ledger");
+  const la = (column: string): string => ledger.col("accounts", column);
+  const le = (column: string): string => ledger.col("entries", column);
+  const accounts = ledger.table("accounts");
+  const entries = ledger.table("entries");
+
+  return `
+  perform 1 from ${accounts} a where a.${la("holderType")} = 'invoice_party' and a.${la("managedBy")} = 'invoices'
+    and a.${la("id")} in (select e.${le("account")} from ${entries} e where e.${le("transaction")} = ${payment} and e.${le("amount")} < 0)
+  for update;
+  if exists (
+    select 1 from ${entries} e join ${accounts} a on a.${la("id")} = e.${le("account")}
+    where e.${le("transaction")} = ${payment} and e.${le("amount")} < 0
+      and a.${la("holderType")} = 'invoice_party' and a.${la("managedBy")} = 'invoices'
+      and coalesce(-(select sum(o.${le("amount")}) from ${entries} o where o.${le("account")} = a.${la("id")}), 0) < -e.${le("amount")}
+  ) then
+    ${fail("INVOICE_CREDIT_INSUFFICIENT", "the party doesn't have this much credit in the invoice's currency", "23514")}
+  end if;`;
+}
+
+/**
  * The invoice columns collections adds, as `create table` column lines.
  * `column` leaves out the ones the app's table maps to null.
  */
@@ -200,7 +236,8 @@ export interface CollectionHelpers {
     audit?: boolean,
     keyOverride?: string,
   ) => string;
-  readonly settle: (alias: string) => string;
+  /** Recomputes the totals after posting paidChange to the receivable. */
+  readonly settle: (alias: string, paidChange?: string) => string;
   readonly ledger: InvoiceLedger;
   /** Whether the invoices block has its charges table, for dunning fees. */
   readonly charges: boolean;
@@ -446,7 +483,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row.${i("id")}::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', apply_party_credit.party_id));
-  ${bookSource(ctx, "invoice_credit_application", "v_payment")}${h.settle("v_row")}
+  ${bookSource(ctx, "invoice_credit_application", "v_payment")}${h.settle("v_row", "apply_party_credit.amount")}
   ${h.record("invoice.credit_applied", "v_row", `, 'paymentId', v_payment, 'partyId', apply_party_credit.party_id, 'amount', apply_party_credit.amount::text, 'balance', ${h.balance("v_row")}::text`, true)}
   if ${h.st(`v_row.${i("status")}`, ["paid"])} and ${h.st("v_was", ["paid"], true)} then
     ${h.record("invoice.paid", "v_row", `, 'total', v_row.${i("total")}::text`)}
@@ -455,6 +492,80 @@ begin
 end;
 $$;
 ${userGrant(`${fn("apply_party_credit")}(text, uuid, bigint, jsonb)`)}
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function ${fn("release_invoice_overpayment")}(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("invoices")};
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  select * into v_row from ${t("invoices")} x where x.${i("id")} = release_invoice_overpayment.invoice and ${h.can("x", n.payment)} for update;
+  if v_row.${i("id")} is null then
+    ${fail("INVOICE_NOT_FOUND", "no such invoice you can edit", "P0002")}
+  end if;
+  if v_reference is null then
+    ${fail("INVOICE_PAYMENT_REFERENCE_REQUIRED", "a release needs a reference, such as the id of the correction", "22023")}
+  end if;
+  v_key := 'invoice-overpayment:' || v_row.${i("id")}::text || ':' || v_reference;
+  select y.${tx("id")} into v_release from ${ledger.table("transactions")} y where y.${tx("tenant")} = v_row.${i("tenant")} and y.${tx("key")} = v_key;
+  if v_release is not null then
+    if exists (select 1 from ${ledger.table("transactions")} y where y.${tx("reverses")} = v_release) then
+      ${fail("INVOICE_PAYMENT_REVERSED", "this release was reversed; release the overpayment under a new reference", "55000")}
+    end if;
+    return ${h.row("v_row")};
+  end if;
+  v_party := coalesce(${partyColumns(ctx)
+    .map((column) => `v_row.${i(column)}::text`)
+    .join(", ")});
+  if v_party is null then
+    ${fail("INVOICE_PARTY_INVALID", "the invoice names no party to keep the credit for", "22023")}
+  end if;
+  if ${h.kd(`v_row.${i("kind")}`, ["invoice"], true)} or ${h.st(`v_row.${i("status")}`, ["paid", "credited"], true)}${sales ? ` or v_row.${i("direction")} <> 'sales'` : ""} then
+    ${fail("INVOICE_NOT_OVERPAID", "only a sales invoice that was paid more than it bills releases credit", "55000")}
+  end if;
+  if v_row.${i("paidTotal")} > ${h.ledger.paidTotal("v_row")} then
+    ${fail("INVOICE_PAYMENT_IMPORTED", "an imported payment has no posting to release", "55000")}
+  end if;
+  v_over := -${h.balance("v_row")};
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    ${fail("INVOICE_NOT_OVERPAID", "only a sales invoice that was paid more than it bills releases credit", "55000")}
+  end if;
+  if v_amount <= 0 then
+    ${fail("INVOICE_PAYMENT_INVALID", "credit is released in a positive amount", "22023")}
+  end if;
+  if v_amount > v_over then
+    ${fail("INVOICE_CREDIT_TOO_LARGE", "the amount is more than the invoice was overpaid", "23514")}
+  end if;
+  ${transitionActorSql("release_invoice_overpayment.actor", "INVOICE_ACTOR_INVALID")}
+  v_release := ${ledger.fn("ledger_post")}(v_row.${i("tenant")}, 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', ${h.ledger.receivable("v_row")}, 'amount', v_amount),
+      jsonb_build_object('account', ${creditAccount(`v_row.${i("tenant")}`, "v_party", `v_row.${i("currency")}`)}, 'amount', -v_amount)),
+    'invoices', v_row.${i("id")}::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  ${bookSource(ctx, "invoice_credit_application", "v_release")}${h.settle("v_row", "(-v_amount)")}
+  ${h.record("invoice.credit_released", "v_row", `, 'paymentId', v_release, 'partyId', v_party, 'amount', v_amount::text, 'balance', ${h.balance("v_row")}::text`, true)}
+  return ${h.row("v_row")};
+end;
+$$;
+${userGrant(`${fn("release_invoice_overpayment")}(uuid, text, bigint, jsonb)`)}
 `;
 }
 
@@ -719,6 +830,11 @@ export function collectionContract(
             args: ["text", "uuid", "bigint", "jsonb"],
             returns: "jsonb",
           },
+          {
+            name: "release_invoice_overpayment",
+            args: ["uuid", "text", "bigint", "jsonb"],
+            returns: "jsonb",
+          },
         ]
       : []),
     ...(hasDunning(ctx)
@@ -791,7 +907,8 @@ export function collectionContract(
  * books drops when the money arrives. Applying that credit to an invoice books
  * an `invoice_credit_application`: the receivable the credit sits on against
  * the invoice's receivable, so the settlement of each invoice reaches the books
- * while the party's balance stays the same.
+ * while the party's balance stays the same. An overpayment released to credit
+ * books the same source the other way round.
  */
 export function partyPaymentSource(
   ctx: BlockSqlContext,
@@ -838,17 +955,20 @@ export function partyPaymentSource(
       journal: "general",
       fn: "accounting_invoice_credit_application_lines",
       comment:
-        "The entry of party credit applied to an invoice for accounting: the party's\nreceivable that holds the credit against the invoice's receivable.",
+        "The entry of party credit applied to an invoice for accounting: the party's\nreceivable that holds the credit against the invoice's receivable. An\noverpayment released to credit books the same lines under its own memo.",
       body: `  select jsonb_build_object(
     'organizationId', inv.${i("tenant")},
     'entryDate', (y.${tx("effectiveAt")} at time zone 'UTC')::date,
     'currency', inv.${i("currency")},
     'reference', inv.${i("identifier")},
-    'memo', 'Credit applied to ' || coalesce(inv.${i("identifier")}, inv.${i("title")}), 'memoKey', 'accounting.invoice_credit_application', 'memoParams', jsonb_build_object('invoice', coalesce(inv.${i("identifier")}, inv.${i("title")})),
+    'memoParams', jsonb_build_object('invoice', coalesce(inv.${i("identifier")}, inv.${i("title")})),
     'lines', jsonb_build_array(
-      jsonb_build_object('role', 'receivable', 'debit', p.amount::text, 'partyId', y.${tx("metadata")} ->> 'partyId'),
-      jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', y.${tx("metadata")} ->> 'partyId'))
-  )
+      jsonb_build_object('role', 'receivable', 'debit', abs(p.amount)::text, 'partyId', y.${tx("metadata")} ->> 'partyId'),
+      jsonb_build_object('role', 'receivable', 'credit', abs(p.amount)::text, 'partyId', y.${tx("metadata")} ->> 'partyId'))
+  ) || case when p.amount < 0
+    then jsonb_build_object('memo', 'Overpayment released from ' || coalesce(inv.${i("identifier")}, inv.${i("title")}), 'memoKey', 'accounting.invoice_credit_release')
+    else jsonb_build_object('memo', 'Credit applied to ' || coalesce(inv.${i("identifier")}, inv.${i("title")}), 'memoKey', 'accounting.invoice_credit_application')
+  end
   from ${ledger.table("transactions")} y
   join ${invoices} inv on inv.${i("id")}::text = y.${tx("metadata")} ->> 'invoiceId'
   cross join lateral (
@@ -857,7 +977,7 @@ export function partyPaymentSource(
     where e.${le("transaction")} = y.${tx("id")} and a.${la("code")} = ${creditCode(`(y.${tx("metadata")} ->> 'partyId')`, `inv.${i("currency")}`)}
   ) p
   where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
-    and y.${tx("metadata")} ->> 'method' = 'credit' and y.${tx("metadata")} ? 'partyId' and y.${tx("reverses")} is null and p.amount > 0`,
+    and y.${tx("metadata")} ->> 'method' = 'credit' and y.${tx("metadata")} ? 'partyId' and y.${tx("reverses")} is null and p.amount <> 0`,
     },
   ];
 }

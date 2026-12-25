@@ -31,6 +31,7 @@ const WRITERS: Readonly<Record<string, readonly string[]>> = {
     "issue_invoice",
     "recompute_invoice_status",
     "record_invoice_payment",
+    "release_invoice_overpayment",
     "reverse_invoice_payment",
     "unallocate_payment",
     "void_invoice",
