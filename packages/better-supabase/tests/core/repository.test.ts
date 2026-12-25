@@ -270,6 +270,64 @@ describe("reads", () => {
     expect(last().headers.get("prefer")).toContain("count=exact");
   });
 
+  it("counts on a key column, so a role needs no grant on every column", async () => {
+    const { client, last } = capturingClient(() => ({
+      body: [],
+      headers: { "content-range": "*/2" },
+    }));
+
+    const db = sbCamel.connect(client);
+
+    await db.customerTags.count({ where: { tagId: "t1" } }).orThrow();
+
+    expect(query(last())).toEqual(["select=customer_id", "tag_id=eq.t1"]);
+
+    await db.projectsView.count().orThrow();
+
+    expect(query(last())).toEqual(["select=id"]);
+
+    await db.customers
+      .count({ where: { notes: { some: { body: "x" } } } })
+      .orThrow();
+
+    expect(last().params.get("select")).toMatch(/!inner\(/u);
+    expect(last().params.get("select")).not.toContain("*");
+  });
+
+  it("counts a later cursor page on the key column", async () => {
+    const rows = [
+      { id: "a", name: "Alpha" },
+      { id: "b", name: "Beta" },
+    ];
+
+    const { client, requests } = capturingClient((request) =>
+      request.method === "HEAD"
+        ? { headers: { "content-range": "*/9" } }
+        : { body: rows },
+    );
+
+    const db = sbCamel.connect(client);
+
+    const args = {
+      select: ["id", "name"],
+      orderBy: { name: "asc" },
+      size: 1,
+      count: "exact",
+    } as const;
+
+    const first = await db.customers.page({ ...args, after: null }).orThrow();
+
+    const second = await db.customers
+      .page({ ...args, after: first.nextCursor })
+      .orThrow();
+
+    const counted = requests.filter((request) => request.method === "HEAD");
+
+    expect(second.total).toBe(9);
+    expect(counted).toHaveLength(1);
+    expect(query(counted[0]!)).toEqual(["select=id"]);
+  });
+
   it("reports an estimated PostgREST count as capped past 1,000 rows", async () => {
     const big = capturingClient(() => ({
       body: [],
@@ -573,10 +631,22 @@ describe("writes", () => {
       "status=in.(lead)",
     ]);
     expect(query(requests[1]!)).toEqual([
-      "select=*",
+      "select=id",
       "id=eq.c1",
       "organization_id=eq.t",
     ]);
+  });
+
+  it("selects the key when an empty patch returns nothing", async () => {
+    const { client, last } = capturingClient(() => ({ body: [{ id: "c1" }] }));
+
+    const row = await sbCamel
+      .connect(client)
+      .customers.update("c1", {}, { returning: false })
+      .orThrow();
+
+    expect(row).toBeNull();
+    expect(query(last())[0]).toBe("select=id");
   });
 
   it("returns the updated rows from updateMany with returning", async () => {

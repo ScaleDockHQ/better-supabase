@@ -14,6 +14,7 @@ import { temporalText } from "../core/temporal.ts";
 import { invalidRequest } from "../ir/build.ts";
 import { simplifyOrFalse } from "../ir/simplify.ts";
 import { dateText } from "../ir/wire.ts";
+import { lookupOf } from "../schema/lookup.ts";
 
 /**
  * A compiled PostgREST request, expressed as calls on the public postgrest-js
@@ -718,12 +719,20 @@ function renderEmbeds(embeds: readonly EmbedNode[]): string[] {
   });
 }
 
+/**
+ * What a select without columns asks for. A HEAD read returns no rows, and `*`
+ * needs a grant on every column, so it names one readable column.
+ */
+const emptySelect = (op: Operation): string =>
+  op.kind === "select" && op.head ? (lookupOf(op.table).probe ?? "*") : "*";
+
 function renderSelect(
   selection: Selection,
   embeds: readonly EmbedNode[],
+  empty: string,
 ): string {
   if (!selection.aggregate && embeds.length === 0) {
-    return selection.columns.length > 0 ? columnText(selection.columns) : "*";
+    return selection.columns.length > 0 ? columnText(selection.columns) : empty;
   }
 
   const parts = [
@@ -732,7 +741,7 @@ function renderSelect(
     ...renderEmbeds(embeds),
   ];
 
-  return parts.length > 0 ? parts.join(",") : "*";
+  return parts.length > 0 ? parts.join(",") : empty;
 }
 
 /**
@@ -860,7 +869,9 @@ export function compilePostgrest(
   }
 
   return {
-    select: selection ? renderSelect(selection, embeds) : undefined,
+    select: selection
+      ? renderSelect(selection, embeds, emptySelect(op))
+      : undefined,
     filters: compiler.filters,
     orders: compiler.orders,
     limits: compiler.limits,

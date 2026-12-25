@@ -30,6 +30,10 @@ returns a `multiple_rows` error (status 409) when it gets both. Pass
 `maybeSingle()`. For "the first row in some order", use `list` with
 `limit: 1`. For "is there a row", use `count` and compare with zero.
 
+`count` selects one column: the primary key, or the first readable column of a
+view. A role that may read only some columns of a table can count its rows as
+long as that column is one of them.
+
 Every read takes `select`, `where`, `include`, `orderBy`, `limit`, `offset`
 and `signal`; `get` takes them as its second argument. `limit` and `offset` must be non-negative integers; anything
 else returns `invalid_request` before a request is sent. The result type follows `select` and `include`:
