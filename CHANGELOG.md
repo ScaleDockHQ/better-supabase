@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.125.0 (2026-12-25)
+
+- Quotes and orders without a number, such as the rows of a template, can be read and updated. `quotes.update`, `get` and `page` failed with "quote number is missing" after the write, `orderPage` and `board` failed on the first order without a number, and `getOrder` returned the text `"null"`. The types now say so: `Quote.number` and `Quote.identifier` are optional, and `number` on `Order`, `OrderSummary` and `OrderStatusCard` is `string | null`. Check them before you show one.
+- `count`, the total of a later cursor page and the check behind a `stale` error select the primary key (or the first readable column of a view) instead of `*`. They failed with `42501` for a role that may read only some columns of the table. An `update` with an empty patch and `returning: false` had the same fault.
+- A block's extra `fields` take a number for an `int8` or `numeric` column, next to text, and return it as text. The check refused every number, including the ones the block's own functions return, so a row with such a column could be neither saved nor read. A number past 2^53 is still a `validation` error. This applies to every block that takes `fields` checked by the generated columns (`columnsSchema`).
+
 ## 0.124.0 (2026-12-24)
 
 - `reopen_deal` without a stage puts the deal back in the open stage it was last in, instead of always in the pipeline's first open stage. It still uses the first open stage when that stage is archived or the deal was never in an open stage. Pass `stageId` to choose a stage. Run `better-supabase upgrade` to update the function.
