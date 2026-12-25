@@ -226,6 +226,7 @@ const OPEN_TO_AGENTS: ReadonlySet<string> = new Set([
   "record_financing_payment",
   "record_funding_claim_response",
   "record_gift_payment",
+  "release_invoice_overpayment",
   "record_invoice_payment",
   "record_party_payment",
   "record_rent_payment",
