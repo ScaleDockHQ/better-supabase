@@ -1,5 +1,17 @@
 # better-supabase
 
+## 0.125.0
+
+### Minor Changes
+
+- [#1556](https://github.com/ScaleDockHQ/better-supabase/pull/1556) [`09ed8a5`](https://github.com/ScaleDockHQ/better-supabase/commit/09ed8a5c4af0bbda670f5f47266f98cc771c37b5) Thanks [@mick340](https://github.com/mick340)! - Quotes and orders without a number, such as the rows of a template, can be read and updated. `quotes.update`, `get` and `page` failed with "quote number is missing" after the write, `orderPage` and `board` failed on the first order without a number, and `getOrder` returned the text `"null"`. The types now say so: `Quote.number` and `Quote.identifier` are optional, and `number` on `Order`, `OrderSummary` and `OrderStatusCard` is `string | null`. Check them before you show one.
+
+### Patch Changes
+
+- [#1556](https://github.com/ScaleDockHQ/better-supabase/pull/1556) [`d4522ca`](https://github.com/ScaleDockHQ/better-supabase/commit/d4522ca63418ee37b34b557bc2d76925a6435dc1) Thanks [@mick340](https://github.com/mick340)! - `count`, the total of a later cursor page and the check behind a `stale` error select the primary key (or the first readable column of a view) instead of `*`. They failed with `42501` for a role that may read only some columns of the table. An `update` with an empty patch and `returning: false` had the same fault.
+
+- [#1556](https://github.com/ScaleDockHQ/better-supabase/pull/1556) [`1edccb4`](https://github.com/ScaleDockHQ/better-supabase/commit/1edccb4ab37c5466a39ca4f21f3579f4e7efdac1) Thanks [@mick340](https://github.com/mick340)! - A block's extra `fields` take a number for an `int8` or `numeric` column, next to text, and return it as text. The check refused every number, including the ones the block's own functions return, so a row with such a column could be neither saved nor read. A number past 2^53 is still a `validation` error. This applies to every block that takes `fields` checked by the generated columns (`columnsSchema`).
+
 ## 0.124.0
 
 ### Minor Changes
