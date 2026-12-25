@@ -372,6 +372,63 @@ describe.skipIf(!live)("accounting postings", () => {
     ]);
   });
 
+  it("books an overpayment released to credit and its reversal", async () => {
+    const transport = sqlTransport(s.sql);
+    const invoices = createInvoices({ transport });
+
+    const { id: party } = await createContacts({ transport })
+      .saveCompany({ organizationId: tenant, input: { name: "Corrected" } })
+      .orThrow();
+
+    const draft = await invoices
+      .create({
+        organizationId: tenant,
+        input: {
+          title: "Billed wrong",
+          company: { type: "company", id: party },
+        },
+        lines: [{ description: "Work", unitAmount: eur(500n) }],
+      })
+      .orThrow();
+
+    const invoice = await invoices.issue({ invoiceId: draft.id }).orThrow();
+
+    await invoices
+      .recordPayment({
+        invoiceId: invoice.id,
+        payment: {
+          amount: eur(500n),
+          method: "bank",
+          reference: "corrected-1",
+        },
+      })
+      .orThrow();
+
+    const note = await invoices.credit({ invoiceId: invoice.id }).orThrow();
+    await invoices.issue({ invoiceId: note.id }).orThrow();
+
+    const released = await invoices
+      .releaseOverpayment({ invoiceId: invoice.id, reference: "correction" })
+      .orThrow();
+
+    const release = released.payments.find(
+      (payment) => payment.method === "credit",
+    )!;
+
+    expect(await booked("invoice_credit_application", release.id)).toEqual([
+      { status: "posted", total: "500" },
+    ]);
+
+    const undone = await invoices
+      .reversePayment({ paymentId: release.id })
+      .orThrow();
+
+    expect(undone.balance).toEqual(eur(-500n));
+    expect(await booked("invoice_credit_application", release.id)).toEqual([
+      { status: "reversed", total: "500" },
+    ]);
+  });
+
   it("books an invoice charge, takes it back and writes the balance off", async () => {
     const transport = sqlTransport(s.sql);
     const invoices = createInvoices({ transport });

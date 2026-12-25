@@ -656,7 +656,7 @@ begin
           jsonb_build_object('account', ${h.ledger.receivable("v_row")}, 'amount', -v_alloc.amount),
           jsonb_build_object('account', v_account, 'amount', v_alloc.amount)),
         'invoices', v_row.${i("id")}::text, null, ${paymentKey("v_ref")}, v_received::timestamptz,
-        jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));${h.settle("v_row")}
+        jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));${h.settle("v_row", "v_alloc.amount")}
     else
       perform ${fn("record_invoice_payment")}(v_row.${i("id")}, v_alloc.amount, v_currency, v_received::timestamptz,
         v_method, v_ref, v_note, allocate_payment.actor, null);
@@ -669,7 +669,7 @@ begin
           jsonb_build_object('account', ${h.ledger.receivable("v_row")}, 'amount', -v_discount),
           jsonb_build_object('account', ${discountAccount("v_tenant", `v_row.${i("currency")}::text`, sales ? `v_row.${i("direction")} = 'purchase'` : "false")}, 'amount', v_discount)),
         'invoices', v_row.${i("id")}::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
-        jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));${h.settle("v_row")}
+        jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));${h.settle("v_row", "v_discount")}
       ${bookSource(ctx, "invoice_discount", "v_disc")}
       ${h.record("invoice.discount_applied", "v_row", `, 'reference', v_reference, 'paymentId', v_disc, 'discount', v_discount::text, 'balance', ${h.balance("v_row")}::text`, true)}
     else
@@ -728,12 +728,12 @@ begin
   loop
     if v_alloc.${al("discountPayment")} is not null then
       select * into v_row from ${t("invoices")} x where x.${i("id")} = v_alloc.${al("invoice")} for update;
-      v_reversal := ${h.ledger.reverse("v_row", `v_alloc.${al("discountPayment")}`, "'Unallocated'")};${h.settle("v_row")}
+      v_reversal := ${h.ledger.reverse("v_row", `v_alloc.${al("discountPayment")}`, "'Unallocated'")};${h.settle("v_row", `(-v_alloc.${al("discount")})`)}
       ${unbookSource(ctx, "invoice_discount", `v_row.${i("tenant")}`, `v_alloc.${al("discountPayment")}`)}
     end if;
     if v_alloc.${al("source")} = 'credit' then
       select * into v_row from ${t("invoices")} x where x.${i("id")} = v_alloc.${al("invoice")} for update;
-      v_reversal := ${h.ledger.reverse("v_row", `v_alloc.${al("payment")}`, "'Unallocated'")};${h.settle("v_row")}
+      v_reversal := ${h.ledger.reverse("v_row", `v_alloc.${al("payment")}`, "'Unallocated'")};${h.settle("v_row", `(-v_alloc.${al("amount")})`)}
     else
       perform ${fn("reverse_invoice_payment")}(v_alloc.${al("payment")}, 'Unallocated', unallocate_payment.actor);
     end if;

@@ -1543,7 +1543,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_098_invoices.sql",
-      "hash": "sha256:fa7be8e1e5a498930a17213996de46d7cb9e3cc3917009d035fc068ae69f8ee6",
+      "hash": "sha256:7413c2ebf62ef84418b9beaa5edcd4652b176f6250dc5460a2794d0fff9f3325",
       "task": "sql"
     },
     {
@@ -2453,7 +2453,7 @@
     },
     {
       "path": "src/lib/supabase/blocks.generated.ts",
-      "hash": "sha256:cf9c8fd547d9c23921c51f2e4c91c83693158e06bfc16b5e5544c38f1a82e9c5",
+      "hash": "sha256:67887ba16dcecb8e0a107ac876258fbec8f6b122e9a6295965ec58443d73ec3d",
       "task": "types"
     },
     {

@@ -630,6 +630,31 @@ receivable that holds the credit against the invoice's receivable, so an
 accounting sync sees which invoice the credit settled. An import books
 neither; `postSource` books an application made before accounting was set up.
 
+### Correct a paid invoice
+
+A credit note on an invoice that was already paid leaves it overpaid: its
+balance is negative. `releaseOverpayment` moves that amount to the party's
+credit, so it can pay the corrected invoice:
+
+```ts
+const released = await db.invoices
+  .releaseOverpayment({
+    invoiceId: original.id,
+    reference: `correction:${corrected.id}`,
+    amount: corrected.total,
+  })
+  .orThrow();
+```
+
+`amount` defaults to the whole overpayment and can't exceed it
+(`INVOICE_CREDIT_TOO_LARGE`). The reference is required and unique per
+invoice, so repeating the call releases once. The payments stay on the
+original invoice: a payment provider's refund is recorded there, up to what is
+left on it. Release only what the new invoice takes when you expect to refund
+the rest. `reversePayment` undoes a release while the party still has the
+credit (`INVOICE_CREDIT_INSUFFICIENT` once it is spent); reverse the credit
+payment of the new invoice first.
+
 ## Dunning
 
 Dunning levels set when an overdue invoice gets each reminder. A level has the
@@ -1276,7 +1301,7 @@ Aging has no separate read to add: `aging` already returns the buckets for sales
 | `invoice.credited`                                                                                                                 | the same, with `creditNoteId` and `amount`                                                                                                    |
 | `invoice.payment_reversed`                                                                                                         | the same, with `paymentId`, `reversalId`, `amount`, `balance` and `reason`                                                                    |
 | `invoice.charged`, `invoice.charge_removed`                                                                                        | the same, with `chargeId`, `amount` and `balance`                                                                                             |
-| `invoice.credit_applied`                                                                                                           | the same, with `paymentId`, `partyId`, `amount` and `balance`                                                                                 |
+| `invoice.credit_applied`, `invoice.credit_released`                                                                                | the same, with `paymentId`, `partyId`, `amount` and `balance`                                                                                 |
 | `invoice.dunning_escalated`                                                                                                        | the same, with `level`, `templateKey`, `fee`, `final`, `balance` and `dueOn`                                                                  |
 | `invoice.dunning_paused`                                                                                                           | the same, with `until` and `reason`                                                                                                           |
 | `invoice.allocated`, `invoice.unallocated`                                                                                         | the invoice, with `reference`, `partyId`, `amount` and `balance`                                                                              |
@@ -1345,6 +1370,8 @@ The module calls `before_invoice_issue(invoice uuid)`, `after_invoice_issue(invo
 | `INVOICE_ALLOCATION_TOO_LARGE`       | an allocation is more than the invoice's balance                                                      |
 | `INVOICE_PARTY_MISMATCH`             | the invoice isn't this party's                                                                        |
 | `INVOICE_CREDIT_INSUFFICIENT`        | the party has less credit in the invoice's currency                                                   |
+| `INVOICE_NOT_OVERPAID`               | only a sales invoice paid more than it bills releases an overpayment                                  |
+| `INVOICE_PAYMENT_IMPORTED`           | part of what was paid came from an import, which posted no payment                                    |
 | `INVOICE_DUNNING_LEVELS_INVALID`     | at most 20 levels, with rising days and only the last one final                                       |
 | `INVOICE_DUNNING_FEE_UNSUPPORTED`    | a level has a fee and the module has no charges table                                                 |
 | `INVOICE_DUNNING_PAUSE_INVALID`      | a pause ends today or later, and its reason is at most 2000 characters                                |

@@ -291,7 +291,10 @@ export interface InvoiceEventData extends SubjectEventData {
   readonly responseCode?: string;
   /** For `invoice.e_invoice_responded`: `outbound` or `inbound`. */
   readonly direction?: string;
-  /** For `invoice.credit_applied`: the party whose credit paid it. */
+  /**
+   * For `invoice.credit_applied` and `invoice.credit_released`: the party of
+   * the credit.
+   */
   readonly partyId?: string;
   /** For `invoice.dunning_escalated`: the reminder level reached. */
   readonly level?: number;

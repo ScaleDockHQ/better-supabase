@@ -1732,6 +1732,9 @@
     "invoice.credit_applied.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
+    "invoice.credit_released.v1": {
+      "$ref": "#/$defs/InvoiceEventData"
+    },
     "invoice.credited.v1": {
       "$ref": "#/$defs/InvoiceEventData"
     },
@@ -12666,7 +12669,7 @@
             "string",
             "null"
           ],
-          "description": "For `invoice.credit_applied`: the party whose credit paid it."
+          "description": "For `invoice.credit_applied` and `invoice.credit_released`: the party of the credit."
         },
         "level": {
           "type": [

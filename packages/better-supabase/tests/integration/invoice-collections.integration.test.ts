@@ -136,6 +136,178 @@ describe.skipIf(!live)("invoice collections", () => {
     }
   });
 
+  it("moves what a credited invoice was paid to a new invoice", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const { outsider, owner, org, party, invoices, list } = await issued(
+        s,
+        3,
+      );
+
+      const [first, second, third] = list;
+
+      expect(
+        hint(
+          await invoices.releaseOverpayment({
+            invoiceId: first!.id,
+            reference: "early",
+          }),
+        ),
+      ).toBe("INVOICE_NOT_OVERPAID");
+
+      const paid = await invoices
+        .recordPayment({
+          invoiceId: first!.id,
+          payment: { amount: eur(1000n), reference: "pi_1", method: "stripe" },
+        })
+        .orThrow();
+
+      const note = await invoices.credit({ invoiceId: first!.id }).orThrow();
+      await invoices.issue({ invoiceId: note.id }).orThrow();
+
+      await s.as(outsider);
+
+      expect(
+        hint(
+          await invoices.releaseOverpayment({
+            invoiceId: first!.id,
+            reference: "stranger",
+          }),
+        ),
+      ).toBe("INVOICE_NOT_FOUND");
+
+      await s.as(owner);
+
+      expect(
+        hint(
+          await invoices.releaseOverpayment({
+            invoiceId: first!.id,
+            reference: "too-much",
+            amount: eur(1001n),
+          }),
+        ),
+      ).toBe("INVOICE_CREDIT_TOO_LARGE");
+
+      const release = {
+        invoiceId: first!.id,
+        reference: "correction-1",
+        amount: eur(700n),
+      };
+
+      const released = await invoices.releaseOverpayment(release).orThrow();
+      const again = await invoices.releaseOverpayment(release).orThrow();
+
+      expect(released.balance).toEqual(eur(-300n));
+      expect(again.balance).toEqual(eur(-300n));
+      expect(released.payments.map((payment) => payment.id)).toContain(
+        paid.payments[0]!.id,
+      );
+
+      const moved = released.payments.find(
+        (payment) => payment.method === "credit",
+      )!;
+
+      await invoices
+        .applyPartyCredit({
+          partyId: party,
+          invoiceId: second!.id,
+          amount: eur(700n),
+        })
+        .orThrow();
+
+      expect(hint(await invoices.reversePayment({ paymentId: moved.id }))).toBe(
+        "INVOICE_CREDIT_INSUFFICIENT",
+      );
+
+      const refunded = await invoices
+        .recordPayment({
+          invoiceId: first!.id,
+          payment: { amount: eur(-300n), reference: "re_1", method: "stripe" },
+        })
+        .orThrow();
+
+      expect(refunded.balance).toEqual(eur(0n));
+
+      const applied = (await invoices.get(second!.id).orThrow()).payments.find(
+        (payment) => payment.method === "credit",
+      )!;
+
+      await invoices.reversePayment({ paymentId: applied.id }).orThrow();
+
+      const undone = await invoices
+        .reversePayment({ paymentId: moved.id })
+        .orThrow();
+
+      expect(undone.balance).toEqual(eur(-700n));
+      expect(
+        await invoices
+          .partyCredits({ organizationId: org, partyId: party })
+          .orThrow(),
+      ).toEqual([eur(0n)]);
+      expect(
+        hint(
+          await invoices.releaseOverpayment({
+            invoiceId: third!.id,
+            reference: "open",
+          }),
+        ),
+      ).toBe("INVOICE_NOT_OVERPAID");
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("keeps an imported payment on its invoice", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const { owner, invoices, list } = await issued(s, 1);
+      const [first] = list;
+
+      await s.service();
+      await s.rows(
+        "update better_supabase.invoices set paid_total = 600, status = 'partially_paid' where id = $1 returning id",
+        [first!.id],
+      );
+      await s.as(owner);
+
+      const paid = await invoices
+        .recordPayment({
+          invoiceId: first!.id,
+          payment: { amount: eur(400n), reference: "rest", method: "bank" },
+        })
+        .orThrow();
+
+      expect(paid.paidTotal).toEqual(eur(1000n));
+      expect(paid.status).toBe("paid");
+
+      const reversed = await invoices
+        .reversePayment({ paymentId: paid.payments[0]!.id })
+        .orThrow();
+
+      expect(reversed.paidTotal).toEqual(eur(600n));
+      expect(reversed.status).toBe("partially_paid");
+
+      const note = await invoices.credit({ invoiceId: first!.id }).orThrow();
+      await invoices.issue({ invoiceId: note.id }).orThrow();
+
+      const credited = await invoices.get(first!.id).orThrow();
+
+      expect(credited.paidTotal).toEqual(eur(600n));
+      expect(
+        hint(
+          await invoices.releaseOverpayment({
+            invoiceId: first!.id,
+            reference: "imported",
+          }),
+        ),
+      ).toBe("INVOICE_PAYMENT_IMPORTED");
+    } finally {
+      await s.close();
+    }
+  });
+
   it("raises overdue invoices through the dunning levels and pauses them", async () => {
     const s = await BlockSession.open(pool);
 

@@ -4051,6 +4051,10 @@
     "message": "only an open invoice you can manage is written off"
   },
   {
+    "code": "INVOICE_NOT_OVERPAID",
+    "message": "only a sales invoice that was paid more than it bills releases credit"
+  },
+  {
     "code": "INVOICE_NOT_PAYABLE",
     "message": "only an open sales invoice takes credit"
   },
@@ -4085,6 +4089,10 @@
   {
     "code": "INVOICE_PARTY_MISMATCH",
     "message": "the invoice isn"
+  },
+  {
+    "code": "INVOICE_PAYMENT_IMPORTED",
+    "message": "an imported payment has no posting to release"
   },
   {
     "code": "INVOICE_PAYMENT_INVALID",

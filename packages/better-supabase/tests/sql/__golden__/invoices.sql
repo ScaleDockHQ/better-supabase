@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:ed485596c2f67fed07ac16e4ae073099c6a04ca8351d5e93845696b879c69933
+-- @bsb-hash sha256:272b1538d952be9af7abc0ca654196ed36b3eedcf4ea2041f2a0666b3432da1b
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -999,7 +999,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -1023,7 +1023,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -1161,7 +1161,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -1787,7 +1787,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -1912,6 +1912,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -1933,7 +1944,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -2090,7 +2101,7 @@ begin
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -2155,7 +2166,7 @@ begin
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -2481,7 +2492,7 @@ begin
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
   
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -2512,6 +2523,124 @@ end;
 $$;
 revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "better_supabase"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  
+  update "better_supabase"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  null;
+  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -4126,7 +4255,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -4160,7 +4289,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -4265,7 +4394,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -4290,7 +4419,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -5124,7 +5253,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:c3b8cf5f2688113a91f2e1397f93fd6270d5080320fb3ce08905edfc4c85b45a
+-- @bsb-hash sha256:942f1b40ee602098376deb3f2dd3fe9a78b36ee843ba8ee1500c339090a067f4
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6199,7 +6328,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -6223,7 +6352,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -6368,7 +6497,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -6996,7 +7125,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -7147,6 +7276,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -7168,7 +7308,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -7336,7 +7476,7 @@ begin
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -7414,7 +7554,7 @@ begin
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -7911,7 +8051,7 @@ begin
     perform "better_supabase"."accounting_post_source"('invoice_credit_application', v_payment::text);
   end if;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -7953,6 +8093,137 @@ end;
 $$;
 revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "better_supabase"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  if not better_supabase.import_run() is not null then
+    perform "better_supabase"."accounting_post_source"('invoice_credit_application', v_release::text);
+  end if;
+  update "better_supabase"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  perform "better_supabase".emit_event('invoice.credit_released', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'paymentId', v_release, 'partyId', v_party, 'amount', v_amount::text, 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'invoice.credit_released:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, ''), 'better-supabase/invoices');
+  perform better_supabase.audit_event(
+    event_type => 'invoice.credit_released',
+    category => 'billing',
+    target_type => 'invoice',
+    record_id => v_row."id"::text,
+    target_label => v_row."identifier",
+    summary => 'invoice credit_released',
+    tenant => (v_row."tenant_id"::text)::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'paymentId', v_release, 'partyId', v_party, 'amount', v_amount::text, 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text),
+    idempotency_key => 'invoice.credit_released:' || v_row."id"::text || ':' || coalesce(v_row."updated_at"::text, '')
+  );
+  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -9740,7 +10011,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -9774,7 +10045,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -9905,7 +10176,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -9930,7 +10201,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -11493,7 +11764,8 @@ $$;
 revoke execute on function "better_supabase"."accounting_invoice_party_payment_lines"(text) from public, anon, authenticated;
 
 -- The entry of party credit applied to an invoice for accounting: the party's
--- receivable that holds the credit against the invoice's receivable.
+-- receivable that holds the credit against the invoice's receivable. An
+-- overpayment released to credit books the same lines under its own memo.
 create or replace function "better_supabase"."accounting_invoice_credit_application_lines"(source_id text)
 returns jsonb
 language sql
@@ -11506,11 +11778,14 @@ as $$
     'entryDate', (y."effective_at" at time zone 'UTC')::date,
     'currency', inv."currency",
     'reference', inv."identifier",
-    'memo', 'Credit applied to ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_credit_application', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
+    'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
     'lines', jsonb_build_array(
-      jsonb_build_object('role', 'receivable', 'debit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'),
-      jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'))
-  )
+      jsonb_build_object('role', 'receivable', 'debit', abs(p.amount)::text, 'partyId', y."metadata" ->> 'partyId'),
+      jsonb_build_object('role', 'receivable', 'credit', abs(p.amount)::text, 'partyId', y."metadata" ->> 'partyId'))
+  ) || case when p.amount < 0
+    then jsonb_build_object('memo', 'Overpayment released from ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_credit_release')
+    else jsonb_build_object('memo', 'Credit applied to ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_credit_application')
+  end
   from "better_supabase"."ledger_transactions" y
   join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
   cross join lateral (
@@ -11519,7 +11794,7 @@ as $$
     where e."transaction_id" = y."id" and a."code" = 'invoices:credit:' || (y."metadata" ->> 'partyId') || ':' || inv."currency"
   ) p
   where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
-    and y."metadata" ->> 'method' = 'credit' and y."metadata" ? 'partyId' and y."reverses" is null and p.amount > 0
+    and y."metadata" ->> 'method' = 'credit' and y."metadata" ? 'partyId' and y."reverses" is null and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_credit_application_lines"(text) from public, anon, authenticated;
 
@@ -11869,7 +12144,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:0889fa224c5e381185aed695a5e2c06ad852e5464e1ed9916169a4ea5d54c188
+-- @bsb-hash sha256:7e6d233bad11a11b8c06525f9ef2e713f937dbc814c5d25fbb58485338d0cb6a
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12872,7 +13147,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -12896,7 +13171,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -13034,7 +13309,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -13660,7 +13935,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -13785,6 +14060,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -13806,7 +14092,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -13963,7 +14249,7 @@ begin
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -14028,7 +14314,7 @@ begin
   delete from "app_private"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -14354,7 +14640,7 @@ begin
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
   
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -14385,6 +14671,124 @@ end;
 $$;
 revoke execute on function "app_private"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "app_private"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "app_private"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "app_private"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  
+  update "app_private"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "app_private"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  null;
+  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "app_private"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "app_private"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "app_private"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "app_private"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "app_private"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -15999,7 +16403,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -16033,7 +16437,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -16138,7 +16542,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -16163,7 +16567,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "app_private"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -16997,7 +17401,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:100c46fb54c504afcb5f5578ae300de1ba162d85ad627f8a5a7d57b7e952fb15
+-- @bsb-hash sha256:c5f2a0d8cbbefdd7bb178f1adbb3ba4a4137150d2402a9660bc365f7b14b9360
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17995,7 +18399,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -18019,7 +18423,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -18157,7 +18561,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -18783,7 +19187,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -18908,6 +19312,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -18929,7 +19344,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -19086,7 +19501,7 @@ begin
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -19151,7 +19566,7 @@ begin
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -19477,7 +19892,7 @@ begin
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
   
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -19508,6 +19923,124 @@ end;
 $$;
 revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "better_supabase"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  
+  update "better_supabase"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  null;
+  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -21122,7 +21655,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -21156,7 +21689,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -21261,7 +21794,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -21286,7 +21819,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -22322,6 +22855,15 @@ as $$ select "better_supabase"."apply_party_credit"($1, $2, $3, $4) $$;
 revoke execute on function "api"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "api"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
 
+create or replace function "api"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."release_invoice_overpayment"($1, $2, $3, $4) $$;
+revoke execute on function "api"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "api"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
+
 create or replace function "api"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
 language sql
@@ -22704,7 +23246,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:fe9dd30fcfa03cb2507c63b3cc2029f98b67024d07b983746fa1c7298cc1b183
+-- @bsb-hash sha256:4ad9aa92d40f7d0b97c242afac7f29a4ee16801b2632a6463ede63ce8f8e47cb
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23682,7 +24224,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -23706,7 +24248,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -23844,7 +24386,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -24470,7 +25012,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -24595,6 +25137,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -24616,7 +25169,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -24773,7 +25326,7 @@ begin
   values (v_row."tenant_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -24838,7 +25391,7 @@ begin
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -25164,7 +25717,7 @@ begin
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
   
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -25195,6 +25748,124 @@ end;
 $$;
 revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "better_supabase"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."tenant_id" = v_row."tenant_id" and y."idempotency_key" = v_key) then
+    return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."tenant_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  
+  update "better_supabase"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = better_supabase.as_column_type(case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end, (null::"better_supabase"."invoices")."status"),
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  null;
+  return to_jsonb(v_row) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = v_row."tenant_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -26806,7 +27477,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -26840,7 +27511,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -26945,7 +27616,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -26970,7 +27641,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -27794,7 +28465,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:8b06408829aa84f4160d3d4eaed7ca9fa84b0943250b630247959f1875935ab2
+-- @bsb-hash sha256:3000d3294eeb9e46fa7e8560165299ee4b11507bfff386d1ad1eebca9dac1c09
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28792,7 +29463,7 @@ begin
   -- cover, is paid the moment it is issued: no payment can settle it later.
   if v_row."kind" <> 'credit_note' and (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total") <= 0 then
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -28816,7 +29487,7 @@ begin
     where x."id" = v_original."id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -28954,7 +29625,7 @@ begin
     case when v_reference is not null then 'invoice-payment:' || v_reference end, coalesce(record_invoice_payment.paid_at, now()),
     jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', record_invoice_payment.method, 'reference', v_reference, 'note', nullif(trim(record_invoice_payment.note), ''))));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + record_invoice_payment.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -29580,7 +30251,7 @@ begin
     where x."id" = v_row."original_id"
     returning * into v_original;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_original."id"
   returning * into v_original;
@@ -29705,6 +30376,17 @@ begin
     or exists (select 1 from "better_supabase"."ledger_transactions" y where y."reverses" = reverse_invoice_payment.payment) then
     raise exception 'this payment is a reversal or is already reversed' using errcode = 'PT409', hint = 'INVOICE_PAYMENT_REVERSED';
   end if;
+  perform 1 from "better_supabase"."ledger_accounts" a where a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+    and a."id" in (select e."account_id" from "better_supabase"."ledger_entries" e where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0)
+  for update;
+  if exists (
+    select 1 from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = reverse_invoice_payment.payment and e."amount" < 0
+      and a."holder_type" = 'invoice_party' and a."managed_by" = 'invoices'
+      and coalesce(-(select sum(o."amount") from "better_supabase"."ledger_entries" o where o."account_id" = a."id"), 0) < -e."amount"
+  ) then
+    raise exception 'the party doesn''t have this much credit in the invoice''s currency' using errcode = '23514', hint = 'INVOICE_CREDIT_INSUFFICIENT';
+  end if;
   if reverse_invoice_payment.actor is not null then
     if jsonb_typeof(reverse_invoice_payment.actor) <> 'object' then
       raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
@@ -29726,7 +30408,7 @@ begin
     reverse_invoice_payment.payment);
   v_amount := v_amount - coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = v_row."org_id" and a."code" = 'invoice:' || v_row."id"::text)), 0);
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -29883,7 +30565,7 @@ begin
   values (v_row."org_id", v_row."id", create_invoice_charge.amount, v_row."currency", nullif(trim(create_invoice_charge.description), ''), auth.uid())
   returning "id" into v_charge;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -29948,7 +30630,7 @@ begin
   delete from "better_supabase"."invoice_charges" c where c."id" = delete_invoice_charge.charge
   returning c."amount" into v_amount;
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + 0),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -30274,7 +30956,7 @@ begin
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
   
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + apply_party_credit.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -30305,6 +30987,124 @@ end;
 $$;
 revoke execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) from public, anon;
 grant execute on function "better_supabase"."apply_party_credit"(text, uuid, bigint, jsonb) to authenticated, service_role;
+
+-- Moves what a sales invoice was overpaid (after a credit note, for example)
+-- to its party's credit in the invoice's currency, which apply_party_credit
+-- and allocate_payment draw on. The payments stay on the invoice, so a
+-- provider refund still finds them. The amount defaults to the whole
+-- overpayment. The reference is required and unique per invoice, so repeating
+-- a call releases once. reverse_invoice_payment undoes a release while the
+-- party still has the credit.
+create or replace function "better_supabase"."release_invoice_overpayment"(invoice uuid, reference text, amount bigint default null, actor jsonb default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."invoices";
+  v_reference text := nullif(trim(release_invoice_overpayment.reference), '');
+  v_party text;
+  v_key text;
+  v_over bigint;
+  v_amount bigint;
+  v_release uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."invoices" x where x."id" = release_invoice_overpayment.invoice and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."org_id", case when x."direction" = 'purchase' then 'invoices.purchase' else 'invoices.write' end), false)) for update;
+  if v_row."id" is null then
+    raise exception 'no such invoice you can edit' using errcode = 'P0002', hint = 'INVOICE_NOT_FOUND';
+  end if;
+  if v_reference is null then
+    raise exception 'a release needs a reference, such as the id of the correction' using errcode = '22023', hint = 'INVOICE_PAYMENT_REFERENCE_REQUIRED';
+  end if;
+  v_key := 'invoice-overpayment:' || v_row."id"::text || ':' || v_reference;
+  if exists (select 1 from "better_supabase"."ledger_transactions" y where y."org_id" = v_row."org_id" and y."idempotency_key" = v_key) then
+    return (to_jsonb(v_row) || jsonb_build_object('tenant_id', v_row."org_id")) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = v_row."org_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+  end if;
+  v_party := coalesce(v_row."company_id"::text, v_row."contact_id"::text);
+  if v_party is null then
+    raise exception 'the invoice names no party to keep the credit for' using errcode = '22023', hint = 'INVOICE_PARTY_INVALID';
+  end if;
+  if v_row."kind" <> 'invoice' or v_row."status" not in ('paid', 'credited') or v_row."direction" <> 'sales' then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_row."paid_total" > coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = v_row."org_id" and a."code" = 'invoice:' || v_row."id"::text)), 0) then
+    raise exception 'an imported payment has no posting to release' using errcode = '55000', hint = 'INVOICE_PAYMENT_IMPORTED';
+  end if;
+  v_over := -(v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total");
+  v_amount := coalesce(release_invoice_overpayment.amount, v_over);
+  if v_over <= 0 then
+    raise exception 'only a sales invoice that was paid more than it bills releases credit' using errcode = '55000', hint = 'INVOICE_NOT_OVERPAID';
+  end if;
+  if v_amount <= 0 then
+    raise exception 'credit is released in a positive amount' using errcode = '22023', hint = 'INVOICE_PAYMENT_INVALID';
+  end if;
+  if v_amount > v_over then
+    raise exception 'the amount is more than the invoice was overpaid' using errcode = '23514', hint = 'INVOICE_CREDIT_TOO_LARGE';
+  end if;
+  if release_invoice_overpayment.actor is not null then
+    if jsonb_typeof(release_invoice_overpayment.actor) <> 'object' then
+      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end if;
+    begin
+      perform nullif(release_invoice_overpayment.actor ->> 'ip', '')::inet, nullif(release_invoice_overpayment.actor ->> 'id', '')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'INVOICE_ACTOR_INVALID';
+    end;
+  end if;
+  perform set_config('better_supabase.transition_actor', case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(release_invoice_overpayment.actor::text, '') else coalesce(nullif(release_invoice_overpayment.actor - array['id', 'name', 'email'], '{}'::jsonb)::text, '') end, true);
+  v_release := "better_supabase"."ledger_post"(v_row."org_id", 'invoice.credit_released',
+    jsonb_build_array(
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."org_id", 'receivable',
+      'invoice:' || v_row."id"::text, 'Receivable ' || coalesce(v_row."identifier", v_row."id"::text),
+      v_row."currency"::text, 0::smallint, 'invoices', v_row."id"::text,
+      null, true, 'invoices.read', 'invoices', null), 'amount', v_amount),
+      jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."org_id", 'credit', 'invoices:credit:' || v_party || ':' || v_row."currency",
+      'Credit ' || v_party || ' ' || v_row."currency", v_row."currency", 0::smallint, 'invoice_party', v_party,
+      null, true, 'invoices.read', 'invoices', null), 'amount', -v_amount)),
+    'invoices', v_row."id"::text, null, v_key, now(),
+    jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_reference));
+  
+  update "better_supabase"."invoices" x set
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_amount)),
+    "updated_at" = now()
+  where x."id" = v_row."id"
+  returning * into v_row;
+  if v_row."status" in ('issued', 'partially_paid', 'paid') then
+    update "better_supabase"."invoices" x set
+      "status" = case
+      when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then 'paid'
+      when x."paid_total" > 0 then 'partially_paid'
+      else 'issued' end,
+      "paid_at" = case when (x."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = x."id"), 0) - x."credited_total" - x."paid_total") <= 0 then coalesce(x."paid_at", now()) end
+    where x."id" = v_row."id"
+    returning * into v_row;
+  end if;
+  null;
+  return (to_jsonb(v_row) || jsonb_build_object('tenant_id', v_row."org_id")) || jsonb_build_object('number', v_row."number"::text, 'paid_total', v_row."paid_total"::text, 'credited_total', v_row."credited_total"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount_early', v_row."discount_amount_early"::text) || jsonb_build_object(
+      'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text,
+      'charged_total', coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0)::text,
+      'charges', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', y."amount"::text, 'description', y."description", 'createdAt', y."created_at") order by y."created_at") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), '[]'::jsonb),
+      'overdue', v_row."status" in ('issued', 'partially_paid') and v_row."due_on" < current_date,
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il."description", 'quantity', il."quantity", 'unitAmount', il."unit_amount"::text, 'discountBps', il."discount_bps", 'taxRateBps', il."tax_rate_bps", 'taxCode', il."tax_code", 'taxCodeId', il."tax_code_id", 'unitCost', il."unit_cost"::text, 'dimensions', il."dimensions", 'unit', il."unit") order by il."position") from "better_supabase"."invoice_lines" il where il."parent_id" = v_row."id"), '[]'::jsonb),
+      'payments', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'amount', (-e."amount")::text, 'paidAt', y."effective_at", 'method', y."metadata" ->> 'method', 'reference', y."metadata" ->> 'reference', 'note', y."metadata" ->> 'note', 'recordedBy', y."actor_id") order by y."effective_at", y."created_at")
+        from "better_supabase"."ledger_entries" e join "better_supabase"."ledger_transactions" y on y."id" = e."transaction_id"
+        where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = v_row."org_id" and a."code" = 'invoice:' || v_row."id"::text)), '[]'::jsonb));
+end;
+$$;
+revoke execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) from public, anon;
+grant execute on function "better_supabase"."release_invoice_overpayment"(uuid, text, bigint, jsonb) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_invoice_dunning_levels"(tenant uuid)
 returns jsonb
@@ -31919,7 +32719,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-payment:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', v_party, 'reference', v_ref)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_alloc.amount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -31953,7 +32753,7 @@ begin
         'invoices', v_row."id"::text, null, 'invoice-discount:' || v_ref, v_received::timestamptz,
         jsonb_strip_nulls(jsonb_build_object('invoiceId', v_row."id", 'method', 'early_payment_discount', 'reference', v_ref, 'partyId', v_party)));
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + v_discount),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -32058,7 +32858,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."discount_payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."discount_payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."discount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
@@ -32083,7 +32883,7 @@ begin
     (select y."metadata" from "better_supabase"."ledger_transactions" y where y."id" = v_alloc."payment_id") || jsonb_strip_nulls(jsonb_build_object('reversal', true, 'reason', 'Unallocated')),
     v_alloc."payment_id");
   update "better_supabase"."invoices" x set
-    "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
+    "paid_total" = greatest(coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0), x."paid_total" + (-v_alloc."amount")),
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
