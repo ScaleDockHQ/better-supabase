@@ -1,5 +1,15 @@
 # better-supabase
 
+## 0.126.0
+
+### Minor Changes
+
+- [#1558](https://github.com/ScaleDockHQ/better-supabase/pull/1558) [`17f1a59`](https://github.com/ScaleDockHQ/better-supabase/commit/17f1a59ba307c78ad6056475154fdd49c50b149a) Thanks [@mick340](https://github.com/mick340)! - `invoices.releaseOverpayment` (SQL `release_invoice_overpayment`) moves what a sales invoice was overpaid, for example after a credit note, to the party's credit, so it can pay a new invoice. The payments stay on the original invoice and a provider refund still finds them. `reversePayment` undoes a release while the party still has the credit.
+
+### Patch Changes
+
+- [#1558](https://github.com/ScaleDockHQ/better-supabase/pull/1558) [`17f1a59`](https://github.com/ScaleDockHQ/better-supabase/commit/17f1a59ba307c78ad6056475154fdd49c50b149a) Thanks [@mick340](https://github.com/mick340)! - Recording or reversing a payment, issuing a credit note, applying credit and adding a charge keep the paid amount an import set on an invoice. They recomputed it from the ledger alone, which dropped it.
+
 ## 0.125.0
 
 ### Minor Changes

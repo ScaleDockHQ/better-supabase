@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.126.0 (2026-12-25)
+
+- `invoices.releaseOverpayment` (SQL `release_invoice_overpayment`) moves what a sales invoice was overpaid, for example after a credit note, to the party's credit, so it can pay a new invoice. The payments stay on the original invoice and a provider refund still finds them. `reversePayment` undoes a release while the party still has the credit.
+- Recording or reversing a payment, issuing a credit note, applying credit and adding a charge keep the paid amount an import set on an invoice. They recomputed it from the ledger alone, which dropped it.
+
 ## 0.125.0 (2026-12-25)
 
 - Quotes and orders without a number, such as the rows of a template, can be read and updated. `quotes.update`, `get` and `page` failed with "quote number is missing" after the write, `orderPage` and `board` failed on the first order without a number, and `getOrder` returned the text `"null"`. The types now say so: `Quote.number` and `Quote.identifier` are optional, and `number` on `Order`, `OrderSummary` and `OrderStatusCard` is `string | null`. Check them before you show one.
