@@ -238,6 +238,48 @@ describe.skipIf(!live)("auth against the local stack", () => {
     expect(all).toBeGreaterThanOrEqual(acting);
   });
 
+  it("counts a table whose columns the user may read in part", async () => {
+    const server = createServer(createSupabase(schema), { env, postgres });
+    const { db } = await server.context(toRequest(await signInCookies()));
+
+    const note = await server
+      .admin()
+      .clientNotes.create({ organizationId: ACME, clientName: "Counted" })
+      .orThrow();
+
+    try {
+      const where = { id: note.id };
+
+      expect(await db.clientNotes.count({ mode: "exact" }).orThrow()).toBe(
+        await db.clientNotes
+          .list({ select: ["id"] })
+          .orThrow()
+          .then((rows) => rows.length),
+      );
+      expect(
+        await db.clientNotes.count({ where, mode: "exact" }).orThrow(),
+      ).toBe(1);
+      expect(
+        await db.clientNotes
+          .count({
+            where: { ...where, organization: { id: ACME } },
+            mode: "exact",
+          })
+          .orThrow(),
+      ).toBe(1);
+
+      const stale = await db.clientNotes.update(
+        note.id,
+        { clientName: "Changed" },
+        { expect: { clientName: "Other" }, select: ["id"] },
+      );
+
+      expect(stale.error?.kind).toBe("stale");
+    } finally {
+      await server.admin().clientNotes.delete(note.id).orThrow();
+    }
+  });
+
   it("runs a recorded job context as the user, with RLS", async () => {
     const server = createServer(createSupabase(schema), { env, postgres });
     const ctx = await server.context(toRequest(await signInCookies()));

@@ -506,6 +506,40 @@ describe("compilePostgrest relation filters", () => {
   });
 });
 
+describe("compilePostgrest head reads", () => {
+  const empty: Selection = { columns: [], includes: [] };
+
+  const id = { db: "id", type: "uuid" } as const;
+  const name = { db: "full_name", type: "text" } as const;
+  const hidden = { db: "secret", type: "text", selectable: false } as const;
+
+  it.each([
+    ["the key", { columns: { name, id }, primaryKey: ["id"] }, "id"],
+    [
+      "a readable column when the key isn't readable",
+      { columns: { hidden, name }, primaryKey: ["hidden"] },
+      "full_name",
+    ],
+    [
+      "a readable column without a key",
+      { columns: { hidden, name }, primaryKey: [] },
+      "full_name",
+    ],
+    ["everything without columns", { columns: {}, primaryKey: [] }, "*"],
+  ])("selects %s", (_label, meta, expected) => {
+    expect(
+      compilePostgrest(
+        select({
+          table: { ...customers, ...meta },
+          selection: empty,
+          count: "exact",
+          head: true,
+        }),
+      ).select,
+    ).toBe(expected);
+  });
+});
+
 describe("compilePostgrest selections and includes", () => {
   it.each<[string, Selection, string]>([
     [

@@ -37,6 +37,7 @@ export {
   instantOf,
   intervalOf,
   bigintOf,
+  optionalBigintOf,
 } from "../core/block-helpers.ts";
 
 export type { BlockTenantOptions } from "../core/block-tenant.ts";

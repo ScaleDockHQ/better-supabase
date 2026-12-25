@@ -8,6 +8,11 @@ export interface TableLookup {
   readonly byDb: ReadonlyMap<string, readonly [string, ColumnMeta]>;
   /** The primary key, then every named unique key (app names). */
   readonly keys: readonly (readonly string[])[];
+  /**
+   * The database column a read without columns selects: the first primary key
+   * column signed-in users can read, else the first readable column.
+   */
+  readonly probe: string | undefined;
 }
 
 const lookups = new WeakMap<TableMeta, TableLookup>();
@@ -18,10 +23,17 @@ export function lookupOf(table: TableMeta): TableLookup {
 
   if (!lookup) {
     const entries = Object.entries(table.columns);
+
+    const probe = [
+      ...table.primaryKey.map((name) => table.columns[name]),
+      ...Object.values(table.columns),
+    ].find((column) => column !== undefined && column.selectable !== false);
+
     lookup = {
       entries,
       byDb: new Map(entries.map((entry) => [entry[1].db, entry])),
       keys: [table.primaryKey, ...Object.values(table.uniqueKeys)],
+      probe: probe?.db,
     };
     lookups.set(table, lookup);
   }

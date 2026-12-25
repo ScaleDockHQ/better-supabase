@@ -2,13 +2,19 @@ import type { StandardSchemaV1 } from "./standard.ts";
 
 import { isRecord } from "./guards.ts";
 
-/** The TypeScript type of one SQL column type, by its leading type name. */
-type BaseOf<T extends string> = T extends `${infer Head} not null${string}`
-  ? BaseOf<Head>
+/**
+ * The TypeScript type of one SQL column type, by its leading type name. `Exact`
+ * is the type of an `int8` or `numeric`.
+ */
+type BaseOf<
+  T extends string,
+  Exact = string,
+> = T extends `${infer Head} not null${string}`
+  ? BaseOf<Head, Exact>
   : T extends `${infer Head} default${string}`
-    ? BaseOf<Head>
+    ? BaseOf<Head, Exact>
     : T extends `${infer Head}[]`
-      ? BaseOf<Head>[]
+      ? BaseOf<Head, Exact>[]
       : Lowercase<T> extends
             | "text"
             | "varchar"
@@ -19,24 +25,23 @@ type BaseOf<T extends string> = T extends `${infer Head} not null${string}`
             | "timestamp"
             | "time"
             | "interval"
-            | "int8"
-            | "bigint"
-            | "numeric"
             | "money"
         ? string
-        : Lowercase<T> extends
-              | "int2"
-              | "int4"
-              | "integer"
-              | "smallint"
-              | "float4"
-              | "float8"
-              | "real"
-              | "double precision"
-          ? number
-          : Lowercase<T> extends "boolean" | "bool"
-            ? boolean
-            : unknown;
+        : Lowercase<T> extends "int8" | "bigint" | "numeric"
+          ? Exact
+          : Lowercase<T> extends
+                | "int2"
+                | "int4"
+                | "integer"
+                | "smallint"
+                | "float4"
+                | "float8"
+                | "real"
+                | "double precision"
+            ? number
+            : Lowercase<T> extends "boolean" | "bool"
+              ? boolean
+              : unknown;
 
 type Required_<T extends string> =
   Lowercase<T> extends `${string}not null${string}` ? true : false;
@@ -55,16 +60,17 @@ type NeededOnInput<T extends string> =
 /**
  * What `columnsSchema` accepts: a column with `not null` and no `default` is a
  * required key. Any other column is optional, because the database fills a
- * default and a nullable column may be `null`.
+ * default and a nullable column may be `null`. An `int8` or `numeric` is text
+ * or a number.
  */
 export type ColumnsInput<C extends Readonly<Record<string, string>>> = {
   readonly [
     K in keyof C as NeededOnInput<C[K]> extends true ? K : never
-  ]: BaseOf<C[K]>;
+  ]: BaseOf<C[K], string | number>;
 } & {
   readonly [
     K in keyof C as NeededOnInput<C[K]> extends true ? never : K
-  ]?: BaseOf<C[K]> | null;
+  ]?: BaseOf<C[K], string | number> | null;
 };
 
 /**
@@ -114,6 +120,9 @@ const NUMERIC = new Set([
   "double precision",
 ]);
 
+const INT8 = new Set(["int8", "bigint"]);
+const DECIMAL = new Set(["numeric", "decimal"]);
+
 const isString: Check = (value) => typeof value === "string";
 
 const isNumber: Check = (value) =>
@@ -153,8 +162,32 @@ function checkOf(sql: string): Check {
     : base;
 }
 
+/**
+ * Reads an `int8` or `numeric` sent as a number as text. A number past 2^53 may
+ * already be rounded, so it stays a number, which the check refuses.
+ */
+function exactTextOf(sql: string): (value: unknown) => unknown {
+  const name = typeName(sql);
+
+  const safe: Check | undefined = INT8.has(name)
+    ? Number.isSafeInteger
+    : DECIMAL.has(name)
+      ? (value) => isNumber(value) && Math.abs(Number(value)) < 2 ** 53
+      : undefined;
+
+  if (safe === undefined) {
+    return (value) => value;
+  }
+
+  const text = (value: unknown): unknown =>
+    safe(value) ? String(value) : value;
+
+  return (value) => (Array.isArray(value) ? value.map(text) : text(value));
+}
+
 interface Column {
   readonly check: Check;
+  readonly read: (value: unknown) => unknown;
   /** `not null`: `null` is refused. */
   readonly notNull: boolean;
   /** `not null` without a default: the key must be sent. */
@@ -166,10 +199,11 @@ interface Column {
  * A Standard Schema for the extra columns of a block table (the columns your
  * schema files add), with no schema library. `gen` writes it into
  * `blocks.generated.ts`, so a block's `fields` type and check the columns the
- * config adds. Text, dates, `int8` and `numeric` are strings, `int2`, `int4`
- * and the floats are numbers, a column with `not null` is a required key and
- * the others may be missing or `null`. Keys the config doesn't list pass
- * through.
+ * config adds. Text and dates are strings, `int2`, `int4` and the floats are
+ * numbers. An `int8` or `numeric` takes text or a number up to 2^53 and comes
+ * out as text, because larger numbers lose digits. A column with `not null` is
+ * a required key and the others may be missing or `null`. Keys the config
+ * doesn't list pass through.
  */
 export function columnsSchema<const C extends Readonly<Record<string, string>>>(
   columns: C,
@@ -182,6 +216,7 @@ export function columnsSchema<const C extends Readonly<Record<string, string>>>(
         key,
         {
           check: checkOf(type),
+          read: exactTextOf(type),
           notNull,
           required: notNull && !/\bdefault\b/iu.test(type),
           type,
@@ -200,6 +235,7 @@ export function columnsSchema<const C extends Readonly<Record<string, string>>>(
         }
 
         const issues: StandardSchemaV1.Issue[] = [];
+        const row: Record<string, unknown> = { ...value };
 
         for (const [key, column] of specs) {
           const present = value[key];
@@ -214,7 +250,9 @@ export function columnsSchema<const C extends Readonly<Record<string, string>>>(
             continue;
           }
 
-          if (!column.check(present)) {
+          row[key] = column.read(present);
+
+          if (!column.check(row[key])) {
             issues.push({
               message: `${key} doesn't match its column type ${column.type}`,
               path: [key],
@@ -225,7 +263,7 @@ export function columnsSchema<const C extends Readonly<Record<string, string>>>(
         // SAFETY: with no issues, the keys `ColumnsOutput` types passed their checks.
         return issues.length > 0
           ? { issues }
-          : { value: value as ColumnsOutput<C> };
+          : { value: row as ColumnsOutput<C> };
       },
     },
   };

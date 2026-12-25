@@ -53,6 +53,16 @@ function sensitiveColumnsOf(table: TableMeta): ReadonlySet<string> {
   return sensitive;
 }
 
+/** The one column a read needs when only the number of rows matters. */
+function probeSelection(table: TableMeta): Selection {
+  const { probe } = lookupOf(table);
+
+  return {
+    columns: probe === undefined ? [] : [{ alias: probe, column: probe }],
+    includes: [],
+  };
+}
+
 /** Creates the runtime repository object for one table. */
 export function createRepository(
   runner: OperationRunner,
@@ -247,7 +257,7 @@ export function createRepository(
         ? await run(
             selectOp(args, {
               where: and(key, expect),
-              selection: op.returning ?? { columns: [], includes: [] },
+              selection: op.returning ?? probeSelection(table),
               limit: 1,
               orderBy: [],
               offset: undefined,

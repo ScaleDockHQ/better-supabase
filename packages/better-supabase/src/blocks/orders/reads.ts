@@ -28,7 +28,7 @@ export type {
 
 const ORDER_PAGE_ROW: ReadType = {
   id: "text",
-  number: "text",
+  number: "text?",
   status: "text",
   customerId: "text?",
   currency: "text",
@@ -54,7 +54,8 @@ const ORDER_PAGE_ROW: ReadType = {
  */
 export interface OrderSummary {
   readonly id: string;
-  readonly number: string;
+  /** `null` on a template order (`options.templates`). */
+  readonly number: string | null;
   readonly status: string;
   readonly customerId: string | null;
   readonly currency: string;

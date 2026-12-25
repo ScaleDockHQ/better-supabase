@@ -45,7 +45,7 @@ export type OrdersBoardResult = {
     }[];
     readonly orders: readonly {
       readonly id: string;
-      readonly number: string;
+      readonly number: string | null;
       readonly customerId: string | null;
       readonly currency: string;
       readonly total: string;

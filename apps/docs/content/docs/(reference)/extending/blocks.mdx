@@ -40,7 +40,13 @@ takes as fields in the table comment (`@bsb fields plan, seats`), or use
 `options.attributes` (organizations), or nothing at all (profiles, which
 return the whole row).
 
-Then pass a [Standard Schema](https://standardschema.dev) for those fields
+`gen` writes the columns with their SQL types, and `defineBlocks` checks the
+fields against them. An `int8` or `numeric` field takes text or a number, and
+the block always returns it as text. A number past 2^53 is a `validation` error
+because it may already have lost digits: send it as text.
+
+To check more than the column type, pass a
+[Standard Schema](https://standardschema.dev) for those fields
 (zod, valibot, arktype), keyed by database name. The block types its reads
 and writes with it, parses the values it reads, and validates writes before
 they reach the database:

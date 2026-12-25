@@ -64,7 +64,7 @@ import {
   recordsOf,
   requiredInstant,
   textOf,
-  bigintOf,
+  optionalBigintOf,
 } from "../shared.ts";
 import { quoteListSurface } from "./lists.ts";
 import { quoteTerms } from "./terms.ts";
@@ -162,9 +162,10 @@ export interface QuotePricing {
 export interface Quote<F extends object = Record<never, never>> {
   readonly id: string;
   readonly organizationId: string;
-  readonly number: bigint;
-  /** `Q-12`; every revision of a quote shares it. */
-  readonly identifier: string;
+  /** Not set on a template quote (`options.templates`). */
+  readonly number?: bigint;
+  /** `Q-12`; every revision of a quote shares it. Not set on a template quote. */
+  readonly identifier?: string;
   /** Counts up each time the quote is sent again after a change. */
   readonly revision: number;
   readonly title: string;
@@ -637,8 +638,8 @@ function quoteOf(value: unknown): Quote {
   return compact<Quote>({
     id: textOf(row["id"]),
     organizationId: textOf(row["tenant_id"]),
-    number: bigintOf(row["number"], "quote number"),
-    identifier: textOf(row["identifier"]),
+    number: optionalBigintOf(row["number"], "quote number"),
+    identifier: optionalText(row["identifier"]),
     revision: Number(row["revision"] ?? 1),
     title: textOf(row["title"]),
     company: refOf(row["company_type"], row["company_id"]),

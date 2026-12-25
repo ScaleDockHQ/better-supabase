@@ -73,6 +73,43 @@ const ROW = {
 };
 
 describe("quotes block", () => {
+  it("returns a template quote without a number or an identifier", async () => {
+    const template = {
+      ...ROW,
+      number: null,
+      identifier: null,
+      status: "draft",
+    };
+
+    const t = transport({
+      update_quote: () => template,
+      page_quotes: () => ({
+        items: [template, ROW],
+        hasMore: false,
+        nextCursor: null,
+      }),
+    });
+
+    const quotes = createQuotes({ transport: t, tenant: "o" });
+
+    const updated = await quotes
+      .update({ quoteId: "q1", input: { title: "Rollout" } })
+      .orThrow();
+
+    expectTypeOf(updated.number).toEqualTypeOf<bigint | undefined>();
+    expectTypeOf(updated.identifier).toEqualTypeOf<string | undefined>();
+
+    expect(updated.number).toBeUndefined();
+    expect(updated.identifier).toBeUndefined();
+
+    const page = await quotes.page().orThrow();
+
+    expect(page.items.map((quote) => quote.identifier)).toEqual([
+      undefined,
+      "Q-1",
+    ]);
+  });
+
   it("duplicates a quote into a new draft through create", async () => {
     const t = transport({
       create_quote: () => ({ ...ROW, id: "q2", status: "draft" }),

@@ -82,7 +82,7 @@ async function summarize(
 
       return found.ok
         ? {
-            identifier: found.data.identifier,
+            identifier: found.data.identifier ?? null,
             title: found.data.title,
             status: found.data.status,
             currency: found.data.currency,

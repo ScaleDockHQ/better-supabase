@@ -1710,6 +1710,52 @@ describe("order fields", () => {
   });
 });
 
+describe("orders without a number", () => {
+  it("reads a template order's missing number as null", async () => {
+    const { orders: o } = orders({
+      get_order: () => orderRow({ number: null, status: "draft" }),
+    });
+
+    const order = await o.getOrder("o1").orThrow();
+
+    expectTypeOf(order.number).toEqualTypeOf<string | null>();
+
+    expect(order.number).toBeNull();
+  });
+
+  it("lists and boards a template order next to the numbered ones", async () => {
+    const card = {
+      id: "o1",
+      number: null,
+      customerId: null,
+      currency: "EUR",
+      total: "0",
+      paidTotal: "0",
+      placedAt: "2026-10-14T12:00:00Z",
+    };
+
+    const { orders: o } = orders({
+      page_orders: () => ({
+        items: [
+          { ...card, status: "draft" },
+          { ...card, id: "o2", number: "SO-0001", status: "draft" },
+        ],
+        hasMore: false,
+        nextCursor: null,
+      }),
+      order_status_board: () => ({
+        columns: [{ status: "draft", count: 1, totals: [], orders: [card] }],
+      }),
+    });
+
+    const page = await o.orderPage({ organizationId: "org" }).orThrow();
+    const board = await o.board({ organizationId: "org" }).orThrow();
+
+    expect(page.items.map((order) => order.number)).toEqual([null, "SO-0001"]);
+    expect(board.columns[0]?.orders[0]?.number).toBeNull();
+  });
+});
+
 describe("orders from documents", () => {
   it("orders lines and a quote, once per origin", async () => {
     const { orders: o, calls } = orders({

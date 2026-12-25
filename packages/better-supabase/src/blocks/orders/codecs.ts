@@ -287,8 +287,11 @@ export interface Order<
 > extends StaffOrderFields {
   readonly id: string;
   readonly organizationId: string;
-  /** Gapless per organization, from `numbering` when it numbers `order`. */
-  readonly number: string;
+  /**
+   * Gapless per organization, from `numbering` when it numbers `order`; `null`
+   * on a template order (`options.templates`).
+   */
+  readonly number: string | null;
   readonly cartId: string;
   readonly customerId: string;
   readonly email: string | null;
@@ -652,7 +655,7 @@ export function orderOf(value: unknown): Order {
   return {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
-    number: textOf(row["number"]),
+    number: nullableText(row["number"]),
     cartId: textOf(row["cartId"]),
     customerId: textOf(row["customerId"]),
     email: nullableText(row["email"]),

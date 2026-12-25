@@ -419,7 +419,7 @@ export interface QuoteDetailData {
 function quoteOf(quote: Quote): QuoteDetailData {
   return {
     id: quote.id,
-    identifier: quote.identifier,
+    identifier: quote.identifier ?? quote.title,
     revision: quote.revision,
     title: quote.title,
     status: quote.status,

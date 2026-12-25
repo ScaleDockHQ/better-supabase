@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
 import { createHiring } from "../../../src/blocks/hiring/index.ts";
+import { columnsSchema } from "../../../src/blocks/index.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
 const JOB = {
@@ -31,6 +32,38 @@ describe("hiring fields", () => {
     expect(t.calls[0]?.[1]).toMatchObject({
       attrs: { title: "Engineer", fields: { level: 3 } },
     });
+  });
+
+  it("takes numbers for the exact number columns and reads them as text", async () => {
+    const t = fieldsTransport({
+      upsert_job: () => ({
+        ...JOB,
+        fields: { hours_per_week: 32.5, salary_min_cents: 300_000 },
+      }),
+    });
+
+    const hiring = createHiring({
+      transport: t,
+      fields: columnsSchema({
+        hours_per_week: "numeric(5, 2) check (hours_per_week > 0)",
+        salary_min_cents: "bigint check (salary_min_cents >= 0)",
+      }),
+    });
+
+    const job = await hiring
+      .saveJob({
+        organizationId: "o",
+        job: {
+          title: "Engineer",
+          fields: { hours_per_week: 32.5, salary_min_cents: 300_000 },
+        },
+      })
+      .orThrow();
+
+    const text = { hours_per_week: "32.5", salary_min_cents: "300000" };
+
+    expect(t.calls[0]?.[1]).toMatchObject({ attrs: { fields: text } });
+    expect(job.fields).toEqual(text);
   });
 
   it("refuses a bad field before the call", async () => {
