@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { SqlClient } from "../../src/postgres/executor.ts";
 import type { AttachablePool } from "../../src/postgres/pool.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
@@ -638,5 +639,66 @@ describe("nested transactions", () => {
 
     expect(executor?.name).toBe("postgres");
     expect(fake.log.at(-1)).toBe("commit");
+  });
+});
+
+describe("the end of a transaction", () => {
+  it("refuses a statement sent after it, which would run without the claims", async () => {
+    const fake = recordingPool();
+    const pg = createPostgres({ pool: fake.pool });
+    let leaked: SqlClient | undefined;
+
+    await pg.asUser({ sub: "u1" }).transaction!(async (client) => {
+      leaked = client;
+    });
+
+    const sent = fake.messages;
+
+    await expect(leaked!.queryRaw("select 1")).rejects.toMatchObject({
+      error: { kind: "invalid_request" },
+    });
+    await expect(leaked!.transaction!(async () => 1)).rejects.toMatchObject({
+      error: { kind: "invalid_request" },
+    });
+    expect(fake.messages).toBe(sent);
+  });
+
+  it("reports the server's reason when the session ends between statements", async () => {
+    const fake = recordingPool();
+    const connect = fake.pool.connect.bind(fake.pool);
+    const reason = Object.assign(new Error("idle timeout"), { code: "25P03" });
+    let listeners = 0;
+
+    fake.pool.connect = async () => {
+      const client = await connect();
+      let lost: ((error: Error) => void) | undefined;
+
+      return {
+        ...client,
+        query: async (text, values) => {
+          if (text === "select 1") {
+            lost?.(reason);
+            throw new Error("Client is not queryable");
+          }
+
+          return client.query(text, values);
+        },
+        on: (_event, listener) => {
+          listeners += 1;
+          lost = listener;
+        },
+        off: () => {
+          listeners -= 1;
+        },
+      };
+    };
+
+    const pg = createPostgres({ pool: fake.pool });
+
+    await expect(pg.asUser({ sub: "u1" }).queryRaw("select 1")).rejects.toBe(
+      reason,
+    );
+    expect(listeners).toBe(0);
+    expect(fake.released).toBe(1);
   });
 });
