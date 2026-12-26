@@ -5,6 +5,7 @@ import type { Executor } from "../core/executor.ts";
 import type { Logger } from "../core/logger.ts";
 import type { SqlClient } from "./executor.ts";
 
+import { DbException, dbError } from "../core/errors.ts";
 import { encodeArgument } from "../ir/wire.ts";
 import { postgresExecutor } from "./executor.ts";
 import { watchPoolErrors } from "./pool-errors.ts";
@@ -26,6 +27,9 @@ export function escapeLiteral(value: string): string {
 export interface PgPoolClient {
   query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
   release(): void;
+  /** `pg.PoolClient` reports a lost connection here while it is checked out. */
+  on?(event: "error", listener: (error: Error) => void): unknown;
+  off?(event: "error", listener: (error: Error) => void): unknown;
 }
 
 /** The part of a `pg.Pool` `createPostgres` uses. */
@@ -420,6 +424,42 @@ export function createPostgres(options: PostgresOptions = {}): BetterPostgres {
     fn: (client: SqlClient) => Promise<T>,
   ): Promise<T> {
     const client = await pool.connect();
+    let ended = false;
+    let lost: Error | undefined;
+
+    // Postgres can end the session between two statements (the idle timeout, a
+    // restart). `pg` emits that as an `error` event, and Node exits on an
+    // `error` event nobody listens to. The next statement reports it instead.
+    const onLost = (error: Error): void => {
+      lost ??= error;
+    };
+
+    client.on?.("error", onLost);
+
+    const send = async (
+      text: string,
+      params?: unknown[],
+    ): Promise<{ rows: unknown[] }> => {
+      try {
+        return await client.query(text, params);
+      } catch (cause) {
+        throw lost ?? cause;
+      }
+    };
+
+    // The connection goes back to the pool as the connection-string role, so a
+    // statement sent after the end must fail instead of running without the
+    // claims.
+    const open = (): void => {
+      if (ended) {
+        throw new DbException(
+          dbError(
+            "invalid_request",
+            "The transaction has ended. Await every statement inside its callback.",
+          ),
+        );
+      }
+    };
 
     try {
       await begin(client, session, settingsOf(session));
@@ -427,12 +467,16 @@ export function createPostgres(options: PostgresOptions = {}): BetterPostgres {
       let savepoints = 0;
 
       const scoped: SqlClient = {
-        // SAFETY: each caller passes the row type that its SQL selects.
-        queryRaw: async <R>(text: string, params?: unknown[]) =>
-          (await client.query(text, params?.map(encodeArgument))).rows as R[],
+        queryRaw: async <R>(text: string, params?: unknown[]) => {
+          open();
+
+          // SAFETY: each caller passes the row type that its SQL selects.
+          return (await send(text, params?.map(encodeArgument))).rows as R[];
+        },
         // A nested transaction is a savepoint, so a failed step can roll back
         // alone and the outer transaction stays usable.
         transaction: async (inner) => {
+          open();
           savepoints += 1;
           const name = `bsb_sp_${String(savepoints)}`;
 
@@ -453,13 +497,16 @@ export function createPostgres(options: PostgresOptions = {}): BetterPostgres {
       };
 
       const result = await fn(scoped);
-      await client.query("commit");
+      ended = true;
+      await send("commit");
 
       return result;
     } catch (cause) {
+      ended = true;
       await client.query("rollback").catch(() => undefined);
       throw cause;
     } finally {
+      client.off?.("error", onLost);
       client.release();
     }
   }

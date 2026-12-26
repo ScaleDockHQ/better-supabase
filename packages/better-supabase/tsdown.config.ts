@@ -31,6 +31,7 @@ const entries = [
   "server/csv/index",
   "server/rate-limit/index",
   "postgres/index",
+  "database/index",
   "ssr/index",
   "next/index",
   "next/image/index",

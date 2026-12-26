@@ -24,6 +24,10 @@ Without a `connectionString`, `createPostgres()` reads the first of
 Each query runs in its own transaction with transaction-local settings, so
 the transaction pooler that `POSTGRES_URL` points to works.
 
+[`createDatabase()`](/docs/repository/database) puts the role first: bind the
+claims once and use repositories, typed SQL, streams and transactions on the
+same `db`.
+
 Results match PostgREST exactly: same row shapes, nested includes, relation
 filters, pagination and error kinds. The test suite runs the same queries
 through both and compares them.
@@ -185,7 +189,9 @@ await postgres.transaction(
 
 A thrown error rolls everything back. Plugins run as usual inside the
 transaction. A nested transaction runs in a savepoint, so a step that fails
-rolls back alone and the outer transaction stays usable.
+rolls back alone and the outer transaction stays usable. Await every statement
+inside the callback: one sent on `tx` after the transaction ended fails with
+`invalid_request`.
 
 ### Blocks in the same transaction
 

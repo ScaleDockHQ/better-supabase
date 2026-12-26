@@ -58,6 +58,23 @@
           "instantiations": 123523,
           "checkTime": 0.053
         }
+      },
+      "database": {
+        "ts6": {
+          "types": 27110,
+          "instantiations": 89850,
+          "checkTime": 0.217
+        },
+        "ts7": {
+          "types": 30699,
+          "instantiations": 90010,
+          "checkTime": 0.059
+        },
+        "ts71": {
+          "types": 30596,
+          "instantiations": 90006,
+          "checkTime": 0.042
+        }
       }
     },
     "composite": {
@@ -113,6 +130,23 @@
           "instantiations": 128930,
           "checkTime": 0.052
         }
+      },
+      "database": {
+        "ts6": {
+          "types": 31274,
+          "instantiations": 93986,
+          "checkTime": 0.177
+        },
+        "ts7": {
+          "types": 36975,
+          "instantiations": 94159,
+          "checkTime": 0.056
+        },
+        "ts71": {
+          "types": 36869,
+          "instantiations": 94152,
+          "checkTime": 0.035
+        }
       }
     },
     "real": {
@@ -167,6 +201,23 @@
           "types": 211287,
           "instantiations": 666680,
           "checkTime": 0.297
+        }
+      },
+      "database": {
+        "ts6": {
+          "types": 145274,
+          "instantiations": 456136,
+          "checkTime": 0.933
+        },
+        "ts7": {
+          "types": 169425,
+          "instantiations": 456309,
+          "checkTime": 0.398
+        },
+        "ts71": {
+          "types": 169319,
+          "instantiations": 455702,
+          "checkTime": 0.25
         }
       }
     }

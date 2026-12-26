@@ -1,0 +1,328 @@
+---
+title: Role-bound database
+description: Bind a role first, then use repositories, typed SQL, streams and transactions on one client.
+---
+
+`createDatabase()` returns a database that can't run anything. You bind a role,
+and the `db` you get back has every way to query as that role: the
+repositories, typed SQL, streams and transactions.
+
+```ts title="lib/supabase/database.ts"
+import { createDatabase } from "better-supabase/database";
+import { createPostgres } from "better-supabase/postgres";
+import { betterSupabase } from "@/lib/supabase";
+
+export const database = createDatabase(betterSupabase, {
+  postgres: createPostgres(), // SUPABASE_DB_URL, DATABASE_URL, POSTGRES_URL
+});
+```
+
+```ts
+import { desc, eq, sum } from "better-supabase/database";
+
+const db = database.as(claims);
+
+const open = await db.projects.list({ where: { status: "open" }, limit: 20 });
+
+const totals = await db.$sql
+  .from("organizations")
+  .leftJoin("projects", (t) =>
+    eq(t.projects.organizationId, t.organizations.id),
+  )
+  .select((t) => ({
+    name: t.organizations.name,
+    budget: sum(t.projects.budgetMinor),
+  }))
+  .groupBy((t) => t.organizations.name)
+  .orderBy((_t, output) => desc(output.budget, { nulls: "last" }))
+  .limit(10)
+  .all();
+```
+
+`connect()`, `createServer()` and `postgres.transaction()` keep working. Use
+`createDatabase()` for new server code that has a database URL.
+
+## Bind a role
+
+| Call                   | Runs as                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `database.as(claims)`  | the user in `claims`, as `authenticated` (or `anon` without a `sub`), with RLS |
+| `database.asAnon()`    | `anon`, with RLS                                                               |
+| `database.asService()` | the role of the connection string, which bypasses RLS on Supabase              |
+
+<Callout type="warn">
+  `as()` trusts the claims. Verify the token first, for example with
+  [`createServer`](/docs/auth/server) or `supabase.auth.getClaims()`. Claims
+  from a request body, a header or a model let the caller be any user.
+</Callout>
+
+`as()` refuses any other role, `service_role` included, with a `TypeError`.
+Service access only comes from `asService()`, so a search for that name finds
+every place that bypasses RLS. `as()` copies the claims, so changing the object
+later doesn't change the user.
+
+Each call takes `tenant` and `context` for the plugins, and over Postgres
+`session` for [transaction-local settings](/docs/auth/postgres#identities):
+
+```ts
+const reader = database.as(claims, {
+  tenant: organizationId,
+  session: { readOnly: true, statementTimeout: 20_000 },
+});
+```
+
+Reading `database.customers` or `database.$sql` is a type error, and throws in
+JavaScript.
+
+## Transport
+
+Pass `client` in place of `postgres` to run over PostgREST. The function gets
+the role and returns a Supabase client that authenticates as exactly that role:
+
+```ts
+const database = createDatabase(betterSupabase, {
+  client: (binding) =>
+    createClient(
+      url,
+      binding.role === "service_role" ? secretKey : publicKey,
+      binding.role === "authenticated"
+        ? { accessToken: async () => accessToken }
+        : {},
+    ),
+});
+```
+
+| Lane                 | Direct Postgres | PostgREST                                        |
+| -------------------- | --------------- | ------------------------------------------------ |
+| Repositories, `$rpc` | yes             | yes                                              |
+| `$sql`, `.stream()`  | yes             | not in the type; reading it throws `unsupported` |
+| `$transaction`       | yes             | not in the type; returns an `unsupported` error  |
+
+## Select
+
+A query reads tables by the name they have in it. Give a table another name
+with `as` to join it twice.
+
+```ts
+import { and, count, eq, gt, like } from "better-supabase/database";
+
+const { data } = await db.$sql
+  .from("customers", { as: "c" })
+  .innerJoin("organizations", (t) => eq(t.organizations.id, t.c.organizationId))
+  .leftJoin("notes", (t) => eq(t.notes.customerId, t.c.id))
+  .select((t) => ({
+    organization: t.organizations.name,
+    customer: t.c.name,
+    notes: count(t.notes.id),
+  }))
+  .where((t) => and(eq(t.c.status, "active"), like(t.c.name, "A%")))
+  .groupBy((t) => [t.organizations.name, t.c.name])
+  .having((t) => gt(count(t.notes.id), 2))
+  .all();
+// { organization: string; customer: string; notes: number }[]
+```
+
+- Rows use the configured casing and [codecs](/docs/concepts/temporal), like
+  repository rows. `sum()` of an `int8` or `numeric` column is an exact
+  string when the column is; `avg()` is a `number`.
+- Columns of a left-joined table are `| null`. `sum`, `avg`, `min` and `max`
+  are `| null` too, because a group can be empty.
+- Without `select()` a query returns every readable column of `from`.
+- `.all()` returns every row and `.first()` one row or `null`, both in a
+  `Result`. `.orThrow()` throws, as on a repository.
+- `union`, `unionAll`, `intersect` and `except` combine two queries that return
+  the same columns. The combined query sorts by its output columns.
+- A query never changes. Every call returns a new one, so you can build two
+  queries from one.
+
+| Conditions                                                                                                                                  | Values and aggregates                                                             | Sorting       |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isIn`, `isNotIn`, `isNull`, `isNotNull`, `exists`, `notExists`, `and`, `or`, `not` | `count`, `countDistinct`, `sum`, `avg`, `min`, `max`, `coalesce`, `scalar`, `sql` | `asc`, `desc` |
+
+`eq(column, undefined)` and `eq(column, null)` fail with `invalid_request`
+instead of dropping the condition. Use `isNull()` to look for null.
+
+### Subqueries and `with`
+
+`isIn`, `exists` and `scalar` take a query. An inner query can use the columns
+of the outer one:
+
+```ts
+const quiet = await db.$sql
+  .from("customers")
+  .where((t) =>
+    notExists(
+      db.$sql
+        .from("notes")
+        .where((n) => eq(n.notes.customerId, t.customers.id)),
+    ),
+  )
+  .all();
+```
+
+`with` names a query, and `from` and the joins can then read it:
+
+```ts
+const perCustomer = db.$sql
+  .from("notes")
+  .select((t) => ({ customerId: t.notes.customerId, notes: count() }))
+  .groupBy((t) => t.notes.customerId);
+
+const rows = await db.$sql
+  .with("perCustomer", perCustomer)
+  .from("customers")
+  .leftJoin("perCustomer", (t) => eq(t.perCustomer.customerId, t.customers.id))
+  .select((t) => ({ name: t.customers.name, notes: t.perCustomer.notes }))
+  .all();
+```
+
+## Write
+
+```ts
+await db.$sql
+  .insert("notes")
+  .values({ organizationId, customerId, body: "Called" })
+  .returning((t) => ({ id: t.notes.id }))
+  .first();
+
+await db.$sql
+  .update("customers")
+  .set((t) => ({ name: sql`trim(${t.customers.name})` }))
+  .where((t) => eq(t.customers.status, "lead"))
+  .maxAffected(100)
+  .run(); // Result<{ count: number }>
+```
+
+An `update` or `delete` has no `run()` until it has a `where()`. Call
+`allowAll()` to change every row the role can reach. `maxAffected(n)` writes
+nothing when more rows match.
+
+`onConflict(columns)` turns an insert into an upsert, and
+`onConflict(columns, "ignore")` skips rows that exist.
+
+## Raw SQL
+
+`sql` is a template tag for what the builder doesn't have. Every value in it
+becomes a parameter, and a column or a query becomes SQL:
+
+```ts
+import { identifier, sql } from "better-supabase/database";
+
+const rows = await db.$sql
+  .from("projects")
+  .select((t) => ({
+    name: t.projects.name,
+    rank: sql<number>`rank() over (order by ${t.projects.createdAt} desc)`,
+  }))
+  .all();
+
+await db.$sql.raw(
+  sql`select * from ${identifier("reports")} where day = ${day}`,
+);
+```
+
+`sql` only works as a tag, so a string from a request can't be passed as SQL.
+Quote a name that isn't fixed with `identifier()`. The type argument is your
+claim; nothing checks it.
+
+`toSql()` returns the statement as `{ text, params }` without a connection:
+
+```ts
+const { text, params } = await db.$sql.from("customers").toSql().orThrow();
+```
+
+## Plugins
+
+Plugins apply to `$sql` as they do to the repositories. The `memberships`
+extension adds its tenant filter, and `trash` hides deleted rows, on **every**
+table in the statement: joins, subqueries, `with` queries and both sides of a
+set operation. For a left join the filter goes into the `on` clause. Writes are
+stamped, validated and scoped, and `delete()` on a table with `trash` is a soft
+delete.
+
+The options of a repository call are the options of a table here:
+
+```ts
+db.$sql.from("customers", { withDeleted: true, where: { status: "active" } });
+db.$sql.from("customers", { allTenants: true });
+db.$withoutPlugins().$sql.from("customers");
+```
+
+`raw()` is different: the statement names its own tables, so no plugin can
+scope it. With a plugin that filters rows installed, `raw()` fails with
+`invalid_request` until you filter by hand and pass `{ unscoped: true }`. The
+same holds for a table you name inside a `sql` fragment, which no check can
+see. RLS applies to both.
+
+A plugin can also make a change the SQL lane can't carry, such as a read that
+has to go through a logging function. The query then fails and says which
+repository to use.
+
+## Stream
+
+`.stream()` reads through a server-side cursor, so a large result never sits in
+memory:
+
+```ts
+const rows = db.$sql
+  .from("projects")
+  .select((t) => ({ id: t.projects.id, name: t.projects.name }))
+  .stream({ batchSize: 500, signal: request.signal });
+
+for await (const row of rows) {
+  await write(row);
+}
+```
+
+- Errors are thrown as a `DbException`, because a loop has no place for a
+  `Result`. This includes a mistake in the query and an aborted signal.
+- Leaving the loop with `break`, `return` or a throw closes the cursor and
+  frees the connection. When you call `next()` yourself, call `return()` when
+  you stop.
+- The stream holds one connection and one transaction while it is open. A loop
+  body that takes longer than
+  [`idleInTransactionTimeout`](/docs/auth/postgres#timeouts) (15 seconds) per
+  batch ends it with an error.
+
+## Transactions
+
+```ts
+const result = await db.$transaction(async (tx) => {
+  const customer = await tx.customers.create({ name, organizationId });
+
+  if (!customer.ok) {
+    return customer; // rolls back
+  }
+
+  return tx.$sql
+    .insert("notes")
+    .values({ organizationId, customerId: customer.data.id, body: "Welcome" })
+    .run();
+});
+```
+
+`tx` has the same lanes and the same role. A returned failed `Result` and a
+throw both roll back, and come back as the error of the result. A throw that
+isn't a `DbException` is a bug, so it is logged as well.
+
+`tx.$transaction()` is a savepoint, which rolls back alone. A statement that
+failed aborts its transaction in Postgres, so the transaction fails even when
+you ignore that result. Put a statement that may fail in a savepoint.
+
+Await every statement inside the callback. One sent after the transaction ended
+fails; it never runs without the role. Listeners and cache plugins hear about a
+write when it finishes, before the commit.
+
+## What it doesn't do
+
+- `right` and `full` joins, `distinct on`, recursive `with` queries, writes
+  inside `with`, `update ... from` and `delete ... using`. Use a subquery or
+  `raw()`.
+- Window functions have no helpers; write them with `sql`.
+- A subquery in `from`: name it with `with()`.
+- `stream()` on a `raw()` statement or a write.
+- `signal` stops a query before it is sent and between the batches of a stream.
+  A statement that is running ends at its `statement_timeout`.
+- `$stats` and plugins that wrap the executor, such as `otel()`, don't see
+  `$sql` statements. The `query` and `error` [events](/docs/extending/events)
+  do.

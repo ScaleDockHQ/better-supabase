@@ -26,7 +26,7 @@ const AGGREGATE_KEYS: Readonly<Record<string, AggregateFn>> = {
   _max: "max",
 };
 
-const NUMERIC_TYPES = new Set([
+export const NUMERIC_TYPES: ReadonlySet<string> = new Set([
   "int2",
   "int4",
   "int8",

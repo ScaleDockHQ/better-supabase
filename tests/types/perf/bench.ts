@@ -19,6 +19,7 @@ import {
   configProgram,
   readSetProgram,
   consumer,
+  databaseProgram,
   name,
   serverProgram,
   snapshot,
@@ -57,6 +58,8 @@ interface BaselineEntry extends Profile {
   readonly mapper?: MapperTimes;
   /** The server program over the profile's schema (ADR 0450). */
   readonly server?: Readonly<Record<Compiler, Measurement>>;
+  /** The SQL lane's program over the profile's schema (ADR 1467). */
+  readonly database?: Readonly<Record<Compiler, Measurement>>;
 }
 
 interface Baseline {
@@ -282,6 +285,7 @@ interface Run {
   readonly gen: GenTimes;
   readonly mapper: MapperTimes;
   readonly server: Readonly<Record<Compiler, Measurement>>;
+  readonly database: Readonly<Record<Compiler, Measurement>>;
 }
 
 interface Timed<T> {
@@ -361,20 +365,29 @@ function writeTsconfig(contentMapper: boolean): void {
   );
 }
 
-function benchServer(
+/** Programs over a profile's schema, each with its own gate. */
+const PROGRAMS = {
+  server: serverProgram,
+  database: databaseProgram,
+} satisfies Readonly<Record<string, (profile: Profile) => string>>;
+
+type ProgramName = keyof typeof PROGRAMS;
+
+function benchProgram(
+  program: ProgramName,
   profile: Profile,
 ): Readonly<Record<Compiler, Measurement>> {
-  writeFileSync(join(work, "server.ts"), serverProgram(profile));
+  writeFileSync(join(work, `${program}.ts`), PROGRAMS[program](profile));
   writeFileSync(
-    join(work, "tsconfig.server.json"),
+    join(work, `tsconfig.${program}.json`),
     JSON.stringify({
       extends: "./tsconfig.json",
       compilerOptions: { lib: ["ES2024", "DOM"] },
-      files: ["server.ts"],
+      files: [`${program}.ts`],
     }),
   );
 
-  const project = join(work, "tsconfig.server.json");
+  const project = join(work, `tsconfig.${program}.json`);
 
   const measured = {
     ts6: measure(compilers.ts6, [], project),
@@ -385,7 +398,7 @@ function benchServer(
   for (const compiler of ["ts6", "ts7", "ts71"] as const) {
     if (measured[compiler].checkTime <= calibration[compiler] * FLOOR_FACTOR) {
       console.error(
-        `server program (${compiler}): check time ${measured[compiler].checkTime.toFixed(3)}s is not above the calibration program's ${calibration[compiler].toFixed(3)}s, so a time gate on it measures noise. Add queries to serverProgram.`,
+        `${program} program (${compiler}): check time ${measured[compiler].checkTime.toFixed(3)}s is not above the calibration program's ${calibration[compiler].toFixed(3)}s, so a time gate on it measures noise. Add queries to ${program}Program.`,
       );
       process.exitCode = 1;
     }
@@ -415,7 +428,8 @@ function run(profile: Profile): Run {
     ts71: measure(compilers.ts71),
   };
 
-  const server = benchServer(profile);
+  const server = benchProgram("server", profile);
+  const database = benchProgram("database", profile);
 
   const warm = gen();
   writeFileSync(
@@ -446,6 +460,7 @@ function run(profile: Profile): Run {
     measurement: { ...measurement, ts71Mapper: mapperWarm.value },
     gen: { cold, warm, incremental },
     server,
+    database,
     mapper: {
       files: ts71.seconds,
       cold: mapperCold.seconds,
@@ -492,6 +507,7 @@ for (const [profileName, profile] of Object.entries(
     gen: current.gen,
     mapper: current.mapper,
     server: current.server,
+    database: current.database,
   };
   console.log(
     `${profileName}: ${String(profile.tables)} tables, ${String(profile.queried)} queried, gen cold ${current.gen.cold.toFixed(2)}s, warm ${current.gen.warm.toFixed(2)}s, incremental ${current.gen.incremental.toFixed(2)}s`,
@@ -501,9 +517,13 @@ for (const [profileName, profile] of Object.entries(
     console.log(`  ${mode}: ${describe(current.measurement[mode])}`);
   }
 
-  console.log(
-    `  server program: ${(["ts6", "ts7", "ts71"] as const).map((compiler) => `${compiler} ${String(current.server[compiler].instantiations)} instantiations, ${String(current.server[compiler].types)} types, check ${current.server[compiler].checkTime.toFixed(3)}s`).join("; ")}`,
-  );
+  for (const program of ["server", "database"] as const) {
+    const measured = current[program];
+
+    console.log(
+      `  ${program} program: ${(["ts6", "ts7", "ts71"] as const).map((compiler) => `${compiler} ${String(measured[compiler].instantiations)} instantiations, ${String(measured[compiler].types)} types, check ${measured[compiler].checkTime.toFixed(3)}s`).join("; ")}`,
+    );
+  }
 
   console.log(
     `  ts71 tsc: files ${current.mapper.files.toFixed(2)}s, mapper cold ${current.mapper.cold.toFixed(2)}s, warm ${current.mapper.warm.toFixed(2)}s, incremental ${current.mapper.incremental.toFixed(2)}s`,
@@ -555,7 +575,8 @@ for (const [profileName, profile] of Object.entries(
     }
   }
 
-  checkServer(profileName, current.server, previous.server);
+  checkProgram("server", profileName, current.server, previous.server);
+  checkProgram("database", profileName, current.database, previous.database);
   checkGen(profileName, current.gen, previous.gen);
   checkMapper(profileName, current.mapper, previous.mapper);
 }
@@ -596,14 +617,15 @@ function checkMapper(
  * Gen runs in Node, so the TypeScript 6 calibration (tsc in JavaScript) is the
  * closer measure of how much slower this machine is.
  */
-function checkServer(
+function checkProgram(
+  program: ProgramName,
   profileName: string,
   now: Readonly<Record<Compiler, Measurement>>,
   before: Readonly<Record<Compiler, Measurement>> | undefined,
 ): void {
   if (!before) {
     console.error(
-      `${profileName} has no server baseline. Run \`pnpm --filter @better-supabase/types-perf update\`.`,
+      `${profileName} has no ${program} baseline. Run \`pnpm --filter @better-supabase/types-perf update\`.`,
     );
     process.exitCode = 1;
 
@@ -614,7 +636,7 @@ function checkServer(
     for (const metric of ["instantiations", "types"] as const) {
       if (now[compiler][metric] > before[compiler][metric] * (1 + TOLERANCE)) {
         console.error(
-          `${profileName} server (${compiler}): ${metric} grew from ${String(before[compiler][metric])} to ${String(now[compiler][metric])} (tolerance ${String(TOLERANCE * 100)}%).`,
+          `${profileName} ${program} (${compiler}): ${metric} grew from ${String(before[compiler][metric])} to ${String(now[compiler][metric])} (tolerance ${String(TOLERANCE * 100)}%).`,
         );
         process.exitCode = 1;
       }
@@ -630,7 +652,7 @@ function checkServer(
 
     if (now[compiler].checkTime > limit) {
       console.error(
-        `${profileName} server (${compiler}): check time grew from ${expected.toFixed(2)}s to ${now[compiler].checkTime.toFixed(2)}s (limit ${limit.toFixed(2)}s).`,
+        `${profileName} ${program} (${compiler}): check time grew from ${expected.toFixed(2)}s to ${now[compiler].checkTime.toFixed(2)}s (limit ${limit.toFixed(2)}s).`,
       );
       process.exitCode = 1;
     }
