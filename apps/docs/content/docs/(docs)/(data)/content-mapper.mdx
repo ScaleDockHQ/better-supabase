@@ -55,12 +55,12 @@ TypeScript older than 7.1 and a `typecheck` script without the flag.
 
 ## What gen writes
 
-| File                | Files mode                         | Mapper mode                                   |
-| ------------------- | ---------------------------------- | --------------------------------------------- |
-| `generated.ts`      | The runtime values and every type  | The runtime values and `export type *` below  |
-| `schema.bsb`        | not written                        | One line; the mapper serves its types         |
-| `database.types.ts` | The Supabase `Database` type       | not written; `Database` comes from the mapper |
-| `generated.meta.js` | The runtime metadata and its types | The same                                      |
+| File                | Files mode                        | Mapper mode                                   |
+| ------------------- | --------------------------------- | --------------------------------------------- |
+| `generated.ts`      | The runtime values and every type | The runtime values and `export type *` below  |
+| `schema.bsb`        | not written                       | One line; the mapper serves its types         |
+| `database.types.ts` | The Supabase `Database` type      | not written; `Database` comes from the mapper |
+| `contract.json`     | The runtime metadata and its hash | The same                                      |
 
 The app imports from `generated.ts` in both modes, so switching changes no
 import. Code that imported `Database` from `database.types.ts` imports it
@@ -69,7 +69,7 @@ from `generated.ts` instead, which gives the enriched `Database` (typed
 
 ```ts title="src/lib/supabase/generated.ts"
 import type { schema as typedSchema } from "./schema.bsb";
-import meta from "./generated.meta.js";
+import contract from "./contract.js";
 
 export type * from "./schema.bsb";
 ```

@@ -295,6 +295,7 @@
   "cli/codes",
   "cli/completion",
   "cli/config",
+  "cli/contract",
   "cli/db",
   "cli/dev",
   "cli/doctor",

@@ -10,6 +10,7 @@ interface SourceInput {
   accessToken?: string | undefined;
   snapshot?: string | undefined;
   lite?: boolean | undefined;
+  sql?: boolean | undefined;
 }
 
 type HooksInput =
@@ -27,6 +28,7 @@ export const sourceSchema: v.GenericSchema<SourceInput> = v.strictObject({
   accessToken: v.optional(v.string()),
   snapshot: v.optional(v.string()),
   lite: v.optional(v.boolean()),
+  sql: v.optional(v.boolean()),
 });
 
 /** `gen.hooks`: a framework, `false`, or a framework with a select wrapper. */

@@ -2,33 +2,33 @@
   "version": 2,
   "entries": [
     {
+      "path": "lib/supabase/contract.d.ts",
+      "hash": "sha256:732c1e57516fe81b0cc456ea6ee174ffe7b2b11570094efbe2837fa7af8516fa",
+      "task": "types"
+    },
+    {
+      "path": "lib/supabase/contract.js",
+      "hash": "sha256:aecbe0d46c30ac3140e93b3176e22490464c4252c4d63e05f2f03b63e2297213",
+      "task": "types"
+    },
+    {
+      "path": "lib/supabase/contract.json",
+      "hash": "sha256:c051f7cd97971e1449f9af40794ee812ab5ef1c71d5b168fd313d5211d4192de",
+      "task": "types"
+    },
+    {
+      "path": "lib/supabase/contract.objects.json",
+      "hash": "sha256:ba7913760e44f26bbfae5d2ddd16c88c2c160f5e242d9911f92d5ee3002e793d",
+      "task": "types"
+    },
+    {
       "path": "lib/supabase/database.types.ts",
       "hash": "sha256:2db60ad3231faee5cba395226a85d0c6a9b960f437fb50208784f1a3e23b2df0",
       "task": "types"
     },
     {
       "path": "lib/supabase/generated-schema.ts",
-      "hash": "sha256:07d26c0158068de3f8b4f62dc164aad634f48865663963c424123f95c1a16a95",
-      "task": "types"
-    },
-    {
-      "path": "lib/supabase/generated.functions.d.ts",
-      "hash": "sha256:6a09b841ef505c1ed0f5462470f9963791e1aa1f37de5dfb396a07d74f2cdbc9",
-      "task": "types"
-    },
-    {
-      "path": "lib/supabase/generated.functions.js",
-      "hash": "sha256:2e9e9a5b72b4c854967ba1b08d28a67b9c76eaebbca74ab461cb5426f7b95ce5",
-      "task": "types"
-    },
-    {
-      "path": "lib/supabase/generated.meta.d.ts",
-      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
-      "task": "types"
-    },
-    {
-      "path": "lib/supabase/generated.meta.js",
-      "hash": "sha256:72ca15423ca1ea3d0c6d1cf7d013fdd57c4a258b5983ab2ad6f5067d96d914a2",
+      "hash": "sha256:4160e5318106e3d81b0863364c71e3247f3068f0451082f712f6b3e12f36d076",
       "task": "types"
     },
     {

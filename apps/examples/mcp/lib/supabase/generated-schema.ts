@@ -2,38 +2,9 @@
 /* oxlint-disable */
 /* eslint-disable */
 
-import { defineSchema, type SchemaMeta, type Schema } from "better-supabase";
-import meta from "./generated.meta.js";
+import { contractSchema, type Schema } from "better-supabase";
+import contract from "./contract.js";
 import { type Database, type Functions, type Models, type SubjectType } from "./generated.ts";
 
-const tableGetters = {
-  changeRequests: () => import("./tables/change-requests.ts").then((mod) => mod.changeRequestsTable),
-  clientNotes: () => import("./tables/client-notes.ts").then((mod) => mod.clientNotesTable),
-  contacts: () => import("./tables/contacts.ts").then((mod) => mod.contactsTable),
-  customerTags: () => import("./tables/customer-tags.ts").then((mod) => mod.customerTagsTable),
-  customers: () => import("./tables/customers.ts").then((mod) => mod.customersTable),
-  customersWithOwner: () => import("./tables/customers-with-owner.ts").then((mod) => mod.customersWithOwnerTable),
-  locations: () => import("./tables/locations.ts").then((mod) => mod.locationsTable),
-  memberships: () => import("./tables/memberships.ts").then((mod) => mod.membershipsTable),
-  notes: () => import("./tables/notes.ts").then((mod) => mod.notesTable),
-  organizations: () => import("./tables/organizations.ts").then((mod) => mod.organizationsTable),
-  planFeatures: () => import("./tables/plan-features.ts").then((mod) => mod.planFeaturesTable),
-  plans: () => import("./tables/plans.ts").then((mod) => mod.plansTable),
-  projects: () => import("./tables/projects.ts").then((mod) => mod.projectsTable),
-  projectsView: () => import("./tables/projects-view.ts").then((mod) => mod.projectsViewTable),
-  savedViews: () => import("./tables/saved-views.ts").then((mod) => mod.savedViewsTable),
-  subscriptions: () => import("./tables/subscriptions.ts").then((mod) => mod.subscriptionsTable),
-  tags: () => import("./tables/tags.ts").then((mod) => mod.tagsTable),
-  tasks: () => import("./tables/tasks.ts").then((mod) => mod.tasksTable),
-  tasksView: () => import("./tables/tasks-view.ts").then((mod) => mod.tasksViewTable),
-};
-
-/** The server's schema. Each table module loads on its first call, and function metadata loads on the first rpc call. */
-export const schema: Schema<Models, Database, Functions, SubjectType> = /*#__PURE__*/ defineSchema({
-  ...meta,
-  lazyTables: true,
-  tables: {},
-  functions: {},
-  tableGetters,
-  getFunctions: () => import("./generated.functions.js").then((mod) => mod.default as SchemaMeta["functions"]),
-});
+/** The server's schema, with every table. Browser code imports `clientSchema` from the generated module instead. */
+export const schema: Schema<Models, Database, Functions, SubjectType> = /*#__PURE__*/ contractSchema(contract);

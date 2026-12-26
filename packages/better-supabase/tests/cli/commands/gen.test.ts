@@ -103,12 +103,14 @@ describe("gen", () => {
     expect(files.map((file) => file.path)).toEqual([
       "src/db/database.types.ts",
       "src/db/generated.ts",
-      "src/db/generated.meta.js",
-      "src/db/generated.meta.d.ts",
+      "src/db/contract.json",
+      "src/db/contract.objects.json",
+      "src/db/contract.js",
+      "src/db/contract.d.ts",
       "src/db/tables.ts",
     ]);
     expect(seen).toEqual(["./generated.ts", "src/db/generated.ts"]);
-    expect(files[4]!.contents).toContain("customers\n");
+    expect(files[6]!.contents).toContain("customers\n");
   });
 
   it("refuses generator files outside the root or on another file's path, naming the generator", async () => {
@@ -189,7 +191,7 @@ describe("gen", () => {
     expect(first.code).toBe(0);
     expect(first.output).toMatch(
       new RegExp(
-        `^Created src/db/database.types.ts\\nCreated src/db/generated.ts\\nCreated src/db/generated.meta.js\\nCreated src/db/generated.meta.d.ts\\nCreated ${READ_SET_FILE}\\nGenerated \\d+ tables.(\\nNotice: [^\\n]*)*$`,
+        `^Created src/db/database.types.ts\\nCreated src/db/generated.ts\\nCreated src/db/contract.json\\nCreated src/db/contract.objects.json\\nCreated src/db/contract.js\\nCreated src/db/contract.d.ts\\nCreated ${READ_SET_FILE}\\nGenerated \\d+ tables.(\\nNotice: [^\\n]*)*$`,
       ),
     );
 
@@ -203,7 +205,7 @@ describe("gen", () => {
       code: 0,
       data: { stale: [], leftovers: [], upToDate: true, warnings: [] },
       output: expect.stringMatching(
-        /^Generated files are up to date \(5\)\.(\nNotice: [^\n]*)*$/u,
+        /^Generated files are up to date \(7\)\.(\nNotice: [^\n]*)*$/u,
       ),
     });
     expect((await gen(false)).output).toMatch(
@@ -574,7 +576,7 @@ describe("gen", () => {
     });
 
     expect(result.error).toBe(
-      "Generated files are out of date:\n  src/db/database.types.ts\n  src/db/generated.ts\n  src/db/generated.meta.js\n  src/db/generated.meta.d.ts\nRun `better-supabase gen`.",
+      "Generated files are out of date:\n  src/db/database.types.ts\n  src/db/generated.ts\n  src/db/contract.json\n  src/db/contract.objects.json\n  src/db/contract.js\n  src/db/contract.d.ts\nRun `better-supabase gen`.",
     );
   });
 

@@ -25,6 +25,7 @@ const config: OxfmtConfig = defineConfig({
   ignorePatterns: [
     ...ignorePatterns,
     "packages/better-supabase/tests/fixtures/generated*",
+    "**/{contract,*.contract}.{json,objects.json,js,d.ts}",
     "apps/examples/**/lib/supabase/generated.*",
     // `gen --check` compares the file with its own unformatted output, and the
     // wrapped comment of a longer block list differs from the formatted one.

@@ -71,7 +71,8 @@ export async function runTasks(
               ...options,
               staged,
               skipReadSets:
-                tasks.includes("sql") && sqlOwnsReadSets(options.config),
+                (tasks.includes("sql") || options.clientOnly === true) &&
+                sqlOwnsReadSets(options.config),
             })
         : undefined,
     ),

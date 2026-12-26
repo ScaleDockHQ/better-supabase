@@ -1,4 +1,3 @@
-import type { FunctionMeta, SchemaMeta } from "../../index.ts";
 import type { SchemaExtension } from "./blocks.ts";
 import type { ColumnModel, FunctionModel, Model } from "./model.ts";
 import type { TableModuleInfo } from "./tables.ts";
@@ -234,8 +233,8 @@ export interface EmitOptions {
   readonly declareMeta?: boolean;
   /** Import path for each JSON type import, keyed by the configured path. */
   readonly importPathFor: (from: string) => string;
-  /** Import path from the generated module to the metadata module (`emitMeta`). */
-  readonly metaImport?: string;
+  /** Import path from the generated module to `contract.js`. */
+  readonly contractImport?: string;
   /**
    * Writes the metadata into the module instead of importing it, so it is one
    * file.
@@ -254,21 +253,6 @@ export interface EmitOptions {
    * `clientSchema`.
    */
   readonly tables?: readonly TableModuleInfo[];
-  /**
-   * The server schema imports each table on first use (`gen.serverTables`
-   * `lazy`). Function metadata is `generated.functions.js`.
-   */
-  readonly lazyServerTables?: boolean;
-}
-
-/**
- * The metadata module next to `generated.ts`: `generated.meta.js` and its
- * `.d.ts`.
- */
-export function metaPaths(output: string): { js: string; dts: string } {
-  const base = output.replace(/\.[cm]?[jt]sx?$/, "");
-
-  return { js: `${base}.meta.js`, dts: `${base}.meta.d.ts` };
 }
 
 /**
@@ -296,146 +280,10 @@ function compactJson(meta: Readonly<Record<string, unknown>>): string {
   return `{\n${entries.join(",\n")}\n}`;
 }
 
-function functionEntry(fn: FunctionMeta): string {
-  const { name, schema, args, returns, returnsSet, volatility, ...extra } = fn;
-
-  const parameters = args.map((arg) =>
-    arg.optional === undefined
-      ? `arg(${q(arg.name)},${q(arg.type)})`
-      : JSON.stringify(arg),
-  );
-
-  const fields = [
-    q(name),
-    q(schema),
-    `[${parameters.join(",")}]`,
-    q(returns),
-    String(returnsSet),
-    q(volatility),
-  ];
-
-  if (Object.keys(extra).length > 0) {
-    fields.push(JSON.stringify(extra));
-  }
-
-  return `  rpc(${fields.join(",")}),`;
-}
-
-/** Function metadata as its own module, loaded on the first `rpc` call. */
-export function emitFunctions(
-  functions: SchemaMeta["functions"],
-  types = "./generated.functions.d.ts",
-): string {
-  const header = [
-    GENERATED_HEADER,
-    // Deno does not pick up a sibling .d.ts without this pragma.
-    `// @ts-self-types="${types}"`,
-    "/* oxlint-disable */",
-    "/* eslint-disable */",
-    "",
-  ];
-
-  const entries = Object.entries(functions);
-
-  // In small catalogues gzip already handles the repeated field names.
-  // The factories stay in the lazy chunk, never in the runtime entry.
-  if (entries.length < 32 || entries.some(([key, fn]) => key !== fn.name)) {
-    return [...header, `export default ${compactJson(functions)};`, ""].join(
-      "\n",
-    );
-  }
-
-  return [
-    ...header,
-    "/** @param {string} name @param {string} type */",
-    "const arg = (name, type) => ({ name, type });",
-    "/**",
-    " * @param {string} name",
-    " * @param {string} schema",
-    " * @param {{name: string, type: string, optional?: boolean}[]} args",
-    " * @param {string} returns",
-    " * @param {boolean} returnsSet",
-    ' * @param {"stable" | "volatile" | "immutable"} volatility',
-    " * @param {object} [extra]",
-    " */",
-    "const rpc = (name, schema, args, returns, returnsSet, volatility, extra) =>",
-    "  [name, { name, schema, args, returns, returnsSet, volatility, ...extra }];",
-    "",
-    "export default Object.fromEntries([",
-    ...entries.map(([, fn]) => functionEntry(fn)),
-    "]);",
-    "",
-  ].join("\n");
-}
-
-/**
- * The declaration of `generated.functions.js`, so a project without `allowJs`
- * reads `SchemaMeta["functions"]` and not an implicit `any`.
- */
-export function emitFunctionsTypes(runtime = "better-supabase"): string {
-  return [
-    GENERATED_HEADER,
-    "/* oxlint-disable */",
-    "/* eslint-disable */",
-    "",
-    `import type { SchemaMeta } from ${q(runtime)};`,
-    "",
-    'declare const functions: SchemaMeta["functions"];',
-    "export default functions;",
-    "",
-  ].join("\n");
-}
-
-/**
- * The schema metadata as plain JavaScript plus a one-line declaration, so
- * TypeScript reads `SchemaMeta` instead of checking thousands of lines of
- * object literal in every program that imports the generated module.
- */
-export function emitMeta(
-  model: Model,
-  options: Pick<EmitOptions, "runtimeImport"> & {
-    readonly types?: string;
-    /** The tables live in `tables/<table>.ts`, so `tables` stays empty. */
-    readonly splitTables?: boolean;
-    /** Function metadata lives in `generated.functions.js`. */
-    readonly splitFunctions?: boolean;
-  } = {},
-): { js: string; dts: string } {
-  const runtime = options.runtimeImport ?? "better-supabase";
-
-  const meta = {
-    ...model.meta,
-    ...(options.splitTables === true ? { tables: {} } : {}),
-    ...(options.splitFunctions === true ? { functions: {} } : {}),
-  };
-
-  return {
-    js: [
-      GENERATED_HEADER,
-      // Deno does not pick up a sibling .d.ts without this pragma.
-      `// @ts-self-types="${options.types ?? "./generated.meta.d.ts"}"`,
-      "/* oxlint-disable */",
-      "/* eslint-disable */",
-      "",
-      `export default ${compactJson({ ...meta })};`,
-      "",
-    ].join("\n"),
-    dts: [
-      GENERATED_HEADER,
-      "/* oxlint-disable */",
-      "/* eslint-disable */",
-      "",
-      `import type { SchemaMeta } from ${q(runtime)};`,
-      "",
-      "declare const meta: SchemaMeta;",
-      "export default meta;",
-      "",
-    ].join("\n"),
-  };
-}
-
 /** Names the generated module declares or imports itself. */
 const RESERVED_EXPORTS = [
+  "contract",
+  "contractSchema",
   "defineSchema",
   "Schema",
   "SchemaMeta",
@@ -557,21 +405,6 @@ function inlineDatabaseTypes(text: string): string[] {
   ];
 }
 
-/** The imports of the per-table modules, and the `tables` object they fill. */
-function tableImports(tables: readonly TableModuleInfo[]): string[] {
-  return tables.map(
-    (table) => `import { ${table.name} } from ${q(table.specifier)};`,
-  );
-}
-
-function tablesObject(tables: readonly TableModuleInfo[]): string[] {
-  return [
-    "const tables = {",
-    ...tables.map((table) => `  ${prop(table.key)}: ${table.name},`),
-    "};",
-  ];
-}
-
 /**
  * The schema of a client that registers the tables it uses
  * (`bsb.table(customers)`): no tables, functions or enums of its own, and the
@@ -618,10 +451,10 @@ export function emitRuntime(
     "/* oxlint-disable */",
     "/* eslint-disable */",
     "",
-    `import { defineSchema${options.validatorsImport === undefined ? "" : ", validation"} } from ${q(runtime)};`,
+    `import { contractSchema${options.validatorsImport === undefined ? "" : ", validation"} } from ${q(runtime)};`,
     ...runtimeImports(options, runtime),
     `import type { schema as typedSchema } from ${q(options.typesImport)};`,
-    `import meta from ${q(options.metaImport ?? "./generated.meta.js")};`,
+    `import contract from ${q(options.contractImport ?? "./contract.js")};`,
     "",
     `export type * from ${q(options.typesImport)};`,
     "",
@@ -651,7 +484,7 @@ export function emitRuntime(
 
   lines.push(
     "",
-    `export const schema: typeof typedSchema = defineSchema(meta${calls.length > 0 ? `, [${calls.map(({ call }) => call).join(", ")}]` : ""});`,
+    `export const schema: typeof typedSchema = contractSchema(contract${calls.length > 0 ? `, [${calls.map(({ call }) => call).join(", ")}]` : ""});`,
     "",
   );
 
@@ -672,12 +505,14 @@ export function emitModule(model: Model, options: EmitOptions): string {
   // (`emitSchemaModule`), so this one carries no table metadata.
   const split = options.tables !== undefined && !declaresMeta;
 
+  const fromContract = !declaresMeta && !split;
+
   const lines: string[] = [
     GENERATED_HEADER,
     "/* oxlint-disable */",
     "/* eslint-disable */",
     "",
-    `import { defineSchema, ${validatorsImport === undefined ? "" : "validation, "}${extended ? "type ExtensionsOf, " : ""}type Schema${declaresMeta ? ", type SchemaMeta" : ""} } from ${q(runtime)};`,
+    `import { ${fromContract ? "contractSchema" : "defineSchema"}, ${validatorsImport === undefined ? "" : "validation, "}${extended ? "type ExtensionsOf, " : ""}type Schema${declaresMeta ? ", type SchemaMeta" : ""} } from ${q(runtime)};`,
     ...runtimeImports(options, runtime),
   ];
 
@@ -743,7 +578,7 @@ export function emitModule(model: Model, options: EmitOptions): string {
         ? "\ndeclare const meta: SchemaMeta;"
         : split
           ? ""
-          : `import meta from ${q(options.metaImport ?? "./generated.meta.js")};`,
+          : `import contract from ${q(options.contractImport ?? "./contract.js")};`,
     ...(options.databaseTypes === undefined
       ? []
       : ["", ...inlineDatabaseTypes(options.databaseTypes)]),
@@ -848,7 +683,7 @@ export function emitModule(model: Model, options: EmitOptions): string {
     ? `Schema<Models, Database, Functions, ${subjectType}, ExtensionsOf<Extensions>>`
     : `Schema<Models, Database, Functions${subjects.length > 0 ? ", SubjectType" : ""}>`;
 
-  const schemaLine = `export const schema: ${schemaType} = defineSchema(meta${extended ? ", extensions" : ""});`;
+  const schemaLine = `export const schema: ${schemaType} = ${fromContract ? "contractSchema(contract" : "defineSchema(meta"}${extended ? ", extensions" : ""});`;
 
   if (subjects.length > 0) {
     lines.push(
@@ -905,13 +740,11 @@ export function schemaModulePath(output: string): string {
 }
 
 /**
- * The server's schema (`gen.tableModules`): every table module plus the
- * metadata module, in a module of its own so a client that imports
- * `generated.ts` never reaches it.
+ * The server's schema (`gen.tableModules`), built from the contract, in a
+ * module of its own so a client that imports `generated.ts` never reaches it.
  */
 export function emitSchemaModule(
   model: Model,
-  tables: readonly TableModuleInfo[],
   options: EmitOptions & { readonly generated: string },
 ): string {
   const runtime = options.runtimeImport ?? "better-supabase";
@@ -936,52 +769,17 @@ export function emitSchemaModule(
     ? `Schema<Models, Database, Functions, ${subjectType}, ExtensionsOf<Extensions>>`
     : `Schema<Models, Database, Functions${subjects ? ", SubjectType" : ""}>`;
 
-  const header = [
+  return [
     GENERATED_HEADER,
     "/* oxlint-disable */",
     "/* eslint-disable */",
     "",
-    `import { defineSchema, ${options.lazyServerTables === true ? "type SchemaMeta, " : ""}${extended ? "type ExtensionsOf, " : ""}type Schema } from ${q(runtime)};`,
-    `import meta from ${q(options.metaImport ?? "./generated.meta.js")};`,
+    `import { contractSchema, ${extended ? "type ExtensionsOf, " : ""}type Schema } from ${q(runtime)};`,
+    `import contract from ${q(options.contractImport ?? "./contract.js")};`,
     `import ${extended ? "{ extensions, " : "{ "}type ${types.join(", type ")} } from ${q(options.generated)};`,
-  ];
-
-  if (options.lazyServerTables === true) {
-    const loaders = tables
-      .map(
-        (table) =>
-          `  ${table.key}: () => import(${q(table.specifier)}).then((mod) => mod.${table.name}),`,
-      )
-      .join("\n");
-
-    return [
-      ...header,
-      "",
-      "const tableGetters = {",
-      loaders,
-      "};",
-      "",
-      "/** The server's schema. Each table module loads on its first call, and function metadata loads on the first rpc call. */",
-      `export const schema: ${schemaType} = /*#__PURE__*/ defineSchema({`,
-      "  ...meta,",
-      "  lazyTables: true,",
-      "  tables: {},",
-      "  functions: {},",
-      "  tableGetters,",
-      `  getFunctions: () => import(${q((options.metaImport ?? "./generated.meta.js").replace(/\.meta\.js$/, ".functions.js"))}).then((mod) => mod.default as SchemaMeta["functions"]),`,
-      `}${extended ? ", extensions" : ""});`,
-      "",
-    ].join("\n");
-  }
-
-  return [
-    ...header,
-    ...tableImports(tables),
-    "",
-    ...tablesObject(tables),
     "",
     "/** The server's schema, with every table. Browser code imports `clientSchema` from the generated module instead. */",
-    `export const schema: ${schemaType} = /*#__PURE__*/ defineSchema({ ...meta, tables }${extended ? ", extensions" : ""});`,
+    `export const schema: ${schemaType} = /*#__PURE__*/ contractSchema(contract${extended ? ", extensions" : ""});`,
     "",
   ].join("\n");
 }

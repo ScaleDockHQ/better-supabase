@@ -41,8 +41,8 @@ is no separate CLI package to add.
    `$ci` block for CI) instead of on the command line.
 5. Run `pnpm better-supabase doctor` and fix every error it reports (RLS off,
    missing policies, missing grants, unindexed foreign keys, drift).
-6. Commit the generated files. CI runs `better-supabase gen --check`, which
-   prints a diff of each stale file.
+6. Commit the generated files with `contract.json`. CI runs
+   `better-supabase gen --check`, which prints a diff of stale files.
 
 Done when `gen --check` and `doctor` exit 0 and the project typechecks.
 

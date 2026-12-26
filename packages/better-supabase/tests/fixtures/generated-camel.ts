@@ -2,10 +2,10 @@
 /* oxlint-disable */
 /* eslint-disable */
 
-import { defineSchema, type Schema } from "../../src/index.ts";
+import { contractSchema, type Schema } from "../../src/index.ts";
 import type { EnrichDatabase, GeneratedColumns, MutableWhere, OrderByArg, OrderByInput, StoragePath, WritableColumns } from "../../src/index.ts";
 import type { Database as SupabaseDatabase } from "./database.types.ts";
-import meta from "./generated-camel.meta.js";
+import contract from "./generated-camel.contract.js";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -1000,4 +1000,4 @@ export type SubjectType = (typeof subjectTypes)[number];
 /** One subject: its type and its id as text. */
 export type RecordRef<T extends SubjectType = SubjectType> = { readonly type: T; readonly id: string };
 
-export const schema: Schema<Models, Database, Functions, SubjectType> = defineSchema(meta);
+export const schema: Schema<Models, Database, Functions, SubjectType> = contractSchema(contract);
