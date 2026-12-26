@@ -40,6 +40,20 @@ describe("representatives", () => {
     );
   });
 
+  it("checks represents links with the contacts block's keys", () => {
+    const relations = sqlOf(
+      render(all, { contacts: { permissions: { write: "crm.edit" } } }),
+      "relations",
+    );
+
+    expect(relations).toContain(
+      `("kind" in ('represents') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('contacts.read'))))`,
+    );
+    expect(relations).toMatch(
+      /when v_kind in \('represents'\) then [^\n]*'crm\.edit'[^\n]* else [^\n]*'relations\.manage'/,
+    );
+  });
+
   it("keeps the app's represents kind without the check", () => {
     const relations = sqlOf(
       render(all, {
