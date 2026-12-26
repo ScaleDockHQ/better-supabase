@@ -15,6 +15,7 @@ import {
 import { satisfies } from "../peers.ts";
 import { VERSION } from "../version.ts";
 import { moduleFiles } from "./module-files.ts";
+import { STALE_SKILLS_RULE } from "./stale-skills.ts";
 
 /** `node_modules` holds a better-supabase the lockfile doesn't name. */
 function installOffLock(context: DoctorContext): FindingInput[] {
@@ -186,4 +187,5 @@ export const DEPENDENCY_RULES: readonly Rule[] = [
       "The better-supabase in `node_modules` is not a version the lockfile resolves, or a block file or `better_supabase.blocks` records a block version newer than the installed release ships. Either way the CLI renders SQL and types for another release than the one your team and CI run. Run the package manager's install, or install the release that wrote the newer blocks.",
     check: releaseMismatch,
   },
+  STALE_SKILLS_RULE,
 ];
