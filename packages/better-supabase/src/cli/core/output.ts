@@ -2,7 +2,7 @@ import type {
   ErrorEnvelope,
   ErrorMetaValue,
   ErrorNextStep,
-} from "../../core/error-envelope.ts";
+} from "../../error-envelope/index.ts";
 import type { Paint } from "../style.ts";
 import type { CliErrorCode } from "./errors.ts";
 import type { CommandResult, NextStep } from "./io.ts";

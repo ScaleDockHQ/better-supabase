@@ -27,9 +27,10 @@ const shipped = new URL(
 async function shippedSchemas(): Promise<Map<string, Record<string, unknown>>> {
   const out = new Map<string, Record<string, unknown>>();
 
-  for (const file of await readdir(shipped)) {
-    // The raise-code catalog is a JSON array, not a JSON Schema.
-    if (file === "error-codes.json") {
+  for (const file of await readdir(shipped, { recursive: true })) {
+    // The raise-code catalog is a JSON array, not a JSON Schema, and the listing
+    // names the folders too.
+    if (file === "error-codes.json" || !file.endsWith(".json")) {
       continue;
     }
 
