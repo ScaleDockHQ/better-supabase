@@ -807,6 +807,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1459](1459-outbound-payment-model-and-stripe-treasury.md) | Propose an extensible outbound payment model in the banking block and an experimental Stripe Treasury for platforms rail adapter for review before implementation. | proposed | 2026-12-18 |
 | [1460](1460-atomic-gen-commit-structured-sql-and-rendered-proofs.md) | Commit all selected gen artifact tasks with manifest v2 together, default new pg-delta projects to formatted structured SQL with checked layout conversion, and require the pinned pg-delta renderer for non-empty migration proofs. | accepted | 2026-12-20 |
 | [1463](1463-database-held-change-policies.md) | A database records its change policy and data protection policy in `better_supabase.database_policies`; every CLI command that changes a database obeys it, `db diff` gates access widening as its own class, and optional event triggers refuse forbidden changes from raw SQL. | accepted | 2026-12-26 |
+| [1466](1466-versioned-skills-with-an-upgrade-chain.md) | Skills carry the release they describe, `skills install` syncs them from a manifest, doctor BS653 reports stale copies, and each breaking release ships an upgrade step that a repo check requires | accepted | 2026-12-26 |
 
 ## Archive
 

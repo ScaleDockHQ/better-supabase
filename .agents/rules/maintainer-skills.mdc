@@ -1,12 +1,13 @@
 ---
 description: "Consumer skills ship in the package; maintainer skills live in .agents/skills."
-globs: packages/better-supabase/skills/**,.agents/skills/**,skills-lock.json,.claude-plugin/**
+globs: packages/better-supabase/skills/**,.agents/skills/**,skills-lock.json,.claude-plugin/**,.changeset/*.md
 alwaysApply: false
 paths:
   - "packages/better-supabase/skills/**"
   - ".agents/skills/**"
   - "skills-lock.json"
   - ".claude-plugin/**"
+  - ".changeset/*.md"
 ---
 
 # Consumer and maintainer skills
@@ -15,6 +16,41 @@ The skills in `packages/better-supabase/skills` teach apps how to use the
 package. They ship in the npm tarball and are exposed to `npx skills add`
 through `.claude-plugin/marketplace.json`. Keep them short, task-shaped and
 free of repository internals; this file is where maintainer rules go.
+
+Each `SKILL.md` carries `metadata.library` and `metadata.library_version`, so
+`skills install`, `skills list` and doctor BS653 can tell which release a copy
+describes. `scripts/sync-versions.ts` writes the version on release and
+`pnpm check:skills` fails when it differs from the package. Never raise it by
+hand. A new skill starts with both fields and the short version check the
+other bodies open with (ADR 1466).
+
+## Upgrade steps
+
+A changeset declares a breaking change with a sentence that starts with
+"Breaking", or a paragraph that starts with "To migrate". `pnpm check:skills`
+then wants an upgrade step an agent can follow. In the same pull request:
+
+1. Set the changeset to `minor`: a breaking change does not ship in a patch.
+2. Open `skills/better-supabase/upgrades/<from>-to-<to>/instructions.md`,
+   where `from` is the current minor and `to` the next. Several breaking
+   changesets of one release share the file; the check prints a template when
+   it is missing.
+3. Under `breaking`, add the changeset's file name without `.md` as the id,
+   with one sentence that says what changed. The frontmatter takes only `from`,
+   `to`, `breaking` and `codemods`, with double-quoted values.
+4. Add a `## <id>` section: who is affected, what to search for, the old and
+   the new form, and what has to happen before `better-supabase upgrade` or
+   the migration.
+5. When the change is a mechanical rename, consider a codemod in
+   `src/cli/codemod.ts` and list its command under `codemods`; `[]` otherwise.
+6. Add the row to `references/upgrading.md`.
+
+The ids and files are read by `better-supabase skills steps --json`, so don't
+rename them after a release. An unmarked release may have a step too, when it
+asks an app for a change. Write only what the change does: a step is copied
+into someone's code by an agent that can't ask you.
+
+## Maintainer skills
 
 Maintainer skills (third-party skills for working on this repo) live in
 `.agents/skills` and are pinned in `skills-lock.json`; both are committed
