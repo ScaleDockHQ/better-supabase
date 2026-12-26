@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  compareVersions,
   declaredPeers,
   installedVersion,
   peerVersions,
@@ -42,6 +43,18 @@ describe("satisfies", () => {
     expect(satisfies("latest", ">=1")).toBeUndefined();
     expect(satisfies("1.0.0", "~1.0")).toBeUndefined();
     expect(satisfies("1.0.0", "workspace:*")).toBeUndefined();
+  });
+});
+
+describe("compareVersions", () => {
+  it("orders versions as semver does and rejects other text", () => {
+    expect(
+      ["0.100.0", "0.99.1", "0.100.0-beta.2", "0.99"].toSorted(
+        (a, b) => compareVersions(a, b) ?? 0,
+      ),
+    ).toEqual(["0.99", "0.99.1", "0.100.0-beta.2", "0.100.0"]);
+    expect(compareVersions("v0.1.0", "0.1")).toBe(0);
+    expect(compareVersions("next", "0.1.0")).toBeUndefined();
   });
 });
 

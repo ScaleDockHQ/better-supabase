@@ -158,7 +158,7 @@ describe("run", () => {
       /^Unknown command "openapi"/,
     );
     expect((await run(["skills", "--cwd", dir])).stderr).toMatch(
-      /^Name a skills subcommand: list, install\.\n\nUsage: better-supabase skills /,
+      /^Name a skills subcommand: list, install, steps\.\n\nUsage: better-supabase skills /,
     );
     expect((await run(["skills", "remove", "--cwd", dir])).stderr).toMatch(
       /^Unknown command "skills remove"/,
@@ -168,7 +168,7 @@ describe("run", () => {
     const skills = await run(["skills", "list", "--cwd", dir]);
 
     expect(skills.code).toBe(0);
-    expect(skills.stdout).toMatch(/^better-supabase\n {2}\S/m);
+    expect(skills.stdout).toMatch(/^better-supabase \d+\.\d+\.\d+\n {2}\S/m);
     expect(
       await run(["init", "--casing", "pascal", "--cwd", dir]),
     ).toMatchObject({

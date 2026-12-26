@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  minorOf,
+  parseUpgradeStep,
+  stepsBetween,
+} from "../../../src/cli/skills/upgrade-steps.ts";
+
+const text = (fields: string): string => `---\n${fields}\n---\n\n# Step\n`;
+
+const valid =
+  'from: "0.1"\nto: "0.2"\nbreaking:\n  a-b: "Says \\"x\\"."\n  c: "C."';
+
+describe("parseUpgradeStep", () => {
+  it("reads versions, changes and codemods", () => {
+    expect(
+      parseUpgradeStep(
+        "s.md",
+        text(`${valid}\ncodemods:\n  - "better-supabase codemod read-many"`),
+      ),
+    ).toEqual({
+      from: "0.1",
+      to: "0.2",
+      breaking: { "a-b": 'Says "x".', c: "C." },
+      codemods: ["better-supabase codemod read-many"],
+    });
+    expect(
+      parseUpgradeStep(
+        "s.md",
+        text(`${valid}\ncodemods: []`).replaceAll("\n", "\r\n"),
+      ).codemods,
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["# No fields\n", /no frontmatter/],
+    [text(valid), /no "codemods" list/],
+    [text(`${valid}\ncodemods: []`).replace('"0.1"', "0.1"), /double-quoted/],
+    [text('from: "0.1"\nbreaking:\n  a: "A."\ncodemods: []'), /no "to"/],
+    [text('from: "0.1"\nto: "0.2"\nbreaking:\ncodemods: []'), /no entry under/],
+    [text(`${valid}\ncodemods: []\nextra: "x"`), /not a field/],
+  ])("refuses a file with another shape (%#)", (contents, problem) => {
+    expect(() => parseUpgradeStep("s.md", contents)).toThrow(problem);
+    expect(() => parseUpgradeStep("s.md", contents)).toThrow(/^s\.md: /);
+  });
+});
+
+describe("stepsBetween", () => {
+  const steps = ["0.9", "0.10", "0.98", "0.100", "1.0"].map((to) => ({
+    from: "0.0",
+    to,
+    breaking: {},
+    codemods: [],
+  }));
+
+  const between = (from: string, to: string): string[] =>
+    stepsBetween(steps, from, to).map((step) => step.to);
+
+  it("compares minors as numbers and leaves out the starting one", () => {
+    expect(between("0.9.3", "0.98.1")).toEqual(["0.10", "0.98"]);
+    expect(between("0.98.0", "1.0.0")).toEqual(["0.100", "1.0"]);
+    expect(between("0.98.0", "0.99.9")).toEqual([]);
+  });
+
+  it("reads a minor off a version", () => {
+    expect(minorOf("v0.123.4")).toBe("0.123");
+    expect(minorOf("0.95")).toBe("0.95");
+  });
+});
