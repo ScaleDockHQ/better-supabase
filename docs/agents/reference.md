@@ -76,16 +76,16 @@ Move each to its stable release when it ships, and update this list.
 
 ## Rules and agent notes
 
-| Rule (`.agents/rules`)                    | Applies to                                   |
-| ----------------------------------------- | -------------------------------------------- |
-| `architecture`, `writing`, `git-workflow` | always                                       |
-| `code-conventions`                        | TypeScript files                             |
-| `lazy-imports`                            | `packages/better-supabase/src/**`            |
-| `also-update-library`, `-blocks`, `-repo` | the library, blocks and SQL, the repo        |
-| `docs-content`                            | `apps/docs/content/**`                       |
-| `reui`                                    | `apps/**`                                    |
-| `local-dev-portless-agent-browser`        | `apps/**`                                    |
-| `maintainer-skills`                       | skills, `skills-lock.json`, plugin manifests |
+| Rule (`.agents/rules`)                    | Applies to                                               |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `architecture`, `writing`, `git-workflow` | always                                                   |
+| `code-conventions`                        | TypeScript files                                         |
+| `lazy-imports`                            | `packages/better-supabase/src/**`                        |
+| `also-update-library`, `-blocks`, `-repo` | the library, blocks and SQL, the repo                    |
+| `docs-content`                            | `apps/docs/content/**`                                   |
+| `reui`                                    | `apps/**`                                                |
+| `local-dev-portless-agent-browser`        | `apps/**`                                                |
+| `maintainer-skills`                       | skills, `skills-lock.json`, plugin manifests, changesets |
 
 Topic notes under `docs/agents/`:
 [`adapters`](adapters.md), [`blocks`](blocks.md), [`cli`](cli.md),

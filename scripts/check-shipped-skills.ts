@@ -4,12 +4,15 @@
 // session, its `SKILL.md` body loads on activation, and a reference loads when
 // the body links to it, so each layer has its own limit. A generated reference
 // once reached 945 KB, which no agent can load. Run with
-// `node scripts/check-shipped-skills.ts` (part of `pnpm check:skills`).
+// `node scripts/check-shipped-skills.ts` (part of `pnpm check:skills`). It also
+// fails when a skill's `metadata.library_version` differs from the package, so
+// an installed copy always says which release it describes.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 import { exit } from "node:process";
 
-const SKILLS_DIR = "packages/better-supabase/skills";
+const PACKAGE = "packages/better-supabase";
+const SKILLS_DIR = `${PACKAGE}/skills`;
 
 /** The spec's limits on the frontmatter fields. */
 export const SPEC = {
@@ -150,6 +153,32 @@ export function checkSkillFile(directory: string, text: string): string[] {
   return problems;
 }
 
+/**
+ * The problems with the version a `SKILL.md` carries: `metadata` has to name
+ * better-supabase and the package's `version`, both as strings.
+ */
+export function checkSkillVersion(text: string, version: string): string[] {
+  const metadata = parseFrontmatter(text)?.fields.get("metadata") ?? "";
+  const stamped = /(?:^|\s)library_version:\s*"([^"]*)"/.exec(metadata)?.[1];
+  const problems: string[] = [];
+
+  if (!/(?:^|\s)library:\s*better-supabase(?:\s|$)/.test(metadata)) {
+    problems.push("metadata needs `library: better-supabase`");
+  }
+
+  if (stamped === undefined) {
+    problems.push(
+      `metadata needs \`library_version: "${version}"\` in double quotes, since the spec takes only string values`,
+    );
+  } else if (stamped !== version) {
+    problems.push(
+      `metadata.library_version is ${stamped}, and the package is ${version}; run \`node scripts/sync-versions.ts\``,
+    );
+  }
+
+  return problems;
+}
+
 /** Relative Markdown link targets in `text`, without anchors. */
 export function relativeLinks(text: string): string[] {
   const links: string[] = [];
@@ -234,7 +263,18 @@ if (import.meta.main) {
     .map((name) => join(SKILLS_DIR, name))
     .filter((path) => statSync(path).isDirectory());
 
-  const problems = skills.flatMap(checkSkill);
+  // SAFETY: package.json is this repo's own manifest, which has a version.
+  const { version } = JSON.parse(
+    readFileSync(join(PACKAGE, "package.json"), "utf-8"),
+  ) as { readonly version: string };
+
+  const problems = skills.flatMap((skill) => [
+    ...checkSkill(skill),
+    ...checkSkillVersion(
+      readFileSync(join(skill, "SKILL.md"), "utf-8"),
+      version,
+    ).map((problem) => `${join(skill, "SKILL.md")}: ${problem}`),
+  ]);
 
   if (problems.length > 0) {
     console.error(problems.join("\n"));
