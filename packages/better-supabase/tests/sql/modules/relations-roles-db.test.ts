@@ -8,6 +8,7 @@ import { liteStack } from "../../../src/testing/lite.ts";
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "55555555-5555-4555-8555-555555555555";
 const ALICE = "22222222-2222-4222-8222-222222222222";
+const BOB = "33333333-3333-4333-8333-333333333333";
 const CONTACT = "a1111111-1111-4111-8111-111111111111";
 const TASK = "b1111111-1111-4111-8111-111111111111";
 const EVENT = "c1111111-1111-4111-8111-111111111111";
@@ -53,25 +54,34 @@ const BLOCKS: AnyBlocksConfig = {
             { source: ["task"], target: ["calendar_event"] },
           ],
         },
+        // A member holds neither key; an owner's wildcard holds both.
+        audited: {
+          inverse: "audited_by",
+          permissions: { read: "audits.read", manage: "audits.link" },
+        },
+        // A member holds calendar.write by default, but not relations.manage.
+        planned: { permissions: { manage: "calendar.write" } },
       },
     },
   },
 };
 
 const SEED = `
-insert into auth.users (id) values ('${ALICE}');
+insert into auth.users (id) values ('${ALICE}'), ('${BOB}');
 insert into better_supabase.organizations (id, name, slug) values
   ('${TENANT}', 'Acme', 'acme'), ('${OTHER}', 'Other', 'other');
 insert into better_supabase.memberships (organization_id, user_id, role) values
-  ('${TENANT}', '${ALICE}', 'owner');
+  ('${TENANT}', '${ALICE}', 'owner'), ('${TENANT}', '${BOB}', 'member');
 insert into public.contacts (id, organization_id) values ('${CONTACT}', '${TENANT}');
 insert into public.tasks (id, organization_id) values
   ('${TASK}', '${TENANT}'), ('${FOREIGN_TASK}', '${OTHER}');
 insert into public.calendar_events (id, organization_id) values ('${EVENT}', '${TENANT}');
 `;
 
-const asAlice = `perform set_config('request.jwt.claims', '{"sub":"${ALICE}","role":"authenticated"}', true);
-  perform set_config('request.jwt.claim.sub', '${ALICE}', true);
+const as = (
+  user: string,
+): string => `perform set_config('request.jwt.claims', '{"sub":"${user}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', '${user}', true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);`;
 
 const link = (
@@ -125,7 +135,7 @@ declare
   v_out jsonb;
   v_hint text;
 begin
-  ${asAlice}
+  ${as(ALICE)}
   ${check}
 end;
 $$;`,
@@ -174,6 +184,29 @@ describe("relations with roles between record types", BOOT, () => {
   ${assert(`jsonb_array_length(v_out) = 1 and v_out -> 0 ->> 'direction' = 'out' and v_out -> 0 ->> 'subjectId' = '${CONTACT}'`, "the outbound role")}
   v_out := better_supabase.relations_of('${OTHER}', 'task', '${TASK}', null);
   ${assert("jsonb_array_length(v_out) = 0", "no rows in another organization")}
+  reset role;`);
+  });
+
+  it("checks a kind's own keys to link, unlink and read", async () => {
+    const unlink = link("audited_by", contact, task)
+      .replace(/^link/, "unlink")
+      .replace(/, null\)$/, ")");
+
+    await run(`
+  perform better_supabase.${link("audited", task, contact)};
+  perform better_supabase.${link("site_contact", task, contact)};
+  ${as(BOB)}
+  ${expectHint(link("audited", task, event), "RELATION_FORBIDDEN")}
+  ${expectHint(unlink, "RELATION_FORBIDDEN")}
+  ${expectHint(link("participant", task, event), "RELATION_FORBIDDEN")}
+  v_out := better_supabase.${link("planned", task, event)};
+  ${assert("(v_out ->> 'created')::boolean", "the manage key of the kind")}
+  execute 'set local role authenticated';
+  v_out := better_supabase.relations_of('${TENANT}', 'task', '${TASK}', null);
+  ${assert(`jsonb_array_length(v_out) = 2 and not v_out @> '[{"kind": "audited"}]'`, "the audited link is hidden")}
+  ${as(ALICE)}
+  v_out := better_supabase.relations_of('${TENANT}', 'task', '${TASK}', null);
+  ${assert("jsonb_array_length(v_out) = 3", "the owner sees every link")}
   reset role;`);
   });
 

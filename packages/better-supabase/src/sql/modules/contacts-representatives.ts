@@ -8,6 +8,7 @@ import {
 } from "../../blocks/contacts/representatives.ts";
 import { sqlString } from "../../core/template.ts";
 import { userGrant } from "../shared.ts";
+import { OPERATIONS } from "./permissions-model.ts";
 
 /** The relation kind a representative's link has. */
 export const REPRESENTS = "represents";
@@ -53,7 +54,8 @@ export function representationActive(data: string): string {
 /**
  * The `represents` kind contacts adds to relations: a person represents a
  * record. Once a subject type declares a record team (`subjects.<type>.team`),
- * the targets are the types that do; before that, any type.
+ * the targets are the types that do; before that, any type. Its links follow
+ * the contacts block's own read and write keys.
  */
 export function representsKind(own: BlockSqlContext): RelationContribution {
   const targets = Object.entries(own.subjects).flatMap(([type, subject]) =>
@@ -66,6 +68,10 @@ export function representsKind(own: BlockSqlContext): RelationContribution {
     types: {
       source: [own.naming.rename("person")],
       ...(targets.length === 0 ? {} : { target: targets }),
+    },
+    permissions: {
+      read: own.permissionKey("read", OPERATIONS["contacts.read"]),
+      manage: own.permissionKey("write", OPERATIONS["contacts.write"]),
     },
     data: representationData,
   };

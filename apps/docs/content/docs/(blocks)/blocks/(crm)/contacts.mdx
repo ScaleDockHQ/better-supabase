@@ -308,7 +308,7 @@ await db.relations
 | `valid_from`  | optional, an ISO date the link starts                                                                             |
 | `valid_until` | optional, an ISO date the link ends, on or after `valid_from`                                                     |
 
-`link` refuses other data with `RELATION_DATA_INVALID`, and a source that isn't a person with `RELATION_TYPE_NOT_ALLOWED`. A link is active from `valid_from` through `valid_until`, both inclusive; outside them it stays as history. Declare `represents` in the relations block's `kinds` to replace the contributed kind and its checks.
+`link` refuses other data with `RELATION_DATA_INVALID`, and a source that isn't a person with `RELATION_TYPE_NOT_ALLOWED`. A link is active from `valid_from` through `valid_until`, both inclusive; outside them it stays as history. Adding or removing a representative needs `contacts.write`, and reading the links needs `contacts.read`, or the keys you set for those actions. Declare `represents` in the relations block's `kinds` to replace the contributed kind and its checks.
 
 ```ts
 const people = await db.contacts

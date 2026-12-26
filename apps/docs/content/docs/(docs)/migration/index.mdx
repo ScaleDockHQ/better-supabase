@@ -9,6 +9,14 @@ migration for each block that changed. An app on an older version upgrades to
 0.95 first with that release. Each change, and what an app has to do for it,
 is in the
 [changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md).
+To let a coding agent do the work, or to see only what your app has to change,
+list the steps between two versions with
+[`better-supabase skills steps`](/docs/for-ai-agents#upgrade-step-by-step):
+
+```bash
+pnpm better-supabase skills steps --from 0.114.0
+```
+
 The [upgrade command](/docs/cli/init#upgrade) section has the flags.
 
 To bring better-supabase into an app that already runs, start with the

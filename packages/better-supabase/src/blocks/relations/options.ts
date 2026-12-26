@@ -10,6 +10,14 @@ export interface RelationKindTypes {
   readonly target?: readonly string[];
 }
 
+/** The permission keys one kind of link checks instead of the block's own. */
+export interface RelationKindPermissions {
+  /** Needed to see links of the kind; default `relations.read`. */
+  readonly read?: string;
+  /** Needed to link and unlink; default `relations.manage`. */
+  readonly manage?: string;
+}
+
 /** One entry of `blocks.relations.options.kinds`. */
 export interface RelationKindOptions {
   /** The name of the link read from the target's side, such as `blocked_by`. */
@@ -26,6 +34,12 @@ export interface RelationKindOptions {
    * without allowing contact to event.
    */
   readonly types?: RelationKindTypes | readonly RelationKindTypes[];
+  /**
+   * The permission keys links of this kind need, each falling back to the
+   * block's own. `link` and `unlink` still check that the caller may read both
+   * records.
+   */
+  readonly permissions?: RelationKindPermissions;
 }
 
 /** `blocks.relations.options`. */

@@ -155,7 +155,7 @@ const retiredRoots = [
 ];
 
 const retiredExempt =
-  /CHANGELOG\.md$|\/migration\/|concepts\/naming\.mdx$|cli\/codemod\.mdx$|\/src\/lib\/supabase\//u;
+  /CHANGELOG\.md$|\/migration\/|\/better-supabase\/upgrades\/|concepts\/naming\.mdx$|cli\/codemod\.mdx$|\/src\/lib\/supabase\//u;
 
 const retired: readonly (readonly [RegExp, string])[] = [
   [

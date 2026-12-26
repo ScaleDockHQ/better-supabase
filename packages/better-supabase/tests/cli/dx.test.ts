@@ -20,8 +20,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TemplateContext } from "../../src/cli/templates.ts";
 
 import { mergeEnv } from "../../src/cli/commands/env.ts";
-import { getSkills } from "../../src/cli/commands/skills.ts";
 import { run } from "../../src/cli/core/run.ts";
+import { getSkills } from "../../src/cli/skills/shipped.ts";
 import {
   baseFiles,
   INTEGRATIONS,
@@ -959,7 +959,7 @@ describe("skills", () => {
     for (const skill of skills) {
       expect(skill.contents).toMatch(
         new RegExp(
-          `^---\\nname: ${skill.name}\\ndescription: .{20,1024}\\n---\\n`,
+          `^---\\nname: ${skill.name}\\ndescription: .{20,1024}\\nmetadata:\\n  library: better-supabase\\n  library_version: "[^"]+"\\n---\\n`,
         ),
       );
     }
