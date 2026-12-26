@@ -49,15 +49,7 @@
         "functions": {
           "type": "object",
           "additionalProperties": {
-            "type": "object",
-            "required": [
-              "name",
-              "schema",
-              "args",
-              "returns",
-              "returnsSet",
-              "volatility"
-            ]
+            "$ref": "#/$defs/function"
           }
         }
       }
@@ -135,6 +127,88 @@
         },
         "flags": {
           "type": "object"
+        }
+      }
+    },
+    "functionArguments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "function": {
+      "type": "object",
+      "required": [
+        "name",
+        "schema",
+        "args",
+        "returns",
+        "returnsSet",
+        "volatility"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "args": {
+          "$ref": "#/$defs/functionArguments"
+        },
+        "returns": {
+          "type": "string"
+        },
+        "returnsSet": {
+          "type": "boolean"
+        },
+        "volatility": {
+          "enum": ["immutable", "stable", "volatile"]
+        },
+        "result": {
+          "type": "object"
+        },
+        "returnsSchema": {
+          "type": "string"
+        },
+        "overloads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["args", "returns", "returnsSet", "volatility"],
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/functionArguments"
+              },
+              "returns": {
+                "type": "string"
+              },
+              "returnsSet": {
+                "type": "boolean"
+              },
+              "volatility": {
+                "enum": ["immutable", "stable", "volatile"]
+              },
+              "result": {
+                "type": "object"
+              },
+              "returnsSchema": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }

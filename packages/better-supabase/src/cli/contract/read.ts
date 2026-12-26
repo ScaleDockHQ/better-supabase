@@ -4,8 +4,8 @@ import type { ResolvedConfig } from "../../config/index.ts";
 import type { Contract } from "../../index.ts";
 import type { ContractObjects } from "./document.ts";
 
-import { isRecord } from "../../core/guards.ts";
 import { CliError, errorText } from "../core/errors.ts";
+import { isRecord } from "../guards.ts";
 import { contractHash, contractPaths } from "./document.ts";
 
 export interface ContractFile {
