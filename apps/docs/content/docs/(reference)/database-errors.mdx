@@ -1,0 +1,95 @@
+---
+title: Database errors
+description: Why each DbError happens, how to fix it, and whether a retry helps.
+---
+
+`toErrorEnvelope()` turns a [`DbError`](/docs/concepts/results) or a
+`DbException` into an error that explains itself. It is plain data, and the
+[CLI's errors](/docs/cli/errors) have the same shape.
+
+```ts
+import { toErrorEnvelope } from "better-supabase/error-envelope";
+
+const result = await db.invoices.insert(input);
+
+if (!result.ok) {
+  console.error(toErrorEnvelope(result.error, { expose: true }));
+}
+```
+
+```json
+{
+  "code": "DB.FORBIDDEN",
+  "severity": "error",
+  "message": "The database role has no privilege on the table invoices.",
+  "why": "Postgres checks grants before row level security, ...",
+  "fix": "Add the table to `expose` and run `better-supabase add grants`, ...",
+  "next": [
+    {
+      "command": "better-supabase add grants",
+      "argv": ["better-supabase", "add", "grants"],
+      "when": "to write the grants for the tables in `expose`"
+    }
+  ],
+  "docsUrl": "https://bettersupabase.com/docs/database-errors#forbidden",
+  "retryable": false,
+  "userActionRequired": false,
+  "meta": {
+    "kind": "forbidden",
+    "status": 403,
+    "sqlstate": "42501",
+    "refusedBy": "grant",
+    "objectType": "table",
+    "object": "invoices"
+  }
+}
+```
+
+| Field                | Meaning                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `code`               | `DB.` and the error's `kind` in upper case. Branch on this                                                                         |
+| `severity`           | `error`: code, schema or setup has to change. `warning`: transient, or a person has to act. `info`: an answer the app expects      |
+| `message`            | What happened, in a fixed sentence. The error's own message only when the app, a block or a `raise exception` wrote it             |
+| `why`, `fix`         | The cause and the way out. Only with `expose`                                                                                      |
+| `next`               | Commands that help, the most likely one first. Empty without `expose`                                                              |
+| `docsUrl`            | The entry on this page                                                                                                             |
+| `retryable`          | The same call can succeed later without a change                                                                                   |
+| `userActionRequired` | A person has to sign in, confirm, approve or choose something first                                                                |
+| `meta`               | `kind`, `status`, the stable code as `reason`, and limits such as `retryAfter`. With `expose` also the SQLSTATE and database names |
+
+`retryable` does not say that a write is safe to repeat. After a network error
+or a client timeout the first attempt may have been applied, so retry a write
+with an idempotency key, or read the row first.
+
+## In a browser and in a log [#expose]
+
+The default envelope is safe to send to a browser. It says nothing about
+tables, columns, constraints, grants or policies. `expose: true` adds those for
+a server log, a developer tool or an agent that works on the code; keep it out
+of public responses.
+
+Neither form copies the raw database message, its `details` or a prose
+`hint`, because Postgres quotes row values there (`Key (email)=(ada@example.com)
+already exists`). Names of tables, columns and functions are read out of the
+message one by one. A validation error keeps the JSON Pointers of the values at
+fault in `meta.pointers`, without the messages. A message your own function
+raises is passed on as you wrote it, so don't put personal data in it.
+
+For HTTP responses, `explainProblem()` adds the same fields to
+[Problem Details](/docs/auth/problems#retry-and-docs-members).
+
+The guidance is about 9 KB gzip and has its own entry point, so an app that
+doesn't import it doesn't load it.
+
+## Kinds [#database-error-kinds]
+
+A more specific cause from the next list replaces the text of its kind.
+
+<DatabaseErrors of="kinds" />
+
+## Database codes [#database-error-codes]
+
+SQLSTATEs and PostgREST codes with guidance of their own. The code is
+`meta.sqlstate` in an exposed envelope.
+
+<DatabaseErrors of="codes" />

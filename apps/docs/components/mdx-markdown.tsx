@@ -5,8 +5,10 @@ import type { ReactNode } from "react";
 import { asMarkdown, md } from "fumadocs-core/server";
 import { Children, isValidElement } from "react";
 
+import type { DatabaseErrorsProps } from "./database-errors";
 import type { ProblemTypesProps } from "./problem-types";
 
+import { databaseErrorFlags, databaseErrorsOf } from "./database-errors";
 import { problemTypesOf } from "./problem-types";
 
 /**
@@ -254,11 +256,24 @@ function ProblemTypes(props: ProblemTypesProps): string {
     : "";
 }
 
+/** The entries of the database errors page, as a list. */
+function DatabaseErrors(props: DatabaseErrorsProps): string {
+  return asMarkdown()
+    ? `\n${databaseErrorsOf(props)
+        .map(
+          (entry) =>
+            `- \`${entry.label}\` (${databaseErrorFlags(entry)}): ${entry.envelope.why ?? ""} ${entry.envelope.fix ?? ""}`,
+        )
+        .join("\n")}\n`
+    : "";
+}
+
 /** The components `getText("processed")` renders; everything else stays JSX. */
 export const markdownComponents: MDXComponents = {
   Callout,
   Card,
   Cards,
+  DatabaseErrors,
   ImageTransformPreview,
   ProblemTypes,
   Step,

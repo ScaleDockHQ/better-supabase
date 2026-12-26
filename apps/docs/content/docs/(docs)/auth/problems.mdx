@@ -188,6 +188,37 @@ The blocks that answer HTTP requests take the same function as `problem`:
 `createIdempotency`, `createWebhookInbox`, `createIncomingWebhooks`, `rateLimited`,
 and the `drainRoute`, `deliverRoute` and `relayRoute` options.
 
+## Retry and docs members
+
+`explainProblem()` from `better-supabase/error-envelope` is a ready-made
+`format`. It keeps the body and adds `retryable`, `userActionRequired` and
+`docsUrl`, the section of [Database errors](/docs/database-errors) for the
+kind:
+
+```ts
+import { explainProblem } from "better-supabase/error-envelope";
+
+problemResponse(error, { format: explainProblem() });
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "kind": "forbidden",
+  "detail": "The caller may not do this.",
+  "docsUrl": "https://bettersupabase.com/docs/database-errors#forbidden",
+  "retryable": false,
+  "userActionRequired": false
+}
+```
+
+`explainProblem({ expose: true })` also sends `why`, `fix` and `next`. That
+text is about grants, policies and commands, which tells a stranger how the
+database is set up, so it is a choice of its own: `expose` and `exposeErrors`
+on the response don't turn it on. Use it in development and on internal APIs.
+
 ## 401 responses
 
 A 401 carries an [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)

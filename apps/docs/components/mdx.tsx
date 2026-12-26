@@ -6,6 +6,7 @@ import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import { TypeTable } from "fumadocs-ui/components/type-table";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
+import { DatabaseErrors } from "./database-errors";
 import { ImageTransformPreview } from "./image-transform-preview";
 import { ProblemTypes } from "./problem-types";
 
@@ -27,6 +28,7 @@ export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
     ImageTransformPreview,
+    DatabaseErrors,
     ProblemTypes,
     Step,
     Steps,
