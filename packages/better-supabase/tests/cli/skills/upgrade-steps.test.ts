@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   minorOf,
   parseUpgradeStep,
   stepsBetween,
+  UPGRADES_DIR,
+  upgradeSteps,
 } from "../../../src/cli/skills/upgrade-steps.ts";
 
 const text = (fields: string): string => `---\n${fields}\n---\n\n# Step\n`;
@@ -36,6 +41,7 @@ describe("parseUpgradeStep", () => {
     ["# No fields\n", /no frontmatter/],
     [text(valid), /no "codemods" list/],
     [text(`${valid}\ncodemods: []`).replace('"0.1"', "0.1"), /double-quoted/],
+    [text('to: "0.2"\nbreaking:\n  a: "A."\ncodemods: []'), /no "from"/],
     [text('from: "0.1"\nbreaking:\n  a: "A."\ncodemods: []'), /no "to"/],
     [text('from: "0.1"\nto: "0.2"\nbreaking:\ncodemods: []'), /no entry under/],
     [text(`${valid}\ncodemods: []\nextra: "x"`), /not a field/],
@@ -65,5 +71,43 @@ describe("stepsBetween", () => {
   it("reads a minor off a version", () => {
     expect(minorOf("v0.123.4")).toBe("0.123");
     expect(minorOf("0.95")).toBe("0.95");
+  });
+});
+
+describe("upgradeSteps", () => {
+  let root: string;
+
+  const write = async (folder: string, contents: string): Promise<void> => {
+    await mkdir(join(root, UPGRADES_DIR, folder), { recursive: true });
+    await writeFile(
+      join(root, UPGRADES_DIR, folder, "instructions.md"),
+      contents,
+    );
+  };
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "better-supabase-steps-"));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("is empty without an upgrades folder", async () => {
+    expect(await upgradeSteps(root)).toEqual([]);
+  });
+
+  it("refuses a folder with another name", async () => {
+    await write("0.2", text(`${valid}\ncodemods: []`));
+
+    await expect(upgradeSteps(root)).rejects.toThrow(/<from>-to-<to>/);
+  });
+
+  it("refuses a folder that disagrees with its file", async () => {
+    await write("0.2-to-0.3", text(`${valid}\ncodemods: []`));
+
+    await expect(upgradeSteps(root)).rejects.toThrow(
+      /says 0\.1 to 0\.2, the folder 0\.2-to-0\.3/,
+    );
   });
 });

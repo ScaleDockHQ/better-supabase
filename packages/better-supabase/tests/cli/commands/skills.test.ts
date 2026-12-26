@@ -436,3 +436,109 @@ describe("a skills folder shared through a symlink", () => {
     expect((await skills("install", "--check")).code).toBe(0);
   });
 });
+
+describe("skills in the home directory", () => {
+  it("installs and lists copies there with --global", async () => {
+    await release("0.102.0");
+    const home = join(dir, "home");
+
+    const at = (...args: string[]) =>
+      run(["skills", ...args, "--global", "--source", source, "--cwd", dir], {
+        env: { HOME: home },
+      });
+
+    const installed = await at("install", "--for", "claude,claude");
+
+    expect(installed.code).toBe(0);
+    expect(installed.stdout).toContain(`Installed under ${home}.`);
+    expect(
+      await readFile(
+        join(home, ".claude/skills/better-supabase/SKILL.md"),
+        "utf-8",
+      ),
+    ).toContain("0.102.0");
+
+    await release("0.103.0");
+    const listed = await at("list");
+
+    expect(listed.stdout).toContain(
+      ".claude/skills/better-supabase: 0.102.0, stale",
+    );
+    expect(listed.stdout + listed.stderr).toContain(
+      "better-supabase skills install --global",
+    );
+  });
+});
+
+describe("skills without a version", () => {
+  it("installs, lists and retires them", async () => {
+    await files(source, {
+      "better-supabase/SKILL.md": skill("better-supabase"),
+      "better-supabase-old/SKILL.md": skill("better-supabase-old"),
+    });
+
+    const text = (...args: string[]) =>
+      run(["skills", ...args, "--source", source, "--cwd", dir]);
+
+    expect((await text("install", "--for", "claude")).stdout).toContain(
+      "added at an unknown version (better-supabase, better-supabase-old)",
+    );
+
+    const listed = await text("list");
+
+    expect(listed.stdout).toContain("better-supabase (no version)");
+    expect(listed.stdout).toContain(
+      ".claude/skills/better-supabase: unknown version\n",
+    );
+
+    await rm(join(source, "better-supabase-old"), { recursive: true });
+
+    expect((await skills("install")).data["skills"]).toContainEqual(
+      expect.objectContaining({
+        name: "better-supabase-old",
+        status: "removed",
+        from: null,
+      }),
+    );
+  });
+});
+
+describe("what skills refuses", () => {
+  it("names an agent it does not know", async () => {
+    await release("0.102.0");
+
+    const result = await run([
+      "skills",
+      "install",
+      "--for",
+      "claude,emacs",
+      "--source",
+      source,
+      "--cwd",
+      dir,
+    ]);
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("Unknown agent emacs");
+  });
+
+  it("treats a manifest that is not its own as no record", async () => {
+    await release("0.102.0");
+    await files(dir, {
+      ".claude/skills/better-supabase/SKILL.md": skill("better-supabase"),
+      ".claude/skills/better-supabase/.better-supabase.json": "{",
+      ".agents/skills/better-supabase/SKILL.md": skill("better-supabase"),
+      ".agents/skills/better-supabase/.better-supabase.json":
+        '{ "library": "other", "files": {} }',
+    });
+
+    expect((await skills("list")).data["skills"]).toEqual([
+      expect.objectContaining({
+        installed: [
+          expect.objectContaining({ agent: "claude", version: null }),
+          expect.objectContaining({ agent: "agents", version: null }),
+        ],
+      }),
+    ]);
+  });
+});
