@@ -3,7 +3,7 @@ name: better-supabase
 description: Query and write Supabase data with better-supabase's typed repositories, Results and codegen. Use when code imports better-supabase, when adding a table, query or mutation, when a Supabase type is out of date, or after upgrading better-supabase.
 metadata:
   library: better-supabase
-  library_version: "0.127.0"
+  library_version: "0.128.0"
 ---
 
 # better-supabase
