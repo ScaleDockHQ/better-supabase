@@ -15444,6 +15444,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "owner_statements.manage"
         }
       }
+    },
+    {
+      "name": "database-policies",
+      "title": "Rules about how the database may change",
+      "category": "database",
+      "requires": [],
+      "integrates": [],
+      "manifest": "database-policies"
     }
   ],
   "manifests": [
@@ -19814,6 +19822,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "database-policies",
+      "sql": [
+        "database-policies"
+      ],
+      "category": "database",
+      "client": null,
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "deals",

@@ -413,6 +413,7 @@ export const BLOCK_ICONS = {
   numbering: HashIcon,
   rank: ArrowUpDownIcon,
   "rls-guard": ShieldIcon,
+  "database-policies": ScaleIcon,
   "field-encryption": FileLockIcon,
   // Added with the BS-N blocks
   subscriptions: RefreshCcwDotIcon,

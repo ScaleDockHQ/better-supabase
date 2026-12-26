@@ -635,6 +635,9 @@ export default defineConfig({
   blocks: [
     { block: "updated-at", api: false },
     "read-sets",
+    // What the database allows to be done to it. Nothing is recorded, so the
+    // event triggers refuse nothing until `db policy set` writes a row.
+    { block: "database-policies", api: false, options: { enforce: true } },
     { block: "realtime-tables", api: false },
     { block: "rate-limit", api: false },
     { block: "vector-search", api: false },

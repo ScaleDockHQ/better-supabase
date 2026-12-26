@@ -9,6 +9,7 @@ import {
   DEFAULT_ACTIVE_TENANT,
 } from "../../config/index.ts";
 import {
+  DATABASE_POLICY_TRIGGERS,
   SQL_MODULES,
   contractSignature,
   customContracts,
@@ -323,7 +324,19 @@ const EVENT_TRIGGER_FIX =
 async function missingEventTriggers(
   context: DoctorContext,
 ): Promise<FindingInput[]> {
-  const expected = moduleEventTriggers(context.config.blockNames);
+  const { blockNames, blocks } = context.config;
+
+  const expected = [
+    ...moduleEventTriggers(blockNames),
+    // The default file has none: `enforce` adds them.
+    ...(blockNames.includes("database-policies") &&
+    blocks["database-policies"]?.options?.["enforce"] === true
+      ? DATABASE_POLICY_TRIGGERS.map((name) => ({
+          module: "database-policies",
+          name,
+        }))
+      : []),
+  ];
 
   if (expected.length === 0) {
     return [];

@@ -952,6 +952,14 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "database-policies": {
+    readonly tables: {};
+    readonly functions: never;
+    readonly actions: never;
+    readonly hooks: never;
+    readonly entities: {};
+    readonly primary: never;
+  };
   readonly "deadlines": {
     readonly tables: {
       readonly "ruleSets": "id" | "jurisdiction" | "kind" | "title" | "createdAt";
