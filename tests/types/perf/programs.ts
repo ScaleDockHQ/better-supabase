@@ -393,6 +393,49 @@ export function serverProgram(profile: Profile): string {
 }
 
 /**
+ * The SQL lane of `better-supabase/database` over the same tables: per queried
+ * table a filtered and sorted select, an aggregate over an inner and a left
+ * join, a subquery, a `with` query, and an update with returned columns, plus
+ * the same lanes in a transaction (ADR 1467).
+ */
+export function databaseProgram(profile: Profile): string {
+  const lines = [
+    "import { createSupabase } from 'better-supabase';",
+    "import { membershipsExtension } from 'better-supabase/blocks/memberships';",
+    "import { and, count, createDatabase, desc, eq, gt, isIn, sum } from 'better-supabase/database';",
+    "import type { BetterPostgres } from 'better-supabase/postgres';",
+    "import { schema } from './generated.ts';",
+    "declare const postgres: BetterPostgres;",
+    "const database = createDatabase(createSupabase(schema).use(membershipsExtension()), { postgres });",
+    "export async function run(): Promise<void> {",
+    "  const db = database.as({ sub: 'u' });",
+    "  const { $sql } = db;",
+  ];
+
+  for (let i = 1; i <= profile.queried; i += 1) {
+    const key = name(i);
+    const child = name(i + 1);
+    lines.push(
+      `  await db.${key}.list({ select: ['id', 'name'], where: { active: true } }).orThrow();`,
+      `  const rows${String(i)} = await $sql.from('${key}').select((t) => ({ id: t.${key}.id, name: t.${key}.name })).where((t) => and(eq(t.${key}.active, true), gt(t.${key}.quantity, 1))).orderBy((t) => desc(t.${key}.createdAt)).limit(20).all().orThrow();`,
+      `  const first${String(i)}: string | undefined = rows${String(i)}[0]?.name;`,
+      `  void first${String(i)};`,
+      `  await $sql.from('${key}').innerJoin('organizations', (t) => eq(t.organizations.id, t.${key}.organizationId)).leftJoin('${child}', (t) => eq(t.${child}.parentId, t.${key}.id)).select((t) => ({ organization: t.organizations.name, total: sum(t.${child}.quantity), n: count() })).groupBy((t) => t.organizations.name).having(() => gt(count(), 1)).orderBy((_t, output) => desc(output.total)).all().orThrow();`,
+      `  await $sql.with('recent', $sql.from('${child}').select((t) => ({ parentId: t.${child}.parentId, n: count() })).groupBy((t) => t.${child}.parentId)).from('${key}').leftJoin('recent', (t) => eq(t.recent.parentId, t.${key}.id)).select((t) => ({ id: t.${key}.id, n: t.recent.n })).where((t) => isIn(t.${key}.organizationId, $sql.from('organizations').select((o) => ({ id: o.organizations.id })))).all().orThrow();`,
+      `  await $sql.update('${key}').set((t) => ({ name: t.${key}.name })).where((t) => eq(t.${key}.id, 'x')).returning((t) => ({ id: t.${key}.id })).all().orThrow();`,
+    );
+  }
+
+  lines.push(
+    `  await db.$transaction(async (tx) => { await tx.${name(1)}.list().orThrow(); return tx.$sql.insert('${name(1)}').values({ organizationId: 'o', name: 'n' }).run(); }).orThrow();`,
+    "}",
+    "",
+  );
+
+  return lines.join("\n");
+}
+
+/**
  * A `defineConfig` call typed against a provider with a large key union: 300
  * keys, 40 subjects that name keys, 20 roles that list them and 5 blocks that
  * rename an action. The permission typing is the one change that can grow the
