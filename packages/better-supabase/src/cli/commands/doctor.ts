@@ -51,7 +51,6 @@ import {
 } from "../doctor/inputs.ts";
 import { LIVE_CODES, openLive } from "../doctor/live-source.ts";
 import { locate } from "../doctor/locate.ts";
-import { NO_SNAPSHOT, SOURCE_ONLY_CODES } from "../doctor/n-plus-one.ts";
 import { NEXT_CONFIG_FILES, VERCEL_FILES } from "../doctor/next-cache.ts";
 import {
   explainClaims,
@@ -63,6 +62,7 @@ import { RECEIVER_RULES } from "../doctor/receiver-types.ts";
 import { DOCS_URL, RULE_CODES, RULES, runRules } from "../doctor/rules.ts";
 import { workflowOf } from "../doctor/shared.ts";
 import { getSigningKeysCheck } from "../doctor/signing-keys.ts";
+import { NO_SNAPSHOT, SOURCE_ONLY_CODES } from "../doctor/source-only.ts";
 import { getLocalStackCheck } from "../doctor/stacks.ts";
 import { getSupabaseCliCheck } from "../doctor/supabase-cli.ts";
 import { recordMappingTags } from "../doctor/tagged-blocks.ts";

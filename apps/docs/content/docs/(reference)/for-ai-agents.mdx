@@ -30,13 +30,73 @@ match the version in your lockfile, use the CLI:
 pnpm better-supabase skills install                 # into the agent folders the project has
 pnpm better-supabase skills install --for cursor,claude
 pnpm better-supabase skills install --check         # in CI, after upgrading
+pnpm better-supabase skills list                    # shipped and installed versions
 ```
 
 Skills go to `.cursor/skills`, `.claude/skills` or `.agents/skills`, or to
 your home directory with `--global`. Set `skills: { agents: ["cursor", "claude"] }`
-in the config to pick the folders without `--for`. Reinstall after an upgrade, and
-`--check` tells you when they are stale, and `--dry-run` shows the diff. `--source <dir>` installs skills
-from a folder instead of the package, to try a change before you publish it.
+in the config to pick the folders without `--for`. `--source <dir>` reads the
+skills from a folder instead of the package, to try a change before you
+publish it.
+
+### Keep the copies in sync
+
+Every skill says which release it describes, in `metadata.library_version` of
+its frontmatter, and starts by asking the agent to compare that with
+`better-supabase --version`. After you update the package, run
+`skills install` again. It
+
+- updates every folder that holds a copy, and the ones in
+  `skills.agents`. Pass `--for` to add a folder for another agent;
+- overwrites a shipped file you edited, so keep your own notes in a file or
+  skill of your own;
+- removes a file the release no longer ships when an earlier install wrote it
+  and nobody changed it since. It knows this from
+  `.better-supabase.json`, which it keeps in each skill folder. Commit that
+  file with the skill;
+- prints the version each copy came from and went to. With `--json` they are
+  `from` and `to` in `data.skills`, with a `status` of `added`, `updated`,
+  `unchanged`, `removed` or `kept`.
+
+```text
+.claude/skills: updated from 0.127.0 to 0.128.0 (better-supabase, better-supabase-api, better-supabase-auth, better-supabase-testing)
+```
+
+`--check` writes nothing and exits 1 when a copy is stale, and `--dry-run`
+shows the diff. A copy installed before 0.128 has no version and no record of
+its files: the first run updates it and names the files it can't vouch for,
+instead of deleting them. `doctor` reports a stale copy as
+[BS653](/docs/cli/doctor#bs653).
+
+### Upgrade step by step
+
+`skills steps` lists what an app has to change between two versions: one step
+for each release with a breaking change since 0.95.
+
+```bash
+pnpm better-supabase skills steps --from 0.114.0
+pnpm better-supabase skills steps --from 0.114.0 --to 0.118.0 --json
+```
+
+```text
+5 upgrade steps from 0.114.0 to 0.120.0. Finish one before you start the next.
+
+0.114 to 0.115: node_modules/better-supabase/skills/better-supabase/upgrades/0.114-to-0.115/instructions.md
+  status-state-machines: A trigger refuses a status change that the block does not declare.
+  outbox-event-keys: `blocks.<name>.events` writes deterministic event keys.
+```
+
+Each step has a file with the old and the new form, what to do before the
+migration, and the codemods to run when there are any. With `--json`, a step in
+`data.steps` has `from`, `to`, `breaking` (a sentence per change, by id),
+`codemods` and `file`. `--to` defaults to the installed release, and `--from`
+to the oldest installed skill copy, so without `--from` run it before
+`skills install`.
+
+The files ship in the `better-supabase` skill, whose
+`references/upgrading.md` tells an agent how to find the version it comes from
+and walk the steps in order. Ask your agent to upgrade better-supabase, and
+review one commit per step.
 
 To give your users' agents a way into your app, add an
 [MCP server](/docs/frameworks/mcp) that runs as the signed-in user; the
@@ -76,6 +136,7 @@ npx skills add supabase/agent-skills
 | ---------------- | ------------- |
 | `skills list`    | None.         |
 | `skills install` | Writes files. |
+| `skills steps`   | None.         |
 
 ## shadcn registry
 

@@ -15701,14 +15701,9 @@ msgid "Invoice voided"
 msgstr "Factuur vervallen verklaard"
 
 #: src/features/finance-records/components/finance-record-actions.tsx
-msgctxt "finance.V2DTdy"
-msgid "Approve for payment"
-msgstr "Goedkeuren voor betaling"
-
-#: src/features/finance-records/components/finance-record-actions.tsx
-msgctxt "finance.MtOqM3"
-msgid "Bill approved"
-msgstr "Inkoopfactuur goedgekeurd"
+msgctxt "finance.rxRBtT"
+msgid "Bill submitted"
+msgstr ""
 
 #: src/features/finance-records/components/finance-record-actions.tsx
 msgctxt "finance.Zl4_y9"
@@ -19595,6 +19590,11 @@ msgstr "Document toevoegen"
 msgctxt "knowledge.8bOGQm"
 msgid "Embedding"
 msgstr "Wordt ingebed"
+
+#: src/features/knowledge/components/document-table.tsx
+msgctxt "knowledge.P-Xihq"
+msgid "Stale"
+msgstr ""
 
 #: src/features/knowledge/components/document-table.tsx
 msgctxt "knowledge.IZFEUg"

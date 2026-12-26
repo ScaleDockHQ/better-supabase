@@ -1,9 +1,17 @@
 ---
 name: better-supabase
 description: Query and write Supabase data with better-supabase's typed repositories, Results and codegen. Use when code imports better-supabase, when adding a table, query or mutation, when a Supabase type is out of date, or after upgrading better-supabase.
+metadata:
+  library: better-supabase
+  library_version: "0.127.0"
 ---
 
 # better-supabase
+
+Compare `library_version` above with `pnpm better-supabase --version` first. If
+they differ, run `pnpm better-supabase skills install` and read this file
+again: this copy describes another release. When the package was just upgraded,
+follow [references/upgrading.md](references/upgrading.md) before other work.
 
 The data layer is `betterSupabase = createSupabase(schema)` in `src/lib/supabase/index.ts`.
 `schema` comes from the generated module (`config.output`, usually
@@ -61,31 +69,11 @@ Done when the call typechecks without casts, the error path returns the
 `DbError` (not a thrown exception), and a test shows another tenant's rows
 stay hidden.
 
-## Workflow: after upgrading better-supabase
+## Workflow: upgrade better-supabase
 
-1. Upgrades start at 0.95. An app on an older version upgrades to 0.95
-   first with that release. Read the changelog entries since your version
-   and make the changes they list; the type checker finds the renamed
-   imports and members.
-2. Run `pnpm better-supabase upgrade`, so the SQL modules get the
-   release's SQL and any forward steps land in a migration, then write a
-   migration from the changed files (under the `migrations` workflow it
-   writes that migration itself).
-3. Run `pnpm better-supabase gen` and commit the result. Since 0.3, a
-   composite foreign key such as `(customer_id, organization_id)` is named
-   after the remaining column (`customer`); set `tables.<name>.relations` in
-   the config to keep an old relation name.
-4. Run `pnpm better-supabase skills install --check` and reinstall the skills
-   when it reports them stale.
-5. Run `pnpm better-supabase doctor`. BS607 means `node_modules`, the
-   lockfile and the block SQL name different releases: run the install
-   command it prints, then `upgrade --check`.
-6. Read the release's guide at https://bettersupabase.com/docs/migration.
-   Every breaking change is in
-   https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md.
-   Time values are `Temporal` (see below).
-
-Done when `gen --check`, `doctor` and the typecheck pass.
+Follow [references/upgrading.md](references/upgrading.md). It finds the version
+you come from and walks the breaking releases in between, one at a time:
+`pnpm better-supabase skills steps --from <version>` lists them.
 
 ## Where `db` comes from
 

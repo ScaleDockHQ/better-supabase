@@ -98,6 +98,17 @@ function compare(a: Version, b: Version): number {
   return 0;
 }
 
+/**
+ * Orders two versions as semver does: negative when `a` is older. A missing
+ * minor or patch counts as 0. `undefined` when either can't be parsed.
+ */
+export function compareVersions(a: string, b: string): number | undefined {
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+
+  return left && right ? compare(left, right) : undefined;
+}
+
 const sameRelease = (a: Version, b: Version): boolean =>
   a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 

@@ -1,9 +1,16 @@
 ---
 name: better-supabase-auth
 description: Read and check the caller in better-supabase apps, including sessions, typed claims, user profiles, OAuth clients and agents acting for a user, scopes, ended sessions and authorization providers. Use when code reads auth, session or claims, when adding a custom access token hook, an OAuth or agent integration, sign-out, account deletion or role changes, or when better-supabase.config.ts has an authorization key.
+metadata:
+  library: better-supabase
+  library_version: "0.127.0"
 ---
 
 # Auth with better-supabase
+
+Compare `library_version` above with `pnpm better-supabase --version` first. If
+they differ, run `pnpm better-supabase skills install` and read this file
+again: this copy describes another release.
 
 Every adapter resolves the caller once. It verifies the access token locally
 against the project's JWKS, so a valid token costs no network call, and only

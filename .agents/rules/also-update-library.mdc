@@ -25,6 +25,7 @@ paths:
 | A spec version | `SPEC_PINS`, standards docs page, the test in `tests/standards` that asserts the pin |
 | An adopted standard | a conformance test in `tests/standards` or `tests/cli/standards` and its file in the Tests column of `standards/index.mdx` (`spec-pins.test.ts` checks both) |
 | A vendored official schema | `tests/standards/schemas/SOURCES.md` (version, URL, SHA-256) |
-| A consumer skill | `packages/better-supabase/skills/*`, `.claude-plugin/marketplace.json` (new skill paths), `for-ai-agents.mdx`, `src/cli/commands/skills.ts` tests |
+| A consumer skill | `packages/better-supabase/skills/*`, `.claude-plugin/marketplace.json` (new skill paths), `for-ai-agents.mdx`, `metadata` in its frontmatter, `tests/cli/commands/skills.test.ts` |
+| A breaking change | the changeset as `minor` with a sentence that starts with "Breaking", an entry in `skills/better-supabase/upgrades/<from>-to-<to>/instructions.md` and its row in `references/upgrading.md` (`maintainer-skills.mdc`; `pnpm check:skills` fails without them) |
 | A config key | its type in `src/config/types`, the valibot schema in `src/cli/config-schema.ts` (it fails to compile until both agree), its description in `tests/config/config-annotations.ts`, then `pnpm regen config-schema` |
 | A CLI command or flag | its docs page under `cli/`, the help snapshot (`tests/cli/help.test.ts`), the changeset |

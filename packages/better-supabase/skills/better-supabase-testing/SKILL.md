@@ -1,9 +1,16 @@
 ---
 name: better-supabase-testing
 description: Test Supabase RLS policies, APIs and SQL against the local stack with better-supabase/testing, typed seeds and pgTAP. Use when writing or fixing tests that touch the database, policies, auth, OAuth or agent scopes, or Temporal time values.
+metadata:
+  library: better-supabase
+  library_version: "0.127.0"
 ---
 
 # Testing with better-supabase
+
+Compare `library_version` above with `pnpm better-supabase --version` first. If
+they differ, run `pnpm better-supabase skills install` and read this file
+again: this copy describes another release.
 
 Test against the local stack (`supabase start`) as real users. Don't mock
 supabase-js, and don't use the service role for anything a user does.
