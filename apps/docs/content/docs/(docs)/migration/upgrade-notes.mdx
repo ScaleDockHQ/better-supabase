@@ -8,6 +8,8 @@ lists every change. This page collects the changes that need a plan, because
 they touch your authorization provider, imports or default SQL behaviour.
 Update the package, then run `better-supabase upgrade` as the
 [overview](/docs/migration) describes.
+[`better-supabase skills steps`](/docs/for-ai-agents#upgrade-step-by-step)
+lists every step between two versions, not only the ones on this page.
 
 ## Generator API 3, manifest ownership, SQL layout and multi-file migrations
 
@@ -61,25 +63,25 @@ Release 0.115.0 introduces three breaking changes:
 
 ## Permission keys that blocks check
 
-Releases 0.103 and 0.107 changed how a block action finds its permission key.
-Release 0.106 changed nothing here. The order is now the same for every action:
+Releases 0.103 and 0.104 changed how a block action finds its permission key.
+The order is now the same for every action:
 
 1. The app's key in `blocks.<name>.permissions`.
 2. For a record type a block registers, the provider's
-   `actionKeys.recordTypes.<type>` (0.107).
+   `actionKeys.recordTypes.<type>` (0.104).
 3. The provider's `actionKeys.blocks.<name>.<action>`.
 4. The block's own fallback.
 
 Before 0.103, 48 checks in 22 blocks (activities, announcements, approvals,
 calendar, catalog, courses, employees, expenses, funding, hiring, invoices,
 leave, maintenance, meetings, posts, quotes, tags, tasks, teams and time
-entries) skipped step 3. Before 0.107, a block's record type skipped step 2.
+entries) skipped step 3. Before 0.104, a block's record type skipped step 2.
 An app whose provider names a key for one of those actions, and whose config
 does not, checks the provider's key after `gen` or `upgrade`. That can widen or
 narrow who passes. A config that names the key renders the same SQL as before.
 
 Both releases carry an upgrade note in the changelog (0.103 for the block
-keys, 0.107 for record types). The decision is
+keys, 0.104 for record types). The decision is
 [1319](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1319-block-sql-reads-the-provider-action-keys.md).
 
 ### Before you upgrade the files
