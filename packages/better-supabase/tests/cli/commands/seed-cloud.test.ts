@@ -6,15 +6,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ConsentRequest } from "../../../src/cli/core/agent.ts";
 
 import {
-  runSeedDefaults,
-  runSeedSample,
+  runSeedDefaults as runSeedDefaultsUnchecked,
+  runSeedSample as runSeedSampleUnchecked,
   sampleRequest,
 } from "../../../src/cli/commands/seed-cloud.ts";
 import { saveLogin, tokenPath } from "../../../src/cli/seeds/cloud.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { seedDefaultsFunctions } from "../../../src/sql/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
+
+const runSeedDefaults = checkingData("db seed", runSeedDefaultsUnchecked);
+
+const runSeedSample = checkingData("db seed", runSeedSampleUnchecked);
 
 const LOCAL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const REMOTE = "postgresql://u:secret@db.example.com:5432/app";

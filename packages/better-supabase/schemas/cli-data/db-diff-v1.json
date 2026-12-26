@@ -1,0 +1,309 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-diff-v1.json",
+  "title": "better-supabase db diff data",
+  "description": "The `data` of `better-supabase db diff --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "const": "supabase"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["engine", "command"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "const": "in-stack"
+        },
+        "fellBack": {
+          "type": "boolean"
+        },
+        "cache": {
+          "enum": ["hit", "miss", "off"],
+          "type": "string"
+        },
+        "changes": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "table": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "severity",
+              "source",
+              "path",
+              "table",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "severity": {
+                "enum": ["warning", "error"],
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "routineState": {
+                "enum": ["invalid", "unvalidated"],
+                "type": "string"
+              }
+            },
+            "required": ["code", "severity", "message"],
+            "additionalProperties": false
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "severity": {
+                "enum": ["error", "warning", "info"],
+                "type": "string"
+              },
+              "subject": {
+                "type": "object",
+                "properties": {}
+              },
+              "message": {
+                "type": "string"
+              },
+              "context": {
+                "type": "object",
+                "properties": {}
+              }
+            },
+            "required": ["code", "severity", "message"],
+            "additionalProperties": false
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "stmt": {
+                "type": "string"
+              }
+            },
+            "required": ["file", "stmt"],
+            "additionalProperties": false
+          }
+        },
+        "schemaDml": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "stmt": {
+                "type": "string"
+              }
+            },
+            "required": ["file", "stmt"],
+            "additionalProperties": false
+          }
+        },
+        "segmentProblems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocking": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "severity": {
+                "enum": ["error", "warning", "info"],
+                "type": "string"
+              },
+              "subject": {
+                "type": "object",
+                "properties": {}
+              },
+              "message": {
+                "type": "string"
+              },
+              "context": {
+                "type": "object",
+                "properties": {}
+              }
+            },
+            "required": ["code", "severity", "message"],
+            "additionalProperties": false
+          }
+        },
+        "custom": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "enum": ["undelivered", "dangling"],
+                "type": "string"
+              },
+              "migration": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "status"],
+            "additionalProperties": false
+          }
+        },
+        "platform": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": ["default privileges", "default grant", "extension"],
+                "type": "string"
+              },
+              "sql": {
+                "type": "string"
+              }
+            },
+            "required": ["kind", "sql"],
+            "additionalProperties": false
+          }
+        },
+        "proof": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "proved"
+                }
+              },
+              "required": ["status"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "failed"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["status", "problems"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "skipped"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["status", "reason"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "engine",
+        "fellBack",
+        "cache",
+        "changes",
+        "issues",
+        "warnings",
+        "diagnostics",
+        "skipped",
+        "schemaDml",
+        "segmentProblems",
+        "blocking",
+        "custom",
+        "platform"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

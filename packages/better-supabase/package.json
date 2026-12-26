@@ -442,6 +442,11 @@
       "types": "./dist/recurrence/index.d.ts",
       "default": "./dist/recurrence/index.js"
     },
+    "./error-envelope": {
+      "@better-supabase/source": "./src/error-envelope/index.ts",
+      "types": "./dist/error-envelope/index.d.ts",
+      "default": "./dist/error-envelope/index.js"
+    },
     "./result-schema": {
       "@better-supabase/source": "./src/result-schema/index.ts",
       "types": "./dist/result-schema/index.d.ts",
@@ -2078,6 +2083,10 @@
         "types": "./dist/recurrence/index.d.ts",
         "default": "./dist/recurrence/index.js"
       },
+      "./error-envelope": {
+        "types": "./dist/error-envelope/index.d.ts",
+        "default": "./dist/error-envelope/index.js"
+      },
       "./result-schema": {
         "types": "./dist/result-schema/index.d.ts",
         "default": "./dist/result-schema/index.js"
@@ -3164,6 +3173,7 @@
     "build": "tsdown",
     "check:publish": "publint",
     "gen:check": "node scripts/gen-fixtures.ts --check",
+    "gen:cli-data": "node scripts/gen-cli-data-schemas.ts",
     "gen:config-schema": "node scripts/gen-config-schema.ts",
     "gen:emoji-data": "node scripts/gen-emoji-data.ts",
     "gen:event-catalog": "node scripts/gen-event-catalog.ts",

@@ -12,7 +12,9 @@ interface Reply {
     readonly tools: { name: string; annotations: { readOnlyHint: boolean } }[];
     readonly isError?: boolean;
     readonly content: unknown[];
-    readonly structuredContent: { data: { digest: string } };
+    readonly structuredContent: {
+      readonly error: { readonly meta: { readonly digest: string } };
+    };
   };
   readonly error?: { readonly code: number };
 }
@@ -142,11 +144,11 @@ describe("better-supabase mcp", () => {
     expect(refused.isError).toBe(true);
     expect(refused.structuredContent).toMatchObject({
       status: "action_required",
-      reason: "confirmation_required",
+      error: { code: "CLI.CONFIRMATION_REQUIRED" },
     });
     expect(run).not.toHaveBeenCalled();
 
-    const token = refused.structuredContent.data.digest;
+    const token = refused.structuredContent.error.meta.digest;
 
     const wrong = await session(
       [call(1, "add", { blocks: ["comments"], effectsDigest: token })],
@@ -209,7 +211,8 @@ describe("better-supabase mcp", () => {
       run,
     });
 
-    const token = first.responses[0]!.result.structuredContent.data.digest;
+    const token =
+      first.responses[0]!.result.structuredContent.error.meta.digest;
 
     await session([call(1, name, { ...args, effectsDigest: token })], {
       allowWrites: true,

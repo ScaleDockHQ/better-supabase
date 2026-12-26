@@ -1,9 +1,16 @@
+import type {
+  ErrorEnvelope,
+  ErrorMetaValue,
+  ErrorNextStep,
+} from "../../error-envelope/index.ts";
 import type { Paint } from "../style.ts";
 import type { CliErrorCode } from "./errors.ts";
 import type { CommandResult, NextStep } from "./io.ts";
 
 import { highlight } from "../style.ts";
-import { CliError, isActionRequired, isReport, isRetryable } from "./errors.ts";
+import { SCHEMAS_URL } from "./data-schemas.ts";
+import { cliGuidance } from "./error-guidance.ts";
+import { CliError, isReport } from "./errors.ts";
 import { splitCommandLine } from "./shell.ts";
 
 /**
@@ -27,8 +34,7 @@ export interface RenderOptions {
   readonly compact?: boolean;
 }
 
-export const RESULT_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/cli-result-v2.json";
+export const RESULT_SCHEMA_URL: string = `${SCHEMAS_URL}cli-result-v3.json`;
 
 /**
  * `action_required` when a person has to act: give an input, confirm, or log
@@ -38,7 +44,7 @@ export type ResultStatus = "success" | "error" | "action_required";
 
 /**
  * The one document `--json` prints on stdout, described by
- * `schemas/cli-result-v2.json`.
+ * `schemas/cli-result-v3.json`.
  */
 export interface ResultEnvelope {
   readonly $schema: string;
@@ -48,6 +54,9 @@ export interface ResultEnvelope {
   readonly next?: readonly NextStep[];
 }
 
+/** The dotted form of a `CliErrorCode`: `CLI.CONFIG_NOT_FOUND`. */
+export type CliEnvelopeCode = `CLI.${Uppercase<CliErrorCode>}`;
+
 /**
  * The single-line document `--json` prints on stderr when a run fails. Stdout
  * stays empty, so a caller that parses stdout never reads half an answer.
@@ -55,14 +64,9 @@ export interface ResultEnvelope {
 export interface ErrorDocument {
   readonly $schema: string;
   readonly status: Exclude<ResultStatus, "success">;
-  readonly reason: CliErrorCode;
-  readonly message: string;
-  /** Links to the reason on the CLI errors page. */
-  readonly type: string;
-  readonly next: readonly NextStep[];
-  readonly data: Readonly<Record<string, unknown>>;
-  readonly userActionRequired: boolean;
-  readonly retryable: boolean;
+  readonly error: ErrorEnvelope<CliEnvelopeCode>;
+  /** What the command had done or found, in the shape of its `data`. */
+  readonly data?: unknown;
 }
 
 const statusOf = (exitCode: number): ResultStatus =>
@@ -85,8 +89,11 @@ function defaultErrorCode(exitCode: number): CliErrorCode {
 }
 
 /** `step` with its `argv` filled in from `command`. */
-const withArgv = (step: NextStep): NextStep =>
-  step.argv ? step : { ...step, argv: splitCommandLine(step.command) };
+const withArgv = (step: NextStep): ErrorNextStep => ({
+  command: step.command,
+  argv: step.argv ?? splitCommandLine(step.command),
+  when: step.when,
+});
 
 /** The `--json` envelope for a run that ended with `exitCode`. */
 export function envelope(
@@ -106,15 +113,28 @@ export function envelope(
   };
 }
 
-/** The error document for `error`, with `data` merged into its details. */
-export function errorDocument(
-  error: CliError,
-  data: Readonly<Record<string, unknown>> = {},
-): ErrorDocument {
+/** The dotted code of a `CliErrorCode`. */
+const envelopeCode = (code: CliErrorCode): CliEnvelopeCode =>
+  // SAFETY: `toUpperCase()` on a CliErrorCode is what `Uppercase` computes.
+  `CLI.${code.toUpperCase() as Uppercase<CliErrorCode>}`;
+
+/**
+ * The error document for `error`. `data` is what the failed command returned
+ * besides its message, and is left out when it returned nothing.
+ */
+export function errorDocument(error: CliError, data?: unknown): ErrorDocument {
+  const {
+    severity,
+    why,
+    fix,
+    retryable = false,
+    userActionRequired = false,
+  } = cliGuidance(error.code);
+
   const { suggestion, flag, issues, missing, choices, digest, effects } =
     error.problem;
 
-  const details = {
+  const meta: Record<string, ErrorMetaValue> = {
     ...(suggestion === undefined ? {} : { suggestion }),
     ...(flag === undefined ? {} : { flag }),
     ...(issues === undefined ? {} : { issues }),
@@ -122,19 +142,24 @@ export function errorDocument(
     ...(choices === undefined ? {} : { choices }),
     ...(digest === undefined ? {} : { digest }),
     ...(effects === undefined ? {} : { effects }),
-    ...data,
   };
 
   return {
     $schema: RESULT_SCHEMA_URL,
-    status: isActionRequired(error.code) ? "action_required" : "error",
-    reason: error.code,
-    message: error.message,
-    type: error.problem.type,
-    next: error.next.map(withArgv),
-    data: details,
-    userActionRequired: isActionRequired(error.code),
-    retryable: isRetryable(error.code),
+    status: userActionRequired ? "action_required" : "error",
+    error: {
+      code: envelopeCode(error.code),
+      severity,
+      message: error.message,
+      why,
+      fix,
+      next: error.next.map(withArgv),
+      docsUrl: error.problem.type,
+      retryable,
+      userActionRequired,
+      meta,
+    },
+    ...(data === undefined ? {} : { data }),
   };
 }
 
@@ -205,20 +230,11 @@ export function renderResult(
       { exitCode: result.code, next },
     );
 
-    const data =
-      typeof result.data === "object" &&
-      result.data !== null &&
-      !Array.isArray(result.data)
-        ? Object.fromEntries(Object.entries(result.data))
-        : result.data === undefined
-          ? {}
-          : { result: result.data };
-
     return {
       stderr: [
         ...(result.output ? [result.output] : []),
         ...warnings.map((message) => warning(message, errorPaint)),
-        errorLine(errorDocument(error, data)),
+        errorLine(errorDocument(error, result.data)),
       ].join("\n"),
     };
   }

@@ -1,6 +1,6 @@
 # 0290: CLI contract 3 follows the Vercel CLI design guidelines
 
-- Status: accepted; supersedes the exit-code, consent and envelope parts of 0045 and 0047
+- Status: accepted; supersedes the exit-code, consent and envelope parts of 0045 and 0047; its error document is superseded by 1465
 - Date: 2026-11-07
 
 ## Context

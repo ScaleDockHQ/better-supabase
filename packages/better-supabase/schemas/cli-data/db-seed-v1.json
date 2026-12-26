@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-seed-v1.json",
+  "title": "better-supabase db seed data",
+  "description": "The `data` of `better-supabase db seed --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "upToDate": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file", "files"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "tables": {
+          "type": "integer"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "listed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file", "files", "tables", "applied", "listed"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "tenant": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "tenants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["tenant", "applied", "tenants"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tenants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "locale": {
+          "type": "string"
+        }
+      },
+      "required": ["modules", "tenants", "applied"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "statements": {
+          "type": "integer"
+        },
+        "estimatedRows": {
+          "type": "integer"
+        },
+        "target": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary",
+        "statements",
+        "estimatedRows",
+        "target",
+        "applied"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "upgrade": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    }
+  }
+}

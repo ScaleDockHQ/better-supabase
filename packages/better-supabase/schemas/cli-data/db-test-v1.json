@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-test-v1.json",
+  "title": "better-supabase db test data",
+  "description": "The `data` of `better-supabase db test --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "ms": {
+            "type": "number"
+          },
+          "tests": {
+            "type": "integer"
+          },
+          "shard": {
+            "type": "integer"
+          },
+          "setup": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": ["file", "ok", "ms", "tests", "shard", "setup"],
+        "additionalProperties": false
+      }
+    },
+    "shards": {
+      "type": "integer"
+    },
+    "source": {
+      "type": "string"
+    },
+    "failed": {
+      "type": "integer"
+    },
+    "tests": {
+      "type": "integer"
+    },
+    "timings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    }
+  },
+  "required": ["files", "shards", "source", "failed", "tests", "timings"],
+  "additionalProperties": false
+}

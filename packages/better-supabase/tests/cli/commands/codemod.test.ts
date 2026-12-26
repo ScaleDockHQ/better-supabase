@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CODEMODS } from "../../../src/cli/codemod.ts";
 import {
   codemodCommand,
-  runCodemod,
+  runCodemod as runCodemodUnchecked,
 } from "../../../src/cli/commands/codemod.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { CliError } from "../../../src/cli/core/errors.ts";
 import { findSpec } from "../../../src/cli/core/manifest.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { usageError } from "../fixtures/usage.ts";
+
+const runCodemod = checkingData("codemod adopt-names", runCodemodUnchecked);
 
 const READS = "await Promise.all([db.customers.list(), db.orders.count()]);\n";
 

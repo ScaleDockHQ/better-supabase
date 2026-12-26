@@ -226,11 +226,14 @@ describe("CLI docs", () => {
 
     const errors = await readFile(docsFile("cli/errors.mdx"), "utf-8");
 
-    const headings = [...errors.matchAll(/^## `([a-z_]+)`$/gm)].map(
-      (match) => match[1],
-    );
+    const headings = [
+      ...errors.matchAll(/^## `CLI\.([A-Z_]+)` \[#([a-z_]+)\]$/gm),
+    ].map((match) => [match[1], match[2]]);
 
-    expect(headings).toEqual(CLI_ERROR_CODES);
+    // `docsUrl` links to the anchor.
+    expect(headings).toEqual(
+      CLI_ERROR_CODES.map((code) => [code.toUpperCase(), code]),
+    );
   });
 });
 

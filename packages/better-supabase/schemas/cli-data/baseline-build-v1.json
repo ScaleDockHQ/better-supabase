@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/baseline-build-v1.json",
+  "title": "better-supabase baseline build data",
+  "description": "The `data` of `better-supabase baseline build --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string"
+    },
+    "dir": {
+      "type": "string"
+    },
+    "cached": {
+      "type": "boolean"
+    },
+    "withSeed": {
+      "type": "boolean"
+    },
+    "timings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "tables": {
+      "type": "integer"
+    },
+    "seedTables": {
+      "type": "integer"
+    },
+    "objects": {
+      "type": "integer"
+    },
+    "verified": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "key",
+    "dir",
+    "cached",
+    "withSeed",
+    "timings",
+    "tables",
+    "seedTables",
+    "objects",
+    "verified"
+  ],
+  "additionalProperties": false
+}

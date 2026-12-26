@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-reset-v1.json",
+  "title": "better-supabase db reset data",
+  "description": "The `data` of `better-supabase db reset --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "enum": ["template", "reset"],
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "enum": ["rest", "auth", "storage", "realtime"],
+        "type": "string"
+      }
+    },
+    "late": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "restoredObjects": {
+      "type": "integer"
+    },
+    "orphanObjects": {
+      "type": "integer"
+    },
+    "timings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    }
+  },
+  "required": [
+    "mode",
+    "key",
+    "template",
+    "services",
+    "late",
+    "restoredObjects",
+    "orphanObjects",
+    "timings"
+  ],
+  "additionalProperties": false
+}

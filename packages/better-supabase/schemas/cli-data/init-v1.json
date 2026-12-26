@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/init-v1.json",
+  "title": "better-supabase init data",
+  "description": "The `data` of `better-supabase init --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "frameworks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "package": {
+      "type": "string"
+    },
+    "integrations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preset": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {}
+        }
+      ]
+    },
+    "existing": {
+      "type": "object",
+      "properties": {
+        "migrations": {
+          "type": "integer"
+        },
+        "schemaFiles": {
+          "type": "integer"
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["migrations", "schemaFiles", "tables"],
+      "additionalProperties": false
+    },
+    "snapshotTables": {
+      "type": "integer"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fileChange"
+      }
+    },
+    "hints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "upToDate": {
+      "type": "boolean"
+    }
+  },
+  "required": ["files"],
+  "additionalProperties": false,
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    }
+  }
+}

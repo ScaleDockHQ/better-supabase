@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/dev-keys-v1.json",
+  "title": "better-supabase dev keys data",
+  "description": "The `data` of `better-supabase dev keys --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fileChange"
+      }
+    },
+    "kid": {
+      "type": "string"
+    },
+    "created": {
+      "type": "boolean"
+    },
+    "kept": {
+      "type": "integer"
+    },
+    "configured": {
+      "type": "boolean"
+    },
+    "gitignored": {
+      "type": "boolean"
+    }
+  },
+  "required": ["file", "files", "created"],
+  "additionalProperties": false,
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    }
+  }
+}

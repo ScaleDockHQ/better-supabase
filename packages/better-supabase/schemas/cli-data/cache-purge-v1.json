@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/cache-purge-v1.json",
+  "title": "better-supabase cache purge data",
+  "description": "The `data` of `better-supabase cache purge --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "cache": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "required": ["folder", "removed", "bytes"],
+      "additionalProperties": false
+    },
+    "outcome": {
+      "enum": ["planned", "unchanged", "removed"],
+      "type": "string"
+    }
+  },
+  "required": ["cache", "outcome"],
+  "additionalProperties": false
+}

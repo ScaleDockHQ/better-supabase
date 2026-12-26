@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-backfill-v1.json",
+  "title": "better-supabase db backfill data",
+  "description": "The `data` of `better-supabase db backfill --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "via": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "remaining": {
+          "type": "integer"
+        },
+        "filled": {
+          "type": "integer"
+        },
+        "batches": {
+          "type": "integer"
+        }
+      },
+      "required": ["column", "dryRun", "remaining", "filled", "batches"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "string"
+        },
+        "array": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "action": {
+          "enum": ["delete", "merge"],
+          "type": "string"
+        },
+        "merge": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "elements": {
+          "type": "integer"
+        },
+        "batches": {
+          "type": "integer"
+        },
+        "remaining": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "column",
+        "array",
+        "match",
+        "action",
+        "dryRun",
+        "rows",
+        "elements",
+        "batches",
+        "remaining"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

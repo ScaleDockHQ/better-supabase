@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/config-operations-v1.json",
+  "title": "better-supabase config operations data",
+  "description": "The `data` of `better-supabase config operations --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "operationKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "risk": {
+            "enum": ["low", "medium", "high"],
+            "type": "string"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "idempotent": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "boolean"
+          },
+          "emits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authorization": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "type": "string"
+              },
+              "meta": {
+                "type": "object",
+                "properties": {
+                  "risk": {
+                    "enum": ["low", "medium", "high"],
+                    "type": "string"
+                  },
+                  "effects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "approval": {
+                "type": "object",
+                "properties": {
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {}
+                    }
+                  }
+                },
+                "required": ["steps"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["permission"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "operationKey",
+          "title",
+          "description",
+          "idempotent",
+          "expectedVersion",
+          "emits",
+          "errors"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["version", "operations"],
+  "additionalProperties": false
+}

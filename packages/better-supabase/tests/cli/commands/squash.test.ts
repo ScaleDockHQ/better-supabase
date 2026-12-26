@@ -12,10 +12,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   dbSquashCommand,
-  runSquash,
+  runSquash as runSquashUnchecked,
 } from "../../../src/cli/commands/squash.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runSquash = checkingData("db squash", runSquashUnchecked);
 
 const args = (argv: string[]) => parseCommandArgs(dbSquashCommand, argv);
 

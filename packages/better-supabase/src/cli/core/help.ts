@@ -9,13 +9,13 @@ import type {
 import type { CommandNode } from "./parse.ts";
 
 import { GLOBAL_ARGS, listArgs } from "./command.ts";
+import { dataSchemaUrl, SCHEMAS_URL } from "./data-schemas.ts";
 import { DOCS_ORIGIN, GROUPS } from "./manifest.ts";
 import { RESULT_SCHEMA_URL } from "./output.ts";
 import { commandArgs, isVariadic } from "./parse.ts";
 import { isSecretKey } from "./redact.ts";
 
-const COMMANDS_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/cli-commands-v2.json";
+const COMMANDS_SCHEMA_URL = `${SCHEMAS_URL}cli-commands-v2.json`;
 
 export interface HelpOptions {
   /** The name the CLI was called with. */
@@ -370,6 +370,8 @@ interface CommandJson {
   readonly docs?: string;
   readonly examples?: readonly CommandExample[];
   readonly effects?: readonly CommandEffect[];
+  /** The JSON Schema of the command's `data`; unset for the app's own commands. */
+  readonly data?: string;
   readonly arguments: readonly ArgumentJson[];
   readonly options: readonly OptionJson[];
   readonly commands?: readonly CommandJson[];
@@ -432,14 +434,18 @@ async function commandJson(node: CommandNode): Promise<CommandJson> {
     [...node.children.values()].map(commandJson),
   );
 
+  const path = node.path.join(" ");
+  const data = node.load === undefined ? undefined : dataSchemaUrl(path);
+
   return {
     name: node.spec.name,
-    path: node.path.join(" "),
+    path,
     description: node.spec.description,
     ...(node.spec.group ? { group: node.spec.group } : {}),
     ...(node.spec.docs ? { docs: docsUrl(node.spec.docs) } : {}),
     ...(node.spec.examples ? { examples: node.spec.examples } : {}),
     ...(node.spec.effects ? { effects: node.spec.effects } : {}),
+    ...(data === undefined ? {} : { data }),
     arguments: Object.entries(args).flatMap(([name, definition]) =>
       definition.type === "positional"
         ? [

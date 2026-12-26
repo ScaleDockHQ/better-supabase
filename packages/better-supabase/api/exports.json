@@ -4201,6 +4201,21 @@
       "RecurrenceRule"
     ]
   },
+  "./error-envelope": {
+    "values": [
+      "DB_ERRORS_URL",
+      "explainProblem",
+      "toErrorEnvelope"
+    ],
+    "types": [
+      "DbErrorCode",
+      "ErrorEnvelope",
+      "ErrorEnvelopeOptions",
+      "ErrorMetaValue",
+      "ErrorNextStep",
+      "ErrorSeverity"
+    ]
+  },
   "./result-schema": {
     "values": [
       "resultSchema",

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/logout-v1.json",
+  "title": "better-supabase logout data",
+  "description": "The `data` of `better-supabase logout --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "loggedIn": {
+      "const": false
+    }
+  },
+  "required": ["loggedIn"],
+  "additionalProperties": false
+}

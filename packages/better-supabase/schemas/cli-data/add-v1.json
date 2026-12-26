@@ -1,0 +1,435 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/add-v1.json",
+  "title": "better-supabase add data",
+  "description": "The `data` of `better-supabase add --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pulledIn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "untracked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["added", "pulledIn", "untracked"],
+          "additionalProperties": false
+        },
+        "clients": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "glue": {
+          "type": "string"
+        },
+        "wiring": {
+          "type": "object",
+          "properties": {
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "providers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "workers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "schedules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "env",
+            "providers",
+            "workers",
+            "actions",
+            "schedules",
+            "files"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": ["blocks", "modules", "clients", "wiring"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "integrations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unlisted": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["integrations", "files", "packages", "unlisted"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "object",
+          "properties": {}
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logical": {
+                "type": "string"
+              },
+              "table": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "logical": {
+                      "type": "string"
+                    },
+                    "column": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "by": {
+                      "enum": ["name", "alias", "missing", "added"],
+                      "type": "string"
+                    },
+                    "adds": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["logical", "column", "by"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["logical", "table", "columns"],
+            "additionalProperties": false
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "written": {
+          "type": "boolean"
+        }
+      },
+      "required": ["block", "entry", "tables", "errors", "warnings", "written"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "object",
+          "properties": {}
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logical": {
+                "type": "string"
+              },
+              "table": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "logical": {
+                      "type": "string"
+                    },
+                    "column": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "by": {
+                      "enum": ["name", "alias", "missing", "added"],
+                      "type": "string"
+                    },
+                    "adds": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["logical", "column", "by"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["logical", "table", "columns"],
+            "additionalProperties": false
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "written": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "upToDate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "block",
+        "entry",
+        "tables",
+        "errors",
+        "warnings",
+        "written",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "adopted": {
+          "type": "object",
+          "properties": {}
+        },
+        "contents": {
+          "type": "string"
+        },
+        "written": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file", "adopted", "contents", "written"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "adopted": {
+          "type": "object",
+          "properties": {}
+        },
+        "contents": {
+          "type": "string"
+        },
+        "written": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "upToDate": {
+          "type": "boolean"
+        }
+      },
+      "required": ["file", "adopted", "contents", "written", "files"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "written": {
+          "const": false
+        },
+        "refused": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": ["file", "written", "refused"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "wrote": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        }
+      },
+      "required": ["wrote"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    }
+  }
+}

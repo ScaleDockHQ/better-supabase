@@ -111,7 +111,7 @@ change: a usage error, a missing value (`input_required`), a confirmation the
 user still owes (`confirmation_required`), or a login (`auth_required`). A
 rerun fails the same way until someone changes the command. Interrupted runs
 exit 130, a SIGTERM exits 143, and `gen --metadata` exits 65 when it rejects
-its input. Every error has a reason, listed on the
+its input. Every error has a stable code, listed on the
 [errors page](/docs/cli/errors).
 
 Stdout is the answer and stderr is everything else: the receipt, progress,
@@ -120,14 +120,14 @@ filtering.
 
 With `--json`, a run that succeeds prints one result document on stdout,
 described by
-[`cli-result-v2.json`](https://unpkg.com/better-supabase/schemas/cli-result-v2.json):
+[`cli-result-v3.json`](https://unpkg.com/better-supabase/schemas/cli-result-v3.json):
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v2.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
   "status": "success",
   "data": {
-    "files": [{ "path": "src/lib/supabase/generated.ts", "outcome": "update" }]
+    "files": [{ "file": "src/lib/supabase/generated.ts", "outcome": "update" }]
   },
   "next": [
     {
@@ -151,21 +151,26 @@ on stdout, so a caller that parses stdout never reads half an answer:
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v2.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
   "status": "error",
-  "reason": "unknown_command",
-  "message": "Unknown command \"genn\". Did you mean \"gen\"?",
-  "type": "https://bettersupabase.com/docs/cli/errors#unknown_command",
-  "next": [],
-  "data": { "suggestion": "gen" },
-  "userActionRequired": false,
-  "retryable": false
+  "error": {
+    "code": "CLI.UNKNOWN_COMMAND",
+    "severity": "error",
+    "message": "Unknown command \"genn\". Did you mean \"gen\"?",
+    "why": "No command has this name.",
+    "fix": "Use `meta.suggestion`, or list the commands with `better-supabase --help`.",
+    "next": [],
+    "docsUrl": "https://bettersupabase.com/docs/cli/errors#unknown_command",
+    "retryable": false,
+    "userActionRequired": false,
+    "meta": { "suggestion": "gen" }
+  }
 }
 ```
 
-`reason` is a stable name ([errors](/docs/cli/errors)), `userActionRequired`
-tells an agent to ask a person, and `retryable` says that running the same
-command again later can work. A report is not an error: `doctor` and
+`error.code` is a stable name ([errors](/docs/cli/errors)),
+`userActionRequired` tells an agent to ask a person, and `retryable` says that
+running the same command again later can work. A report is not an error: `doctor` and
 `gen --check` print their findings on stdout, exit 1 and write no error
 document, so `better-supabase gen --check --json | jq .data.stale` stays
 parseable. In a terminal the next commands print on stderr under
@@ -176,13 +181,37 @@ parseable. In a terminal the next commands print on stderr under
 so an agent can learn the CLI without parsing help text. The document has the
 CLI's `name`, `version`, the `result` schema and global `options`, and one
 entry per command with its `path`, `description`, `docs` link, `examples`,
-`effects` (the files, database and network access a run may have),
-`arguments` and `options`. An option that takes a secret is marked `secret`.
+`effects` (the files, database and network access a run may have), `data`
+(the [schema of its result](#data-schemas)), `arguments` and `options`. An option that takes a secret is marked `secret`.
 After a command name it lists that command, or a group's subcommands:
 
 ```sh
 better-supabase gen --help --json | jq '.commands[0].effects'
 ```
+
+### Data schemas [#data-schemas]
+
+Every command that prints `data` has a JSON Schema for it. The `data` member
+of a command in `--help --json` is its URL, so a script or an agent can read
+the shape before it runs the command:
+
+```sh
+better-supabase db diff --help --json | jq -r '.commands[0].data'
+# https://unpkg.com/better-supabase/schemas/cli-data/db-diff-v1.json
+```
+
+The schema describes the `data` of the result and of an error document, where
+it holds what the command had done before it failed. A command whose modes
+print different data, such as `add` with a block or with `--preset`, lists
+each shape under `anyOf`. The files ship in the package under
+`better-supabase/schemas/cli-data/`; pin the version in the URL
+(`unpkg.com/better-supabase@<version>/schemas/...`) to get the schema of the
+CLI you run. A new optional field keeps the file's `v1`, and a removed or
+changed field raises it.
+
+`mcp` speaks JSON-RPC on stdout and prints no result document, and commands
+[your app registers](#programmatic-use) are outside the listing's schemas, so
+neither has a `data` member.
 
 A removed command or flag exits 2 and names its replacement, for example
 `--confirm was removed. Use --yes --effects-digest <digest> instead.` The CLI

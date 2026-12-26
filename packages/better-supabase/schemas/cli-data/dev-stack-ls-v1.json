@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/dev-stack-ls-v1.json",
+  "title": "better-supabase dev stack ls data",
+  "description": "The `data` of `better-supabase dev stack ls --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "stacks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectRoot": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "worktreeExists": {
+            "type": "boolean"
+          },
+          "branchExists": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "ownProject": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "projectRoot",
+          "name",
+          "branch",
+          "runtime",
+          "running",
+          "worktreeExists",
+          "current",
+          "ownProject",
+          "segments"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sharedMemory": {
+      "type": "object",
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "used": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "unattributed": {
+          "type": "integer"
+        }
+      },
+      "required": ["supported", "used", "unattributed"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["stacks", "sharedMemory"],
+  "additionalProperties": false
+}

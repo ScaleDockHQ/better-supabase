@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/config-v1.json",
+  "title": "better-supabase config data",
+  "description": "The `data` of `better-supabase config --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      "required": ["file", "environment", "config"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "null"
+        }
+      },
+      "required": ["preset"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "spec": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "object",
+          "properties": {}
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "selected": {
+                "type": "boolean"
+              },
+              "requiredBy": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "category",
+              "selected",
+              "requiredBy",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "integrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": ["from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "block": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["reason"],
+            "additionalProperties": false
+          }
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "spec",
+        "preset",
+        "blocks",
+        "integrations",
+        "conflicts",
+        "added",
+        "changed"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

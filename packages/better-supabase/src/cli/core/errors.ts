@@ -42,7 +42,7 @@ export type CliErrorCode =
   | "failed"
   | "internal";
 
-/** Each code has a heading on this page, so `type` links to its explanation. */
+/** Each code has a heading on this page, which `docsUrl` links to. */
 export const CLI_ERRORS_URL = "https://bettersupabase.com/docs/cli/errors";
 
 const ERRORS: {
@@ -84,28 +84,6 @@ const ERRORS: {
 /** Every error code, in the order the errors page lists them. */
 // SAFETY: ERRORS has exactly one key per CliErrorCode.
 export const CLI_ERROR_CODES = Object.keys(ERRORS) as readonly CliErrorCode[];
-
-const ACTION_REQUIRED: ReadonlySet<CliErrorCode> = new Set([
-  "auth_required",
-  "input_required",
-  "confirmation_required",
-]);
-
-const RETRYABLE: ReadonlySet<CliErrorCode> = new Set([
-  "database_unreachable",
-  "network_error",
-  "request_failed",
-]);
-
-/**
- * Whether a person has to give an input, confirm or log in before a retry
- * helps.
- */
-export const isActionRequired = (code: CliErrorCode): boolean =>
-  ACTION_REQUIRED.has(code);
-
-/** Whether running the same command again later can succeed. */
-export const isRetryable = (code: CliErrorCode): boolean => RETRYABLE.has(code);
 
 /**
  * Codes for a report: the command printed its findings on stdout and exits 1,
@@ -157,11 +135,11 @@ export type CliProblemExtensions = Pick<
 export interface CliErrorOptions extends CliProblemExtensions {
   readonly exitCode?: number;
   readonly cause?: unknown;
-  /** Commands that resolve the error, printed as the envelope's `next`. */
+  /** Commands that resolve the error, printed as the error's `next`. */
   readonly next?: readonly NextStep[];
 }
 
-/** An error the CLI reports as text, or as Problem Details under `--json`. */
+/** An error the CLI reports as text, or as an `ErrorEnvelope` under `--json`. */
 export class CliError extends Error {
   override readonly name = "CliError";
   readonly code: CliErrorCode;

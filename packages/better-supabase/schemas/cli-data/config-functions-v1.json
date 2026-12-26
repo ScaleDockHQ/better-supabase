@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/config-functions-v1.json",
+  "title": "better-supabase config functions data",
+  "description": "The `data` of `better-supabase config functions --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "$ref": "https://unpkg.com/better-supabase/schemas/config-functions-v1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shareCheck"
+          }
+        }
+      },
+      "required": ["version", "functions"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "shareCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outside": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forwardsTenant": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "listed": {
+          "type": "boolean"
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shareCheck"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "reasons",
+        "reads",
+        "outside",
+        "permissions",
+        "forwardsTenant",
+        "listed",
+        "calls"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

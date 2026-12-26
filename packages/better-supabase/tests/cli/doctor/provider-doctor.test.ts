@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DoctorValues } from "../../../src/cli/commands/doctor.ts";
 import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
 
-import { doctorCommand, runDoctor } from "../../../src/cli/commands/doctor.ts";
+import {
+  doctorCommand,
+  runDoctor as runDoctorUnchecked,
+} from "../../../src/cli/commands/doctor.ts";
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import {
@@ -16,7 +19,10 @@ import {
 } from "../../../src/cli/doctor/provider-doctor.ts";
 import { RULES, runRules } from "../../../src/cli/doctor/rules.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { snapshotFixture as fixture } from "../fixtures/library.ts";
+
+const runDoctor = checkingData("doctor", runDoctorUnchecked);
 
 describe("BS705", () => {
   it("is registered", () => {
