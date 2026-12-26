@@ -59,11 +59,11 @@ its frontmatter, and starts by asking the agent to compare that with
   `unchanged`, `removed` or `kept`.
 
 ```text
-.claude/skills: updated from 0.126.0 to 0.127.0 (better-supabase, better-supabase-api, better-supabase-auth, better-supabase-testing)
+.claude/skills: updated from 0.127.0 to 0.128.0 (better-supabase, better-supabase-api, better-supabase-auth, better-supabase-testing)
 ```
 
 `--check` writes nothing and exits 1 when a copy is stale, and `--dry-run`
-shows the diff. A copy installed before 0.127 has no version and no record of
+shows the diff. A copy installed before 0.128 has no version and no record of
 its files: the first run updates it and names the files it can't vouch for,
 instead of deleting them. `doctor` reports a stale copy as
 [BS653](/docs/cli/doctor#bs653).

@@ -3,7 +3,7 @@ name: better-supabase-testing
 description: Test Supabase RLS policies, APIs and SQL against the local stack with better-supabase/testing, typed seeds and pgTAP. Use when writing or fixing tests that touch the database, policies, auth, OAuth or agent scopes, or Temporal time values.
 metadata:
   library: better-supabase
-  library_version: "0.126.0"
+  library_version: "0.127.0"
 ---
 
 # Testing with better-supabase

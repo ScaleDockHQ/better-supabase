@@ -104,7 +104,7 @@ export interface InstalledSkill {
   readonly path: string;
   /**
    * `metadata.library_version`, else the release in the manifest; `undefined`
-   * for a copy from before 0.127.
+   * for a copy from before 0.128.
    */
   readonly version: string | undefined;
   readonly manifest: SkillManifest | undefined;
@@ -112,7 +112,7 @@ export interface InstalledSkill {
 
 /**
  * The better-supabase skills installed under `base`. A folder counts when it
- * has a shipped skill's name and names no other library (releases before 0.127
+ * has a shipped skill's name and names no other library (releases before 0.128
  * wrote no library), or when `skills install` left its manifest there, as for a
  * skill the package no longer ships.
  */

@@ -3,7 +3,7 @@ name: better-supabase-api
 description: Build HTTP APIs, Edge Functions and MCP servers on Supabase with better-supabase adapters. Use when adding a route, REST resource, oRPC procedure, Edge Function, MCP tool, AI chat route, knowledge or memory, stored agent, MCP connector, eve agent, Chat SDK bot, resumable stream, third-party credential, OAuth or agent scopes, webhook, background job, cleanup cron or idempotent endpoint.
 metadata:
   library: better-supabase
-  library_version: "0.126.0"
+  library_version: "0.127.0"
 ---
 
 # APIs with better-supabase
