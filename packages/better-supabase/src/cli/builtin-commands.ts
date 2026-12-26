@@ -135,6 +135,34 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/contract.ts").then((m) => m.contractDiffCommand),
   ],
   [
+    "contract stamp",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractStampCommand,
+      ),
+  ],
+  [
+    "contract sign",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractSignCommand,
+      ),
+  ],
+  [
+    "contract verify",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractVerifyCommand,
+      ),
+  ],
+  [
+    "contract pending",
+    () =>
+      import("./commands/contract-signature.ts").then(
+        (m) => m.contractPendingCommand,
+      ),
+  ],
+  [
     "powersync streams",
     () =>
       import("./commands/powersync.ts").then((m) => m.powersyncStreamsCommand),

@@ -1,0 +1,54 @@
+---
+title: Database signature
+description: The database records which contract its schema matches, so a deploy can tell a database that is behind from one that was changed by hand.
+---
+
+`database-signature` adds one table, `better_supabase.database_signatures`, and
+the function that writes it. Each row holds the storage hash of a
+[contract](/docs/cli/contract), the hash before it, when it was signed and by
+which login. The newest row is the current signature.
+
+```bash
+better-supabase add database-signature
+```
+
+A stamped migration signs the database as it runs:
+
+```sql title="supabase/migrations/20270201090000_note_title.sql"
+alter table public.notes add column title text;
+
+-- @bsb-contract from sha256:4f0c... to sha256:9a1b...
+select better_supabase.sign_database('sha256:9a1b...', 'sha256:4f0c...');
+```
+
+The Supabase CLI runs it like any other migration. `supabase db reset` and
+`supabase db push` sign the database too, and nothing else has to be installed.
+
+## Use it in a project
+
+1. Write a migration, then run
+   [`better-supabase contract emit`](/docs/cli/contract#contract-emit).
+2. Run [`better-supabase contract stamp`](/docs/cli/contract#contract-stamp).
+3. Run `better-supabase contract stamp --check` in CI.
+4. Run [`better-supabase contract verify`](/docs/cli/contract#contract-verify)
+   against the target before and after a deploy.
+
+For a database that already runs, add the block, run its migration and sign it
+once with [`better-supabase contract sign`](/docs/cli/contract#contract-sign).
+
+## Two branches
+
+Two branches that each stamp a migration both start from the same hash. After
+the merge the later migration was written for a schema that no longer exists on
+its own, so its `to` hash is wrong. `contract emit --check` or
+`contract stamp --check` fails. Emit the contract again and stamp a new
+migration.
+
+If such a migration runs anyway, `sign_database` raises a warning and records
+the real predecessor. `contract verify` then reports drift.
+
+## Access
+
+The table has row level security on and no grants. `anon`, `authenticated` and
+`service_role` can't read it or call the function; migrations and the CLI run as
+the owner.

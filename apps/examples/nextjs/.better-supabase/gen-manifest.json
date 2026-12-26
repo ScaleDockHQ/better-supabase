@@ -1032,6 +1032,11 @@
       "task": "sql"
     },
     {
+      "path": "../../../supabase/better-supabase-data/900_better_supabase_213_database_signature.sql",
+      "hash": "sha256:2bb403e237a04699e8df5d0e932b4a21fcee46a296f595694e075630a5e59d43",
+      "task": "sql"
+    },
+    {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_000_prelude.sql",
       "hash": "sha256:d5e2fe161eded68cea5944ae19c9ff5801df4199e9ae5a011ffce28969ab4a46",
       "task": "sql"
@@ -2067,6 +2072,11 @@
       "task": "sql"
     },
     {
+      "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_213_database_signature.sql",
+      "hash": "sha256:fc12c5b17c8dde6daf0957c330da0cc7d9df6e2f2a941be78e7088fd75a5af25",
+      "task": "sql"
+    },
+    {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_999_unscoped.sql",
       "hash": "sha256:e85136e430fcccf633bb24b32e94d3ce31539e097fe4f11fd661e4600f9c899c",
       "task": "sql"
@@ -2443,7 +2453,7 @@
     },
     {
       "path": "src/lib/supabase/blocks.config.ts",
-      "hash": "sha256:6cb43ff28db97575660a00e7d68f7318c879ed7e523458ce761b04888528f902",
+      "hash": "sha256:ba7677f7e8f40b0b30af0469c85ba6be07957b2a6fcde618241fb684d9bcce9c",
       "task": "types"
     },
     {
@@ -2478,7 +2488,7 @@
     },
     {
       "path": "src/lib/supabase/blocks/slices.ts",
-      "hash": "sha256:f6b0ca6d419dfe0278d19720ff2b6eb130952b924a9640c1b9d941db98b41748",
+      "hash": "sha256:8d3199a3906a08d66ba557a057fbfeb0e02015c54564142d7854cbf562ae50f4",
       "task": "types"
     },
     {
@@ -2498,12 +2508,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:53e9804003a1f48aaf8799b89d4079830e6ed04f750174815196c7b74bc51694",
+      "hash": "sha256:ab87b1dd20f16b1c47833168be2addd96e1810f4e58a57aeea1b59be28ecc915",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:1b972ac9b6e3ae168963ca0e1be52d01760fb6fdbe476a83cbf0e7a4e4ee17b6",
+      "hash": "sha256:bc65ccf3b31f5444099164eee9025d146af9b68856941d0e36d69b2b02339fdd",
       "task": "types"
     },
     {

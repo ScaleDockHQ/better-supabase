@@ -59,6 +59,7 @@ import { customFieldsBlock } from "./custom-fields/manifest.ts";
 import { customObjectsBlock } from "./custom-objects/manifest.ts";
 import { damBlock } from "./dam/manifest.ts";
 import { dataLifecycleBlock } from "./data-lifecycle/manifest.ts";
+import { databaseSignatureBlock } from "./database-signature/manifest.ts";
 import { deadlinesBlock } from "./deadlines/manifest.ts";
 import { dealsBlock } from "./deals/manifest.ts";
 import { dispatchBlock } from "./dispatch/manifest.ts";
@@ -278,6 +279,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   connectorsBlock,
   credentialsBlock,
   customFieldsBlock,
+  databaseSignatureBlock,
   dataLifecycleBlock,
   dealsBlock,
   documentsBlock,

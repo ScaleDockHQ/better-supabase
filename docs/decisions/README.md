@@ -807,6 +807,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1459](1459-outbound-payment-model-and-stripe-treasury.md) | Propose an extensible outbound payment model in the banking block and an experimental Stripe Treasury for platforms rail adapter for review before implementation. | proposed | 2026-12-18 |
 | [1460](1460-atomic-gen-commit-structured-sql-and-rendered-proofs.md) | Commit all selected gen artifact tasks with manifest v2 together, default new pg-delta projects to formatted structured SQL with checked layout conversion, and require the pinned pg-delta renderer for non-empty migration proofs. | accepted | 2026-12-20 |
 | [1461](1461-one-hashed-contract.md) | `gen` writes the server's schema as one `contract.json` with a content hash, and `contract emit` builds it from the SQL files without a database. | accepted | 2026-12-26 |
+| [1462](1462-database-signature.md) | A `database-signature` block stores the contract's storage hash; `contract stamp` makes migrations write it, and `contract verify` tells a mismatch from drift. | accepted | 2026-12-26 |
 
 ## Archive
 

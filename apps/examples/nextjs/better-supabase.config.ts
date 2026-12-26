@@ -634,6 +634,8 @@ export default defineConfig({
   },
   blocks: [
     { block: "updated-at", api: false },
+    // The contract hash each stamped migration records (ADR 1462).
+    { block: "database-signature", api: false },
     "read-sets",
     { block: "realtime-tables", api: false },
     { block: "rate-limit", api: false },

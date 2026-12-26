@@ -317,6 +317,12 @@ export const customFieldsConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `database-signature` instance's config slice. */
+export const databaseSignatureConfig = {
+  schema: "better_supabase",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `data-lifecycle` instance's config slice. */
 export const dataLifecycleConfig = {
   schema: "better_supabase",

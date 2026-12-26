@@ -8448,6 +8448,25 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "costs"
         ]
       }
+    },
+    {
+      "name": "database-signature",
+      "title": "Which contract the database matches",
+      "category": "Database primitives",
+      "description": "The database records which contract its schema matches. Migrations sign it as they run, and the CLI compares the signature, the live schema and the contract your app was built from.",
+      "requires": [],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/database-signature",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     }
   ],
   "presets": [
@@ -10769,7 +10788,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "payments",
         "credits",
         "custom-objects",
-        "owner-statements"
+        "owner-statements",
+        "database-signature"
       ]
     }
   ]
