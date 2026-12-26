@@ -3,43 +3,69 @@
   "$id": "https://unpkg.com/better-supabase/schemas/cli-data/skills-install-v1.json",
   "title": "better-supabase skills install data",
   "description": "The `data` of `better-supabase skills install --json`, in the result and in an error document.",
-  "anyOf": [
-    {
-      "type": "object",
-      "properties": {
-        "agents": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": ["agents"],
-      "additionalProperties": false
+  "type": "object",
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
-    {
-      "type": "object",
-      "properties": {
-        "agents": {
-          "type": "array",
-          "items": {
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
             "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["added", "updated", "unchanged", "removed", "kept"],
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "files": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/fileChange"
-          }
-        },
-        "upToDate": {
-          "type": "boolean"
-        }
-      },
-      "required": ["agents", "files"],
-      "additionalProperties": false
+        "required": ["name", "agent", "path", "status", "from", "to"],
+        "additionalProperties": false
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/fileChange"
+      }
+    },
+    "upToDate": {
+      "type": "boolean"
     }
-  ],
+  },
+  "required": ["agents", "skills", "files"],
+  "additionalProperties": false,
   "$defs": {
     "fileChange": {
       "type": "object",

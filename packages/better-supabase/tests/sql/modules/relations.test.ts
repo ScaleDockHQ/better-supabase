@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { modulePermissionKeys } from "../../../src/sql/introspect.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
 import { entryOf } from "../../fixtures/block-entry.ts";
 
@@ -183,6 +184,63 @@ describe("relations module", () => {
     expect(() =>
       sqlOf(withOptions({ kinds: { x: { types: [{ to: ["a"] }] } } })),
     ).toThrow(/types\[0\]\.to is not an option/);
+  });
+
+  it("checks a kind's own keys and the block's keys for the others", () => {
+    const sql = sqlOf(
+      withOptions({
+        kinds: {
+          blocks: { inverse: "blocked_by" },
+          about: { permissions: { read: "inbox.read", manage: "inbox.link" } },
+          near: { permissions: { read: "inbox.read" } },
+        },
+      }),
+    );
+
+    expect(sql).toContain(
+      `("kind" not in ('about', 'near') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))`,
+    );
+    expect(sql).toContain(
+      `("kind" in ('about', 'near') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))`,
+    );
+
+    for (const fn of ["link", "unlink"]) {
+      expect(sql).toMatch(
+        new RegExp(
+          `case when v_kind in \\('about'\\) then [^\n]*${fn}\\.tenant, 'inbox\\.link'[^\n]* else [^\n]*'relations\\.manage'`,
+        ),
+      );
+    }
+  });
+
+  it("rejects malformed permissions", () => {
+    const kind = (permissions: unknown) => () =>
+      sqlOf(withOptions({ kinds: { x: { permissions } } }));
+
+    expect(kind("tasks.read")).toThrow(/object with read and manage/);
+    expect(kind({ write: "tasks.write" })).toThrow(
+      /permissions\.write is not an option. Options: read, manage/,
+    );
+    expect(kind({ read: "" })).toThrow(/read must be a permission key/);
+  });
+
+  it("reports the keys its kinds name", () => {
+    const keys = modulePermissionKeys(
+      {
+        relations: entryOf({
+          kinds: { about: { permissions: { manage: "inbox.link" } } },
+        }),
+      },
+      ["relations"],
+    );
+
+    expect(keys).toContainEqual({
+      module: "relations",
+      action: "kinds.about.manage",
+      key: "inbox.link",
+      scope: "tenant",
+      setting: "blocks.relations.options.kinds.about.permissions.manage",
+    });
   });
 
   it("guards the definer writes and renders nothing in custom mode", () => {

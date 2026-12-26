@@ -145,6 +145,10 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/skills.ts").then((m) => m.skillsInstallCommand),
   ],
   [
+    "skills steps",
+    () => import("./commands/skills.ts").then((m) => m.skillsStepsCommand),
+  ],
+  [
     "codemod adopt-names",
     () =>
       import("./commands/codemod.ts").then((m) =>

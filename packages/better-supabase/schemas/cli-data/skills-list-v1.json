@@ -15,9 +15,48 @@
           },
           "description": {
             "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "version": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "current": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["agent", "path", "version", "current"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["name", "description"],
+        "required": ["name", "description", "version", "installed"],
         "additionalProperties": false
       }
     }

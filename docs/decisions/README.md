@@ -807,6 +807,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1459](1459-outbound-payment-model-and-stripe-treasury.md) | Propose an extensible outbound payment model in the banking block and an experimental Stripe Treasury for platforms rail adapter for review before implementation. | proposed | 2026-12-18 |
 | [1460](1460-atomic-gen-commit-structured-sql-and-rendered-proofs.md) | Commit all selected gen artifact tasks with manifest v2 together, default new pg-delta projects to formatted structured SQL with checked layout conversion, and require the pinned pg-delta renderer for non-empty migration proofs. | accepted | 2026-12-20 |
 | [1465](1465-one-error-envelope-for-the-runtime-and-the-cli.md) | `ErrorEnvelope` in core is the one shape that explains a failure (dotted code, severity, cause, fix, next steps, docs URL, retry and action flags). `better-supabase/error-envelope` builds it from a `DbError`, `cli-result-v3` carries it, and every CLI command has a generated JSON Schema for its `data`. | accepted | 2026-12-26 |
+| [1466](1466-versioned-skills-with-an-upgrade-chain.md) | Skills carry the release they describe, `skills install` syncs them from a manifest, doctor BS653 reports stale copies, and each breaking release ships an upgrade step that a repo check requires | accepted | 2026-12-26 |
 
 ## Archive
 

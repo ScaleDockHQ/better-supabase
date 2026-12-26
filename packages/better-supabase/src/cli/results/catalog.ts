@@ -10,6 +10,7 @@ import {
   optional,
   planned,
   text,
+  textMap,
   texts,
 } from "./shared.ts";
 
@@ -84,14 +85,48 @@ export const automationsList: v.GenericSchema = object({
   ),
 });
 
+const version = v.nullable(v.string());
+
 export const skillsList: v.GenericSchema = object({
-  skills: v.array(object({ name: text, description: text })),
+  skills: v.array(
+    object({
+      name: text,
+      description: text,
+      version,
+      installed: v.array(
+        object({ agent: text, path: text, version, current: flag }),
+      ),
+    }),
+  ),
 });
 
-export const skillsInstall: v.GenericSchema = either(
-  object({ agents: texts }),
-  planned({ agents: texts }),
-);
+export const skillsInstall: v.GenericSchema = planned({
+  agents: texts,
+  skills: v.array(
+    object({
+      name: text,
+      agent: text,
+      path: text,
+      status: oneOf("added", "updated", "unchanged", "removed", "kept"),
+      from: version,
+      to: version,
+    }),
+  ),
+});
+
+export const skillsSteps: v.GenericSchema = object({
+  from: text,
+  to: text,
+  steps: v.array(
+    object({
+      from: text,
+      to: text,
+      breaking: textMap,
+      codemods: texts,
+      file: text,
+    }),
+  ),
+});
 
 /** `count` stands in for the list when the run prints text. */
 export const codes: v.GenericSchema = either(

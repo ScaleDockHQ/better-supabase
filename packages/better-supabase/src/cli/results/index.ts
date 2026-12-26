@@ -67,6 +67,7 @@ export const COMMAND_DATA: Readonly<Record<string, v.GenericSchema>> = {
   "spec validate": generate.spec,
   "skills list": catalog.skillsList,
   "skills install": catalog.skillsInstall,
+  "skills steps": catalog.skillsSteps,
   "codemod adopt-names": setup.codemod,
   "codemod expire-tags": setup.codemod,
   "codemod read-many": setup.codemod,

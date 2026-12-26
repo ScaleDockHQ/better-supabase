@@ -119,6 +119,9 @@ interface ResolvedKind {
   readonly symmetric: boolean;
   /** The pairs of subject types `link` accepts; empty is any pair. */
   readonly pairs: readonly KindTypePair[];
+  /** The kind's own permission keys; undefined is the block's key. */
+  readonly read: string | undefined;
+  readonly manage: string | undefined;
   /** The contributing block's check of a link's data. */
   readonly data: ((data: string) => string) | undefined;
 }
@@ -129,7 +132,10 @@ const KIND_OPTIONS = [
   "cardinality",
   "symmetric",
   "types",
+  "permissions",
 ];
+
+const KIND_PERMISSIONS = ["read", "manage"] as const;
 
 /** `types.source` or `types.target` of a kind, checked. */
 function typeList(
@@ -208,6 +214,113 @@ function kindTypes(where: string, value: unknown): readonly KindTypePair[] {
 
     return pair;
   });
+}
+
+/** `permissions` of a kind, checked: `read` and `manage` keys, both optional. */
+function kindPermissions(
+  where: string,
+  value: unknown,
+): Pick<ResolvedKind, "read" | "manage"> {
+  if (value === undefined) {
+    return { read: undefined, manage: undefined };
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(`${where} must be an object with read and manage`);
+  }
+
+  const entry = new Map<string, unknown>(Object.entries(value));
+
+  for (const key of entry.keys()) {
+    if (!KIND_PERMISSIONS.some((name) => name === key)) {
+      throw new TypeError(
+        `${where}.${key} is not an option. Options: ${KIND_PERMISSIONS.join(", ")}`,
+      );
+    }
+  }
+
+  const keyOf = (name: string): string | undefined => {
+    const key = entry.get(name);
+
+    if (key !== undefined && (typeof key !== "string" || key.trim() === "")) {
+      throw new TypeError(`${where}.${name} must be a permission key`);
+    }
+
+    return key;
+  };
+
+  return { read: keyOf("read"), manage: keyOf("manage") };
+}
+
+/** The names of the kinds that name their own `action` key, by that key. */
+function kindsByKey(
+  kinds: readonly ResolvedKind[],
+  action: "read" | "manage",
+): ReadonlyMap<string, readonly string[]> {
+  const byKey = new Map<string, string[]>();
+
+  for (const kind of kinds) {
+    const key = kind[action];
+
+    if (key !== undefined) {
+      byKey.set(key, [...(byKey.get(key) ?? []), kind.name]);
+    }
+  }
+
+  return byKey;
+}
+
+/**
+ * The select policy: a link is visible with its kind's read key. A stored kind
+ * the config no longer declares, or that another block writes itself, needs the
+ * block's key.
+ */
+function readableLinks(
+  ctx: BlockSqlContext,
+  kinds: readonly ResolvedKind[],
+  columns: { readonly tenant: string; readonly kind: string },
+  read: string,
+): string {
+  const byKey = kindsByKey(kinds, "read");
+
+  const holds = (permission: string): string =>
+    ctx.scope.check(columns.tenant, permission);
+
+  if (byKey.size === 0) {
+    return holds(read);
+  }
+
+  const list = (names: readonly string[]): string =>
+    names.map((name) => sqlString(name)).join(", ");
+
+  return [
+    `(${columns.kind} not in (${list([...byKey.values()].flat())}) and ${holds(read)})`,
+    ...[...byKey].map(
+      ([key, names]) =>
+        `(${columns.kind} in (${list(names)}) and ${holds(sqlString(key))})`,
+    ),
+  ].join(" or ");
+}
+
+/** Whether the caller may link and unlink records with the kind in `v_kind`. */
+function manageable(
+  ctx: BlockSqlContext,
+  kinds: readonly ResolvedKind[],
+  tenant: string,
+  manage: string,
+): string {
+  const byKey = kindsByKey(kinds, "manage");
+
+  if (byKey.size === 0) {
+    return ctx.scope.can(tenant, manage);
+  }
+
+  const branches = [...byKey].map(
+    ([key, names]) =>
+      `when v_kind in (${names.map((name) => sqlString(name)).join(", ")}) then ${ctx.scope.can(tenant, sqlString(key))}`,
+  );
+
+  return `(case ${branches.join(" ")} else ${ctx.scope.can(tenant, manage)} end)`;
 }
 
 /**
@@ -304,6 +417,10 @@ function relationKinds(ctx: BlockSqlContext): readonly ResolvedKind[] {
       single: cardinality === "one",
       symmetric,
       pairs: kindTypes(`${where}.${name}.types`, entry.get("types")),
+      ...kindPermissions(
+        `${where}.${name}.permissions`,
+        entry.get("permissions"),
+      ),
       data: checks.get(name),
     });
   }
@@ -582,7 +699,7 @@ ${lockTable(relations, { read: true })}
 
   return `${schemaPreamble(ctx)}
 ${tables}
-${renderPolicy(makePolicy({ table: relations, name: ctx.naming.rename("relations_read"), command: "select", roles: ["authenticated"], using: `${tenant} in (select ${ctx.scope.ids(read)})` }), { target: relations })}
+${renderPolicy(makePolicy({ table: relations, name: ctx.naming.rename("relations_read"), command: "select", roles: ["authenticated"], using: readableLinks(ctx, kinds, { tenant, kind }, read) }), { target: relations })}
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -604,7 +721,8 @@ ${canonicalVars}
   v_replaced jsonb;
   v_old ${relations};
 begin
-  if not (v_service or ${ctx.scope.can("link.tenant", manage)}) then
+${canonical("link")}
+  if not (v_service or ${manageable(ctx, kinds, "link.tenant", manage)}) then
     ${fail("RELATION_FORBIDDEN", "not allowed to link records")}
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -612,8 +730,7 @@ begin
   end if;
   if link.source_type = link.target_type and link.source_id = link.target_id then
     ${fail("RELATION_SELF", "a record can't link to itself", "22023")}
-  end if;
-${canonical("link")}${typeChecks(kinds)}
+  end if;${typeChecks(kinds)}
   if not (${readable("link", "link.source_type", "link.source_id")})
      or not (${readable("link", "link.target_type", "link.target_id")}) then
     ${fail("RELATION_SUBJECT_FORBIDDEN", "not allowed to link these records")}
@@ -702,10 +819,10 @@ ${canonicalVars}
   v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old ${relations};
 begin
-  if not (v_service or ${ctx.scope.can("unlink.tenant", manage)}) then
+${canonical("unlink")}
+  if not (v_service or ${manageable(ctx, kinds, "unlink.tenant", manage)}) then
     ${fail("RELATION_FORBIDDEN", "not allowed to unlink records")}
   end if;
-${canonical("unlink")}
   if not (${readable("unlink", "unlink.source_type", "unlink.source_id")})
      or not (${readable("unlink", "unlink.target_type", "unlink.target_id")}) then
     ${fail("RELATION_SUBJECT_FORBIDDEN", "not allowed to unlink these records")}
@@ -980,6 +1097,35 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/**
+ * The keys `options.kinds` names, for the provider and catalog checks. The
+ * block that contributes a kind reports that kind's keys itself.
+ */
+function ownKindKeys(
+  ctx: BlockSqlContext,
+): ReturnType<NonNullable<BlockSqlDefinition["permissionKeys"]>> {
+  const own = Object.keys(ctx.option("kinds") ?? {});
+
+  return relationKinds(ctx)
+    .filter((kind) => own.includes(kind.name))
+    .flatMap((kind) =>
+      KIND_PERMISSIONS.flatMap((action) => {
+        const key = kind[action];
+
+        return key === undefined
+          ? []
+          : [
+              {
+                action: `kinds.${kind.name}.${action}`,
+                key,
+                scope: "tenant" as const,
+                setting: `blocks.relations.options.kinds.${kind.name}.permissions.${action}`,
+              },
+            ];
+      }),
+    );
+}
+
 const CONTRIBUTES: BlockContributes = {
   "bulk-actions": (own) => [
     {
@@ -1004,4 +1150,5 @@ export const RELATIONS: BlockSqlDefinition = {
   names: NAMES,
   contract,
   build,
+  permissionKeys: ownKindKeys,
 };
