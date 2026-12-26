@@ -59,3 +59,24 @@ Branch on `result.error.kind`, not on the message.
 
 Docs: https://bettersupabase.com/docs/cli/doctor.md and
 https://bettersupabase.com/docs/guides/limitations.md
+
+## A refused schema change
+
+- `db diff` stops on data loss and on access widening (RLS off, a dropped or
+  loosened policy, a grant to `anon` or `authenticated`, a view that is no longer
+  `security_invoker`). Read the listed statements first. A renamed column belongs
+  in `-- bsb: rename old -> new`. Pass `--allow-data-loss` or
+  `--allow-access-widening` only after the user agreed to those statements;
+  neither implies the other.
+- `policy_forbids`: the database policy forbids the change, or takes migrations
+  only (`change: migrate`), so `db reset`, `baseline apply` and schema changes
+  through `db query` are refused. Change the migration, or tell the user which
+  policy stands in the way. Only a person loosens it.
+- `policy_unreadable`: connect as the role that owns
+  `better_supabase.database_policies` (`postgres`). Don't work around it.
+- A migration that fails with `DATABASE_POLICY_DATA_LOSS` or
+  `DATABASE_POLICY_ACCESS_WIDENING` met the event triggers of the
+  `database-policies` block. Keep a new table's policies and grants in the
+  migration that creates it.
+- For a migration meant for production, plan with
+  `db diff --policy-url-stdin` and production's connection string on stdin.

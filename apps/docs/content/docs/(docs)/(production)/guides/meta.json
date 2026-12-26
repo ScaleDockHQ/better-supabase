@@ -4,6 +4,7 @@
     "monorepo",
     "supabase-blocks",
     "data-api-grants",
+    "protect-production",
     "read-replicas",
     "postgres-practices",
     "offline-first",

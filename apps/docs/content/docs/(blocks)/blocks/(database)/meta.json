@@ -11,6 +11,7 @@
     "pgtap",
     "realtime-tables",
     "rls-guard",
+    "database-policies",
     "read-sets",
     "trash",
     "versions",

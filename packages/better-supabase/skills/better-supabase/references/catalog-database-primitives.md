@@ -167,3 +167,11 @@ Entity types a tenant defines at runtime, with typed fields (text, number, money
 - Tables: `custom_objects`, `custom_object_fields`, `custom_object_records`
 - Permission keys: `custom_objects.read`, `custom_objects.write`, `custom_objects.manage`
 - Events (`CustomObjectsEvents`): `custom_object.archived`, `custom_object.created`, `custom_object.restored`, `custom_object.updated`, `custom_object_record.created`, `custom_object_record.deleted`, `custom_object_record.updated`
+
+## database-policies
+
+The database records how it may change: only through migrations or with direct changes too, and whether losing data or widening access is forbidden, needs consent or is permitted. The CLI obeys the record, and optional event triggers refuse forbidden changes from raw SQL.
+
+- Title: Rules about how the database may change
+- Docs: https://bettersupabase.com/docs/blocks/database-policies
+- Modes: `managed`

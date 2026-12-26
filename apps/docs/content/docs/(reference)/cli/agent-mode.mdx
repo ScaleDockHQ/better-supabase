@@ -119,6 +119,8 @@ secret; it makes the agent stop and ask, and doesn't stop a caller that means
 to skip the question.
 
 `--dry-run` and `--check` never need consent, since they write nothing.
+Consent doesn't get past a [database policy](/docs/cli/db#policy) that forbids a
+change, and loosening one needs consent on a local database too.
 Apart from these stops, agent mode changes how a command reports, never what
 it does.
 

@@ -376,7 +376,8 @@ the current selection and design.
 
 `gatePlan` applies the rename and data loss rules to a migration plan from pg-delta (ADR 0106). A
 rename becomes a rename only when a `-- bsb: rename old -> new` line confirms it, an ambiguous
-candidate never does, and a destructive action blocks the plan unless you allow data loss.
+candidate never does, and a destructive action blocks the plan unless you allow data loss. A change
+that lets more people read or write rows blocks it on its own, whatever you decided about data loss.
 
 ```ts
 import { gatePlan, parseRenameHints } from "better-supabase/create";
@@ -384,7 +385,12 @@ import { gatePlan, parseRenameHints } from "better-supabase/create";
 const gate = gatePlan(plan, {
   hints: parseRenameHints(editLog),
   allowDataLoss: false,
+  allowAccessWidening: false,
 });
-// gate.accepted, gate.questions, gate.unresolved, gate.destructive, gate.blocked
+// gate.accepted, gate.questions, gate.unresolved, gate.destructive, gate.widening, gate.blocked
 // gate.issues are `Issue` values with `source: "plan"`.
 ```
+
+`gate.widening` comes from `accessWidening(plan.deltas)`, which reads the planner's before and after
+of each object, not the SQL text. The target's restrictive policies turn the meaning of a role change
+around, so pass them as `restrictivePolicies` (`schema.table.policy`) when you know them.

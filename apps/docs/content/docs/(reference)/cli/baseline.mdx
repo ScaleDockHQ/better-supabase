@@ -82,7 +82,9 @@ not empty, so `apply` skips the artifact, says so, and runs the migrations as
 usual. The load is one transaction, so a failed load leaves the database as it
 was and falls back to a full replay. With `--with-seed` it restores the seeded snapshot when the
 seed files and bucket objects are unchanged, uploads the storage objects with
-the Storage API, and otherwise runs the seed files as a normal start does.
+the Storage API, and otherwise runs the seed files as a normal start does. A
+database whose [policy](/docs/cli/db#policy) leaves out `reconcile` is refused, and
+so is one that leaves out `migrate` when migrations have to run.
 
 | Option         | Description                                                                   |
 | -------------- | ----------------------------------------------------------------------------- |

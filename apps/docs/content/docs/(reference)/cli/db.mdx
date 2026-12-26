@@ -25,6 +25,14 @@ Without `--db-url-stdin`, the command connects through `$DATABASE_URL`,
 an agent needs the user's consent first. A failing file stops the run, and
 the error names it. The JSON envelope lists the files that ran in `data.ran`.
 
+When the database records a [policy](#policy), the files are parsed before
+anything runs. A schema change needs the `reconcile` strategy. A statement that
+loses data (`drop table`, `drop column`, a column type change, `truncate`,
+`delete`) or widens access is refused while that level is `forbidden`, and needs
+the user's consent in agent mode while it is `consent`. A `do` block, `call` or
+`execute` runs code the command can't check, so it is refused while either level
+is `forbidden`. SQL that changes the policy itself is always refused.
+
 Side effects: Writes to the database.
 
 ## diff
@@ -101,6 +109,19 @@ The plan is checked before anything is written:
 - An action that destroys data (dropping a table or column, narrowing a
   column type) stops the diff with a `check_failed` error and writes nothing.
   Run it again with `--allow-data-loss` once you have read the list.
+- A change that lets more people read or write rows stops the diff the same way:
+  row level security or `force` turned off, a policy dropped or loosened, a new
+  permissive policy on an existing table, a grant or default privilege for
+  `anon`, `authenticated` or `PUBLIC`, a view that stops being
+  `security_invoker`, a function that becomes `security definer`, a role that
+  gets `bypassrls`. Run it again with `--allow-access-widening`. Neither flag
+  implies the other. A new table with its policies and grants doesn't count,
+  because nobody could read it before.
+- The [policy](#policy) the stack records decides whether a flag is enough:
+  under `forbidden` the diff fails with
+  [`policy_forbids`](/docs/cli/errors#policy_forbids) whatever you pass, and
+  under `permitted` it needs no flag. With `--policy-url-stdin` it also obeys the
+  database the migration is for, and the stricter of the two wins.
 - Under pg-delta the diff runs with strict coverage and strict schema DML
   detection (`strictDataStatements`). Data manipulation statements in
   declarative schema files are refused before publication, and routine-body
@@ -141,6 +162,8 @@ diff` reports an unsupported proof instead of falling back to joined action
 | `-f, --file`                  | Saves the diff as `supabase/migrations/<timestamp>_<name>.sql` instead of printing it.                   |
 | `--in-stack`                  | Plans with the library on the running stack, without the Supabase CLI.                                   |
 | `--allow-data-loss`           | Writes the migration even when it destroys data.                                                         |
+| `--allow-access-widening`     | Writes the migration even when it lets more people read or write rows.                                   |
+| `--policy-url-stdin`          | Also obeys the policy of the database whose connection string is on stdin, such as production.           |
 | `--allow-platform-statements` | Writes the migration even when it changes default privileges, drops an extension, or grants in `public`. |
 | `--no-strict-coverage`        | Writes the migration even when pg-delta finds objects it cannot manage.                                  |
 | `--prove`                     | Applies the plan to a clone of the stack and refuses it unless it converges and keeps data.              |
@@ -158,8 +181,9 @@ pg_partman and pgmq tables pg-delta reads, and the server's build, settings and
 available extensions. It costs about 90 ms on a schema of 686 tables, where
 the plan takes 36 to 76 seconds. A run that reuses a plan
 creates no shadow database and says so in the log. Renames, data loss and
-strict coverage are still checked on every run, so `--allow-data-loss` and a
-new rename hint need no new plan. `--prove` always plans. Use `--no-cache` to
+strict coverage are still checked on every run, and so are access widening and the
+database policy, so `--allow-data-loss`, `--allow-access-widening` and a new
+rename hint need no new plan. `--prove` always plans. Use `--no-cache` to
 plan again, for example after replacing an extension's files on disk without
 a new version, and see [cache](/docs/cli/cache#plans) for how the key is
 built.
@@ -499,7 +523,9 @@ copies the rows in id batches (each batch commits), and then takes one short
 lock that blocks writes but not reads to copy the last rows, swap the names
 and move the grants, policies and triggers. The old table stays as
 `<name>_unpartitioned` until you run the command again with `--drop-old`. A run
-that stops can start again; it resumes from the rows already copied.
+that stops can start again; it resumes from the rows already copied. The
+command is refused when the database [policy](#policy) leaves out `reconcile` or
+forbids access widening, and `--drop-old` when it forbids data loss.
 
 | Flag               | Effect                                                                                        |
 | ------------------ | --------------------------------------------------------------------------------------------- |
@@ -622,9 +648,54 @@ A swap has limits:
 | `--full`             | Runs `supabase db reset` even when a template matches, and saves a new one.                 |
 
 In agent mode the command needs the user's consent first
-([Agent mode](/docs/cli/agent-mode)).
+([Agent mode](/docs/cli/agent-mode)). A stack whose [policy](#policy) leaves out
+`reconcile` or forbids data loss is not reset.
 
 Side effects: Writes to the database.
+
+## policy
+
+```bash
+pnpm better-supabase db policy show
+pnpm better-supabase db policy set --change migrate --data-loss forbidden --access-widening consent
+```
+
+A database policy says how a database may change. It is a row in the database
+itself, in the table the
+[`database-policies`](/docs/blocks/database-policies) block adds, so it holds for
+every checkout and every person. [Protect a production
+database](/docs/guides/protect-production) lists the commands that obey it.
+
+`db policy show` prints the policy, who set it, and whether the event triggers
+that refuse raw SQL are on. Without a row, or without the table, it prints the
+defaults: both strategies, and `consent` for both levels.
+
+```txt
+Database policy of 127.0.0.1:54322 (set by postgres at 2026-10-21 08:00:00+00):
+  change           migrate
+  data loss        forbidden
+  access widening  consent
+  event triggers   on: forbidden changes from raw SQL are refused too
+```
+
+`db policy set` records what you pass and keeps the rest. It needs the table, so
+add the block and apply its migration first. In agent mode, loosening a policy
+(another strategy, or a level from `forbidden` to `consent` or `permitted`)
+needs the user's consent on every database, and tightening one needs it on a
+database that is not local. JSON output has `policy`, `installed` and `enforced`, and
+`set` adds `previous` and `loosened`.
+
+| Flag                        | Effect                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--change <strategies>`     | `migrate` (recorded migrations), `reconcile` (direct changes such as `db reset`), or both with a comma. |
+| `--data-loss <level>`       | `forbidden`: never. `consent`: with `--allow-data-loss`. `permitted`: always.                           |
+| `--access-widening <level>` | `forbidden`: never. `consent`: with `--allow-access-widening`. `permitted`: always.                     |
+| `--db-url-stdin`            | Reads the connection string from stdin, so it never reaches argv.                                       |
+| `--stack <name>`            | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`).           |
+
+Side effects of db policy show: Reads the database.
+
+Side effects of db policy set: Writes to the database.
 
 ## template
 
