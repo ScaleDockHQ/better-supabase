@@ -162,7 +162,10 @@ export const contractVerifyCommand: AnyCommand = defineCliCommand({
           : undefined;
 
       return {
-        code: status === "match" ? 0 : 1,
+        // A report, so `--json` puts it on stdout for the script that asked.
+        ...(status === "match"
+          ? { code: 0 }
+          : { code: 1, errorCode: "findings" as const }),
         output: [
           HEADLINES[status],
           `  contract  ${storage}`,
