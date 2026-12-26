@@ -136,6 +136,19 @@ describe("contract diff", () => {
     expect(same.stdout).toContain("Same contract");
   });
 
+  it("prints the differences on stdout with --check and --json", async () => {
+    const { code, stdout } = await cli(
+      "contract",
+      "diff",
+      "before.json",
+      "--check",
+      "--json",
+    );
+
+    expect(code).toBe(1);
+    expect(data(stdout)).toMatchObject({ equal: false });
+  });
+
   it("says why it can't name objects without both object files", async () => {
     await cp(join(dir, "before.json"), join(dir, "alone.json"));
 
