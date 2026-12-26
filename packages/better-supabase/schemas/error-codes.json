@@ -1976,6 +1976,12 @@
     "message": "no such usage right"
   },
   {
+    "code": "DATABASE_POLICY_ACCESS_WIDENING"
+  },
+  {
+    "code": "DATABASE_POLICY_DATA_LOSS"
+  },
+  {
     "code": "DATA_ANONYMIZE_FORBIDDEN",
     "message": "Only the service role anonymizes rows"
   },

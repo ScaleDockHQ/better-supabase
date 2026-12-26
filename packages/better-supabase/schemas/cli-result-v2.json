@@ -83,6 +83,8 @@
             "invalid_input",
             "dependency_missing",
             "database_unreachable",
+            "policy_forbids",
+            "policy_unreadable",
             "supabase_cli_missing",
             "supabase_cli_failed",
             "supabase_cli_too_old",

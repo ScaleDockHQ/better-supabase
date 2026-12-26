@@ -1,4 +1,7 @@
+import type { AccessWidening, PlanDeltaLike } from "./access-widening.ts";
 import type { Issue } from "./issue.ts";
+
+import { accessWidening } from "./access-widening.ts";
 
 /** The part of a pg-delta `Action` the gate reads. */
 export interface PlanActionLike {
@@ -23,6 +26,8 @@ export interface RenameCandidateLike {
 export interface PlanLike {
   readonly actions: readonly PlanActionLike[];
   readonly renameCandidates: readonly RenameCandidateLike[];
+  /** The before and after of each object, for access widening. */
+  readonly deltas: readonly PlanDeltaLike[];
 }
 
 /** A rename the user recorded with `-- bsb: rename old -> new`. */
@@ -34,6 +39,10 @@ export interface RenameHint {
 export interface GateOptions {
   /** Let destructive actions through (`--allow-data-loss`). */
   readonly allowDataLoss?: boolean;
+  /** Let access widening through (`--allow-access-widening`). */
+  readonly allowAccessWidening?: boolean;
+  /** The target's restrictive policies, as `schema.table.policy`. */
+  readonly restrictivePolicies?: ReadonlySet<string>;
   /** Renames recorded in the edit log; see `parseRenameHints`. */
   readonly hints?: readonly RenameHint[];
 }
@@ -53,7 +62,12 @@ export interface PlanGate {
   /** Ordinary drops (`verb: "drop"`, `dataLoss: "none"`), not blocked. */
   readonly ordinaryDrops: readonly PlanActionLike[];
   readonly destructive: readonly PlanActionLike[];
-  /** `true` when a destructive action or ambiguous hint blocks the plan. */
+  /** Changes that let more people read or write rows (`accessWidening`). */
+  readonly widening: readonly AccessWidening[];
+  /**
+   * `true` when a destructive action, access widening or an ambiguous hint
+   * blocks the plan.
+   */
   readonly blocked: boolean;
   readonly issues: readonly Issue[];
 }
@@ -239,7 +253,8 @@ function planIssue(
  * uniquely to one unambiguous candidate becomes a rename, an ambiguous
  * candidate or ambiguous hint never does, ordinary drops (`dataLoss: "none"`)
  * are distinguished from destructive actions, and destructive actions are
- * blocked unless data loss is allowed.
+ * blocked unless data loss is allowed. Access widening is a class of its own
+ * (ADR 1463): allowing one never allows the other.
  */
 export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
   const hints = options.hints ?? [];
@@ -289,9 +304,16 @@ export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
     (action) => action.dataLoss === "destructive",
   );
 
+  const widening = accessWidening(plan.deltas, {
+    ...(options.restrictivePolicies === undefined
+      ? {}
+      : { restrictive: options.restrictivePolicies }),
+  });
+
   const blocked =
     ambiguousHints.length > 0 ||
-    (destructive.length > 0 && options.allowDataLoss !== true);
+    (destructive.length > 0 && options.allowDataLoss !== true) ||
+    (widening.length > 0 && options.allowAccessWidening !== true);
 
   const issues: Issue[] = [
     ...ambiguousHints.map((hint) =>
@@ -326,6 +348,14 @@ export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
         `Destroys data: ${action.sql.split("\n")[0] ?? ""}`,
       ),
     ),
+    ...widening.map(({ object, message }) =>
+      planIssue(
+        "plan_access_widening",
+        options.allowAccessWidening === true ? "warning" : "error",
+        object,
+        `Widens access: ${message}`,
+      ),
+    ),
   ];
 
   return {
@@ -335,6 +365,7 @@ export function gatePlan(plan: PlanLike, options: GateOptions = {}): PlanGate {
     ambiguousHints,
     ordinaryDrops,
     destructive,
+    widening,
     blocked,
     issues,
   };

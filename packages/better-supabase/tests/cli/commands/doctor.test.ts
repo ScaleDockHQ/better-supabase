@@ -28,6 +28,7 @@ import { SQL_ARGS } from "../../../src/cli/sql/args.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
 import { fakeFetch } from "../fixtures/fake-fetch.ts";
+import { policyAnswer } from "../fixtures/fake-policy.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
 import { snapshotFixture as fixture } from "../fixtures/library.ts";
 import { usageError } from "../fixtures/usage.ts";
@@ -362,6 +363,57 @@ describe("doctor command", () => {
       code: 0,
       output: "-- Every configured Auth hook function has its grants.",
     });
+  });
+
+  it("runs no fix of --yes that the database policy leaves out", async () => {
+    const ran: string[] = [];
+    const snapshot = await parseSnapshot(fixture);
+
+    const result = doctor(
+      ["--only", "BS236", "--yes", "--json"],
+      // SAFETY: the fake returns the rows BS236 and the policy read ask for.
+      {
+        snapshot,
+        database: {
+          describe: "test",
+          session: true,
+          query: async (sql: string) => {
+            ran.push(sql);
+
+            const policy = policyAnswer(sql, { row: { change: ["migrate"] } });
+
+            if (policy !== undefined) {
+              return policy;
+            }
+
+            return sql.includes("pg_constraint")
+              ? [
+                  {
+                    schema: "public",
+                    table: "invoices",
+                    name: "invoices_currency_not_null",
+                    expression: "(currency IS NOT NULL)",
+                  },
+                ]
+              : sql.startsWith("select exists")
+                ? [{ failing: false }]
+                : [];
+          },
+        },
+      } as Parameters<typeof runDoctor>[3],
+      {},
+      { DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres" },
+    );
+
+    await expect(result).rejects.toMatchObject({
+      code: "policy_forbids",
+      problem: {
+        issues: expect.arrayContaining([
+          expect.stringContaining("validate constraint"),
+        ]),
+      },
+    });
+    expect(ran.some((sql) => sql.startsWith("begin;"))).toBe(false);
   });
 
   it("runs the fixes with --yes after consent, and drops the fixed findings", async () => {

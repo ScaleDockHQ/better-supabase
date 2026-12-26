@@ -5,8 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { PgQueryable } from "../../src/cli/db.ts";
 import type { PgDelta } from "../../src/cli/in-stack-diff.ts";
+import type {
+  PlanDeltaLike,
+  PlanIdLike,
+} from "../../src/create/access-widening.ts";
 
 import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
+import { UNRECORDED_POLICY } from "../../src/cli/database-policy.ts";
 import {
   CloneRefusedError,
   cloneStackDatabase,
@@ -23,6 +28,7 @@ import {
   validateRunnerSegments,
 } from "../../src/cli/in-stack-diff.ts";
 import { fakeConnect } from "./fixtures/fake-connect.ts";
+import { withPolicy } from "./fixtures/fake-policy.ts";
 
 const STACK_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -167,6 +173,10 @@ describe("inStackDiff", () => {
       /** What pg-delta's unmodeled identity probe finds on the target. */
       identities?: Record<string, string[]>;
       verdict?: Record<string, unknown>;
+      /** What the stack records about how it may change; nothing by default. */
+      policy?: Parameters<typeof withPolicy>[1];
+      /** The plan's structured changes, for the access gate. */
+      deltas?: readonly PlanDeltaLike[];
     } = {},
   ): {
     events: string[];
@@ -178,18 +188,21 @@ describe("inStackDiff", () => {
     const accepted: unknown[][] = [];
     const profiles: string[] = [];
 
-    const client: PgQueryable = {
-      query: <R>(text: string) => {
-        events.push(text.startsWith("select version") ? "applied" : text);
+    const client = withPolicy(
+      {
+        query: <R>(text: string) => {
+          events.push(text.startsWith("select version") ? "applied" : text);
 
-        // SAFETY: inStackDiff selects the version column only.
-        const rows = (options.applied ?? ["20260101000000"]).map((version) => ({
-          version,
-        })) as R[];
+          // SAFETY: inStackDiff selects the version column only.
+          const rows = (options.applied ?? ["20260101000000"]).map(
+            (version) => ({ version }),
+          ) as R[];
 
-        return Promise.resolve({ rows });
+          return Promise.resolve({ rows });
+        },
       },
-    };
+      options.policy,
+    );
 
     const pool = (name: string, url: string) => ({
       name,
@@ -305,6 +318,7 @@ describe("inStackDiff", () => {
         return Promise.resolve({
           plan: {
             renameCandidates: options.candidates ?? [],
+            deltas: options.deltas ?? [],
             actions: isReplayTarget
               ? []
               : [
@@ -997,7 +1011,7 @@ describe("inStackDiff", () => {
     await expect(
       inStackDiff({
         ...h.base,
-        open: fakeConnect(failing).connect,
+        open: fakeConnect(withPolicy(failing)).connect,
         migrations: ["supabase/migrations/20260101000000_a.sql"],
       }),
     ).rejects.toMatchObject({ code: "check_failed" });
@@ -1017,6 +1031,79 @@ describe("inStackDiff", () => {
 
     expect(allowed.sql).toContain("drop table b;");
     expect(allowed.gate.blocked).toBe(false);
+  });
+
+  it("obeys the policy the stack records", async () => {
+    const forbidden = { row: { data_loss: "forbidden" } };
+
+    const blocked = await inStackDiff({
+      ...harness({ destructive: true, policy: forbidden }).base,
+      allowDataLoss: true,
+    });
+
+    expect(blocked.gate.blocked).toBe(true);
+    expect(blocked.policy).toMatchObject({
+      recorded: true,
+      dataLoss: "forbidden",
+    });
+
+    const permitted = await inStackDiff(
+      harness({
+        destructive: true,
+        policy: { row: { data_loss: "permitted" } },
+      }).base,
+    );
+
+    expect(permitted.gate.blocked).toBe(false);
+
+    await expect(
+      inStackDiff(harness({ policy: { row: { change: ["reconcile"] } } }).base),
+    ).rejects.toMatchObject({ code: "policy_forbids" });
+  });
+
+  it("obeys the stricter of the stack's policy and the one passed in", async () => {
+    const result = await inStackDiff({
+      ...harness({
+        destructive: true,
+        policy: { row: { data_loss: "permitted" } },
+      }).base,
+      policy: { ...UNRECORDED_POLICY, recorded: true, dataLoss: "forbidden" },
+      allowDataLoss: true,
+    });
+
+    expect(result.gate.blocked).toBe(true);
+  });
+
+  it("judges a role change by the restrictive policies of the stack", async () => {
+    const deltas: PlanDeltaLike[] = [
+      {
+        verb: "set",
+        // SAFETY: a policy id as pg-delta writes it.
+        id: {
+          kind: "policy",
+          schema: "public",
+          table: "todos",
+          name: "tenant",
+        } as PlanIdLike,
+        attr: "roles",
+        from: ["anon", "authenticated"],
+        to: ["authenticated"],
+      },
+    ];
+
+    const narrowed = await inStackDiff(harness({ deltas }).base);
+
+    expect(narrowed.gate.widening).toEqual([]);
+
+    const opened = await inStackDiff(
+      harness({ deltas, policy: { restrictive: ["public.todos.tenant"] } })
+        .base,
+    );
+
+    expect(opened.gate).toMatchObject({
+      blocked: true,
+      widening: [{ kind: "policy", object: "public.todos.tenant" }],
+    });
   });
 
   it("asks about a rename nobody confirmed and plans it once", async () => {
@@ -1045,7 +1132,7 @@ describe("inStackDiff", () => {
       status: "unambiguous",
     };
 
-    const { base, accepted } = harness({ candidates: [candidate] });
+    const { base, accepted, events } = harness({ candidates: [candidate] });
 
     const result = await inStackDiff({
       ...base,
@@ -1054,6 +1141,8 @@ describe("inStackDiff", () => {
 
     expect(result.gate.accepted).toHaveLength(1);
     expect(accepted).toEqual([[], [candidate]]);
+    // The first plan filled the first shadow, so the second plan gets its own.
+    expect(events.filter((event) => event === "cleanup")).toHaveLength(2);
   });
 
   it("reports an ambiguous rename with its reason", async () => {

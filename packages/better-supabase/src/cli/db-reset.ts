@@ -9,6 +9,11 @@ import { seedSources } from "./baseline/seeds.ts";
 import { isLocalDatabaseUrl } from "./core/agent.ts";
 import { CliError, errorText } from "./core/errors.ts";
 import {
+  getPolicyOf,
+  refuseForbidden,
+  requireStrategy,
+} from "./database-policy.ts";
+import {
   MAIN_DATABASE,
   MAINTENANCE_DATABASE,
   TEMPLATE_PREFIX,
@@ -625,6 +630,19 @@ export async function resetDatabase(
   };
 
   const target = await timed("status", () => localTarget(ctx));
+
+  // Both ways replace the whole database, the recorded policy included.
+  const policy = await getPolicyOf(
+    superuserUrl(target.dbUrl, MAIN_DATABASE),
+    ctx.open,
+  );
+
+  requireStrategy(policy, "reconcile", "db reset");
+  refuseForbidden(policy, "db reset", {
+    dataLoss: ["replaces the database and every row in it"],
+    accessWidening: [],
+  });
+
   const key = await timed("key", () => templateKey(ctx.root, options));
   const keep = options.keep ?? DEFAULT_KEEP;
 

@@ -11,6 +11,7 @@ import {
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+import { withPolicy } from "../fixtures/fake-policy.ts";
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 
@@ -94,6 +95,23 @@ describe("runPruneWorkflows", () => {
       ["completed", "failed", "cancelled"],
       2,
     ]);
+  });
+
+  it("deletes nothing when the database policy forbids data loss", async () => {
+    const db = fakeDb({ deletes: [1] });
+    const client = withPolicy(db.client, { row: { data_loss: "forbidden" } });
+    const deps = { open: fakeConnect(client).connect };
+
+    await expect(
+      runPruneWorkflows(config, args(["--older-than", "7d"]), LOCAL, deps),
+    ).rejects.toMatchObject({ code: "policy_forbids" });
+    expect(
+      db.sent.some(({ text }) => text.includes("workflow_purge_runs(")),
+    ).toBe(false);
+
+    await expect(
+      runPruneWorkflows(config, args(["--dry-run"]), LOCAL, deps),
+    ).resolves.toMatchObject({ code: 0 });
   });
 
   it("counts on a dry run and writes nothing", async () => {

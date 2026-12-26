@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { PlanIdLike } from "../../src/create/access-widening.ts";
 import type { PlanLike } from "../../src/create/plan-gate.ts";
 
 import { gatePlan, parseRenameHints } from "../../src/create/plan-gate.ts";
@@ -13,6 +14,7 @@ const plan: PlanLike = {
     },
     { sql: "drop table public.old", verb: "drop", dataLoss: "destructive" },
   ],
+  deltas: [],
   renameCandidates: [
     {
       kind: "table",
@@ -87,6 +89,7 @@ describe("gatePlan", () => {
   it("rejects an unqualified rename hint that matches multiple tables", () => {
     const multiPlan: PlanLike = {
       actions: [],
+      deltas: [],
       renameCandidates: [
         {
           kind: "column",
@@ -142,6 +145,7 @@ describe("gatePlan", () => {
 
     const quotedPlan: PlanLike = {
       actions: [],
+      deltas: [],
       renameCandidates: [
         {
           kind: "column",
@@ -177,6 +181,7 @@ describe("gatePlan", () => {
           dataLoss: "none",
         },
       ],
+      deltas: [],
       renameCandidates: [],
     };
 
@@ -185,5 +190,54 @@ describe("gatePlan", () => {
     expect(gate.ordinaryDrops).toHaveLength(2);
     expect(gate.destructive).toEqual([]);
     expect(gate.blocked).toBe(false);
+  });
+
+  describe("access widening", () => {
+    const opened: PlanLike = {
+      actions: [],
+      renameCandidates: [],
+      deltas: [
+        {
+          verb: "set",
+          // SAFETY: a table id as pg-delta writes it.
+          id: { kind: "table", schema: "public", name: "todos" } as PlanIdLike,
+          attr: "rowSecurity",
+          from: true,
+          to: false,
+        },
+      ],
+    };
+
+    it("blocks on its own flag, not on --allow-data-loss", () => {
+      const gate = gatePlan(opened, { allowDataLoss: true });
+
+      expect(gate.blocked).toBe(true);
+      expect(gate.destructive).toEqual([]);
+      expect(gate.issues.map(({ code }) => code)).toEqual([
+        "plan_access_widening",
+      ]);
+      expect(gatePlan(opened, { allowAccessWidening: true }).blocked).toBe(
+        false,
+      );
+    });
+
+    it("leaves data loss to its own flag", () => {
+      const destructive: PlanLike = {
+        ...opened,
+        actions: [
+          { sql: "drop table a;", verb: "drop", dataLoss: "destructive" },
+        ],
+      };
+
+      expect(gatePlan(destructive, { allowAccessWidening: true }).blocked).toBe(
+        true,
+      );
+      expect(
+        gatePlan(destructive, {
+          allowAccessWidening: true,
+          allowDataLoss: true,
+        }).blocked,
+      ).toBe(false);
+    });
   });
 });

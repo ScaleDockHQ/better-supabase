@@ -9,6 +9,7 @@ import { databaseHost, isLocalDatabaseUrl } from "../core/agent.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { getDatabasePolicy, refuseForbidden } from "../database-policy.ts";
 import { connect } from "../db.ts";
 import { ident as sqlIdent } from "../doctor/live.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
@@ -184,6 +185,13 @@ where status::text = any($1::text[])
         data: { ...data, pending, deleted: 0 },
       };
     }
+
+    refuseForbidden(await getDatabasePolicy(client), "workflows prune", {
+      dataLoss: [
+        `deletes the ${statuses.join(", ")} runs that ended more than ${olderThan} ago`,
+      ],
+      accessWidening: [],
+    });
 
     let deleted = 0;
 

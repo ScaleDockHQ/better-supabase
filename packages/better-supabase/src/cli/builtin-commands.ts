@@ -62,6 +62,14 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/reset.ts").then((m) => m.dbResetCommand),
   ],
   [
+    "db policy show",
+    () => import("./commands/policy.ts").then((m) => m.dbPolicyShowCommand),
+  ],
+  [
+    "db policy set",
+    () => import("./commands/policy.ts").then((m) => m.dbPolicySetCommand),
+  ],
+  [
     "db template save",
     () => import("./commands/reset.ts").then((m) => m.dbTemplateSaveCommand),
   ],
