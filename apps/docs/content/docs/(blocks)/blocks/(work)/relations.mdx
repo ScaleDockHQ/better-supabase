@@ -74,14 +74,21 @@ A kind that belongs to another part of the app names its own keys, and a
 key it leaves out stays the block's:
 
 ```ts title="better-supabase.config.ts"
-kinds: {
-  blocks: { inverse: "blocked_by", acyclic: true },
-  about: {
-    inverse: "discussed_in",
-    types: { source: ["inbox_thread"], target: ["quote", "invoice"] },
-    permissions: { read: "inbox.read", manage: "inbox.reply" },
+blocks: [
+  {
+    block: "relations",
+    options: {
+      kinds: {
+        blocks: { inverse: "blocked_by", acyclic: true },
+        about: {
+          inverse: "discussed_in",
+          types: { source: ["inbox_thread"], target: ["quote", "invoice"] },
+          permissions: { read: "inbox.read", manage: "inbox.reply" },
+        },
+      },
+    },
   },
-},
+],
 ```
 
 `link` and `unlink` check the kind's `manage` key and then that the caller
