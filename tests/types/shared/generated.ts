@@ -2,14 +2,14 @@
 /* oxlint-disable */
 /* eslint-disable */
 
-import { defineSchema, type ExtensionsOf, type Schema } from "better-supabase";
+import { contractSchema, type ExtensionsOf, type Schema } from "better-supabase";
 import { updatedAtExtension } from "better-supabase/blocks/updated-at";
 import { createdByExtension } from "better-supabase/blocks/created-by";
 import { trashExtension } from "better-supabase/blocks/trash";
 import { membershipsExtension } from "better-supabase/blocks/memberships";
 import type { EnrichDatabase, GeneratedColumns, MutableWhere, OrderByArg, OrderByInput, WritableColumns } from "better-supabase";
 import type { Database as SupabaseDatabase } from "./database.types.ts";
-import meta from "./generated.meta.js";
+import contract from "./contract.js";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -1007,4 +1007,4 @@ export type SubjectType = (typeof subjectTypes)[number];
 /** One subject: its type and its id as text. */
 export type RecordRef<T extends SubjectType = SubjectType> = { readonly type: T; readonly id: string };
 
-export const schema: Schema<Models, Database, Functions, SubjectType, ExtensionsOf<Extensions>> = defineSchema(meta, extensions);
+export const schema: Schema<Models, Database, Functions, SubjectType, ExtensionsOf<Extensions>> = contractSchema(contract, extensions);

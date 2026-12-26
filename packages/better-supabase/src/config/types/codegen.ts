@@ -32,6 +32,13 @@ export interface SourceConfig {
    * `false` reads the database like any other project.
    */
   readonly lite?: boolean;
+  /**
+   * Read the schema from the project's SQL files: `supabase/migrations`, or the
+   * declarative schema files without any, replayed into an in-memory Postgres.
+   * `gen` then needs no database, no Docker and no saved snapshot. Needs
+   * `@supabase/lite`.
+   */
+  readonly sql?: boolean;
 }
 
 /**

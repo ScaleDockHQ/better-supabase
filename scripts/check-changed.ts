@@ -38,7 +38,7 @@ const FORMATTED =
  * lints them.
  */
 export const GENERATED: RegExp =
-  /(?:\.generated\.|\/generated\.|database\.types\.ts$|snapshot\.json$)/;
+  /(?:\.generated\.|\/generated\.|database\.types\.ts$|snapshot\.json$|[/.]contract\.(?:json|objects\.json|js|d\.ts)$)/;
 
 const repoRoot = (() => {
   let dir = cwd();

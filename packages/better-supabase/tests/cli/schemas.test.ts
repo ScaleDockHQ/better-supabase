@@ -191,6 +191,7 @@ describe("shipped JSON Schemas", () => {
       "config-functions-v1.json",
       "config-policies-v1.json",
       "config-v1.json",
+      "contract-v1.json",
       "design-v1.json",
       "doctor-report-v1.json",
       "events-v1.json",

@@ -123,6 +123,18 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/blocks.ts").then((m) => m.blocksSearchCommand),
   ],
   [
+    "contract emit",
+    () => import("./commands/contract.ts").then((m) => m.contractEmitCommand),
+  ],
+  [
+    "contract show",
+    () => import("./commands/contract.ts").then((m) => m.contractShowCommand),
+  ],
+  [
+    "contract diff",
+    () => import("./commands/contract.ts").then((m) => m.contractDiffCommand),
+  ],
+  [
     "powersync streams",
     () =>
       import("./commands/powersync.ts").then((m) => m.powersyncStreamsCommand),

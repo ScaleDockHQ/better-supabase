@@ -6,10 +6,10 @@ import { stripVTControlCharacters } from "node:util";
 
 import type { ResolvedConfig } from "../../config/index.ts";
 import type { ConsentRequest } from "./agent.ts";
+import type { CommandSpec } from "./command-spec.ts";
 import type { AnyCommand, CliCommand, CliContext } from "./command.ts";
 import type { CliErrorCode } from "./errors.ts";
 import type { CliIo, CommandResult, RunResult } from "./io.ts";
-import type { CommandSpec } from "./manifest.ts";
 import type { Rendered } from "./output.ts";
 import type { CommandNode, HelpLoader, Loader } from "./parse.ts";
 import type { ExecEvent, HttpEvent } from "./trace.ts";

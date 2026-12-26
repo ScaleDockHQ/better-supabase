@@ -51,7 +51,7 @@ describe("gen --offline", () => {
     const result = await gen(["--check", "--offline"]);
 
     expect(result.code).not.toBe(0);
-    expect(result.output).toContain("--offline needs a saved snapshot");
+    expect(result.output).toContain("--offline needs");
   });
 
   it("refuses a live source flag", async () => {

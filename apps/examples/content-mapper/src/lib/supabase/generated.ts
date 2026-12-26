@@ -2,9 +2,9 @@
 /* oxlint-disable */
 /* eslint-disable */
 
-import { defineSchema } from "better-supabase";
+import { contractSchema } from "better-supabase";
 import type { schema as typedSchema } from "./schema.bsb";
-import meta from "./generated.meta.js";
+import contract from "./contract.js";
 
 export type * from "./schema.bsb";
 
@@ -15,4 +15,4 @@ export const tagsColorValues = ["gray", "red", "green", "blue"] as const;
 export const tasksStatusValues = ["todo", "doing", "done"] as const;
 export const subjectTypes = ["change_request", "project", "task"] as const;
 
-export const schema: typeof typedSchema = defineSchema(meta);
+export const schema: typeof typedSchema = contractSchema(contract);

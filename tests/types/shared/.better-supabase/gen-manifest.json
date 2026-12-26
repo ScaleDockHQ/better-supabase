@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "blocks.config.ts",
+      "hash": "sha256:b744dcad85cd89527bf2525eae63b0e9b9c095e08c877b529d96a893b9f38624",
+      "task": "types"
+    },
+    {
+      "path": "blocks.generated.ts",
+      "hash": "sha256:9791e99b457275a9e51e5b8a78eb9ed1f465f8f7ef6750beef09d0fb94efde54",
+      "task": "types"
+    },
+    {
+      "path": "contract.d.ts",
+      "hash": "sha256:732c1e57516fe81b0cc456ea6ee174ffe7b2b11570094efbe2837fa7af8516fa",
+      "task": "types"
+    },
+    {
+      "path": "contract.js",
+      "hash": "sha256:aecbe0d46c30ac3140e93b3176e22490464c4252c4d63e05f2f03b63e2297213",
+      "task": "types"
+    },
+    {
+      "path": "contract.json",
+      "hash": "sha256:fd59a60dbed76c595b15d5b09f573f00a3a784c539e77d47c6f54730d7cc449f",
+      "task": "types"
+    },
+    {
+      "path": "contract.objects.json",
+      "hash": "sha256:1b972ac9b6e3ae168963ca0e1be52d01760fb6fdbe476a83cbf0e7a4e4ee17b6",
+      "task": "types"
+    },
+    {
+      "path": "database.types.ts",
+      "hash": "sha256:2db60ad3231faee5cba395226a85d0c6a9b960f437fb50208784f1a3e23b2df0",
+      "task": "types"
+    },
+    {
+      "path": "generated.ts",
+      "hash": "sha256:604efb0f95c2069947f46b65c92a79a4cc656688022d77a0041e33b0baaa4229",
+      "task": "types"
+    }
+  ]
+}

@@ -293,4 +293,4 @@ const customers = await db.$decode("customers").rows(rows).orThrow();
 
 If a row has both the app name and the database name for a column, the app name wins, even when its value is `null`. Missing columns stay absent.
 
-With `gen.serverTables: "lazy"`, the decoder loads the table and follows embedded objects and lists under declared relation names at each depth. A key inside a JSON column never loads a relation, even if it has the same name.
+The decoder follows embedded objects and lists under declared relation names at each depth. A key inside a JSON column never loads a relation, even if it has the same name.

@@ -15,8 +15,10 @@ import { ok } from "../../src/core/result.ts";
 import { defineSchema } from "../../src/schema/define.ts";
 import { compileReadSet, compileReadSets } from "../../src/sql/read-sets.ts";
 import { capturingClient } from "../fixtures/client.ts";
-import meta from "../fixtures/generated-camel.meta.js";
+import contract from "../fixtures/generated-camel.contract.js";
 import { schema } from "../fixtures/generated-camel.ts";
+
+const { schema: meta } = contract;
 
 const betterSupabase = createSupabase(schema);
 const USER = "00000000-0000-0000-0000-000000000001";

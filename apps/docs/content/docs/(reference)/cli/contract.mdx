@@ -1,0 +1,123 @@
+---
+title: contract
+description: The hashed file your client is built from, and the commands that write, show and compare it.
+---
+
+`contract.json` describes the schema your app was built for. `gen` writes it
+next to the generated module, and the `schema` your app imports is built from
+it. Its hash identifies the schema, so two builds with the same hash were
+generated from the same database.
+
+```ts title="src/lib/supabase/generated-schema.ts"
+import { contractSchema } from "better-supabase";
+import contract from "./contract.js";
+
+export const schema = contractSchema(contract);
+```
+
+Your app keeps importing `schema` from the same module. At runtime
+`schema.meta.contract` holds both hashes, for a log line or a health check.
+
+## What is in it
+
+| Field     | Meaning                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| `version` | The format of the file. The library refuses a version it doesn't know.                                    |
+| `hash`    | Changes with anything below: the database, or how the client reads it, such as casing or a relation name. |
+| `storage` | Changes with the database only.                                                                           |
+| `schema`  | The tables, enums, functions, buckets and topics the client reads.                                        |
+
+The storage hash covers columns, keys, checks, indexes, RLS and its policies,
+triggers, function bodies and the grants of `anon`, `authenticated` and
+`service_role`. Comments, column order, statistics and object ids don't change
+it. It covers the schemas `gen` types, and the `better_supabase` schema as one
+entry when you install blocks.
+
+`contract.objects.json` lists a short hash per object, so `contract diff` can
+name the table or function that changed. No bundle imports it.
+
+Each table and function is one line, so two branches that change different
+tables merge cleanly except for the hash lines. Run `gen` after such a merge.
+The CLI refuses a contract whose content doesn't match its hash.
+
+The format is a JSON Schema at `better-supabase/schemas/contract-v1.json`.
+
+## `contract emit`
+
+```bash
+better-supabase contract emit
+```
+
+This replays your SQL files into an in-memory Postgres and writes the contract
+and its types. It needs no Docker and no running stack. It reads
+`supabase/migrations`, or the declarative schema files when there are no
+migrations. The result is cached until a SQL file changes.
+
+To make `gen` read the same source, set it in the config:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({ database: { source: { sql: true } } });
+```
+
+The replay needs `@supabase/lite`, the package that provides the in-memory
+Postgres.
+
+| Extension                                                                 | In the replay                                                      |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `pgcrypto`, `citext`, `pg_trgm`, `vector` and other modules PGlite ships  | The real extension                                                 |
+| `pg_net`, `pg_cron`, `pgmq`, `supabase_vault`, `pg_jsonschema`, `postgis` | A stand-in with the same tables, types and signatures, no behavior |
+
+A migration that reads the result of a stand-in, such as one that computes a
+PostGIS distance into a column, can fail. The error names the file. Read a real
+database with `--db-url-stdin` in that case. The replay runs
+the Postgres version PGlite ships, so its printed expressions can differ from a
+server of another major version. Emit from the same source everywhere you
+compare hashes.
+
+Pass `--check` in CI to fail when the committed contract is out of date.
+
+| Option                | What it does                                                     |
+| --------------------- | ---------------------------------------------------------------- |
+| `--check`             | Writes nothing, and exits 1 with a diff when a file would change |
+| `--dry-run`           | Prints a diff of each file that would change                     |
+| `--force`             | Overwrites a file the CLI did not generate                       |
+| `--snapshot <file>`   | Reads a saved snapshot instead of the SQL files                  |
+| `--db-url-stdin`      | Reads a live database, with the connection string from stdin     |
+| `--project-ref <ref>` | Reads a hosted project through the Management API                |
+
+Writes the contract, the generated types and the files next to them, and no
+SQL. It connects to nothing without a source flag.
+
+Side effects: Writes files, reads the database with `--db-url-stdin`, calls the Supabase Management API with `--project-ref`.
+
+## `contract show`
+
+```bash
+better-supabase contract show
+```
+
+Prints both hashes and how many tables, functions, enums and objects the
+contract holds. Pass a path to read another one.
+
+Side effects: None.
+
+## `contract diff`
+
+```bash
+git show main:src/lib/supabase/contract.json > /tmp/main.json
+better-supabase contract diff /tmp/main.json
+```
+
+```txt
+Database:
+  + table public.invoices
+  ~ function public.search(query text)
+Client:
+  + tables.invoices
+```
+
+`+` is new, `-` is gone and `~` changed. To name the database objects, put
+`contract.objects.json` beside each contract under the same name
+(`/tmp/main.objects.json`). `--check` exits 1 when the contracts differ.
+
+Side effects: None.

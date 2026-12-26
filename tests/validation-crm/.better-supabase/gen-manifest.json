@@ -27,23 +27,33 @@
       "task": "types"
     },
     {
+      "path": "src/contract.d.ts",
+      "hash": "sha256:732c1e57516fe81b0cc456ea6ee174ffe7b2b11570094efbe2837fa7af8516fa",
+      "task": "types"
+    },
+    {
+      "path": "src/contract.js",
+      "hash": "sha256:aecbe0d46c30ac3140e93b3176e22490464c4252c4d63e05f2f03b63e2297213",
+      "task": "types"
+    },
+    {
+      "path": "src/contract.json",
+      "hash": "sha256:1042e9d3e37845e260994d219573f580d5855b1972ced98bdca7bfbcdd37c771",
+      "task": "types"
+    },
+    {
+      "path": "src/contract.objects.json",
+      "hash": "sha256:14d1ea8a65cdee0cf28f074cef517eede99099f5355a1f3b7c29246205763517",
+      "task": "types"
+    },
+    {
       "path": "src/database.types.ts",
       "hash": "sha256:856cefa8700001aa2ee5811c9ca47ecd1680bfd5c10b6b63ba17b207bb894591",
       "task": "types"
     },
     {
       "path": "src/generated-schema.ts",
-      "hash": "sha256:a3762641c3b1498e6075620c3f0b4c120ca60684e2b69ee658adee4dbf3f6dd2",
-      "task": "types"
-    },
-    {
-      "path": "src/generated.meta.d.ts",
-      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
-      "task": "types"
-    },
-    {
-      "path": "src/generated.meta.js",
-      "hash": "sha256:2d292ddfbd5d58f6248eb19c3802122118dd063f5b1c70982734132d1a40e7ab",
+      "hash": "sha256:72226dfbc6b6aec678789f145905f98b1e31951722992e9891ce0275210f513a",
       "task": "types"
     },
     {

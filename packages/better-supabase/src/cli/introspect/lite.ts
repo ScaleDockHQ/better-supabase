@@ -38,30 +38,47 @@ export function liteDriverOf(toml?: SupabaseConfig): LiteDriver | undefined {
   );
 }
 
+/** One SQL file of the project, with its path relative to the root. */
+export interface SchemaFile {
+  readonly path: string;
+  readonly sql: string;
+}
+
 /**
- * `supabase/migrations/*.sql` in version order, then the declarative schema
+ * `supabase/migrations/*.sql` in version order, and the declarative schema
  * files.
  */
-async function schemaSql(
+export async function schemaFiles(
   root: string,
   toml?: SupabaseConfig,
-): Promise<string[]> {
-  const migrations = join(root, toml?.dir ?? "supabase", "migrations");
+): Promise<{
+  readonly migrations: readonly SchemaFile[];
+  readonly schemas: readonly SchemaFile[];
+}> {
+  const dir = join(toml?.dir ?? "supabase", "migrations");
 
-  const files = existsSync(migrations)
-    ? (await readdir(migrations))
+  const names = existsSync(join(root, dir))
+    ? (await readdir(join(root, dir)))
         .filter((name) => name.endsWith(".sql"))
         .toSorted()
-        .map((name) => join(migrations, name))
     : [];
 
-  const { files: schemas } = await schemaPaths(root, toml);
+  const { files } = await schemaPaths(root, toml);
 
-  return Promise.all(
-    [...files, ...schemas.map((path) => join(root, path))].map((path) =>
-      readFile(path, "utf-8"),
-    ),
-  );
+  const read = (paths: readonly string[]): Promise<readonly SchemaFile[]> =>
+    Promise.all(
+      paths.map(async (path) => ({
+        path,
+        sql: await readFile(join(root, path), "utf-8"),
+      })),
+    );
+
+  const [migrations, schemas] = await Promise.all([
+    read(names.map((name) => join(dir, name))),
+    read(files),
+  ]);
+
+  return { migrations, schemas };
 }
 
 /**
@@ -130,7 +147,10 @@ export async function liteSource(
 
     await app.init();
 
-    const ddl = (await schemaSql(root, toml))
+    const { migrations, schemas } = await schemaFiles(root, toml);
+
+    const ddl = [...migrations, ...schemas]
+      .map((file) => file.sql)
       .filter((part) => part.trim() !== "")
       .join("\n;\n");
 

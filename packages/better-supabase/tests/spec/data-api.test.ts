@@ -4,8 +4,10 @@ import { createSupabase } from "../../src/core/define.ts";
 import { defineSchema } from "../../src/index.ts";
 import { defineApi } from "../../src/spec/api.ts";
 import { defineApiModel } from "../../src/spec/build.ts";
-import meta from "../fixtures/generated-camel.meta.js";
+import contract from "../fixtures/generated-camel.contract.js";
 import { schema } from "../fixtures/generated-camel.ts";
+
+const { schema: meta } = contract;
 
 const betterSupabase = createSupabase(schema);
 const info = { title: "CRM", version: "1.0.0" };

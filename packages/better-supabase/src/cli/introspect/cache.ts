@@ -41,6 +41,60 @@ function isEntry(value: unknown): value is CacheEntry {
   );
 }
 
+/** The snapshot stored at `file` under `key`, else what `read` returns. */
+async function cachedSnapshot(
+  file: string,
+  key: string,
+  read: () => Promise<Snapshot>,
+): Promise<Snapshot> {
+  const cached: unknown = await readFile(file, "utf-8")
+    .then((text): unknown => JSON.parse(text))
+    .catch(() => undefined);
+
+  if (isEntry(cached) && cached.key === key) {
+    // The cache keeps the snapshots used last (`pruneCache`), so a read counts.
+    const now = new Date();
+    await utimes(file, now, now).catch(() => undefined);
+
+    return cached.snapshot;
+  }
+
+  const snapshot = await read();
+  const entry: CacheEntry = { key, snapshot };
+  await writeAtomic(file, JSON.stringify(entry)).catch(() => undefined);
+
+  return snapshot;
+}
+
+/**
+ * Calls `read`, or returns the snapshot cached under `root` for the same SQL
+ * files, `inputs`, config imports and CLI. The files decide the result, so an
+ * unchanged project skips the replay as well as the introspection.
+ */
+export async function cachedReplay(
+  root: string,
+  files: readonly { readonly path: string; readonly sql: string }[],
+  inputs: unknown,
+  read: () => Promise<Snapshot>,
+): Promise<Snapshot> {
+  const key = sha256(
+    JSON.stringify([
+      VERSION,
+      await generatorHash(),
+      await typegenVersion(),
+      configImportsKey(root),
+      inputs,
+      files.map((file) => [file.path, sha256(file.sql)]),
+    ]),
+  );
+
+  return cachedSnapshot(
+    resolve(root, CACHE_DIR, "snapshot-sql.json"),
+    key,
+    read,
+  );
+}
+
 /**
  * Calls `read`, or returns the snapshot cached under `root` when the catalog
  * fingerprint, the `inputs` (schemas and hooks), the relevant config imports,
@@ -74,29 +128,15 @@ export async function cachedIntrospect(
     ]),
   );
 
-  const file = resolve(
-    root,
-    CACHE_DIR,
-    `snapshot-${sha256(source.describe).slice(0, 16)}.json`,
+  return cachedSnapshot(
+    resolve(
+      root,
+      CACHE_DIR,
+      `snapshot-${sha256(source.describe).slice(0, 16)}.json`,
+    ),
+    key,
+    read,
   );
-
-  const cached: unknown = await readFile(file, "utf-8")
-    .then((text): unknown => JSON.parse(text))
-    .catch(() => undefined);
-
-  if (isEntry(cached) && cached.key === key) {
-    // The cache keeps the snapshots used last (`pruneCache`), so a read counts.
-    const now = new Date();
-    await utimes(file, now, now).catch(() => undefined);
-
-    return cached.snapshot;
-  }
-
-  const snapshot = await read();
-  const entry: CacheEntry = { key, snapshot };
-  await writeAtomic(file, JSON.stringify(entry)).catch(() => undefined);
-
-  return snapshot;
 }
 
 /**

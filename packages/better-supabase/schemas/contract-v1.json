@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/contract-v1.json",
+  "title": "better-supabase contract",
+  "description": "The database as the typed client sees it, with a hash over the content and one over the database objects. Written by `better-supabase gen` and `better-supabase contract emit`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "hash", "storage", "schema"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "hash": {
+      "$ref": "#/$defs/hash",
+      "description": "Covers storage and schema."
+    },
+    "storage": {
+      "$ref": "#/$defs/hash",
+      "description": "Covers the database objects alone, so a config change such as gen.casing leaves it as it was."
+    },
+    "schema": {
+      "type": "object",
+      "required": ["version", "casing", "tables", "enums", "functions"],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "casing": {
+          "enum": ["snake", "camel"]
+        },
+        "tables": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/table"
+          }
+        },
+        "enums": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "functions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/function"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "table": {
+      "type": "object",
+      "required": [
+        "key",
+        "name",
+        "schema",
+        "kind",
+        "columns",
+        "primaryKey",
+        "uniqueKeys",
+        "relations",
+        "flags"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": ["table", "view"]
+        },
+        "columns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["db", "type"],
+            "properties": {
+              "db": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "nullable": {
+                "type": "boolean"
+              },
+              "hasDefault": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "primaryKey": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "uniqueKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "relations": {
+          "type": "object"
+        },
+        "flags": {
+          "type": "object"
+        }
+      }
+    },
+    "functionArguments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "function": {
+      "type": "object",
+      "required": [
+        "name",
+        "schema",
+        "args",
+        "returns",
+        "returnsSet",
+        "volatility"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "args": {
+          "$ref": "#/$defs/functionArguments"
+        },
+        "returns": {
+          "type": "string"
+        },
+        "returnsSet": {
+          "type": "boolean"
+        },
+        "volatility": {
+          "enum": ["immutable", "stable", "volatile"]
+        },
+        "result": {
+          "type": "object"
+        },
+        "returnsSchema": {
+          "type": "string"
+        },
+        "overloads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["args", "returns", "returnsSet", "volatility"],
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/functionArguments"
+              },
+              "returns": {
+                "type": "string"
+              },
+              "returnsSet": {
+                "type": "boolean"
+              },
+              "volatility": {
+                "enum": ["immutable", "stable", "volatile"]
+              },
+              "result": {
+                "type": "object"
+              },
+              "returnsSchema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

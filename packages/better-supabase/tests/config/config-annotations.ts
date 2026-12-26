@@ -30,6 +30,11 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
     description:
       "Read a Supabase Lite project's schema from [db] driver in supabase/config.toml. On when that key is present; false reads the database like any other project.",
   },
+  "database.source.sql": {
+    description:
+      "Read the schema from supabase/migrations, or the declarative schema files without any, replayed into an in-memory Postgres. gen then needs no database. Needs @supabase/lite.",
+    default: false,
+  },
   "database.schemas": {
     description: "Postgres schemas to generate.",
     default: ["public"],
@@ -485,11 +490,6 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
     description:
       "Write one module per table, tables/<table>.ts, and a clientSchema that registers the tables a browser client uses. false writes the single module.",
     default: true,
-  },
-  "gen.serverTables": {
-    description:
-      "lazy loads each server table module on first use and function metadata on the first rpc call. eager imports every table from the server schema.",
-    default: "lazy",
   },
   "gen.blockModules": {
     description:
