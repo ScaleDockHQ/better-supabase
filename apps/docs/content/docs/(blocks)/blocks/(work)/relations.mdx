@@ -48,6 +48,7 @@ blocks: [
 | `cardinality` | `one`: a source has at most one target; a new link replaces the old one                          |
 | `symmetric`   | The link reads the same from both ends and is stored once                                        |
 | `types`       | `{ source, target }`, or a list of them: the subject types each end accepts                      |
+| `permissions` | `{ read, manage }`: the permission keys links of this kind need instead of the block's own       |
 
 `types` names the ends in the stored direction, so `link` checks them after
 an inverse name has swapped the ends. A symmetric kind accepts either order.
@@ -65,6 +66,32 @@ kinds: {
 A left-out end accepts any type. A list of pairs allows each pair on its
 own, so a kind can join contacts to events and tasks to events without
 joining contacts to tasks.
+
+## Permissions per kind
+
+Links need `relations.read` to see and `relations.manage` to add or remove.
+A kind that belongs to another part of the app names its own keys, and a
+key it leaves out stays the block's:
+
+```ts title="better-supabase.config.ts"
+kinds: {
+  blocks: { inverse: "blocked_by", acyclic: true },
+  about: {
+    inverse: "discussed_in",
+    types: { source: ["inbox_thread"], target: ["quote", "invoice"] },
+    permissions: { read: "inbox.read", manage: "inbox.reply" },
+  },
+},
+```
+
+`link` and `unlink` check the kind's `manage` key and then that the caller
+may read both records. Reading links checks only the kind's `read` key, so a
+caller who holds it sees the type and id of a linked record they can't open.
+The record itself stays behind its own policies.
+
+Give every record type in `config.recordTypes` a `permissions.read` entry. For
+a type without one, `link` only checks that the record exists in the
+organization.
 
 ## Roles between records
 
@@ -137,7 +164,7 @@ between them.
 
 The subjects come from `config.recordTypes`, or from `on` with the
 same shape. Both ends must exist in the organization and be readable by the
-caller, and linking needs `relations.manage`. A subject with `cascade: true`
+caller, and linking needs `relations.manage` or the kind's own `manage` key. A subject with `cascade: true`
 deletes its links when its row is deleted.
 
 ## Kinds from other blocks
@@ -150,7 +177,8 @@ Declare a kind with the same name in `kinds` to replace the contributed one;
 your entry wins as a whole, including its `types` and any check the block
 makes on the link's data (`link` refuses data the check rejects with
 `RELATION_DATA_INVALID`). [Contacts](/docs/blocks/contacts#representatives)
-contributes `represents` this way. Two blocks that contribute
+contributes `represents` this way, checked with `contacts.read` and
+`contacts.write`. Two blocks that contribute
 the same kind to one `relations` instance fail at render time; point one
 instance's `uses.relations` at another `relations` instance.
 
@@ -202,7 +230,7 @@ that reverses the change, including putting a replaced parent back. See
 
 | Hint                         | When                                                     |
 | ---------------------------- | -------------------------------------------------------- |
-| `RELATION_FORBIDDEN`         | The caller lacks `relations.manage`                      |
+| `RELATION_FORBIDDEN`         | The caller lacks the kind's `manage` key                 |
 | `RELATION_SUBJECT_FORBIDDEN` | An end is missing, in another organization or unreadable |
 | `RELATION_KIND_UNKNOWN`      | The kind is not declared                                 |
 | `RELATION_TYPE_NOT_ALLOWED`  | An end's subject type is not in the kind's `types`       |
@@ -222,7 +250,7 @@ that reverses the change, including putting a replaced parent back. See
 | `rollup(subject, input)`     | `count`, `sum`, `avg`, `min` or `max` of a column over the descendants of a type |
 
 Reads run as the caller and need `relations.read`, which the default member
-role has. `rollup` also reads the subject table as the caller, so its
+role has, or the kind's own `read` key. `rollup` also reads the subject table as the caller, so its
 policies decide which rows count:
 
 ```ts
