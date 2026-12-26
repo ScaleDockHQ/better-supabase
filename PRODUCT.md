@@ -26,9 +26,11 @@ supported frameworks, the SQL kit, storage and realtime helpers, testing
 utilities, `doctor`, and plugins with a versioned interface.
 
 Out of scope: hosting, a dashboard, a replacement for supabase-js or the
-Supabase CLI, an ORM that bypasses PostgREST and RLS, and a permission model
-(an authorization library covers that, plugged in through the versioned
-`AuthorizationProvider` interface).
+Supabase CLI, a query layer that bypasses RLS, and a permission model (an
+authorization library covers that, plugged in through the versioned
+`AuthorizationProvider` interface). Direct Postgres under RLS is in scope:
+repositories, typed SQL, streams and transactions run with a role bound to
+them, and service access is always an explicit call.
 
 ## Voice
 

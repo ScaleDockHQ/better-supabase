@@ -616,6 +616,7 @@
   "registry/ui-recipes/workspace-url-field",
   "repository",
   "repository/aggregates",
+  "repository/database",
   "repository/filtering",
   "repository/guards",
   "repository/includes",
