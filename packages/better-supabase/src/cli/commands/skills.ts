@@ -9,7 +9,7 @@ import type { Agent } from "../skills/installed.ts";
 import type { SkillSync } from "../skills/sync.ts";
 import type { UpgradeStepFile } from "../skills/upgrade-steps.ts";
 
-import { UPGRADE_FLOOR_RELEASE } from "../../sql/upgrade-floor.ts";
+import { UPGRADE_FLOOR_RELEASE } from "../../sql/index.ts";
 import { defineCliCommand, list } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { PLAN_ARGS, planResult } from "../core/files.ts";
