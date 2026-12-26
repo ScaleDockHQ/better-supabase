@@ -109,7 +109,12 @@ export const contractDiffCommand: AnyCommand = defineCliCommand({
     );
 
     const diff = diffContracts(from, to);
-    const code = args.check === true && !diff.equal ? 1 : 0;
+
+    // A report, so `--json` puts it on stdout for the script that asked.
+    const exit =
+      args.check === true && !diff.equal
+        ? { code: 1, errorCode: "findings" as const }
+        : { code: 0 };
 
     const data = {
       ...diff,
@@ -118,7 +123,7 @@ export const contractDiffCommand: AnyCommand = defineCliCommand({
     };
 
     if (diff.equal) {
-      return { code, output: `Same contract: ${from.contract.hash}`, data };
+      return { ...exit, output: `Same contract: ${from.contract.hash}`, data };
     }
 
     const storage =
@@ -131,7 +136,7 @@ export const contractDiffCommand: AnyCommand = defineCliCommand({
           : ["Database:", ...diffLines(diff.objects)];
 
     return {
-      code,
+      ...exit,
       output: [
         ...storage,
         ...(isEmptyDiff(diff.schema)
