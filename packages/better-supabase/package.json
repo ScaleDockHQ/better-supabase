@@ -192,6 +192,11 @@
       "types": "./dist/postgres/index.d.ts",
       "default": "./dist/postgres/index.js"
     },
+    "./database": {
+      "@better-supabase/source": "./src/database/index.ts",
+      "types": "./dist/database/index.d.ts",
+      "default": "./dist/database/index.js"
+    },
     "./ssr": {
       "@better-supabase/source": "./src/ssr/index.ts",
       "types": "./dist/ssr/index.d.ts",
@@ -1877,6 +1882,10 @@
       "./postgres": {
         "types": "./dist/postgres/index.d.ts",
         "default": "./dist/postgres/index.js"
+      },
+      "./database": {
+        "types": "./dist/database/index.d.ts",
+        "default": "./dist/database/index.js"
       },
       "./ssr": {
         "types": "./dist/ssr/index.d.ts",

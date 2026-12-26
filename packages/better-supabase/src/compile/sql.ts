@@ -70,7 +70,7 @@ export function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-function tableRef(table: TableMeta): string {
+export function tableRef(table: TableMeta): string {
   return `${quoteIdent(table.schema)}.${quoteIdent(table.name)}`;
 }
 
@@ -94,7 +94,11 @@ function jsonText(value: unknown): unknown {
   return value === null || value === undefined ? value : JSON.stringify(value);
 }
 
-function columnValue(table: TableMeta, db: string, value: unknown): unknown {
+export function columnValue(
+  table: TableMeta,
+  db: string,
+  value: unknown,
+): unknown {
   const meta = lookupOf(table).byDb.get(db)?.[1];
 
   if (!meta?.json) {
@@ -184,7 +188,7 @@ function rowComparison(
   };
 }
 
-class SqlCompiler {
+export class SqlCompiler {
   readonly params: unknown[] = [];
   #aliases = 0;
 
@@ -895,7 +899,7 @@ function insertPlan(
 }
 
 /** An upsert never updates a row that belongs to another tenant. */
-function tenantGuard(op: InsertOp, alias: string): string {
+export function tenantGuard(op: InsertOp, alias: string): string {
   const app = op.table.flags.tenant;
   const column = app === undefined ? undefined : op.table.columns[app]?.db;
 
@@ -906,7 +910,7 @@ function tenantGuard(op: InsertOp, alias: string): string {
   return ` where ${alias}.${quoteIdent(column)} = excluded.${quoteIdent(column)}`;
 }
 
-function maxAffectedOf(op: UpdateOp | DeleteOp): number | undefined {
+export function maxAffectedOf(op: UpdateOp | DeleteOp): number | undefined {
   if (op.maxAffected === undefined) {
     return undefined;
   }
@@ -932,7 +936,7 @@ function guardedCount(max: number): string {
   return `case when count(*) > ${max} then ('${MAX_AFFECTED_MARKER}:' || count(*))::bigint else count(*)::bigint end`;
 }
 
-function mutation(
+export function mutation(
   statement: string,
   returning: boolean,
   params: readonly unknown[],

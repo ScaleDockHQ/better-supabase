@@ -434,10 +434,8 @@ export class OperationRunner {
     return executed;
   }
 
-  private async afterMutation(
-    op: MutationOp,
-    data: ExecuteResult,
-  ): Promise<void> {
+  /** Tells the plugins and listeners about a finished write. */
+  async afterMutation(op: MutationOp, data: ExecuteResult): Promise<void> {
     const { runtime } = this;
     const plugins = this.#hooks.afterMutation;
     const listening = runtime.events.has("mutation");
