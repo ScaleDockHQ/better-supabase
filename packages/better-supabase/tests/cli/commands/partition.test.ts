@@ -9,6 +9,7 @@ import {
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+import { withPolicy } from "../fixtures/fake-policy.ts";
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 
@@ -125,7 +126,7 @@ describe("db partition audit", () => {
             })) as unknown as PgQueryable["query"],
     };
 
-    const { connect } = fakeConnect(failing);
+    const { connect } = fakeConnect(withPolicy(failing));
 
     const result = await runPartition(config, args(["audit"]), LOCAL, {
       open: connect,
@@ -133,6 +134,29 @@ describe("db partition audit", () => {
 
     expect(result).toMatchObject({ code: 1, errorCode: "failed" });
     expect(result.error).toContain("lock timeout");
+  });
+
+  it("obeys the database policy", async () => {
+    const run = (
+      row: Parameters<typeof withPolicy>[1],
+      flags: string[] = [],
+    ): ReturnType<typeof runPartition> =>
+      runPartition(config, args(["audit", ...flags]), LOCAL, {
+        open: fakeConnect(withPolicy(fakeDb("better_supabase").client, row))
+          .connect,
+      });
+
+    await expect(run({ row: { change: ["migrate"] } })).rejects.toMatchObject({
+      code: "policy_forbids",
+    });
+    await expect(
+      run({ row: { access_widening: "forbidden" } }),
+    ).rejects.toMatchObject({ code: "policy_forbids" });
+
+    const noLoss = { row: { data_loss: "forbidden" } };
+
+    await expect(run(noLoss, ["--drop-old"])).rejects.toThrow("--drop-old");
+    await expect(run(noLoss)).resolves.toMatchObject({ code: 0 });
   });
 
   it("says the table is dropped with --drop-old", async () => {

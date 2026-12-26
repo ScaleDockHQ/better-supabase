@@ -12,10 +12,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DbDiffDeps } from "../../../src/cli/commands/db.ts";
+import type { DatabasePolicy } from "../../../src/cli/database-policy.ts";
 import type {
   InStackDiffOptions,
   InStackDiffResult,
 } from "../../../src/cli/in-stack-diff.ts";
+import type { PlanIdLike } from "../../../src/create/access-widening.ts";
 
 import { setCacheEnabled } from "../../../src/cli/cache/store.ts";
 import {
@@ -27,10 +29,12 @@ import {
 } from "../../../src/cli/commands/db.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { run } from "../../../src/cli/core/run.ts";
+import { UNRECORDED_POLICY } from "../../../src/cli/database-policy.ts";
 import { MIGRATION_HEADER } from "../../../src/cli/in-stack-diff.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { gatePlan } from "../../../src/create/plan-gate.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+import { withPolicy } from "../fixtures/fake-policy.ts";
 
 describe("db query", () => {
   let root: string;
@@ -49,18 +53,24 @@ describe("db query", () => {
   function run(
     argv: string[],
     fail?: string,
+    policy: Parameters<typeof withPolicy>[1] = {},
   ): { done: ReturnType<typeof runDbQuery>; sent: string[] } {
     const sent: string[] = [];
 
-    const open = fakeConnect({
-      query: (text: string) => {
-        sent.push(text);
+    const open = fakeConnect(
+      withPolicy(
+        {
+          query: (text: string) => {
+            sent.push(text);
 
-        return text === fail
-          ? Promise.reject(new Error("boom"))
-          : Promise.resolve({ rows: [] });
-      },
-    });
+            return text === fail
+              ? Promise.reject(new Error("boom"))
+              : Promise.resolve({ rows: [] });
+          },
+        },
+        policy,
+      ),
+    );
 
     const done = runDbQuery(
       resolveConfig({}, root),
@@ -106,6 +116,74 @@ describe("db query", () => {
 
   it("reports an unreadable file", async () => {
     await expect(run(["missing.sql"]).done).rejects.toThrow("Could not read");
+  });
+
+  describe("on a database with a recorded policy", () => {
+    const forbidden = {
+      row: { data_loss: "forbidden", access_widening: "forbidden" },
+    };
+
+    it("refuses what the policy forbids before it runs anything", async () => {
+      await writeFile(
+        join(root, "a.sql"),
+        "alter table t drop column a;\ngrant select on t to anon;",
+      );
+
+      const { done, sent } = run(["a.sql", "b.sql"], undefined, forbidden);
+
+      await expect(done).rejects.toMatchObject({
+        code: "policy_forbids",
+        problem: {
+          issues: [
+            "a.sql: alter table t drop column a",
+            "a.sql: grant select on t to anon",
+          ],
+        },
+      });
+      expect(sent).toEqual([]);
+    });
+
+    it("runs rows and reads without the reconcile strategy", async () => {
+      const policy = { row: { change: ["migrate"] } };
+      const reads = run(["a.sql"], undefined, policy);
+
+      await expect(reads.done).resolves.toMatchObject({ code: 0 });
+
+      await writeFile(join(root, "a.sql"), "create table t (id int);");
+
+      await expect(
+        run(["a.sql"], undefined, policy).done,
+      ).rejects.toMatchObject({ code: "policy_forbids" });
+    });
+
+    it("asks once for everything that needs consent", async () => {
+      await writeFile(
+        join(root, "a.sql"),
+        "delete from t;\ndrop policy p on t;",
+      );
+
+      const requests: string[] = [];
+
+      await runDbQuery(
+        resolveConfig({}, root),
+        parseCommandArgs(dbQueryCommand, ["a.sql"]),
+        { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" },
+        fakeConnect(
+          withPolicy(
+            { query: () => Promise.resolve({ rows: [] }) },
+            { row: {} },
+          ),
+        ).connect,
+        undefined,
+        ({ detail }) => {
+          requests.push(detail);
+        },
+      );
+
+      expect(requests).toEqual([
+        "db query causes data loss (a.sql: delete from t). db query causes access widening (a.sql: drop policy p on t)",
+      ]);
+    });
   });
 
   it("asks for consent on a remote database", async () => {
@@ -188,7 +266,8 @@ describe("db diff", () => {
             segmentProblems: [],
             schemaDml: [],
             warnings: [],
-            gate: gatePlan({ actions: [], renameCandidates: [] }),
+            gate: gatePlan({ actions: [], renameCandidates: [], deltas: [] }),
+            policy: UNRECORDED_POLICY,
             issues: [],
             diagnostics: [],
             skipped: [],
@@ -200,6 +279,7 @@ describe("db diff", () => {
             ...plan,
           });
         },
+        readPolicy: () => Promise.resolve(UNRECORDED_POLICY),
         log: (line) => lines.push(line),
       },
     };
@@ -228,7 +308,7 @@ describe("db diff", () => {
     await chmod(bin, 0o755);
 
     const result = await run(["db", "diff", "-f", "add", "--cwd", root], {
-      env: { ...remote, SUPABASE_BIN: bin },
+      env: { SUPABASE_BIN: bin },
       io: { stdout: () => {}, stderr: () => {} },
     });
 
@@ -463,6 +543,7 @@ describe("db diff", () => {
         { sql: "drop table b;", verb: "drop", dataLoss: "destructive" },
       ],
       renameCandidates: [],
+      deltas: [],
     });
 
     const blocked = deps({ code: 0 }, "", { gate, issues: gate.issues });
@@ -478,6 +559,158 @@ describe("db diff", () => {
 
     expect(allowed.inStack[0]?.allowDataLoss).toBe(true);
     expect(written.code).toBe(0);
+  });
+
+  const widening = gatePlan({
+    actions: [],
+    renameCandidates: [],
+    deltas: [
+      {
+        verb: "set",
+        id: { kind: "table", schema: "public", name: "b" } as PlanIdLike,
+        attr: "rowSecurity",
+        from: true,
+        to: false,
+      },
+    ],
+  });
+
+  it("stops on access widening, which --allow-data-loss does not cover", async () => {
+    const blocked = deps({ code: 0 }, "", {
+      gate: widening,
+      issues: widening.issues,
+    });
+
+    const result = await diff(["--allow-data-loss"], blocked);
+
+    expect(blocked.inStack[0]?.allowAccessWidening).toBe(false);
+    expect(result).toMatchObject({ code: 1, errorCode: "check_failed" });
+    expect(result.error).toContain(
+      "row level security is turned off on public.b",
+    );
+    expect(result.error).toContain("--allow-access-widening");
+    expect(result.error).not.toContain("--allow-data-loss");
+
+    const allowed = deps({ code: 0 }, "select 1;");
+    await diff(["--allow-access-widening"], allowed);
+
+    expect(allowed.inStack[0]).toMatchObject({
+      allowAccessWidening: true,
+      allowDataLoss: false,
+    });
+  });
+
+  it("refuses what the policy forbids, whatever the flags say", async () => {
+    const gate = gatePlan({
+      actions: [
+        { sql: "drop table b;", verb: "drop", dataLoss: "destructive" },
+      ],
+      renameCandidates: [],
+      deltas: [
+        {
+          verb: "set",
+          id: { kind: "table", schema: "public", name: "c" } as PlanIdLike,
+          attr: "rowSecurity",
+          from: true,
+          to: false,
+        },
+      ],
+    });
+
+    const blocked = deps({ code: 0 }, "", {
+      gate,
+      issues: gate.issues,
+      policy: {
+        ...UNRECORDED_POLICY,
+        recorded: true,
+        dataLoss: "forbidden",
+        accessWidening: "forbidden",
+      },
+    });
+
+    const refused = diff(
+      ["--allow-data-loss", "--allow-access-widening", "-f", "x"],
+      blocked,
+    );
+
+    await expect(refused).rejects.toMatchObject({
+      code: "policy_forbids",
+      problem: {
+        issues: [
+          "drop table b;",
+          "row level security is turned off on public.c",
+        ],
+      },
+    });
+    await expect(refused).rejects.toThrow("-- bsb: rename old -> new");
+    expect(await readdir(join(root, "supabase"))).not.toContain("migrations");
+  });
+
+  it("obeys the policy of the database --policy-url-stdin names", async () => {
+    const production = {
+      ...UNRECORDED_POLICY,
+      recorded: true,
+      dataLoss: "forbidden" as const,
+    };
+
+    const harness = deps({ code: 0 }, "select 1;");
+    const read: string[] = [];
+
+    await runDbDiff(
+      resolveConfig({ database: { sql: { workflow: "pg-delta" } } }, root),
+      parseCommandArgs(dbDiffCommand, []),
+      env,
+      {
+        ...harness.deps,
+        readPolicy: (url) => {
+          read.push(url);
+
+          return Promise.resolve(production);
+        },
+      },
+      remote.DATABASE_URL,
+    );
+
+    expect(read).toEqual([remote.DATABASE_URL]);
+    expect(harness.inStack[0]?.policy).toEqual(production);
+  });
+
+  it("refuses the Supabase CLI's diff when the policy forbids what it can't name", async () => {
+    const withRow = (
+      policy: Partial<DatabasePolicy>,
+    ): ReturnType<typeof deps> => {
+      const harness = deps({ code: 0, stdout: "" });
+
+      return {
+        ...harness,
+        deps: {
+          ...harness.deps,
+          readPolicy: () =>
+            Promise.resolve({
+              ...UNRECORDED_POLICY,
+              recorded: true,
+              ...policy,
+            }),
+        },
+      };
+    };
+
+    const loss = withRow({ dataLoss: "forbidden" });
+
+    await expect(diff([], loss, "migra", remote)).rejects.toMatchObject({
+      code: "policy_forbids",
+    });
+
+    const direct = withRow({ change: ["reconcile"] });
+
+    await expect(diff([], direct, "migra", remote)).rejects.toThrow(
+      "db diff was refused",
+    );
+    expect([...loss.calls, ...direct.calls]).toEqual([]);
+
+    await expect(diff([], withRow({}), "migra", remote)).resolves.toMatchObject(
+      { code: 0 },
+    );
   });
 
   it("refuses the statements the in-stack shadow invents, then writes with --allow-platform-statements", async () => {
@@ -571,6 +804,7 @@ describe("db diff", () => {
           status: "unambiguous",
         },
       ],
+      deltas: [],
     });
 
     const harness = deps({ code: 0 }, "create table a ();", {
@@ -621,7 +855,7 @@ describe("db diff", () => {
     await chmod(bin, 0o755);
 
     const result = await run(["db", "diff", "--cwd", root], {
-      env: { ...remote, SUPABASE_BIN: bin },
+      env: { SUPABASE_BIN: bin },
       io: { stdout: () => {}, stderr: () => {} },
     });
 
@@ -833,6 +1067,7 @@ describe("db diff", () => {
           ambiguousHints: [{ from: "old", to: "new" }],
           ordinaryDrops: [],
           destructive: [],
+          widening: [],
           blocked: true,
           issues: [],
         },

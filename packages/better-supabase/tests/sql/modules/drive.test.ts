@@ -221,6 +221,7 @@ describe("drive module", () => {
       "credits",
       "custom-objects",
       "owner-statements",
+      "database-policies",
     ]);
   });
 

@@ -12,6 +12,7 @@ import {
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+import { withPolicy } from "../fixtures/fake-policy.ts";
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 
@@ -519,6 +520,25 @@ describe("runBackfill --array", () => {
 
     expect(result.code).toBe(0);
     expect(result.output).toContain("in 2 batches");
+  });
+
+  it("deletes nothing when the database policy forbids data loss", async () => {
+    const db = fakeDb({ batches: [2, 1] });
+
+    const deps = {
+      open: fakeConnect(
+        withPolicy(db.client, { row: { data_loss: "forbidden" } }),
+      ).connect,
+    };
+
+    await expect(
+      runBackfill(config, args(ARRAY), LOCAL, deps),
+    ).rejects.toMatchObject({ code: "policy_forbids" });
+    expect(db.sent.some((text) => text.startsWith("with batch"))).toBe(false);
+
+    await expect(
+      runBackfill(config, args([...ARRAY, "--dry-run"]), LOCAL, deps),
+    ).resolves.toMatchObject({ code: 0 });
   });
 
   it("refuses a missing action or a fill flag", async () => {

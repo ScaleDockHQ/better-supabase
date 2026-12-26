@@ -6,8 +6,10 @@ import type { TemplateContext } from "../../../src/cli/db-reset.ts";
 import type { PgConnection, PgQueryable } from "../../../src/cli/db.ts";
 import type { CliEnv } from "../../../src/cli/env.ts";
 import type { ExecResult } from "../../../src/cli/exec.ts";
+import type { FakePolicyRow } from "./fake-policy.ts";
 
 import { parseEnv } from "../../../src/cli/env.ts";
+import { policyAnswer } from "./fake-policy.ts";
 
 interface StorageRow {
   readonly bucket: string;
@@ -44,6 +46,8 @@ export class FakeCluster {
   /** Statements matching this throw, as a lost connection would. */
   failOn: RegExp | undefined;
   closeFails: boolean = false;
+  /** The recorded database policy; none when unset. */
+  policy: FakePolicyRow | undefined;
   private nextOid: number = 100;
 
   constructor() {
@@ -91,6 +95,15 @@ export class FakeCluster {
   }
 
   private answer(sql: string, values: readonly unknown[]): unknown[] {
+    const policy = policyAnswer(
+      sql,
+      this.policy === undefined ? {} : { row: this.policy },
+    );
+
+    if (policy !== undefined) {
+      return [...policy];
+    }
+
     const ident = (pattern: RegExp): string =>
       (pattern.exec(sql)?.[1] ?? "").replaceAll('""', '"');
 

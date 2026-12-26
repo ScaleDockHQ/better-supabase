@@ -25,6 +25,8 @@ export type CliErrorCode =
   | "invalid_input"
   | "dependency_missing"
   | "database_unreachable"
+  | "policy_forbids"
+  | "policy_unreadable"
   | "supabase_cli_missing"
   | "supabase_cli_failed"
   | "supabase_cli_too_old"
@@ -63,6 +65,8 @@ const ERRORS: {
   invalid_input: ["Invalid input file", 1],
   dependency_missing: ["Missing dependency", 1],
   database_unreachable: ["Database unreachable", 1],
+  policy_forbids: ["Forbidden by the database policy", 1],
+  policy_unreadable: ["Database policy unreadable", 1],
   supabase_cli_missing: ["Supabase CLI not found", 1],
   supabase_cli_failed: ["Supabase CLI failed", 1],
   supabase_cli_too_old: ["Supabase CLI too old", 1],
@@ -128,7 +132,10 @@ export interface CliProblem {
   readonly suggestion?: string;
   /** The flag that supplies the value, for `missing_value`. */
   readonly flag?: string;
-  /** One line per problem, for `config_invalid` and `env_invalid`. */
+  /**
+   * One line per problem, for `config_invalid` and `env_invalid`, or per
+   * refused operation, for `policy_forbids`.
+   */
   readonly issues?: readonly string[];
   /** The flags the run needs, for `input_required`. */
   readonly missing?: readonly string[];

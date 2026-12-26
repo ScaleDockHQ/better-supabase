@@ -69,7 +69,8 @@ Your own reference data stays yours: `upgrade` never writes rows into
 Event triggers belong to no schema. A diff limited to some schemas (`supabase db
 schema declarative sync -s public`) keeps an event trigger only when the schema
 of its function is in the list. Run the sync without `-s` when you use `audit`
-(`bsb_audit_forget_dropped`) or `rls-guard` (`bsb_ensure_rls`). Their data
+(`bsb_audit_forget_dropped`), `rls-guard` (`bsb_ensure_rls`) or
+`database-policies` with `enforce` (`bsb_database_policy_drop` and three more). Their data
 files repeat the event triggers (`drop event trigger if exists`, then
 `create event trigger`), so the `add --adopt` migration creates them even when
 the schema migration lacks them, and
@@ -416,6 +417,7 @@ first when you edit a reviewed migration.
 | `employees`                 | Employees with or without an account, a manager, team, job title, employment type and status, an org chart that refuses cycles, offboarding, employees from hired applications, and private details and a contract history behind employees.view_sensitive. See [Employees](/docs/blocks/employees).                                                                                                                                                                               |
 | `field-encryption`          | Per-owner data keys in Vault that app table columns and custom fields encrypt with, `drop_field_key` to shred an owner's values, and no searchable equality. See [Field encryption](/docs/blocks/field-encryption).                                                                                                                                                                                                                                                                |
 | `rls-guard`                 | An event trigger that enables row level security on every new table outside the Supabase-managed schemas. Install it as `postgres`, which supautils lets create event triggers. See [below](#rls-on-every-new-table)                                                                                                                                                                                                                                                               |
+| `database-policies`         | The rules about how the database may change: migrations only or direct changes too, and whether losing data or widening access is `forbidden`, needs `consent` or is `permitted`. `options.enforce` adds event triggers that refuse forbidden changes from any client. See [Database policies](/docs/blocks/database-policies)                                                                                                                                                     |
 
 `invitations` and `organizations` need `memberships` and `access`, so adding one
 pulls those in as well. They read the active tenant from the source in

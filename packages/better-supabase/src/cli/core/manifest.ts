@@ -4,6 +4,8 @@
  * docs drift test read it without loading a command module.
  */
 
+import { DB_POLICY, DB_TEMPLATE } from "./manifest-db.ts";
+
 export type CommandGroup =
   | "setup"
   | "generate"
@@ -751,34 +753,8 @@ export const COMMANDS: readonly CommandSpec[] = [
         ],
         effects: [{ kind: "database", access: "write" }],
       },
-      {
-        name: "template",
-        description:
-          "Saves, lists and drops the template databases db reset and db test copy",
-        docs: "/docs/cli/db#template",
-        effects: [{ kind: "database", access: "write" }],
-        subcommands: [
-          {
-            name: "save",
-            description:
-              "Copies postgres as it is now into the template for the files on disk, after a supabase db push or a sync",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "write" }],
-          },
-          {
-            name: "ls",
-            description: "Lists the template databases in the local stack",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "read" }],
-          },
-          {
-            name: "drop",
-            description: "Drops every template database in the local stack",
-            docs: "/docs/cli/db#template",
-            effects: [{ kind: "database", access: "write" }],
-          },
-        ],
-      },
+      DB_POLICY,
+      DB_TEMPLATE,
       {
         name: "test",
         description:

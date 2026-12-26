@@ -32,4 +32,6 @@ export type * from "./types.ts";
 
 export * from "./migration.ts";
 
+export * from "./access-widening.ts";
+
 export * from "./plan-gate.ts";

@@ -8448,6 +8448,25 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "costs"
         ]
       }
+    },
+    {
+      "name": "database-policies",
+      "title": "Rules about how the database may change",
+      "category": "Database primitives",
+      "description": "The database records how it may change: only through migrations or with direct changes too, and whether losing data or widening access is forbidden, needs consent or is permitted. The CLI obeys the record, and optional event triggers refuse forbidden changes from raw SQL.",
+      "requires": [],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": null,
+      "react": null,
+      "docs": "/docs/blocks/database-policies",
+      "mapping": {
+        "level": "none",
+        "tables": []
+      }
     }
   ],
   "presets": [
@@ -10769,7 +10788,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "payments",
         "credits",
         "custom-objects",
-        "owner-statements"
+        "owner-statements",
+        "database-policies"
       ]
     }
   ]

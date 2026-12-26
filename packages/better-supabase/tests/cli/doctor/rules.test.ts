@@ -3839,6 +3839,29 @@ describe("module event triggers (BS323)", () => {
     ).toEqual([]);
   });
 
+  it("expects the policy triggers with options.enforce only", async () => {
+    const targets = async (block: unknown): Promise<(string | undefined)[]> =>
+      (
+        await run(
+          "BS323",
+          // SAFETY: a block entry with or without its option.
+          context(base, { database: live([]) }, {
+            blocks: [block],
+          } as typeof modules),
+        )
+      ).map((finding) => finding.target);
+
+    expect(await targets("database-policies")).toEqual([]);
+    expect(
+      await targets({ block: "database-policies", options: { enforce: true } }),
+    ).toEqual([
+      "bsb_database_policy_begin",
+      "bsb_database_policy_access",
+      "bsb_database_policy_drop",
+      "bsb_database_policy_rewrite",
+    ]);
+  });
+
   it("checks the migrations without a database", async () => {
     const migration = (text: string, name = "1_init.sql") => ({
       path: `supabase/migrations/${name}`,

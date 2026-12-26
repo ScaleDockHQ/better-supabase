@@ -2334,6 +2334,7 @@
               "custom-objects",
               "dam",
               "data-lifecycle",
+              "database-policies",
               "deadlines",
               "deals",
               "dispatch",
@@ -2558,6 +2559,7 @@
                   "custom-objects",
                   "dam",
                   "data-lifecycle",
+                  "database-policies",
                   "deadlines",
                   "deals",
                   "dispatch",
@@ -2884,6 +2886,9 @@
             },
             "data-lifecycle": {
               "$ref": "#/$defs/blocks/data-lifecycle"
+            },
+            "database-policies": {
+              "$ref": "#/$defs/blocks/database-policies"
             },
             "deadlines": {
               "$ref": "#/$defs/blocks/deadlines"
@@ -6826,6 +6831,21 @@
               },
               "exportRequires": {},
               "recordRetention": {}
+            }
+          }
+        }
+      },
+      "database-policies": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enforce": {
+                "type": "boolean"
+              }
             }
           }
         }

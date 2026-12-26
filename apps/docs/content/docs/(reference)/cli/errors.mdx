@@ -139,6 +139,22 @@ The CLI couldn't connect to the database. The message has the redacted URL
 and the driver's error. For a local URL that refused the connection,
 `suggestion` is `supabase start`. Exit code 1.
 
+## `policy_forbids`
+
+The [database policy](/docs/guides/protect-production) forbids the change, or
+leaves out the strategy the command changes a database with. The message lists
+every refused operation and the ways out, and `issues` has one line per
+operation. No flag overrides it: change the operation, or ask a person to change
+the policy with `better-supabase db policy set`. Exit code 1.
+
+## `policy_unreadable`
+
+The database has a policy table and the command could not read it: the role has
+no permission, the connection failed, or the row holds a value this version does
+not know. Nothing was changed, because a policy that can't be read may forbid the
+change. Connect as the role that owns the table (`postgres` on Supabase). Exit
+code 1.
+
 ## `supabase_cli_missing`
 
 The command runs the Supabase CLI and found none: not `$SUPABASE_BIN`, not

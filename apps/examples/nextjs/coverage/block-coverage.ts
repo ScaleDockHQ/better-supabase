@@ -254,6 +254,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   "ai-evals": at("/assistant/evals", "/assistant/evals/[name]"),
   "ai-guardrails": at("/assistant/guardrails"),
   "option-sets": at("/settings/option-sets", "/settings/option-sets/[id]"),
+  "database-policies": none("What a change to the database may do, read by the CLI; no user-facing effect."),
   "rls-guard": none("Policy guard checked by doctor; no user-facing effect."),
   partners: none("Partner companies and the tenants they manage; the example has no partner screen."),
 };

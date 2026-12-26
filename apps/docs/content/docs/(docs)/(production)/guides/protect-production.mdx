@@ -1,0 +1,113 @@
+---
+title: Protect a production database
+description: Record in the database how it may change, so that a reset, a dropped column or a loosened policy is refused before it runs.
+---
+
+A flag such as `--allow-data-loss` is one keystroke, for a person and for an
+agent. A database policy moves the decision into the database: production says
+what may be done to it, and no flag gets past a `forbidden`.
+
+## Record the policy
+
+Add the [`database-policies`](/docs/blocks/database-policies) block with its
+event triggers, and get the migration to production as you do any other:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [{ block: "database-policies", options: { enforce: true } }],
+});
+```
+
+```bash
+better-supabase upgrade
+better-supabase db diff -f database_policies
+better-supabase add --adopt
+supabase db push
+```
+
+Then record what production allows. The connection string goes through stdin, so
+it stays out of your shell history:
+
+```bash
+printf %s "$PRODUCTION_DATABASE_URL" | better-supabase db policy set --db-url-stdin \
+  --change migrate --data-loss forbidden --access-widening consent
+```
+
+- `--change migrate` refuses direct changes: `db reset`, `baseline apply`,
+  schema changes through `db query`, and `doctor --yes`. Only recorded migrations
+  change the schema.
+- `--data-loss forbidden` refuses every change that destroys rows or columns.
+- `--access-widening consent` lets a change open access after someone passed
+  `--allow-access-widening`. Set `forbidden` where only a person who first
+  changes the policy may do that.
+
+## Plan against the policy
+
+`db diff` plans on your local stack, whose policy is usually empty. Pass the
+database the migration is for, and the plan obeys the stricter of the two:
+
+```bash
+printf %s "$PRODUCTION_DATABASE_URL" | better-supabase db diff --policy-url-stdin -f drop_legacy_code
+```
+
+```txt
+db diff was refused: the database policy forbids data loss, and no flag overrides it.
+  [data loss] ALTER TABLE "public"."invoices" DROP COLUMN "legacy_code"
+Ways out:
+  - record a rename with `-- bsb: rename old -> new` in a migration when the data only moves
+  - leave the operation out, for example keep the old column and stop using it
+  - ask a person to change the policy with better-supabase db policy set --data-loss consent
+```
+
+The command only reads the policy from that database. When it can't (no
+permission, or no connection), it stops with
+[`policy_unreadable`](/docs/cli/errors#policy_unreadable) and plans nothing.
+
+A migration that never went through `db diff` still meets the event triggers at
+`supabase db push`, where the statement fails and its migration rolls back.
+
+## Make the change anyway
+
+Sometimes the column does have to go. A person loosens the policy, applies the
+migration, and sets the policy back:
+
+```bash
+printf %s "$PRODUCTION_DATABASE_URL" | better-supabase db policy set --db-url-stdin --data-loss consent
+better-supabase db diff -f drop_legacy_code --allow-data-loss
+supabase db push
+printf %s "$PRODUCTION_DATABASE_URL" | better-supabase db policy set --db-url-stdin --data-loss forbidden
+```
+
+An agent can't do the first step on its own: loosening a policy needs the user's
+consent ([Agent mode](/docs/cli/agent-mode)).
+
+## Which commands obey what
+
+| Command                        | Needs                                                | Data loss                                 | Access widening                                |
+| ------------------------------ | ---------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
+| `db diff`                      | `migrate`                                            | `--allow-data-loss` under `consent`       | `--allow-access-widening` under `consent`      |
+| `db reset`                     | `reconcile`                                          | refused under `forbidden`                 | not judged: the migrations decide              |
+| `baseline apply`               | `reconcile`, and `migrate` when migrations run after | loads an empty database, so none          | not judged: the migrations decide              |
+| `db query`                     | `reconcile` for schema changes                       | refused, or asks for consent              | refused, or asks for consent                   |
+| `doctor --yes`                 | `reconcile` for schema changes                       | refused, or asks for consent              | refused, or asks for consent                   |
+| `db partition audit`           | `reconcile`                                          | `--drop-old` is refused under `forbidden` | refused under `forbidden`: it moves the grants |
+| `db backfill --array --delete` |                                                      | refused under `forbidden`                 |                                                |
+| `workflows prune`              |                                                      | refused under `forbidden`                 |                                                |
+
+`db seed` and the other `db backfill` forms add or fill rows, `db test` and
+`db template` work on copies in the local stack, and `gen`, `add`, `upgrade` and
+`db squash` write files, so none of them reads the policy.
+
+`db diff` through the Supabase CLI (the `migra` workflow, or a project without a
+local stack) can't say which statements lose data or widen access. It reads the
+policy of the database it connects to and refuses the whole diff when either
+level is `forbidden`.
+
+## What it does not stop
+
+A role that may edit the policy row or drop its triggers can undo all of this.
+On Supabase that is `postgres`, which `supabase db push` also uses. `truncate`,
+`delete` and role changes fire no event trigger. The
+[block page](/docs/blocks/database-policies#what-the-triggers-cant-see) has the
+full list. Keep the production password out of the environments where agents
+run, and keep backups.

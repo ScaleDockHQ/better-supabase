@@ -205,6 +205,29 @@ describe("template commands on a fake cluster", () => {
     expect(stack.calls).toEqual([]);
   });
 
+  it("replaces nothing when the database policy leaves it out", async () => {
+    const cluster = new FakeCluster();
+    const stack = await fakeStack(cluster);
+    root = stack.root;
+
+    for (const policy of [
+      { change: ["migrate"] },
+      { data_loss: "forbidden" },
+    ]) {
+      cluster.policy = policy;
+
+      await expect(
+        resetDatabase(stack.ctx(), { seed: true }),
+      ).rejects.toMatchObject({ code: "policy_forbids" });
+      await expect(
+        resetDatabase(stack.ctx(), { seed: true, full: true }),
+      ).rejects.toMatchObject({ code: "policy_forbids" });
+    }
+
+    expect(stack.calls).toEqual([]);
+    expect(cluster.databases.get("postgres")?.marker).toBe("live");
+  });
+
   it("reports a service that never answers", async () => {
     const cluster = new FakeCluster();
 

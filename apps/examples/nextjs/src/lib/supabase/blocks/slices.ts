@@ -324,6 +324,12 @@ export const dataLifecycleConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `database-policies` instance's config slice. */
+export const databasePoliciesConfig = {
+  schema: "better_supabase",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `deals` instance's config slice. */
 export const dealsConfig = {
   schema: "better_supabase",

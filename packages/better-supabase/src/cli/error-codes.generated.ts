@@ -498,6 +498,8 @@ export const ERROR_CODES = [
   {"code":"CUSTOM_OBJECT_NOT_FOUND","message":"No custom object has this id"},
   {"code":"CUSTOM_OBJECT_RECORD_NOT_FOUND","message":"No record has this id"},
   {"code":"DAM_USAGE_RIGHT_NOT_FOUND","message":"no such usage right"},
+  {"code":"DATABASE_POLICY_ACCESS_WIDENING"},
+  {"code":"DATABASE_POLICY_DATA_LOSS"},
   {"code":"DATA_ANONYMIZE_FORBIDDEN","message":"Only the service role anonymizes rows"},
   {"code":"DATA_EXPORT_FORBIDDEN","message":"Only the service role runs exports"},
   {"code":"DATA_EXPORT_FORMAT","message":"format must be ndjson or csv"},
