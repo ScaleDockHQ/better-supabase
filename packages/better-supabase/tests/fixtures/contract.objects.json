@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:78a6ae185b16d80093f5d4cf54070da8989acca87cb3f6d71ff6662ab43f46f5",
+  "storage": "sha256:4194ebd7a00fc3d38d596820c341b14f5fa6d1e48c444eee37de0bca757e5e2a",
   "objects": {
     "enum public.note_kind": "4cef068b971c56a5",
     "function public.app_table_set(tenant uuid, subject_type text, subject_id text, args jsonb)": "f280dc04afe8c228",
@@ -44,6 +44,6 @@
     "view public.customers_with_owner": "2977ec2c97292d4a",
     "view public.projects_view": "aec7c6a4f44c4845",
     "view public.tasks_view": "ccd131b9cb14b31a",
-    "schema better_supabase": "30f95d2098402b4b"
+    "schema better_supabase": "2914d4c925df80a1"
   }
 }
