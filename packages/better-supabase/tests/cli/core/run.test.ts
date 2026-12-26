@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { defineCliCommand } from "../../../src/cli/core/command.ts";
 import { CliError } from "../../../src/cli/core/errors.ts";
 import { RESULT_SCHEMA_URL } from "../../../src/cli/core/output.ts";
 import { createCli } from "../../../src/cli/core/run.ts";
+import { RESULT_CHANNEL } from "../../../src/cli/core/trace.ts";
 import { VERSION } from "../../../src/cli/version.ts";
 import { errorDoc } from "../error-doc.ts";
 import { fakeFetch } from "../fixtures/fake-fetch.ts";
@@ -941,6 +943,42 @@ describe("run", () => {
     expect(debug.stderr).toMatch(
       /^note\nWarning: careful\ndebug details\ndebug Working: \d+ms\ndebug exit 0 after \d+ms\n$/,
     );
+  });
+
+  it("publishes what each command answered on the result channel", async () => {
+    addCommand(
+      "count",
+      defineCliCommand({
+        meta: { name: "count", description: "Counts" },
+        args: {},
+        run: (_args, { emit }) => {
+          emit({ code: 0, data: { step: 1 } });
+
+          return Promise.resolve({ code: 1, error: "Stopped." });
+        },
+      }),
+    );
+
+    const seen: unknown[] = [];
+
+    const listen = (message: unknown): void => {
+      seen.push(message);
+    };
+
+    subscribe(RESULT_CHANNEL, listen);
+
+    try {
+      await run(["count", "--cwd", dir], { io: io() });
+      await run(["blocks", "list", "--cwd", dir], { io: io() });
+    } finally {
+      unsubscribe(RESULT_CHANNEL, listen);
+    }
+
+    expect(seen).toEqual([
+      { command: "count", code: 0, data: { step: 1 } },
+      { command: "count", code: 1 },
+      { command: "blocks list", code: 0, data: { blocks: expect.any(Array) } },
+    ]);
   });
 
   it("prints stack traces and the child commands under --debug", async () => {

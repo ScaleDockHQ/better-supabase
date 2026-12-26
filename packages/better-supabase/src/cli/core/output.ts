@@ -8,6 +8,7 @@ import type { CliErrorCode } from "./errors.ts";
 import type { CommandResult, NextStep } from "./io.ts";
 
 import { highlight } from "../style.ts";
+import { SCHEMAS_URL } from "./data-schemas.ts";
 import { cliGuidance } from "./error-guidance.ts";
 import { CliError, isReport } from "./errors.ts";
 import { splitCommandLine } from "./shell.ts";
@@ -33,8 +34,7 @@ export interface RenderOptions {
   readonly compact?: boolean;
 }
 
-export const RESULT_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/cli-result-v3.json";
+export const RESULT_SCHEMA_URL: string = `${SCHEMAS_URL}cli-result-v3.json`;
 
 /**
  * `action_required` when a person has to act: give an input, confirm, or log

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { CreateDesign, PresetSpec } from "../../../src/preset/index.ts";
 
-import { runApply } from "../../../src/cli/commands/apply.ts";
+import { runApply as runApplyUnchecked } from "../../../src/cli/commands/apply.ts";
 import {
   listBlocks,
   searchBlocks,
@@ -28,7 +28,10 @@ import {
   presetFromSpec,
   resolvePreset,
 } from "../../../src/preset/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { inputRequired, usageError } from "../fixtures/usage.ts";
+
+const runApply = checkingData("add", runApplyUnchecked);
 
 let dir: string;
 

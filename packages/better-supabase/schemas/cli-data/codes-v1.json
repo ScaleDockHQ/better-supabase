@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/codes-v1.json",
+  "title": "better-supabase codes data",
+  "description": "The `data` of `better-supabase codes --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["codes"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": ["count"],
+      "additionalProperties": false
+    }
+  ]
+}

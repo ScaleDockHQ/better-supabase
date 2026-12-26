@@ -88,6 +88,11 @@
             "$ref": "#/$defs/effect"
           }
         },
+        "data": {
+          "description": "The JSON Schema of the `data` the command prints under `--json`. Missing for a group of subcommands, for `mcp`, which prints no result document, and for commands registered from outside the CLI.",
+          "type": "string",
+          "format": "uri"
+        },
         "arguments": {
           "type": "array",
           "items": {

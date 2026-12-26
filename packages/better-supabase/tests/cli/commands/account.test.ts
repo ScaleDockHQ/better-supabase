@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import {
   cloudFailure,
   cloudUrl,
-  runLogin,
-  runLogout,
-  runWhoami,
+  runLogin as runLoginUnchecked,
+  runLogout as runLogoutUnchecked,
+  runWhoami as runWhoamiUnchecked,
 } from "../../../src/cli/commands/account.ts";
 import {
   CloudError,
@@ -16,6 +16,13 @@ import {
   saveLogin,
   tokenPath,
 } from "../../../src/cli/seeds/cloud.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runLogin = checkingData("login", runLoginUnchecked);
+
+const runLogout = checkingData("logout", runLogoutUnchecked);
+
+const runWhoami = checkingData("whoami", runWhoamiUnchecked);
 
 const START = {
   deviceCode: "dev",

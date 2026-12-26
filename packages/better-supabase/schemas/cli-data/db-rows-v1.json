@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-rows-v1.json",
+  "title": "better-supabase db rows data",
+  "description": "The `data` of `better-supabase db rows --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "migrations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "current": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "review": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": ["migrations", "current", "review"],
+  "additionalProperties": false
+}

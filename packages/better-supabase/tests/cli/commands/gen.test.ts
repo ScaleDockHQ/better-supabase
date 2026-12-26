@@ -26,13 +26,16 @@ import {
   MAPPER_FILE_CONTENTS,
   renderFiles,
 } from "../../../src/cli/gen/render.ts";
-import { runGen } from "../../../src/cli/gen/run.ts";
+import { runGen as runGenUnchecked } from "../../../src/cli/gen/run.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import {
   defineGenerator,
   relativeImport,
 } from "../../../src/generators/kit.ts";
+import { checkingData } from "../data-validator.ts";
 import { snapshotFixture as fixture } from "../fixtures/library.ts";
+
+const runGen = checkingData("gen", runGenUnchecked);
 
 const src = resolve(import.meta.dirname, "../../../src");
 const fixtures = resolve(import.meta.dirname, "../../fixtures");

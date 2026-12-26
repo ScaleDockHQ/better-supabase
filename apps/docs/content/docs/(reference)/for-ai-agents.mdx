@@ -182,7 +182,8 @@ agent can call them without reading the rendered page.
 - Repository calls return a `Result`. Check `result.ok` or return the Result from a handler.
 - `--json` prints one result document on stdout
   ([`cli-result-v3.json`](https://unpkg.com/better-supabase/schemas/cli-result-v3.json)):
-  the command's `data` and the `next` commands to run. A failure prints one
+  the command's `data` and the `next` commands to run. `--help --json` names
+  the [JSON Schema of each command's `data`](/docs/cli#data-schemas). A failure prints one
   error document line on stderr instead, whose `error` has a stable `code`,
   the cause, a fix and the commands that help
   ([errors](/docs/cli/errors)). The files the CLI writes

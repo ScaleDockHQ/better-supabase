@@ -1,0 +1,539 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/upgrade-v1.json",
+  "title": "better-supabase upgrade data",
+  "description": "The `data` of `better-supabase upgrade --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "upgrades": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "module": {
+                "type": "string"
+              },
+              "from": {
+                "type": "integer"
+              },
+              "to": {
+                "type": "integer"
+              }
+            },
+            "required": ["module", "from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stale": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "adopted": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["upgrades", "stale"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "belowFloor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["belowFloor"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "upgrade": {
+          "type": "object",
+          "properties": {
+            "upgrades": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "module": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "integer"
+                  },
+                  "to": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["module", "from", "to"],
+                "additionalProperties": false
+              }
+            },
+            "renames": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "stale": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "adopted": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["upgrades", "stale"],
+          "additionalProperties": false
+        },
+        "sync": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "upToDate": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["blocks", "files"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "drift": {
+                  "type": "object",
+                  "properties": {
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "search": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "other": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["subjects", "search", "other"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["blocks"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stale": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["stale"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "cache": {
+          "type": "object",
+          "properties": {
+            "rendered": {
+              "type": "integer"
+            }
+          },
+          "required": ["rendered"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["cache"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "targetLayout": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "object",
+          "properties": {
+            "created": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "updated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unchanged": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unmanaged": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "created",
+            "updated",
+            "unchanged",
+            "removed",
+            "unmanaged"
+          ],
+          "additionalProperties": false
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "object",
+              "properties": {
+                "created": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "unchanged": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "removed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "unmanaged": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "created",
+                "updated",
+                "unchanged",
+                "removed",
+                "unmanaged"
+              ],
+              "additionalProperties": false
+            },
+            "objects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "enum": ["added", "removed", "changed", "moved"],
+                    "type": "string"
+                  },
+                  "beforePath": {
+                    "type": "string"
+                  },
+                  "afterPath": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["identity", "kind", "schema", "change", "reason"],
+                "additionalProperties": false
+              }
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "enum": ["added", "removed", "changed", "moved"],
+                    "type": "string"
+                  },
+                  "beforePath": {
+                    "type": "string"
+                  },
+                  "afterPath": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["identity", "kind", "schema", "change", "reason"],
+                "additionalProperties": false
+              }
+            },
+            "indexes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "enum": ["added", "removed", "changed", "moved"],
+                    "type": "string"
+                  },
+                  "beforePath": {
+                    "type": "string"
+                  },
+                  "afterPath": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["identity", "kind", "schema", "change", "reason"],
+                "additionalProperties": false
+              }
+            },
+            "dependencies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "enum": ["added", "removed"],
+                    "type": "string"
+                  },
+                  "dependency": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["identity", "change", "dependency", "reason"],
+                "additionalProperties": false
+              }
+            },
+            "equivalent": {
+              "type": "boolean"
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "files",
+            "objects",
+            "grants",
+            "indexes",
+            "dependencies",
+            "equivalent",
+            "reasons"
+          ],
+          "additionalProperties": false
+        },
+        "collisions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "edited": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "safe": {
+          "type": "boolean"
+        },
+        "applied": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": ["write", "dry-run", "check"],
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/fileChange"
+              }
+            },
+            "diffs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "drift": {
+              "type": "boolean"
+            }
+          },
+          "required": ["mode", "changes", "diffs", "drift"]
+        }
+      },
+      "required": [
+        "targetLayout",
+        "classification",
+        "report",
+        "collisions",
+        "edited",
+        "safe"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "targetLayout": {
+          "type": "string"
+        },
+        "safe": {
+          "const": true
+        }
+      },
+      "required": ["targetLayout", "safe"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    }
+  }
+}

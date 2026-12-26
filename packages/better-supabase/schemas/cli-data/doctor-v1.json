@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/doctor-v1.json",
+  "title": "better-supabase doctor data",
+  "description": "The `data` of `better-supabase doctor --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "$ref": "https://unpkg.com/better-supabase/schemas/doctor-report-v1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "baseline": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "integer"
+        }
+      },
+      "required": ["baseline", "entries"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "out": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "integer"
+        },
+        "warnings": {
+          "type": "integer"
+        }
+      },
+      "required": ["out", "errors", "warnings"],
+      "additionalProperties": false
+    }
+  ]
+}

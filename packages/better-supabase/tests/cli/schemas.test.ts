@@ -320,6 +320,19 @@ describe("shipped JSON Schemas", () => {
       [["config"], 0, "success"],
       [["add", "mfa", "--dry-run"], 0, "success"],
       [["codemod", "read-many", "--dry-run"], 0, "success"],
+      [["codemod", "adopt-names", "--dry-run"], 0, "success"],
+      [["codemod", "expire-tags", "--dry-run"], 0, "success"],
+      [
+        ["codemod", "audit-statement", "public.orders", "--dry-run"],
+        0,
+        "success",
+      ],
+      [["codes"], 0, "success"],
+      [["automations", "list", "--all"], 0, "success"],
+      [["blocks", "list", "--preset", "saas"], 0, "success"],
+      [["config", "operations"], 0, "success"],
+      [["db", "rows"], 0, "success"],
+      [["cache", "purge", "--dry-run"], 0, "success"],
     ])("describe the result of %j", async (argv, code, status) => {
       const result = await run(
         [
@@ -338,6 +351,34 @@ describe("shipped JSON Schemas", () => {
       expect([result.code, envelope.status]).toEqual([code, status]);
       expect(await errorsFor("cli-result-v3.json", envelope)).toEqual([]);
     });
+  });
+
+  it("describe the operations of a project with blocks", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "better-supabase-operations-"));
+
+    try {
+      await writeFile(
+        join(dir, "better-supabase.config.json"),
+        JSON.stringify({ blocks: [{ block: "leases" }] }),
+      );
+
+      const result = await run([
+        "config",
+        "operations",
+        "--json",
+        "--cwd",
+        dir,
+      ]);
+
+      const { data } = JSON.parse(result.stdout) as {
+        readonly data: { readonly operations: readonly unknown[] };
+      };
+
+      // tests/setup/cli-data.ts holds each row against the published schema.
+      expect(data.operations.length).toBeGreaterThan(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("list every CLI error code in the result schema", async () => {

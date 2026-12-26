@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-template-drop-v1.json",
+  "title": "better-supabase db template drop data",
+  "description": "The `data` of `better-supabase db template drop --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "dropped": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": ["dropped"],
+  "additionalProperties": false
+}

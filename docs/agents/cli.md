@@ -19,6 +19,13 @@ has to keep.
 - Every command returns a `CommandResult` with `data` for `--json`. Text goes
   in `output`; under `--json` it moves to stderr. Never write to
   `process.stdout` from a command.
+- The shape of `data` is a valibot schema in `src/cli/results/`, listed by
+  command path in `COMMAND_DATA`. Run `pnpm regen cli-data` after a change to
+  write `schemas/cli-data/<command>-v1.json`, which `--help --json` links to.
+  Add an optional field freely; removing or changing one raises the file's
+  version. A command without an entry fails `data-schemas.test.ts`, and
+  `tests/setup/cli-data.ts` checks every answer that any unit test gets from
+  `run()`, so cover each shape of `data` with a test that goes through it.
 - Errors are `CliError`s with a code from `CLI_ERROR_CODES`. A new code needs a
   heading on `cli/errors.mdx`, an entry in `cli-result-v3.json` and a severity,
   cause and fix in `core/error-guidance.ts`; the types and the schema test check

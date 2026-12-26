@@ -2,7 +2,13 @@
 // `pnpm verify` runs everything in CI; this finishes in seconds on a leaf file.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { argv, cwd, exit } from "node:process";
 
@@ -209,9 +215,42 @@ const hasScript = (workspace: string, script: string): boolean => {
   return manifest.scripts?.[script] !== undefined;
 };
 
+const IMPORT = /(?:from|import\()\s*["'](\.[^"']+)["']/g;
+
+/** The files under `tests/` that the workspace's Vitest setup files reach. */
+export const setupHelpers = (workspace: string): ReadonlySet<string> => {
+  const tests = join(repoRoot, workspace, "tests");
+  const setup = join(tests, "setup");
+
+  const pending = existsSync(setup)
+    ? readdirSync(setup).map((file) => join(setup, file))
+    : [];
+
+  const seen = new Set(pending);
+
+  for (const file of pending) {
+    for (const [, specifier = ""] of readFileSync(file, "utf-8").matchAll(
+      IMPORT,
+    )) {
+      const target = join(dirname(file), specifier);
+
+      if (
+        target.startsWith(`${tests}/`) &&
+        !seen.has(target) &&
+        existsSync(target)
+      ) {
+        seen.add(target);
+        pending.push(target);
+      }
+    }
+  }
+
+  return new Set([...seen].map((file) => relative(repoRoot, file)));
+};
+
 /**
- * `vitest related` reruns every test for a Vitest config or a file the config
- * imports; CI runs those.
+ * `vitest related` reruns every test for a Vitest config, a file the config
+ * imports or a file its setup files import; CI runs those.
  */
 const inVitestConfig = (workspace: string, file: string): boolean => {
   const config = join(repoRoot, workspace, "vitest.config.ts");
@@ -219,6 +258,7 @@ const inVitestConfig = (workspace: string, file: string): boolean => {
 
   return (
     path === "vitest.config.ts" ||
+    setupHelpers(workspace).has(file) ||
     (existsSync(config) &&
       readFileSync(config, "utf-8").includes(`"./${path}"`))
   );

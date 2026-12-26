@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/login-v1.json",
+  "title": "better-supabase login data",
+  "description": "The `data` of `better-supabase login --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "number"
+        }
+      },
+      "required": ["email", "expiresAt"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "upgrade": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

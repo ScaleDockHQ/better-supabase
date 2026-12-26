@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/blocks-view-v1.json",
+  "title": "better-supabase blocks view data",
+  "description": "The `data` of `better-supabase blocks view --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "block": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "integrates": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "modes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "client": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "title",
+            "description",
+            "category",
+            "requires",
+            "integrates",
+            "modes",
+            "client",
+            "page"
+          ],
+          "additionalProperties": false
+        },
+        "glue": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "frameworks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "platforms": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "envVars": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "preset": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "blocks",
+              "frameworks",
+              "platforms",
+              "targets"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["block", "glue"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "custom": {
+          "type": "boolean"
+        },
+        "sql": {
+          "type": "string"
+        }
+      },
+      "required": ["module", "custom"],
+      "additionalProperties": false
+    }
+  ]
+}

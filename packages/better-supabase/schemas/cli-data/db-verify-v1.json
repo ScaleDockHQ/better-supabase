@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-verify-v1.json",
+  "title": "better-supabase db verify data",
+  "description": "The `data` of `better-supabase db verify --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "tables": {
+      "type": "integer"
+    },
+    "functions": {
+      "type": "integer"
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["code", "severity", "message"],
+        "additionalProperties": false
+      }
+    },
+    "written": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": ["tables", "functions", "issues", "written"],
+  "additionalProperties": false
+}

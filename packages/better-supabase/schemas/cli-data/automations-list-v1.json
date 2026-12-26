@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/automations-list-v1.json",
+  "title": "better-supabase automations list data",
+  "description": "The `data` of `better-supabase automations list --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "automations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "subjectType": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "block": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "actionInfo": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "shippedBy": {
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "trigger",
+          "subjectType",
+          "actions",
+          "enabled",
+          "requires",
+          "block",
+          "actionInfo"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["automations"],
+  "additionalProperties": false
+}

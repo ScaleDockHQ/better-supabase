@@ -3173,6 +3173,7 @@
     "build": "tsdown",
     "check:publish": "publint",
     "gen:check": "node scripts/gen-fixtures.ts --check",
+    "gen:cli-data": "node scripts/gen-cli-data-schemas.ts",
     "gen:config-schema": "node scripts/gen-config-schema.ts",
     "gen:emoji-data": "node scripts/gen-emoji-data.ts",
     "gen:event-catalog": "node scripts/gen-event-catalog.ts",

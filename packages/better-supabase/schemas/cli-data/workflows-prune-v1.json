@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/workflows-prune-v1.json",
+  "title": "better-supabase workflows prune data",
+  "description": "The `data` of `better-supabase workflows prune --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "olderThan": {
+      "type": "string"
+    },
+    "statuses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dryRun": {
+      "type": "boolean"
+    },
+    "pending": {
+      "type": "integer"
+    },
+    "deleted": {
+      "type": "integer"
+    }
+  },
+  "required": ["olderThan", "statuses", "dryRun", "deleted"],
+  "additionalProperties": false
+}

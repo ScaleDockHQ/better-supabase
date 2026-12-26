@@ -320,6 +320,21 @@ export const ARTIFACTS: readonly Artifact[] = [
     checkSeconds: 4.3,
   },
   {
+    name: "cli-data",
+    summary: "the JSON Schema of each CLI command's data",
+    kind: "generated",
+    inputs: [
+      `${LIB}/src/cli/results/**`,
+      `${LIB}/src/cli/core/data-schemas.ts`,
+      `${LIB}/tests/cli/data-schemas.ts`,
+    ],
+    outputs: [`${LIB}/schemas/cli-data/**`],
+    write: lib("gen:cli-data"),
+    check: libTests({}, "tests/cli/data-schemas.test.ts"),
+    needs: [],
+    checkSeconds: 2,
+  },
+  {
     name: "golden-sql",
     summary: "the rendered SQL of every module",
     kind: "generated",

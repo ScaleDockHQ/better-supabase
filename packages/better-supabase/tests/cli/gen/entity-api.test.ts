@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BlocksInput } from "../../../src/config/index.ts";
 
-import { runGenApi } from "../../../src/cli/commands/gen-api.ts";
+import { runGenApi as runGenApiUnchecked } from "../../../src/cli/commands/gen-api.ts";
 import { applyPlan, APP_EDITED } from "../../../src/cli/core/files.ts";
 import { sameSource } from "../../../src/cli/core/source-hash.ts";
 import { entityApiOpenApi } from "../../../src/cli/gen/entity-api-openapi.ts";
@@ -19,6 +19,9 @@ import { validateDocument } from "../../../src/cli/spec/validate.ts";
 import { resolveConfig } from "../../../src/config/resolve.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { err, ok } from "../../../src/core/result.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runGenApi = checkingData("gen api", runGenApiUnchecked);
 
 const INSTALLED: BlocksInput = {
   memberships: {},

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-partition-v1.json",
+  "title": "better-supabase db partition data",
+  "description": "The `data` of `better-supabase db partition --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string"
+    },
+    "batchSize": {
+      "type": "integer"
+    },
+    "dropOld": {
+      "type": "boolean"
+    },
+    "dryRun": {
+      "type": "boolean"
+    }
+  },
+  "required": ["schema", "batchSize", "dropOld", "dryRun"],
+  "additionalProperties": false
+}

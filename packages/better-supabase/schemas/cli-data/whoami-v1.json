@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/whoami-v1.json",
+  "title": "better-supabase whoami data",
+  "description": "The `data` of `better-supabase whoami --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "string"
+        }
+      },
+      "required": ["email", "plan"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "upgrade": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

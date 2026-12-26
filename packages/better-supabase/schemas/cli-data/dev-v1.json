@@ -1,0 +1,482 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/dev-v1.json",
+  "title": "better-supabase dev data",
+  "description": "The `data` of `better-supabase dev --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/task"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "data": {
+                "$ref": "#/$defs/task"
+              }
+            },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["tasks"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "tables": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fileChange"
+          }
+        },
+        "upToDate": {
+          "type": "boolean"
+        }
+      },
+      "required": ["tables", "files"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "fileChange": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": ["create", "update", "unchanged", "skip", "remove"],
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      },
+      "required": ["file", "outcome"],
+      "additionalProperties": false
+    },
+    "task": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "tables": {
+              "type": "integer"
+            },
+            "written": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/fileChange"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["tables", "written", "files", "warnings"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "upToDate": {
+              "type": "boolean"
+            },
+            "stale": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "leftovers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["upToDate", "stale", "leftovers", "warnings"],
+          "additionalProperties": false
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "upToDate": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["blocks", "files"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "drift": {
+                  "type": "object",
+                  "properties": {
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "search": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "other": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["subjects", "search", "other"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["blocks"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stale": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["stale"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "instances": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tables": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "packs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/fileChange"
+              }
+            },
+            "upToDate": {
+              "type": "boolean"
+            }
+          },
+          "required": ["instances", "tables", "children", "packs", "files"],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json"
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "upToDate": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["file", "files"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "tables": {
+                  "type": "integer"
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "listed": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["file", "files", "tables", "applied", "listed"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "tenant": {
+                  "type": "string"
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "tenants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["tenant", "applied", "tenants"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "modules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "tenants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "applied": {
+                  "type": "boolean"
+                },
+                "locale": {
+                  "type": "string"
+                }
+              },
+              "required": ["modules", "tenants", "applied"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string"
+                },
+                "statements": {
+                  "type": "integer"
+                },
+                "estimatedRows": {
+                  "type": "integer"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "applied": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "summary",
+                "statements",
+                "estimatedRows",
+                "target",
+                "applied"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "upgrade": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["values"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "upToDate": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["file", "keys", "files"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["file", "keys"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/fileChange"
+                  }
+                },
+                "keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["file", "files", "keys", "warnings"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

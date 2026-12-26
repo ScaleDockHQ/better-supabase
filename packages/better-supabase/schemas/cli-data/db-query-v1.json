@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/db-query-v1.json",
+  "title": "better-supabase db query data",
+  "description": "The `data` of `better-supabase db query --json`, in the result and in an error document.",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "ran": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "singleTransaction": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ran", "singleTransaction"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ran": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failed": {
+          "type": "string"
+        }
+      },
+      "required": ["ran", "failed"],
+      "additionalProperties": false
+    }
+  ]
+}

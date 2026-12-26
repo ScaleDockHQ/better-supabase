@@ -5,13 +5,19 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { DoctorValues } from "../../../src/cli/commands/doctor.ts";
 
-import { doctorCommand, runDoctor } from "../../../src/cli/commands/doctor.ts";
+import {
+  doctorCommand,
+  runDoctor as runDoctorUnchecked,
+} from "../../../src/cli/commands/doctor.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { primeDoctorFacts } from "../../../src/cli/doctor/prime.ts";
 import { UnsupportedPostgresVersionError } from "../../../src/cli/schema-reader/index.ts";
 import { readSupabaseConfig } from "../../../src/cli/supabase-config.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { snapshotFixture } from "../fixtures/library.ts";
+
+const runDoctor = checkingData("doctor", runDoctorUnchecked);
 
 interface Report {
   readonly findings: readonly { readonly code: string }[];

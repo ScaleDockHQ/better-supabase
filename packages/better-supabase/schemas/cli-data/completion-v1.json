@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/completion-v1.json",
+  "title": "better-supabase completion data",
+  "description": "The `data` of `better-supabase completion --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "shell": {
+      "type": "string"
+    },
+    "script": {
+      "type": "string"
+    }
+  },
+  "required": ["shell", "script"],
+  "additionalProperties": false
+}

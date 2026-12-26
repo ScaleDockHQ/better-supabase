@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/dev-stack-prune-v1.json",
+  "title": "better-supabase dev stack prune data",
+  "description": "The `data` of `better-supabase dev stack prune --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "enum": ["destroy", "stop"],
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["worktree-missing", "branch-deleted", "idle"],
+            "type": "string"
+          }
+        },
+        "required": ["id", "action", "reason"],
+        "additionalProperties": false
+      }
+    },
+    "otherProjects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "emptyFolders": {
+      "type": "integer"
+    },
+    "dryRun": {
+      "type": "boolean"
+    }
+  },
+  "required": ["actions"],
+  "additionalProperties": false
+}

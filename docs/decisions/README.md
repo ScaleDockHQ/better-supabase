@@ -806,6 +806,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1458](1458-move-the-supabase-world-to-world-postgres-5-8.md) | World set to workflow 5.13, `@workflow/world` 5.5.1, world-postgres 5.8.0, eve 1.18.0; module version 11; locks stay off | accepted | 2026-12-18 |
 | [1459](1459-outbound-payment-model-and-stripe-treasury.md) | Propose an extensible outbound payment model in the banking block and an experimental Stripe Treasury for platforms rail adapter for review before implementation. | proposed | 2026-12-18 |
 | [1460](1460-atomic-gen-commit-structured-sql-and-rendered-proofs.md) | Commit all selected gen artifact tasks with manifest v2 together, default new pg-delta projects to formatted structured SQL with checked layout conversion, and require the pinned pg-delta renderer for non-empty migration proofs. | accepted | 2026-12-20 |
+| [1465](1465-one-error-envelope-for-the-runtime-and-the-cli.md) | `ErrorEnvelope` in core is the one shape that explains a failure (dotted code, severity, cause, fix, next steps, docs URL, retry and action flags). `better-supabase/error-envelope` builds it from a `DbError`, `cli-result-v3` carries it, and every CLI command has a generated JSON Schema for its `data`. | accepted | 2026-12-26 |
 
 ## Archive
 
