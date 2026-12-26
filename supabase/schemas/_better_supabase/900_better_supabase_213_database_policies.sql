@@ -1,6 +1,6 @@
 -- better-supabase module: database-policies
 -- @bsb-block database-policies@1 managed
--- @bsb-hash sha256:46925a080674923884e362d6c8b8a621eb09fe83e5481fb8825e3c9d45270e8f
+-- @bsb-hash sha256:d0b8af67813aa7559506c405ddc7209d854a9b36b6bd5c7724483acb0af4e3c1
 -- The database records who may change it and what a change may do: only migrations or direct changes too, and whether losing data or widening access is forbidden, needs consent or is permitted. The CLI reads it before every change; options.enforce adds event triggers that refuse forbidden changes from anywhere else.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -313,7 +313,8 @@ declare
   v_loss boolean := better_supabase.database_policy_level('data_loss') = 'forbidden';
   v_access boolean := better_supabase.database_policy_level('access_widening') = 'forbidden';
   v_frame jsonb := jsonb_build_object('extension', tg_tag like '%EXTENSION' and tg_tag <> 'DROP EXTENSION');
-  v_partitions jsonb := '[]';
+  v_partitioned regclass := pg_catalog.to_regclass('better_supabase.partitioned_tables');
+  v_partitions jsonb := '[]'::jsonb;
 begin
   if not (v_loss or v_access) or session_user in ('supabase_admin', 'supabase_auth_admin', 'supabase_functions_admin', 'supabase_realtime_admin', 'supabase_replication_admin', 'supabase_storage_admin') then
     return;
@@ -326,8 +327,8 @@ begin
   if v_loss and tg_tag in ('ALTER TABLE', 'DROP MATERIALIZED VIEW', 'DROP SCHEMA', 'DROP TABLE') then
     -- Relations this transaction created hold no earlier data, and a monthly
     -- partition goes when its retention ends.
-    if pg_catalog.to_regclass('better_supabase.partitioned_tables') is not null then
-      execute 'select coalesce(jsonb_agg(i.inhrelid::bigint), ''[]'') from pg_catalog.pg_inherits i join better_supabase.partitioned_tables t on t.parent = i.inhparent'
+    if v_partitioned is not null then
+      execute format('select coalesce(jsonb_agg(i.inhrelid::bigint), ''[]''::jsonb) from pg_catalog.pg_inherits i join %s t on t.parent = i.inhparent', v_partitioned)
       into v_partitions;
     end if;
     v_frame := v_frame || jsonb_build_object('disposable', v_partitions || (

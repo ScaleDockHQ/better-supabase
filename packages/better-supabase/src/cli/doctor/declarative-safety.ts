@@ -20,7 +20,9 @@ const CRON_GUARD =
 const PUBLICATION_EXECUTE =
   /\bexecute\b[^;]*?\balter\s+publication\b|\balter\s+publication\b[^;]*\bformat\s*\(/gi;
 
-const DEFAULT_PRIVILEGES = /\balter\s+default\s+privileges\b([^;]*);/gi;
+// A quote right after the words makes them a command tag in a string, as an event
+// trigger compares it, and not a statement.
+const DEFAULT_PRIVILEGES = /\balter\s+default\s+privileges\b(?!')([^;]*);/gi;
 
 const MODULE_FILE = /^-- @bsb-block(?:-data)? ([a-zA-Z0-9-]+)/m;
 

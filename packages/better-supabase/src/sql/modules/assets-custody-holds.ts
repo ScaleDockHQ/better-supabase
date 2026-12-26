@@ -1,7 +1,8 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
+import { enableRowSecurity } from "../emit/table.ts";
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { fail, revokeTable, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -54,6 +55,9 @@ create table if not exists ${table} (
   note text,
   created_at timestamptz not null default now()
 );
+-- Read and written through the functions below, which check the asset's tenant.
+${enableRowSecurity(table)}
+${revokeTable(table)}
 create index if not exists bsb_asset_custody_asset_idx on ${table} (asset_id, started_at desc);
 
 -- Sets the current custody of an asset, ending any open custody period (B11).
@@ -194,6 +198,9 @@ create table if not exists ${table} (
   released_at timestamptz,
   expired_at timestamptz
 );
+-- Read and written through the functions below, which check the asset's tenant.
+${enableRowSecurity(table)}
+${revokeTable(table)}
 create index if not exists bsb_asset_holds_asset_idx on ${table} (asset_id) where released_at is null and expired_at is null;
 create index if not exists bsb_asset_holds_source_idx on ${table} (source_type, source_id) where released_at is null and expired_at is null;
 do $$

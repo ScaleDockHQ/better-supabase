@@ -377,7 +377,8 @@ declare
   v_loss boolean := better_supabase.database_policy_level('data_loss') = 'forbidden';
   v_access boolean := better_supabase.database_policy_level('access_widening') = 'forbidden';
   v_frame jsonb := jsonb_build_object('extension', tg_tag like '%EXTENSION' and tg_tag <> 'DROP EXTENSION');
-  v_partitions jsonb := '[]';
+  v_partitioned regclass := pg_catalog.to_regclass('better_supabase.partitioned_tables');
+  v_partitions jsonb := '[]'::jsonb;
 begin
   if not (v_loss or v_access) or session_user in (${list(SERVICE_LOGINS)}) then
     return;
@@ -390,8 +391,8 @@ begin
   if v_loss and tg_tag in ('ALTER TABLE', 'DROP MATERIALIZED VIEW', 'DROP SCHEMA', 'DROP TABLE') then
     -- Relations this transaction created hold no earlier data, and a monthly
     -- partition goes when its retention ends.
-    if pg_catalog.to_regclass('better_supabase.partitioned_tables') is not null then
-      execute 'select coalesce(jsonb_agg(i.inhrelid::bigint), ''[]'') from pg_catalog.pg_inherits i join better_supabase.partitioned_tables t on t.parent = i.inhparent'
+    if v_partitioned is not null then
+      execute format('select coalesce(jsonb_agg(i.inhrelid::bigint), ''[]''::jsonb) from pg_catalog.pg_inherits i join %s t on t.parent = i.inhparent', v_partitioned)
       into v_partitions;
     end if;
     v_frame := v_frame || jsonb_build_object('disposable', v_partitions || (

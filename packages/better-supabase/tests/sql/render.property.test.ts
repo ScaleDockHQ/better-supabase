@@ -81,6 +81,14 @@ describe("renderBlocks counterexamples", () => {
     expect(await violations(["projects"], {})).toEqual([]);
   });
 
+  it("enables row level security on the asset custody and holds tables", async () => {
+    expect(
+      await violations(["assets"], {
+        assets: { options: { custody: true, holds: true } },
+      }),
+    ).toEqual([]);
+  });
+
   it("grants a read only where a policy or the tenant scope bounds it", async () => {
     expect(await violations(["share-links"], {})).toEqual([]);
     expect(await violations(["reminders"], {})).toEqual([]);

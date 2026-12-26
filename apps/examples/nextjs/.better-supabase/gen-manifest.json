@@ -2073,7 +2073,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_213_database_policies.sql",
-      "hash": "sha256:259c758b7e201ad0c17727d4707844943451392773a7b9787fe1834c498e8d28",
+      "hash": "sha256:1c735074087e57e2246e074223984b70b521088ee4f06e926d2ec4cacd493121",
       "task": "sql"
     },
     {
