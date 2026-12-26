@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CliError } from "../../../src/cli/core/errors.ts";
+import { CLI_ERROR_CODES, CliError } from "../../../src/cli/core/errors.ts";
 import {
   RESULT_SCHEMA_URL,
   errorDocument,
@@ -94,11 +94,15 @@ describe("renderResult", () => {
     expect(lines[0]).toBe("context");
     expect(JSON.parse(lines.at(-1) ?? "")).toMatchObject({
       status: "error",
-      reason: "failed",
-      message: "stale",
+      error: {
+        code: "CLI.FAILED",
+        severity: "error",
+        message: "stale",
+        meta: {},
+        userActionRequired: false,
+        retryable: false,
+      },
       data: { stale: ["a"] },
-      userActionRequired: false,
-      retryable: false,
     });
   });
 
@@ -117,16 +121,15 @@ describe("renderResult", () => {
   });
 
   it.each([
-    [2, "usage", "error", false],
-    [130, "cancelled", "error", false],
-  ] as const)(
-    "reports exit code %i as %s",
-    (code, reason, status, userActionRequired) => {
-      expect(
-        JSON.parse(renderResult({ code, error: "stopped" }, json).stderr ?? ""),
-      ).toMatchObject({ status, reason, userActionRequired });
-    },
-  );
+    [2, "CLI.USAGE", "error"],
+    [130, "CLI.CANCELLED", "info"],
+  ] as const)("reports exit code %i as %s", (exitCode, code, severity) => {
+    expect(
+      JSON.parse(
+        renderResult({ code: exitCode, error: "stopped" }, json).stderr ?? "",
+      ),
+    ).toMatchObject({ status: "error", error: { code, severity } });
+  });
 
   it("marks a missing input as action required and a network failure as retryable", () => {
     const input = new CliError("input_required", "needs --name");
@@ -134,13 +137,11 @@ describe("renderResult", () => {
 
     expect(errorDocument(input)).toMatchObject({
       status: "action_required",
-      userActionRequired: true,
-      retryable: false,
+      error: { userActionRequired: true, retryable: false },
     });
     expect(errorDocument(network)).toMatchObject({
       status: "error",
-      userActionRequired: false,
-      retryable: true,
+      error: { userActionRequired: false, retryable: true },
     });
   });
 
@@ -150,7 +151,39 @@ describe("renderResult", () => {
         renderResult({ code: 1, error: "Gone", errorCode: "not_found" }, json)
           .stderr ?? "",
       ),
-    ).toMatchObject({ reason: "not_found" });
+    ).toMatchObject({ error: { code: "CLI.NOT_FOUND" } });
+  });
+});
+
+describe("errorDocument", () => {
+  it.each(CLI_ERROR_CODES)("explains %s in the shared envelope", (code) => {
+    const { error } = errorDocument(new CliError(code, "What happened"));
+
+    expect(error).toMatchObject({
+      code: `CLI.${code.toUpperCase()}`,
+      message: "What happened",
+      docsUrl: `https://bettersupabase.com/docs/cli/errors#${code}`,
+      next: [],
+    });
+    expect(error.why).toMatch(/\.$/);
+    expect(error.fix).toMatch(/\.$/);
+  });
+
+  it("keeps the details of the error apart from the command's data", () => {
+    const error = new CliError("confirmation_required", "Overwrites", {
+      digest: "abc",
+      effects: ["overwrites a.ts"],
+    });
+
+    expect(errorDocument(error)).not.toHaveProperty("data");
+
+    const { error: envelope, data } = errorDocument(error, [1]);
+
+    expect(envelope.meta).toEqual({
+      digest: "abc",
+      effects: ["overwrites a.ts"],
+    });
+    expect(data).toEqual([1]);
   });
 });
 

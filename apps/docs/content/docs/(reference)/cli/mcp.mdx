@@ -5,9 +5,9 @@ description: Serve the CLI to a coding agent as an MCP server on stdio, read-onl
 
 `better-supabase mcp` runs an MCP server on stdio for the project in the
 current directory. Each tool runs one CLI command in process with `--json`
-and returns its [result envelope](/docs/cli#exit-codes-and-json-output) as
-`structuredContent`, so an agent reads the same `status`, `data`, `error`
-and `next` it would get from the shell.
+and returns its [JSON result](/docs/cli#exit-codes-and-json-output) as
+`structuredContent`, so an agent reads the same `status`, `data`, `next`
+and `error` it would get from the shell.
 
 ```bash
 pnpm better-supabase mcp
@@ -66,9 +66,10 @@ The read-only tools run by default:
 
 ## Confirmation for writes
 
-A write tool never runs on its first call. It returns a `confirmation_required`
-error document, the same one [agent mode](/docs/cli/agent-mode) uses, with a
-`data.digest` and a `message` to show the user. Once the user agrees, the agent
+A write tool never runs on its first call. It returns a
+`CLI.CONFIRMATION_REQUIRED` error document, the same one
+[agent mode](/docs/cli/agent-mode) uses, with an `error.meta.digest` and an
+`error.message` to show the user. Once the user agrees, the agent
 calls the tool again with the same arguments and `effectsDigest` set to the
 digest. The digest covers only those arguments, so a call with other blocks or
 another preset asks again.
@@ -76,9 +77,11 @@ another preset asks again.
 ```json
 {
   "status": "action_required",
-  "reason": "confirmation_required",
-  "message": "add writes files in /app. Ask the user first, then call add again with effectsDigest \"3f9c0a1b2d4e5f60\".",
-  "data": { "digest": "3f9c0a1b2d4e5f60" }
+  "error": {
+    "code": "CLI.CONFIRMATION_REQUIRED",
+    "message": "add writes files in /app. Ask the user first, then call add again with effectsDigest \"3f9c0a1b2d4e5f60\".",
+    "meta": { "digest": "3f9c0a1b2d4e5f60" }
+  }
 }
 ```
 

@@ -660,9 +660,11 @@ describe("run", () => {
 
     expect(unknown).toMatchObject({ code: 2, stdout: "" });
     expect(errorDoc(unknown)).toMatchObject({
-      type: "https://bettersupabase.com/docs/cli/errors#unknown_command",
-      reason: "unknown_command",
-      data: { suggestion: "gen" },
+      error: {
+        code: "CLI.UNKNOWN_COMMAND",
+        docsUrl: "https://bettersupabase.com/docs/cli/errors#unknown_command",
+        meta: { suggestion: "gen" },
+      },
     });
 
     expect(JSON.parse((await run(["--version", "--json"])).stdout)).toEqual({
@@ -683,7 +685,9 @@ describe("run", () => {
     ]);
 
     expect(missing.code).toBe(2);
-    expect(errorDoc(missing)).toMatchObject({ reason: "config_not_found" });
+    expect(errorDoc(missing)).toMatchObject({
+      error: { code: "CLI.CONFIG_NOT_FOUND" },
+    });
   });
 
   it("rejects an invalid environment and an invalid config", async () => {
@@ -712,8 +716,10 @@ describe("run", () => {
 
     expect(config.code).toBe(2);
     expect(errorDoc(config)).toMatchObject({
-      reason: "config_invalid",
-      data: { issues: [expect.stringMatching(/^gen\.casing: /)] },
+      error: {
+        code: "CLI.CONFIG_INVALID",
+        meta: { issues: [expect.stringMatching(/^gen\.casing: /)] },
+      },
     });
   });
 
@@ -801,8 +807,7 @@ describe("run", () => {
     expect(result.code).toBe(2);
     expect(stdin).not.toHaveBeenCalled();
     expect(errorDoc(result)).toMatchObject({
-      reason: "missing_value",
-      data: { flag: "--db-url-stdin" },
+      error: { code: "CLI.MISSING_VALUE", meta: { flag: "--db-url-stdin" } },
     });
   });
 
@@ -850,8 +855,7 @@ describe("run", () => {
 
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
-      reason: code,
-      data: { flag: "--cwd" },
+      error: { code: `CLI.${code.toUpperCase()}`, meta: { flag: "--cwd" } },
     });
   });
 

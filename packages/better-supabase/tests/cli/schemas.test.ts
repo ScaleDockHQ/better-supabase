@@ -186,7 +186,7 @@ describe("shipped JSON Schemas", () => {
       "ai-message-v1.json",
       "ai-message-v2.json",
       "cli-commands-v2.json",
-      "cli-result-v2.json",
+      "cli-result-v3.json",
       "config-actions-v1.json",
       "config-functions-v1.json",
       "config-policies-v1.json",
@@ -240,7 +240,7 @@ describe("shipped JSON Schemas", () => {
 
     expect(result.code).toBe(code);
     expect(envelope.status).toBe(status);
-    expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+    expect(await errorsFor("cli-result-v3.json", envelope)).toEqual([]);
   });
 
   it("keeps a command's warnings in the --json document", async () => {
@@ -263,7 +263,7 @@ describe("shipped JSON Schemas", () => {
     const envelope = JSON.parse(result.stdout) as Record<string, unknown>;
 
     expect(envelope["warnings"]).toEqual(["the config is stale"]);
-    expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+    expect(await errorsFor("cli-result-v3.json", envelope)).toEqual([]);
   });
 
   describe("in a project", () => {
@@ -336,16 +336,18 @@ describe("shipped JSON Schemas", () => {
       const envelope = resultDoc(result);
 
       expect([result.code, envelope.status]).toEqual([code, status]);
-      expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+      expect(await errorsFor("cli-result-v3.json", envelope)).toEqual([]);
     });
   });
 
-  it("list every CLI error reason in the result schema", async () => {
-    const schema = (await load("cli-result-v2.json")) as {
-      $defs: { error: { properties: { reason: { enum: string[] } } } };
+  it("list every CLI error code in the result schema", async () => {
+    const schema = (await load("cli-result-v3.json")) as {
+      $defs: { envelope: { properties: { code: { enum: string[] } } } };
     };
 
-    expect(schema.$defs.error.properties.reason.enum).toEqual(CLI_ERROR_CODES);
+    expect(schema.$defs.envelope.properties.code.enum).toEqual(
+      CLI_ERROR_CODES.map((code) => `CLI.${code.toUpperCase()}`),
+    );
   });
 
   it("describe the fixture snapshot", async () => {

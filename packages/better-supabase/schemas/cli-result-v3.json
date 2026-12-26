@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://unpkg.com/better-supabase/schemas/cli-result-v2.json",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
   "title": "better-supabase CLI result",
   "description": "What a better-supabase command prints under `--json`. A run that succeeds, or reports findings, prints the result document on stdout. A run that fails prints the error document as one line on stderr and nothing on stdout.",
   "oneOf": [
@@ -25,7 +25,7 @@
           "enum": ["success", "error"]
         },
         "data": {
-          "description": "The command result, keyed by noun. Its shape depends on the command."
+          "description": "The command result, keyed by noun. `better-supabase --help --json` links the schema of each command as `data`."
         },
         "warnings": {
           "type": "array",
@@ -46,17 +46,7 @@
     "error": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "$schema",
-        "status",
-        "reason",
-        "message",
-        "type",
-        "next",
-        "data",
-        "userActionRequired",
-        "retryable"
-      ],
+      "required": ["$schema", "status", "error"],
       "properties": {
         "$schema": {
           "type": "string"
@@ -65,58 +55,105 @@
           "description": "`action_required` when a person has to give an input, confirm or log in, `error` otherwise.",
           "enum": ["error", "action_required"]
         },
-        "reason": {
-          "description": "Why the run failed, from a fixed list.",
+        "error": {
+          "$ref": "#/$defs/envelope"
+        },
+        "data": {
+          "description": "What the command had done or found before it failed, in the shape of its `data`. Left out when it returned nothing."
+        }
+      }
+    },
+    "envelope": {
+      "description": "What went wrong, in the shape `toErrorEnvelope()` gives a `DbError` too.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "why",
+        "fix",
+        "next",
+        "docsUrl",
+        "retryable",
+        "userActionRequired",
+        "meta"
+      ],
+      "properties": {
+        "code": {
+          "description": "The stable code to branch on.",
           "enum": [
-            "usage",
-            "unknown_command",
-            "unknown_flag",
-            "invalid_value",
-            "command_moved",
-            "flag_renamed",
-            "missing_value",
-            "outside_root",
-            "config_not_found",
-            "config_invalid",
-            "env_invalid",
-            "not_found",
-            "invalid_input",
-            "dependency_missing",
-            "database_unreachable",
-            "supabase_cli_missing",
-            "supabase_cli_failed",
-            "supabase_cli_too_old",
-            "network_error",
-            "request_failed",
-            "auth_required",
-            "integrity_failed",
-            "generator_failed",
-            "check_failed",
-            "file_conflict",
-            "findings",
-            "input_required",
-            "confirmation_required",
-            "cancelled",
-            "failed",
-            "internal"
+            "CLI.USAGE",
+            "CLI.UNKNOWN_COMMAND",
+            "CLI.UNKNOWN_FLAG",
+            "CLI.INVALID_VALUE",
+            "CLI.COMMAND_MOVED",
+            "CLI.FLAG_RENAMED",
+            "CLI.MISSING_VALUE",
+            "CLI.OUTSIDE_ROOT",
+            "CLI.CONFIG_NOT_FOUND",
+            "CLI.CONFIG_INVALID",
+            "CLI.ENV_INVALID",
+            "CLI.NOT_FOUND",
+            "CLI.INVALID_INPUT",
+            "CLI.DEPENDENCY_MISSING",
+            "CLI.DATABASE_UNREACHABLE",
+            "CLI.SUPABASE_CLI_MISSING",
+            "CLI.SUPABASE_CLI_FAILED",
+            "CLI.SUPABASE_CLI_TOO_OLD",
+            "CLI.NETWORK_ERROR",
+            "CLI.REQUEST_FAILED",
+            "CLI.AUTH_REQUIRED",
+            "CLI.INTEGRITY_FAILED",
+            "CLI.GENERATOR_FAILED",
+            "CLI.CHECK_FAILED",
+            "CLI.FILE_CONFLICT",
+            "CLI.FINDINGS",
+            "CLI.INPUT_REQUIRED",
+            "CLI.CONFIRMATION_REQUIRED",
+            "CLI.CANCELLED",
+            "CLI.FAILED",
+            "CLI.INTERNAL"
           ]
         },
+        "severity": {
+          "description": "`error` when the command, the project or its setup has to change, `warning` when the cause may pass or a person has to act, `info` for an answer the caller expects.",
+          "enum": ["error", "warning", "info"]
+        },
         "message": {
+          "description": "What happened, with the names of this run.",
           "type": "string"
         },
-        "type": {
-          "description": "Links to the reason on the CLI errors page.",
-          "type": "string",
-          "format": "uri"
+        "why": {
+          "description": "The usual cause of the code.",
+          "type": "string"
+        },
+        "fix": {
+          "description": "How to resolve it.",
+          "type": "string"
         },
         "next": {
+          "description": "Commands that help, the most likely one first.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/next"
           }
         },
-        "data": {
-          "description": "Details of the failure.",
+        "docsUrl": {
+          "description": "The section on the CLI errors page.",
+          "type": "string",
+          "format": "uri"
+        },
+        "retryable": {
+          "description": "Whether the same command can succeed later without a change.",
+          "type": "boolean"
+        },
+        "userActionRequired": {
+          "description": "Whether a person has to give an input, confirm or log in before a retry helps.",
+          "type": "boolean"
+        },
+        "meta": {
+          "description": "The parts of this error a program reads.",
           "type": "object",
           "properties": {
             "suggestion": {
@@ -163,12 +200,6 @@
               }
             }
           }
-        },
-        "userActionRequired": {
-          "type": "boolean"
-        },
-        "retryable": {
-          "type": "boolean"
         }
       }
     },

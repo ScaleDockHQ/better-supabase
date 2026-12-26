@@ -174,6 +174,7 @@ the `better-supabase-auth` skill.
   `resetOnSuccess: false` for edit forms.
 - A button or row action: `const remove = useAction(action, { onError })`,
   `remove.run(input)`, and `remove.pendingInputs` to mark the row in flight.
+- Why an error happened and how to fix it: `toErrorEnvelope(error, { expose: true })` from `better-supabase/error-envelope` gives `code` (`DB.FORBIDDEN`), `why`, `fix`, `next` and `retryable`. Log that; send a browser only the default form, without `expose`.
 - Error copy: `createErrorMessages({ ...one entry per DbError kind })` from
   `better-supabase`; a missing kind is a type error.
 - A page only some callers may see: `await bsb.require({ authorize })` throws
@@ -219,9 +220,9 @@ const customers = result.data;
 ## CLI in scripts and CI
 
 - No command takes a connection string as an argument. Set `$DATABASE_URL`, `$SUPABASE_DB_URL` or `database.source.dbUrl`, or pipe it in with `--db-url-stdin`.
-- `--json` follows CLI result v2 (https://unpkg.com/better-supabase/schemas/cli-result-v2.json). A run that succeeds, or reports findings, prints one document on stdout with `status` (`success`, or `error` for a report), `data`, `warnings` and `next`. A run that fails prints one error document line on stderr and nothing on stdout, with `reason`, `message`, `type`, `next`, `data`, `userActionRequired` and `retryable`. `--yes` and `CI` turn prompts off.
+- `--json` follows CLI result v3 (https://unpkg.com/better-supabase/schemas/cli-result-v3.json). A run that succeeds, or reports findings, prints one document on stdout with `status` (`success`, or `error` for a report), `data`, `warnings` and `next`. A run that fails prints one error document line on stderr and nothing on stdout, with an `error` that holds `code` (`CLI.CONFIG_NOT_FOUND`), `message`, `why`, `fix`, `next`, `docsUrl`, `retryable`, `userActionRequired` and `meta`. `--help --json` lists every command, with the JSON Schema of its `data`. `--yes` and `CI` turn prompts off.
 - Exit codes: 0 success, 1 a failure or finding (`--check` drift, doctor errors), 2 a usage, config or environment problem, or an input the user has to give, 65 when `gen --metadata` rejects its document, 130 when the run is interrupted or a prompt is cancelled, 143 on SIGTERM. Each error `reason` is listed at https://bettersupabase.com/docs/cli/errors.
-- When the CLI detects an agent it prints JSON and never prompts. Failures print one error document line on stderr (`reason`, `message`, `next`, `data`, `userActionRequired`, `retryable`). Exit code 2 with `input_required` lists `data.missing` flags and their `data.choices`; run the `next` command with the value filled in. `confirmation_required` means the user must agree first (`--force` over their files, `db seed --yes` on a remote database): ask them, then run the `next` command with `--yes --effects-digest <digest>`. Never pass `--effects-digest` without asking. See https://bettersupabase.com/docs/cli/agent-mode.
+- When the CLI detects an agent it prints JSON and never prompts. Failures print one error document line on stderr. Exit code 2 with `CLI.INPUT_REQUIRED` lists `error.meta.missing` flags and their `error.meta.choices`; run the `error.next` command with the value filled in. `CLI.CONFIRMATION_REQUIRED` means the user must agree first (`--force` over their files, `db seed --yes` on a remote database): ask them, then run the `error.next` command with `--yes --effects-digest <digest>`. Never pass `--effects-digest` without asking. See https://bettersupabase.com/docs/cli/agent-mode.
 - `better-supabase mcp` serves the same commands as MCP tools on stdio, read-only unless started with `--allow-writes`. A write tool first returns `confirmation_required` with a `data.digest`; ask the user, then call it again with the same arguments and `effectsDigest` set to the digest. See https://bettersupabase.com/docs/cli/mcp.
 
 ## Don't

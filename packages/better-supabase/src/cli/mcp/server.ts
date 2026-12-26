@@ -202,7 +202,7 @@ const TOOLS: readonly DevTool[] = [
 ];
 
 const INSTRUCTIONS =
-  "Tools for the better-supabase project in this directory. Each returns the CLI's JSON result (status, data, next), or its error document (status, reason, message, next, data). Read with doctor, config, blocks_* and the dry runs first. Tools that write files ask for consent: show the user the error's detail, and call again with effectsDigest set to its data.digest only after they agree.";
+  "Tools for the better-supabase project in this directory. Each returns the CLI's JSON result (status, data, next), or its error document (status, error, data), where error holds code, message, why, fix, next and meta. Read with doctor, config, blocks_* and the dry runs first. Tools that write files ask for consent: show the user error.message, and call again with effectsDigest set to error.meta.digest only after they agree.";
 
 function parsedEnvelope(stdout: string): Json | undefined {
   try {

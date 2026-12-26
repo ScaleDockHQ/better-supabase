@@ -111,7 +111,7 @@ change: a usage error, a missing value (`input_required`), a confirmation the
 user still owes (`confirmation_required`), or a login (`auth_required`). A
 rerun fails the same way until someone changes the command. Interrupted runs
 exit 130, a SIGTERM exits 143, and `gen --metadata` exits 65 when it rejects
-its input. Every error has a reason, listed on the
+its input. Every error has a stable code, listed on the
 [errors page](/docs/cli/errors).
 
 Stdout is the answer and stderr is everything else: the receipt, progress,
@@ -120,11 +120,11 @@ filtering.
 
 With `--json`, a run that succeeds prints one result document on stdout,
 described by
-[`cli-result-v2.json`](https://unpkg.com/better-supabase/schemas/cli-result-v2.json):
+[`cli-result-v3.json`](https://unpkg.com/better-supabase/schemas/cli-result-v3.json):
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v2.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
   "status": "success",
   "data": {
     "files": [{ "path": "src/lib/supabase/generated.ts", "outcome": "update" }]
@@ -151,21 +151,26 @@ on stdout, so a caller that parses stdout never reads half an answer:
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v2.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
   "status": "error",
-  "reason": "unknown_command",
-  "message": "Unknown command \"genn\". Did you mean \"gen\"?",
-  "type": "https://bettersupabase.com/docs/cli/errors#unknown_command",
-  "next": [],
-  "data": { "suggestion": "gen" },
-  "userActionRequired": false,
-  "retryable": false
+  "error": {
+    "code": "CLI.UNKNOWN_COMMAND",
+    "severity": "error",
+    "message": "Unknown command \"genn\". Did you mean \"gen\"?",
+    "why": "No command has this name.",
+    "fix": "Use `meta.suggestion`, or list the commands with `better-supabase --help`.",
+    "next": [],
+    "docsUrl": "https://bettersupabase.com/docs/cli/errors#unknown_command",
+    "retryable": false,
+    "userActionRequired": false,
+    "meta": { "suggestion": "gen" }
+  }
 }
 ```
 
-`reason` is a stable name ([errors](/docs/cli/errors)), `userActionRequired`
-tells an agent to ask a person, and `retryable` says that running the same
-command again later can work. A report is not an error: `doctor` and
+`error.code` is a stable name ([errors](/docs/cli/errors)),
+`userActionRequired` tells an agent to ask a person, and `retryable` says that
+running the same command again later can work. A report is not an error: `doctor` and
 `gen --check` print their findings on stdout, exit 1 and write no error
 document, so `better-supabase gen --check --json | jq .data.stale` stays
 parseable. In a terminal the next commands print on stderr under

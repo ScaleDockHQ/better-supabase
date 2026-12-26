@@ -5,7 +5,10 @@ Start with `pnpm better-supabase doctor`. It checks the database, RLS,
 
 ## By `DbError` kind
 
-Branch on `result.error.kind`, not on the message.
+Branch on `result.error.kind`, not on the message. For the cause and the fix of
+one error, call `toErrorEnvelope(error, { expose: true })` from
+`better-supabase/error-envelope`; it also tells a missing grant from a policy,
+and a stale schema cache from a missing column.
 
 | Kind                                                  | Usual cause                                                                      | Fix                                                                                                                         |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +52,7 @@ Branch on `result.error.kind`, not on the message.
   column on both sides is named after the remaining column. Set
   `tables.<name>.relations` in the config to keep the old name.
 - The CLI exits with 2: the command line, the config or an environment
-  variable needs a change. Rerun with `--json` to get the error `code`, and
+  variable needs a change. Rerun with `--json` to get `error.code`, `error.why` and `error.fix`, and
   look it up at https://bettersupabase.com/docs/cli/errors.
 - `--db-url` is rejected: set `$DATABASE_URL` or `$SUPABASE_DB_URL`, or pipe
   the URL in with `--db-url-stdin`.
