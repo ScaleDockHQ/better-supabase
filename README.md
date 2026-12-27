@@ -225,6 +225,8 @@ pnpm better-supabase skills install
 npx skills add ScaleDockHQ/better-supabase
 ```
 
+Run `skills install` again after you update the package: it brings every copy to that release. `better-supabase skills steps --from <version>` lists what an app has to change between two versions, for you or your agent to follow.
+
 `better-supabase mcp` serves the CLI to a coding agent over stdio: reads run by default, and writes wait for the user's consent. When an agent runs the CLI, it prints one JSON envelope, never prompts, and stops before destructive work ([agent mode](https://bettersupabase.com/docs/cli/agent-mode)). The docs are also available as [`/llms.txt`](https://bettersupabase.com/llms.txt), as Markdown at `/docs/<page>.md`, and through the read-only docs MCP server at `https://bettersupabase.com/mcp`. See [For AI agents](https://bettersupabase.com/docs/for-ai-agents).
 
 ## Limits

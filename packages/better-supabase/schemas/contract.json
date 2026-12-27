@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://unpkg.com/better-supabase/schemas/contract-v1.json",
+  "$id": "https://unpkg.com/better-supabase/schemas/contract.json",
   "title": "better-supabase contract",
   "description": "The database as the typed client sees it, with a hash over the content and one over the database objects. Written by `better-supabase gen` and `better-supabase contract emit`.",
   "type": "object",

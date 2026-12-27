@@ -8,6 +8,7 @@ import type { CommandGroup, CommandSpec } from "./command-spec.ts";
 
 import { FILES, READS_DATABASE, MANAGEMENT_API } from "./command-spec.ts";
 import { CONTRACT_COMMAND } from "./contract-command.ts";
+import { SKILLS_SPEC } from "./manifest-skills.ts";
 
 /**
  * Root help prints the groups in this order and skips empty ones; `account` is
@@ -271,29 +272,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       },
     ],
   },
-  {
-    name: "skills",
-    description:
-      "Installs the Agent Skills that ship with this version of better-supabase",
-    group: "setup",
-    docs: "/docs/for-ai-agents",
-    effects: [FILES],
-    subcommands: [
-      {
-        name: "list",
-        description: "Lists the skills that ship with this version",
-        docs: "/docs/for-ai-agents",
-        effects: [],
-      },
-      {
-        name: "install",
-        description:
-          "Copies the skills into each agent's skills folder in the project, or the home folder with --global",
-        docs: "/docs/for-ai-agents",
-        effects: [FILES],
-      },
-    ],
-  },
+  SKILLS_SPEC,
   {
     name: "cache",
     description:

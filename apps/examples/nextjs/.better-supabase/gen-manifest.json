@@ -2508,7 +2508,7 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:ab87b1dd20f16b1c47833168be2addd96e1810f4e58a57aeea1b59be28ecc915",
+      "hash": "sha256:a8dad51570c67e05aec78d18a97e99e4ac19ddf2e7a34a8c9b934823261f0d49",
       "task": "types"
     },
     {

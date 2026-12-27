@@ -3327,6 +3327,20 @@ The last two mean a newer release wrote the SQL, so `gen`, `add` and
 your lockfile and teammates use, then run `better-supabase upgrade --check`.
 [BS311](#bs311) reports the opposite case, SQL older than the release.
 
+### BS653
+
+**Warning: agent skill from another release.** A better-supabase skill in
+`.cursor/skills`, `.claude/skills` or `.agents/skills` of the project carries a
+`metadata.library_version` that differs from the installed better-supabase, or
+none, as copies from before 0.128 do. A coding agent that reads it uses APIs
+and steps of another release. Run `better-supabase skills install`, which
+brings every copy to the installed release. For an older copy the finding also
+names the `better-supabase skills steps` command that lists what the app has to
+change since. Doctor skips skills of other libraries, counts folders that link
+to each other once, and says nothing when no better-supabase skill is
+installed. The rule needs no database. See
+[Agent Skills](/docs/for-ai-agents#agent-skills).
+
 ### BS608
 
 **Warning: remote cache scope without a remote cache handler.** A source file

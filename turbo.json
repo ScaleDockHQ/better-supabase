@@ -238,9 +238,17 @@
       "inputs": [
         "scripts/check-skills.ts",
         "scripts/check-shipped-skills.ts",
+        "scripts/check-upgrade-steps.ts",
         "skills-lock.json",
         ".agents/skills/**",
-        "packages/better-supabase/skills/**"
+        ".changeset/**",
+        "packages/better-supabase/CHANGELOG.md",
+        "packages/better-supabase/package.json",
+        "packages/better-supabase/skills/**",
+        "packages/better-supabase/src/cli/core/manifest*.ts",
+        "packages/better-supabase/src/cli/peers.ts",
+        "packages/better-supabase/src/cli/skills/upgrade-steps.ts",
+        "packages/better-supabase/src/sql/upgrade-floor.ts"
       ]
     },
     "//#check:test-budget": {
