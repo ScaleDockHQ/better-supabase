@@ -185,6 +185,42 @@ describe("guidance per database code", () => {
     expect(serialized.meta).toMatchObject(meta);
   });
 
+  it.each([
+    ["42P01", 'relation "public.invoices" does not exist', "public.invoices"],
+    ["42703", 'column "due_on" of relation "x" does not exist', "due_on"],
+    ["42703", "column invoices.due_on does not exist", "invoices.due_on"],
+    [
+      "42883",
+      "function app.close_books(integer) does not exist",
+      "app.close_books",
+    ],
+    ["PGRST106", "Invalid schema: internal", "internal"],
+  ])("names what %s could not find: %s", (code, message, object) => {
+    const serialized = ofRaw({ code, message });
+
+    expect(serialized).toMatchObject({ severity: "error", meta: { object } });
+    expect(
+      serializeError(mapDbError({ code, message })).meta,
+    ).not.toHaveProperty("object");
+  });
+
+  it("asks for usage on a schema the role can't enter", () => {
+    const { fix, meta } = ofRaw({
+      code: "42501",
+      message: "permission denied for schema billing",
+    });
+
+    expect(fix).toContain("Grant usage on the schema");
+    expect(meta).toMatchObject({ objectType: "schema", object: "billing" });
+  });
+
+  it("leaves a 42P17 that is no policy to its kind", () => {
+    expect(
+      ofRaw({ code: "42P17", message: "functions in index must be immutable" })
+        .why,
+    ).toBe(exposed(dbError("unexpected", "x")).why);
+  });
+
   it("reads the two tables of a missing relationship", () => {
     expect(
       ofRaw({
