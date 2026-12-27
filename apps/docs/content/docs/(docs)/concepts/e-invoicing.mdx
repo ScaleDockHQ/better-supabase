@@ -73,6 +73,7 @@ const document = toUbl(issued, {
 | `attachments`      | Supporting documents (BG-24): a PDF, image, CSV or spreadsheet as `content` with its `mimeCode`, or a `uri`         |
 | `discountReason`   | The UNCL 5189 `code` and `reason` text of the line and document discounts; default `95`, `Discount`                 |
 | `documentCharge`   | A function from a line to a UNCL 7161 reason, such as `{ code: "FC" }`, to state that line as a document charge     |
+| `rounding`         | `{ per: "vat-group" }` for totals rounded [once per VAT group](#totals-rounded-per-vat-group)                       |
 
 Peppol needs a buyer reference or an order reference (`PEPPOL-EN16931-R003`),
 so `toUbl` throws without either. Set them on the invoice through the
@@ -171,6 +172,60 @@ const document = toUbl(issued, { seller, buyer });
 ```
 
 Credit notes with prices that include VAT are converted the same way.
+
+### Totals rounded per VAT group
+
+The invoices block rounds each line's amount and sums the rounded amounts. An
+app that keeps its own totals can sum the unrounded amounts instead and round
+once per VAT rate. Its subtotal then differs by a cent or more from the lines of
+the document, and `toUbl` throws. Pass `rounding` to write those totals:
+
+```ts
+// 12.50 less 5% is 11.875: the app stored 11.88, and the line rounds to 11.87.
+const document = toUbl(invoice, {
+  seller,
+  buyer,
+  rounding: { per: "vat-group" },
+});
+```
+
+Each VAT category and rate gets the sum of its unrounded line amounts, rounded
+once, half away from zero. The cents the rounded lines miss go onto the largest
+line of the group:
+
+- A line with a discount keeps its quantity and price, and its discount amount
+  (BT-136) takes the cents: 0.62 instead of 0.63 in the example. It keeps the
+  percentage while the amount is less than a cent from it.
+- A line without a discount keeps its quantity, and its net price changes. When
+  the quantity doesn't divide the amount, the price is stated for the whole
+  quantity as the base quantity (BT-149).
+- A line with a negative amount, such as a deposit deduction, keeps its amount
+  unless the whole group is negative. When the largest line is smaller than the
+  cents to take off, the next largest gives the rest.
+
+A discount on the whole invoice still comes from `discountTotal`, less each
+line's discount rounded on its own, and is spread over the groups in whole
+cents. When the app takes that discount off the unrounded sums, the cents can
+end up in another group with more than one rate, and the VAT then differs. Pass
+the discount as it was agreed, and `discountTotal` is not read:
+
+```ts
+toUbl(invoice, {
+  seller,
+  buyer,
+  rounding: {
+    per: "vat-group",
+    // 7.5% off all lines, then 25.00, each in proportion to the groups.
+    documentDiscount: { bps: 750, amount: money(2500n, "EUR") },
+  },
+});
+```
+
+The stored totals never change. `toUbl` still throws when the subtotal, tax or
+total doesn't follow, and an invoice whose lines miss no cents gives the same
+document with or without `rounding`. `toCii`, `xrechnungFormat` and the `options`
+of `peppolBis3Format` take it too. With prices that include VAT, the gross
+amounts are the ones summed and rounded per group, and `amount` is gross.
 
 ### Charges after issue
 

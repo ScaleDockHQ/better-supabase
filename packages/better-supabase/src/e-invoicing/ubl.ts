@@ -5,6 +5,7 @@ import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
 import type { EInvoiceAddress, EInvoiceParty } from "./party.ts";
 import type { UblProfile } from "./profiles.ts";
+import type { UblRounding } from "./ubl-rounding.ts";
 import type {
   TaxCategoryCode,
   VatCategory,
@@ -18,12 +19,15 @@ import { roundDiv } from "../core/round-div.ts";
 import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
 import { PEPPOL_BIS_PROFILE, UBL_CUSTOMIZATIONS } from "./profiles.ts";
+import { decimalOf, percentText, quantityText } from "./ubl-numbers.ts";
 import {
-  decimalOf,
-  decimalText,
-  percentText,
-  quantityText,
-} from "./ubl-numbers.ts";
+  EXACT,
+  exactAllowances,
+  groupKey,
+  priceOf,
+  roundPerGroup,
+  taxOn,
+} from "./ubl-rounding.ts";
 import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
 import { requireXrechnungTerms } from "./xrechnung-terms.ts";
 
@@ -201,6 +205,11 @@ export interface UblOptions {
    * rate, and the reason text defaults to the line's description.
    */
   readonly documentCharge?: (line: Line) => UblReason | undefined;
+  /**
+   * How the app rounded the invoice's totals. Leave it out for the invoices
+   * block, and for an app that rounds each line's amount before it sums them.
+   */
+  readonly rounding?: UblRounding;
 }
 
 /**
@@ -226,6 +235,10 @@ interface Counted {
   readonly discount: bigint;
   /** `list` less `discount`: what the block groups and spreads discounts over. */
   readonly base: bigint;
+  /** The amount `base` rounds, times `EXACT`. */
+  readonly exact: bigint;
+  /** Set when `base` carries cents of its group's rounding. */
+  readonly moved: boolean;
   /** The line net amount (BT-131): `base`, less its VAT when prices include it. */
   readonly net: bigint;
   /** The line's tax rounded on its own, for an invoice whose stored tax sums it. */
@@ -255,16 +268,6 @@ interface Group {
   readonly allowance: bigint;
   readonly tax: bigint;
 }
-
-/**
- * The VAT a rate gives on an amount, rounded half away from zero: on top of a
- * net amount, or the part of a gross amount the rate accounts for.
- */
-const taxOn = (amount: bigint, rateBps: number, inclusive: boolean): bigint =>
-  roundDiv(
-    amount * BigInt(rateBps),
-    inclusive ? 10_000n + BigInt(rateBps) : 10_000n,
-  );
 
 /** The tax codes by code; a code given twice with two types is refused. */
 function taxCodeTypes(
@@ -385,6 +388,13 @@ function countLine(
     list,
     discount,
     base,
+    exact:
+      (digits *
+        line.unitAmount.amount *
+        BigInt(10_000 - line.discountBps) *
+        EXACT) /
+      (scale * 10_000n),
+    moved: false,
     net: inclusive ? base - tax : base,
     tax,
     charge,
@@ -466,24 +476,23 @@ function sharesOf(lines: readonly Counted[]): Share[] {
  * rounded on the running sum so the shares add up to the discount, and each
  * group's tax less the tax on its share. With prices that include VAT the
  * amounts and the discount are gross, and a group's allowance is its share less
- * the VAT in it.
+ * the VAT in it. `allowances` gives the shares per group instead.
  */
 function groupsOf(
   lines: readonly Counted[],
   discount: bigint,
   inclusive: boolean,
+  allowances?: ReadonlyMap<string, bigint>,
 ): Group[] {
   const total = lines.reduce((sum, line) => sum + line.base, 0n);
 
-  const keyOf = (category: TaxCategoryCode, rateBps: number): string =>
-    `${category}:${rateBps}`;
-
   const groups = new Map<string, Group>();
+  const seen = new Set<string>();
   let before = 0n;
 
   // The groups keep the order in which the lines first name them.
   for (const { category, line } of lines) {
-    const key = keyOf(category, line.taxRateBps);
+    const key = groupKey(category, line.taxRateBps);
 
     if (!groups.has(key)) {
       groups.set(key, {
@@ -498,9 +507,15 @@ function groupsOf(
   }
 
   for (const share of sharesOf(lines)) {
+    const key = groupKey(share.category, share.rateBps);
+    const found = groups.get(key);
     let allowance = 0n;
 
-    if (total > 0n && discount > 0n) {
+    if (allowances !== undefined) {
+      // Lines of one group with two tax codes give two shares.
+      allowance = seen.has(key) ? 0n : (allowances.get(key) ?? 0n);
+      seen.add(key);
+    } else if (total > 0n && discount > 0n) {
       const through = before + share.base;
       allowance =
         roundDiv(discount * through, total) -
@@ -509,9 +524,6 @@ function groupsOf(
     }
 
     const allowanceTax = taxOn(allowance, share.rateBps, inclusive);
-
-    const key = keyOf(share.category, share.rateBps);
-    const found = groups.get(key);
 
     groups.set(key, {
       category: share.category,
@@ -613,57 +625,10 @@ function attachment(value: UblAttachment): string {
 /** The UNCL 5189 reason a discount states unless `discountReason` is set. */
 const DISCOUNT: UblReason = { code: "95", reason: "Discount" };
 
-/** The decimals a net price may have beyond the currency's own. */
-const PRICE_PLACES = 4;
-
-/**
- * The net price (BT-146) and base quantity (BT-149) of a line whose prices
- * include VAT, so that the quantity times the price over the base quantity is
- * `amount`, the line's net amount before its allowance (PEPPOL-EN16931-R120).
- * The price is per unit when `amount` divides by the quantity within four more
- * decimals than the currency has; otherwise it is `amount` itself for the whole
- * quantity as the base quantity, which states it exactly instead of rounding.
- */
-function inclusivePrice(
-  item: Counted,
-  amount: bigint,
-  minor: number,
-): { readonly price: string; readonly baseQuantity?: string } {
-  const { digits, scale } = decimalOf(item.line.quantity);
-
-  if (digits === 0n) {
-    const unit = item.line.unitAmount.amount;
-
-    return {
-      price: decimalText(
-        unit - taxOn(unit, item.line.taxRateBps, true),
-        minor,
-        minor,
-      ),
-    };
-  }
-
-  const numerator = amount * scale * 10n ** BigInt(PRICE_PLACES);
-
-  if (numerator % digits === 0n) {
-    return {
-      price: decimalText(numerator / digits, minor + PRICE_PLACES, minor),
-    };
-  }
-
-  return {
-    price: decimalText(digits < 0n ? -amount : amount, minor, minor),
-    baseQuantity: quantityText(Math.abs(item.line.quantity)),
-  };
-}
-
 /** A VAT group with its taxable amount (BT-116). */
 interface Taxed extends Group {
   readonly taxable: bigint;
 }
-
-const groupKey = (category: TaxCategoryCode, rateBps: number): string =>
-  `${category}:${rateBps}`;
 
 /**
  * Moves each group's rounding residual onto one of its lines: the line or
@@ -735,6 +700,10 @@ interface DocumentKind {
  * stored tax was rounded once per group, the cent the per-line conversion
  * leaves goes onto the group's largest line (ADR 1436).
  *
+ * An app that sums unrounded line amounts and rounds once per VAT category and
+ * rate passes `rounding: { per: "vat-group" }`; the cents its rounded lines
+ * miss then go onto the group's largest line too (ADR 1467).
+ *
  * It throws when the stored totals don't follow from the lines, when the
  * invoice has charges added after issue, such as reminder fees (write those
  * with `toUblDebitNote`), when the currency has more than two decimals, when it
@@ -790,7 +759,11 @@ export interface UblDebitCharge {
 /** What `toUblDebitNote` writes besides the parties. */
 export interface UblDebitNoteOptions extends Omit<
   UblOptions,
-  "billingReference" | "taxCategory" | "taxCodes" | "documentCharge"
+  | "billingReference"
+  | "taxCategory"
+  | "taxCodes"
+  | "documentCharge"
+  | "rounding"
 > {
   /** The debit note's own number (BT-1), from the seller's sequence. */
   readonly identifier: string;
@@ -993,9 +966,12 @@ function render(
 
   const types = taxCodeTypes(options.taxCodes ?? []);
 
-  const counted = invoice.lines.map((line) =>
+  const own = invoice.lines.map((line) =>
     countLine(line, options, types, inclusive),
   );
+
+  const rounding = options.rounding;
+  const counted = rounding === undefined ? own : roundPerGroup(own, inclusive);
 
   if (counted.every((item) => item.charge !== undefined)) {
     throw new TypeError(
@@ -1005,7 +981,16 @@ function render(
 
   const lineDiscounts = counted.reduce((sum, line) => sum + line.discount, 0n);
   const documentDiscount = invoice.totals.discountTotal.amount - lineDiscounts;
-  const groups = groupsOf(counted, documentDiscount, inclusive);
+
+  const groups = groupsOf(
+    counted,
+    documentDiscount,
+    inclusive,
+    rounding?.documentDiscount === undefined
+      ? undefined
+      : exactAllowances(counted, rounding.documentDiscount, currency),
+  );
+
   const notSubject = groups.some((group) => group.category === "O");
 
   if (notSubject && groups.some((group) => group.category !== "O")) {
@@ -1083,7 +1068,7 @@ function render(
   const exclusive = lineTotal - allowanceTotal + chargeTotal;
   const inclusiveTotal = exclusive + taxTotal;
   const payable = invoice.totals.total.amount;
-  const rounding = payable - inclusiveTotal;
+  const payableRounding = payable - inclusiveTotal;
 
   const differs = (name: string, stored: bigint, counted: bigint): void => {
     if (stored !== counted) {
@@ -1100,7 +1085,8 @@ function render(
   // rounding amount to absorb a difference.
   if (
     inclusive ||
-    (rounding < 0n ? -rounding : rounding) > BigInt(groups.length + 1)
+    (payableRounding < 0n ? -payableRounding : payableRounding) >
+      BigInt(groups.length + 1)
   ) {
     differs("total", payable, inclusiveTotal);
   }
@@ -1165,23 +1151,39 @@ function render(
             amountEl("cbc:Amount", off),
           ])
         : undefined;
-      price = inclusivePrice(item, discounted ? list : item.net, minor);
+      price = priceOf(item, discounted ? list : item.net, minor);
     } else {
-      allowance =
-        item.discount === 0n
-          ? undefined
-          : el("cac:AllowanceCharge", [
-              el("cbc:ChargeIndicator", "false"),
-              el("cbc:AllowanceChargeReasonCode", discountReason.code),
-              el("cbc:AllowanceChargeReason", discountReason.reason),
-              el(
-                "cbc:MultiplierFactorNumeric",
-                percentText(item.line.discountBps),
-              ),
-              amountEl("cbc:Amount", item.discount),
-              amountEl("cbc:BaseAmount", item.list),
-            ]);
-      price = { price: toDecimal(item.line.unitAmount) };
+      // Cents of the group's rounding come off or onto the line's discount
+      // while it has one, and otherwise go into its price.
+      const off = item.list - item.net;
+
+      const discounted =
+        item.discount !== 0n && off !== 0n && off < 0n === item.discount < 0n;
+
+      // PEPPOL-EN16931-R040: the amount is the percentage of the base amount,
+      // within 0.02.
+      const drift = off * 10_000n - item.list * BigInt(item.line.discountBps);
+      const percentage = (drift < 0n ? -drift : drift) < 10_000n;
+
+      allowance = discounted
+        ? el("cac:AllowanceCharge", [
+            el("cbc:ChargeIndicator", "false"),
+            el("cbc:AllowanceChargeReasonCode", discountReason.code),
+            el("cbc:AllowanceChargeReason", discountReason.reason),
+            percentage
+              ? el(
+                  "cbc:MultiplierFactorNumeric",
+                  percentText(item.line.discountBps),
+                )
+              : undefined,
+            amountEl("cbc:Amount", off),
+            percentage ? amountEl("cbc:BaseAmount", item.list) : undefined,
+          ])
+        : undefined;
+      price =
+        item.moved && !discounted
+          ? priceOf(item, item.net, minor)
+          : { price: toDecimal(item.line.unitAmount) };
     }
 
     return el(credit ? "cac:CreditNoteLine" : "cac:InvoiceLine", [
@@ -1331,9 +1333,9 @@ function render(
       chargeTotal === 0n
         ? undefined
         : amountEl("cbc:ChargeTotalAmount", chargeTotal),
-      rounding === 0n
+      payableRounding === 0n
         ? undefined
-        : amountEl("cbc:PayableRoundingAmount", rounding),
+        : amountEl("cbc:PayableRoundingAmount", payableRounding),
       amountEl("cbc:PayableAmount", payable),
     ]),
     ...items.map(lineElement),
