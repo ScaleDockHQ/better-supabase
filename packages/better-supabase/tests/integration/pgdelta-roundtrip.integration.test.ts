@@ -153,7 +153,7 @@ declarative_schema_path = "./schemas"
 
       expect(synced).toContain("run `better-supabase add --adopt`");
       expect(synced).toMatch(
-        /^Created supabase\/migrations\/\d{14}_better_supabase_extensions_v2-[0-9a-f]{8}\.sql$/m,
+        /^Created supabase\/migrations\/\d{14}_better_supabase_extensions_[0-9a-f]{8}\.sql$/m,
       );
 
       supabase(root, [
@@ -177,7 +177,7 @@ declarative_schema_path = "./schemas"
 
       expect(migrations).toHaveLength(3);
       expect(migrations[0]).toMatch(
-        /_better_supabase_extensions_v2-[0-9a-f]{8}\.sql$/,
+        /_better_supabase_extensions_[0-9a-f]{8}\.sql$/,
       );
       expect(migrations[2]).toMatch(
         /_better_supabase_module_data_[0-9a-f]{8}\.sql$/,

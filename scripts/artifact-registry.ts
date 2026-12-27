@@ -659,10 +659,12 @@ export const ARTIFACTS: readonly Artifact[] = [
 
 /**
  * Committed snapshots that are inputs, not outputs: the test fixtures a person
- * writes once with `gen --save-snapshot` against a scratch schema.
+ * writes once with `gen --save-snapshot` against a scratch schema, and the JSON
+ * Schema of a snapshot, which has the same file name.
  * `artifact-registry.test.ts` fails when one is gone, so the list stays true.
  */
 export const HAND_KEPT_SNAPSHOTS: readonly string[] = [
+  `${LIB}/schemas/snapshot.json`,
   `${LIB}/tests/cli/fixtures/module-snapshot.json`,
   "tests/validation-crm/snapshot.json",
   "tests/validation-declarative/snapshot.json",
