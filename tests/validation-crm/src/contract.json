@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/contract-v1.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/contract.json",
   "version": 1,
   "hash": "sha256:1a2a0908f232b42a650c9ea043c22db8f0c136f8d47f364543331caa2a7588f9",
   "storage": "sha256:dcceb6088504f2a079d2652b7d396580f5fa2367184055214855d1cc2682eb32",

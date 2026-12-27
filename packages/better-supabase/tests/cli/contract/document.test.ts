@@ -128,10 +128,10 @@ describe("diffContracts", () => {
   });
 });
 
-describe("contract-v1.json", () => {
+describe("contract.json", () => {
   it("lists every required field the document has", async () => {
     const text = await readFile(
-      new URL("../../../schemas/contract-v1.json", import.meta.url),
+      new URL("../../../schemas/contract.json", import.meta.url),
       "utf-8",
     );
 
