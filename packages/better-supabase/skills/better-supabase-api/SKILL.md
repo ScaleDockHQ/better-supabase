@@ -1,9 +1,16 @@
 ---
 name: better-supabase-api
 description: Build HTTP APIs, Edge Functions and MCP servers on Supabase with better-supabase adapters. Use when adding a route, REST resource, oRPC procedure, Edge Function, MCP tool, AI chat route, knowledge or memory, stored agent, MCP connector, eve agent, Chat SDK bot, resumable stream, third-party credential, OAuth or agent scopes, webhook, background job, cleanup cron or idempotent endpoint.
+metadata:
+  library: better-supabase
+  library_version: "0.127.0"
 ---
 
 # APIs with better-supabase
+
+Compare `library_version` above with `pnpm better-supabase --version` first. If
+they differ, run `pnpm better-supabase skills install` and read this file
+again: this copy describes another release.
 
 Every adapter resolves the caller once and hands you `{ auth, db, supabase }`.
 `auth.kind` is `user`, `none`, `secret`, `apiKey` or `invalid`. For sessions, claims

@@ -10,7 +10,7 @@ import { q } from "../gen/shared.ts";
 import { sha256 } from "./storage.ts";
 
 const CONTRACT_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/contract-v1.json";
+  "https://unpkg.com/better-supabase/schemas/contract.json";
 
 /** `contract.objects.json`: a short hash per database object, for diagnosis. */
 export interface ContractObjects {

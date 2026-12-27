@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { getSkills } from "../../../src/cli/commands/skills.ts";
+import { getSkills } from "../../../src/cli/skills/shipped.ts";
 
 /** Better-supabase, which ships the skills. */
 const PACKAGE = resolve(import.meta.dirname, "../../..");

@@ -7,6 +7,7 @@ import {
   BODY_TOKENS,
   checkSkill,
   checkSkillFile,
+  checkSkillVersion,
   parseFrontmatter,
   REFERENCE_TOKENS,
   relativeLinks,
@@ -44,6 +45,23 @@ describe("shipped skills", () => {
     expect(problems.join("\n")).toMatch(/"version" is not in the spec/);
     expect(problems.join("\n")).toMatch(/differs from its folder/);
     expect(problems.join("\n")).toMatch(/1025 characters/);
+  });
+
+  it("wants the package version in metadata", () => {
+    const stamped = (metadata: string): string =>
+      skill(`name: demo\ndescription: Does a thing.\n${metadata}`);
+
+    const current =
+      'metadata:\n  library: better-supabase\n  library_version: "0.2.0"';
+
+    expect(checkSkillVersion(stamped(current), "0.2.0")).toStrictEqual([]);
+    expect(checkSkillVersion(stamped(current), "0.3.0").join("\n")).toMatch(
+      /is 0\.2\.0, and the package is 0\.3\.0; run `node scripts\/sync-versions\.ts`/,
+    );
+    expect(checkSkillVersion(stamped("license: MIT"), "0.2.0")).toHaveLength(2);
+    expect(
+      checkSkillVersion(stamped(current.replaceAll('"', "")), "0.2.0"),
+    ).toHaveLength(1);
   });
 
   it("refuses a body over the line and token budgets", () => {

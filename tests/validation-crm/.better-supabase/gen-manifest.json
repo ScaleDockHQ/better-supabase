@@ -38,7 +38,7 @@
     },
     {
       "path": "src/contract.json",
-      "hash": "sha256:1ca070a7972b70cc16e5b8b5039083a95cf28e678060c294eba9017abdba08b5",
+      "hash": "sha256:4101e144632aacf62dbd615587663ca94977708d0e7a72ed9ad67f7a48dcf51c",
       "task": "types"
     },
     {
