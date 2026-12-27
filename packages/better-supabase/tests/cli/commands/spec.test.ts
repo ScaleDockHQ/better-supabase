@@ -148,8 +148,7 @@ describe("spec emit", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({
       status: "success",
       data: {
-        $schema:
-          "https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json",
+        $schema: "https://unpkg.com/better-supabase/schemas/spec-manifest.json",
         outputs: [
           expect.objectContaining({ format: "openapi", version: "3.2" }),
         ],
@@ -377,7 +376,7 @@ describe("spec arguments", () => {
 
     expect(result.code).toBe(0);
 
-    // SAFETY: the manifest follows spec-manifest-v1.
+    // SAFETY: the manifest follows spec-manifest.json.
     const outputs = manifest["outputs"] as {
       format: string;
       diagnostics: { code: string; message: string }[];

@@ -7,9 +7,17 @@ import type { StackDeps } from "../../../src/cli/commands/stack.ts";
 import type { ConsentRequest } from "../../../src/cli/core/agent.ts";
 import type { StackReport } from "../../../src/cli/stacks.ts";
 
-import { runStackLs, runStackPrune } from "../../../src/cli/commands/stack.ts";
+import {
+  runStackLs as runStackLsUnchecked,
+  runStackPrune as runStackPruneUnchecked,
+} from "../../../src/cli/commands/stack.ts";
 import { run } from "../../../src/cli/core/run.ts";
 import { parseEnv } from "../../../src/cli/env.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runStackLs = checkingData("dev stack ls", runStackLsUnchecked);
+
+const runStackPrune = checkingData("dev stack prune", runStackPruneUnchecked);
 
 function stack(overrides: Partial<StackReport>): StackReport {
   return {

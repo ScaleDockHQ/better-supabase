@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/skills-steps.json",
+  "title": "better-supabase skills steps data",
+  "description": "The `data` of `better-supabase skills steps --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "breaking": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "codemods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to", "breaking", "codemods", "file"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["from", "to", "steps"],
+  "additionalProperties": false
+}

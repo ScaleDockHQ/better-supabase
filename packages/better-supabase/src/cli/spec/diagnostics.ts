@@ -75,8 +75,8 @@ export interface ManifestOutput {
 }
 
 /**
- * The diagnostics manifest (`schemas/spec-manifest-v1.json`). No timestamps, so
- * it diffs cleanly.
+ * The diagnostics manifest (`schemas/spec-manifest.json`). No timestamps, so it
+ * diffs cleanly.
  */
 export interface SpecManifest {
   readonly $schema: string;
@@ -89,7 +89,7 @@ export interface SpecManifest {
 }
 
 const MANIFEST_SCHEMA =
-  "https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json";
+  "https://unpkg.com/better-supabase/schemas/spec-manifest.json";
 
 export function buildManifest(
   outputs: readonly ManifestOutput[],

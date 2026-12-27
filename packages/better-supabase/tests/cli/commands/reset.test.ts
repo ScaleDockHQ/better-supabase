@@ -3,13 +3,26 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   runDbReset,
-  runTemplateDrop,
-  runTemplateLs,
-  runTemplateSave,
+  runTemplateDrop as runTemplateDropUnchecked,
+  runTemplateLs as runTemplateLsUnchecked,
+  runTemplateSave as runTemplateSaveUnchecked,
 } from "../../../src/cli/commands/reset.ts";
 import { run } from "../../../src/cli/core/run.ts";
 import { templateKey } from "../../../src/cli/db-reset.ts";
+import { checkingData } from "../data-validator.ts";
 import { FakeCluster, fakeStack } from "../fixtures/fake-cluster.ts";
+
+const runTemplateDrop = checkingData(
+  "db template drop",
+  runTemplateDropUnchecked,
+);
+
+const runTemplateLs = checkingData("db template ls", runTemplateLsUnchecked);
+
+const runTemplateSave = checkingData(
+  "db template save",
+  runTemplateSaveUnchecked,
+);
 
 let root: string | undefined;
 

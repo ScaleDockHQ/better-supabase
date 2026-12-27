@@ -1,5 +1,5 @@
 import { parseArgs, runCommand } from "citty";
-import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -12,7 +12,7 @@ import type { CliIo, CommandResult, RunResult } from "./io.ts";
 import type { CommandSpec } from "./manifest.ts";
 import type { Rendered } from "./output.ts";
 import type { CommandNode, HelpLoader, Loader } from "./parse.ts";
-import type { ExecEvent, HttpEvent } from "./trace.ts";
+import type { ExecEvent, HttpEvent, ResultEvent } from "./trace.ts";
 
 import { builtinCommands } from "../builtin-commands.ts";
 import { setCacheEnabled } from "../cache/store.ts";
@@ -40,7 +40,7 @@ import {
   resolveCommand,
 } from "./parse.ts";
 import { removedFlag } from "./removed.ts";
-import { EXEC_CHANNEL, HTTP_CHANNEL } from "./trace.ts";
+import { EXEC_CHANNEL, HTTP_CHANNEL, RESULT_CHANNEL } from "./trace.ts";
 
 export interface RunOptions {
   /** Directory `--cwd` is relative to. */
@@ -95,6 +95,8 @@ const ROOT_DESCRIPTION =
   "Typed Supabase: codegen, doctor, the SQL modules and project setup";
 
 const DEFAULT_BIN = "better-supabase";
+
+const results = channel(RESULT_CHANNEL);
 
 function isCommandResult(value: unknown): value is CommandResult {
   return (
@@ -544,6 +546,18 @@ export function cliFromTree(
       return reportError(agentError);
     }
 
+    /** Prints a command's answer, and tells who listens on RESULT_CHANNEL. */
+    const answer = (result: CommandResult, compact = false): void => {
+      const event: ResultEvent = {
+        command: node.path.join(" "),
+        code: result.code,
+        ...(result.data === undefined ? {} : { data: result.data }),
+      };
+
+      results.publish(event);
+      report(renderResult(result, { json, paint, errorPaint, compact }));
+    };
+
     let context: CliContext;
     let command: AnyCommand;
     let rawArgs: string[];
@@ -647,9 +661,7 @@ export function cliFromTree(
         log,
         paint,
         emit: (result) => {
-          report(
-            renderResult(result, { json, paint, errorPaint, compact: true }),
-          );
+          answer(result, true);
         },
         agent,
         requireConsent,
@@ -693,7 +705,7 @@ export function cliFromTree(
         return finish(0);
       }
 
-      report(renderResult(result, { json, paint, errorPaint }));
+      answer(result);
 
       return finish(result.code);
     } catch (cause) {

@@ -47,7 +47,7 @@ const INVALID: readonly unknown[] = [
   { appTables: { projects: { columns: { name: { kind: "text" } } } } },
 ];
 
-describe("schemas/design-v1.json", () => {
+describe("schemas/design.json", () => {
   it("is rendered from the design schema", async () => {
     // Compared as JSON: Oxfmt formats the file after the script writes it.
     expect(JSON.parse(await readFile(DESIGN_SCHEMA, "utf-8"))).toEqual(

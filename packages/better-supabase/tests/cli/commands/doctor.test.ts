@@ -15,7 +15,10 @@ import type { DoctorValues } from "../../../src/cli/commands/doctor.ts";
 import type { CliIo, CommandResult } from "../../../src/cli/core/io.ts";
 import type { BetterSupabaseConfig } from "../../../src/config/index.ts";
 
-import { doctorCommand, runDoctor } from "../../../src/cli/commands/doctor.ts";
+import {
+  doctorCommand,
+  runDoctor as runDoctorUnchecked,
+} from "../../../src/cli/commands/doctor.ts";
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { runSql } from "../../../src/cli/commands/sql.ts";
 import {
@@ -26,11 +29,14 @@ import { run } from "../../../src/cli/core/run.ts";
 import { serializeGenerator } from "../../../src/cli/introspect/typegen.ts";
 import { SQL_ARGS } from "../../../src/cli/sql/args.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
 import { fakeFetch } from "../fixtures/fake-fetch.ts";
 import { fakeSql } from "../fixtures/fake-sql.ts";
 import { snapshotFixture as fixture } from "../fixtures/library.ts";
 import { usageError } from "../fixtures/usage.ts";
+
+const runDoctor = checkingData("doctor", runDoctorUnchecked);
 
 interface Report {
   findings: { code: string; severity: string; message: string }[];

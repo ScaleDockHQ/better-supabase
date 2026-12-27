@@ -107,6 +107,8 @@ describe("cache purge", () => {
     ]);
 
     expect(result.code).toBe(2);
-    expect(errorDoc(result)).toMatchObject({ reason: "unknown_flag" });
+    expect(errorDoc(result)).toMatchObject({
+      error: { code: "CLI.UNKNOWN_FLAG" },
+    });
   });
 });

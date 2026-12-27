@@ -5,6 +5,7 @@ import {
   mirrorTest,
   planSteps,
   RELATED_IMPORTER_CAP,
+  setupHelpers,
   workspaceOf,
 } from "./check-changed.ts";
 
@@ -72,6 +73,16 @@ describe("planSteps", () => {
       "packages/better-supabase/vitest.config.ts",
       "packages/better-supabase/tests/unit-shard.ts",
     ]).map((step) => step.name);
+
+    expect(names.some((name) => name.includes("related"))).toBe(false);
+  });
+
+  it("leaves the files every test loads through its setup to CI", () => {
+    const helper = "packages/better-supabase/tests/cli/data-validator.ts";
+
+    expect(setupHelpers("packages/better-supabase")).toContain(helper);
+
+    const names = planSteps([helper]).map((step) => step.name);
 
     expect(names.some((name) => name.includes("related"))).toBe(false);
   });

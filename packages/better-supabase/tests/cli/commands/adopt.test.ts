@@ -6,8 +6,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ExistingTable } from "../../../src/cli/sql/adopt.ts";
 
-import { runAdopt } from "../../../src/cli/commands/adopt.ts";
-import { runApply } from "../../../src/cli/commands/apply.ts";
+import { runAdopt as runAdoptUnchecked } from "../../../src/cli/commands/adopt.ts";
+import { runApply as runApplyUnchecked } from "../../../src/cli/commands/apply.ts";
 import { getConfig } from "../../../src/cli/config.ts";
 import { run } from "../../../src/cli/core/run.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
@@ -21,7 +21,12 @@ import {
   stubProvider,
   withProvider,
 } from "../../fixtures/authorization-provider.ts";
+import { checkingData } from "../data-validator.ts";
 import { usageError } from "../fixtures/usage.ts";
+
+const runAdopt = checkingData("add", runAdoptUnchecked);
+
+const runApply = checkingData("add", runApplyUnchecked);
 
 let dir: string;
 

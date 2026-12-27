@@ -15,7 +15,7 @@ export const DOCTOR_FORMATS: readonly DoctorFormat[] = [
 ];
 
 const DOCTOR_REPORT_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/doctor-report-v1.json";
+  "https://unpkg.com/better-supabase/schemas/doctor-report.json";
 
 const SARIF_SCHEMA_URL =
   "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
@@ -241,7 +241,7 @@ export interface FormatOptions {
   readonly paint?: Paint;
 }
 
-/** The `doctor-report-v1.json` document that `--json` prints. */
+/** The `doctor-report.json` document that `--json` prints. */
 export interface DoctorReport {
   readonly $schema: string;
   readonly version: 1;

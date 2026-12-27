@@ -125,6 +125,12 @@ function isMigrationFile(relPath: string, contents?: string): boolean {
   );
 }
 
+/**
+ * The `$schema` of a config file, which a person writes; up to 0.127 with
+ * `-v1`.
+ */
+const CONFIG_SCHEMA = /\/config(?:-v1)?\.json$/;
+
 function isGeneratedJson(text: string): boolean {
   let parsed: unknown;
 
@@ -146,7 +152,7 @@ function isGeneratedJson(text: string): boolean {
     record["x-generated-by"] === "better-supabase" ||
     (typeof record["$schema"] === "string" &&
       record["$schema"].includes("better-supabase") &&
-      !record["$schema"].includes("config-v"))
+      !CONFIG_SCHEMA.test(record["$schema"]))
   );
 }
 

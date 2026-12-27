@@ -3,9 +3,9 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { AI_MESSAGE_PART_TYPES } from "../../core/contracts/ai-message.ts";
 import { isRecord } from "../shared.ts";
 
-/** `$id` of `schemas/ai-message-v2.json`, the JSON Schema of `AiMessage`. */
+/** `$id` of `schemas/ai-message.json`, the JSON Schema of `AiMessage`. */
 export const AI_MESSAGE_SCHEMA_ID =
-  "https://unpkg.com/better-supabase/schemas/ai-message-v2.json";
+  "https://unpkg.com/better-supabase/schemas/ai-message.json";
 
 type ProviderMetadata = Readonly<Record<string, unknown>>;
 
@@ -361,8 +361,8 @@ function checkMessage(value: unknown): readonly Issue[] {
 }
 
 /**
- * A Standard Schema for `AiMessage`, matching `schemas/ai-message-v2.json`.
- * Pass it to `validate()` or any library that takes a Standard Schema.
+ * A Standard Schema for `AiMessage`, matching `schemas/ai-message.json`. Pass
+ * it to `validate()` or any library that takes a Standard Schema.
  */
 export const aiMessageSchema: StandardSchemaV1<unknown, AiMessage> = {
   "~standard": {

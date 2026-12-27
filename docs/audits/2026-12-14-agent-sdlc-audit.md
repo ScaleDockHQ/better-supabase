@@ -94,7 +94,7 @@ This is a strong base. The gaps are in reaching it.
 
 - **Browser flows on pull requests.** No pull request workflow runs the 43 specs. The nightly `example-db-time.yml` runs two.
 - **Concurrent transactions.** No pgTAP file exercises two sessions, and the outbox and claim fixes (`2c6b631fa8`, `344f900d3b`) were races.
-- **Option combinations.** Each golden renders two fixed configurations, while `schemas/config-v1.json` describes about 10,000 lines of options.
+- **Option combinations.** Each golden renders two fixed configurations, while `schemas/config.json` describes about 10,000 lines of options.
 - **Local URLs in cloud sessions.** `.agents/rules/local-dev-portless-agent-browser.mdc` says to open pages only through the Portless hosts and never a `localhost` port. Cloud sessions run with `PORTLESS=0`, so those hosts do not exist there and the port is the only address.
 
 ### One verification path: SQL blocks

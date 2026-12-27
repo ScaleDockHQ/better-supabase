@@ -52,7 +52,7 @@ describe("which files the library wrote", () => {
     ).toBe(false);
     expect(
       writtenByBlocks({
-        path: "supabase/migrations/20270101000000_better_supabase_modules_v2-0a1b2c3d.sql",
+        path: "supabase/migrations/20270101000000_better_supabase_modules_0a1b2c3d.sql",
         text: `-- Drop the old note editor.\n${drop}-- better-supabase sql: after the first statement\n`,
       }),
     ).toBe(false);
