@@ -7,7 +7,7 @@ import type { Command } from "./artifact-registry.ts";
 
 import {
   ARTIFACTS,
-  HAND_KEPT_SNAPSHOTS,
+  HAND_KEPT_FILES,
   isInputOf,
   isOutputOf,
   matchesPattern,
@@ -149,7 +149,7 @@ describe("the generated artifact registry", () => {
     const orphans = tracked.filter(
       (file) =>
         (GENERATED.test(file) || file.includes(".generated.")) &&
-        !HAND_KEPT_SNAPSHOTS.includes(file) &&
+        !HAND_KEPT_FILES.includes(file) &&
         ownerOf(file) === undefined,
     );
 
@@ -161,7 +161,7 @@ describe("the generated artifact registry", () => {
       .filter((file) => /\.(?:ts|js|json|md|mdx|sql)$/.test(file))
       .filter((file) => !file.includes("/node_modules/"))
       .filter((file) => {
-        if (ownerOf(file) !== undefined || HAND_KEPT_SNAPSHOTS.includes(file)) {
+        if (ownerOf(file) !== undefined || HAND_KEPT_FILES.includes(file)) {
           return false;
         }
 
@@ -183,9 +183,9 @@ describe("the generated artifact registry", () => {
   });
 
   it("lists only hand-kept snapshots that exist", () => {
-    expect(
-      HAND_KEPT_SNAPSHOTS.filter((file) => !tracked.includes(file)),
-    ).toEqual([]);
+    expect(HAND_KEPT_FILES.filter((file) => !tracked.includes(file))).toEqual(
+      [],
+    );
   });
 
   it("matches a committed file with every output glob", () => {

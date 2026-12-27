@@ -275,7 +275,7 @@ export async function parseMetadataDocument(
   }
 }
 
-/** JSON Schema of the metadata contract, embedded in `snapshot-v2.json`. */
+/** JSON Schema of the metadata contract, embedded in `snapshot.json`. */
 export async function generatorJsonSchema(): Promise<Record<string, unknown>> {
   const { generatorMetadataJsonSchema } = await metadataModule();
 

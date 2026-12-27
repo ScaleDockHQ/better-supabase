@@ -1491,7 +1491,7 @@ type InStep<T, Drift> = [Drift] extends [never] ? T : T & { drift: Drift };
 
 /**
  * The schemas `scripts/gen-config-schema.ts` renders into
- * `schemas/config-v1.json`.
+ * `schemas/config.json`.
  */
 export interface ConfigSchemas {
   readonly config: v.GenericSchema;
@@ -1504,7 +1504,7 @@ export interface ConfigSchemas {
   readonly generator: v.GenericSchema;
   /** A framework binding, checked by a function as `generator` is. */
   readonly framework: v.GenericSchema;
-  /** A `/create` design, rendered into `schemas/design-v1.json`. */
+  /** A `/create` design, rendered into `schemas/design.json`. */
   readonly design: v.GenericSchema;
 }
 

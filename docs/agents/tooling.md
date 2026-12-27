@@ -39,7 +39,7 @@ When the toolchain moves to a new minor:
    library had no such case when it moved to 7.1.2.
 2. Run `pnpm regen event-catalog`. Its script reads the event types through
    `typescript/sync`, and a new compiler can order intersection members
-   differently, which reorders properties in `schemas/events-v1.json`
+   differently, which reorders properties in `schemas/events.json`
    without changing the schema.
 3. Run `pnpm typecheck:perf` and refresh the baselines when it fails, with
    the before and after numbers in the commit.

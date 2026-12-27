@@ -201,7 +201,7 @@ const result = await designSchema["~standard"].validate(body);
 // { value: { appTables: { ... } } } or { issues: [{ message, path: ["appTables", "tasks"] }] }
 ```
 
-[`schemas/design-v1.json`](https://unpkg.com/better-supabase/schemas/design-v1.json)
+[`schemas/design.json`](https://unpkg.com/better-supabase/schemas/design.json)
 is the JSON Schema of a design's shape, for an editor or a tool outside
 TypeScript. It accepts what `designSchema` accepts for the shape; the names,
 defaults and limits are checked only by `designSchema` and `parseDesign`.

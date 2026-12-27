@@ -1,10 +1,7 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-
 import type { ResolvedConfig } from "../../config/index.ts";
 
-import { byCodePoint } from "../compare.ts";
-import { schemasDirOf } from "../sql-layout.ts";
+import { renderBlocks } from "../../sql/index.ts";
+import { layoutFor } from "../sql/providers.ts";
 
 /**
  * The block that owns each object of the block schema, by `relation
@@ -23,8 +20,8 @@ export const ownerKey = (kind: string, name: string): string =>
   `${kind === "function" ? "function" : kind === "enum" || kind === "type" ? "type" : "relation"} ${name}`;
 
 /**
- * Reads which block creates what from the block SQL files. The first file wins
- * for an object two files name.
+ * Reads which block creates what from the SQL of the blocks. The first file
+ * wins for an object two files name.
  */
 export function blockOwners(files: readonly string[]): BlockOwners {
   const owners = new Map<string, string>();
@@ -55,8 +52,10 @@ export function blockOwners(files: readonly string[]): BlockOwners {
 }
 
 /**
- * `blockOwners` over the project's schema folder. Empty when the project keeps
- * its blocks in migrations, where the whole block schema stays one entry.
+ * `blockOwners` of the blocks the config installs. Rendered from the config and
+ * not read from the schema folder, because one `gen` run writes the contract
+ * before the block files. Read sets are left out: their files import the client
+ * that the same run generates.
  */
 export async function getBlockOwners(
   config: ResolvedConfig,
@@ -65,15 +64,11 @@ export async function getBlockOwners(
     return new Map();
   }
 
-  const dir = resolve(config.root, await schemasDirOf(config));
-  const names = await readdir(dir, { recursive: true }).catch(() => []);
+  const layout = await layoutFor(config, {}, config.blockNames, false);
 
   return blockOwners(
-    await Promise.all(
-      names
-        .filter((name) => name.endsWith(".sql"))
-        .toSorted(byCodePoint)
-        .map(async (name) => readFile(join(dir, name), "utf-8")),
-    ),
+    renderBlocks(config.blockNames, layout)
+      .filter(({ kind }) => kind === "schema")
+      .map(({ contents }) => contents),
   );
 }

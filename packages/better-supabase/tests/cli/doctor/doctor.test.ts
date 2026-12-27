@@ -2844,8 +2844,7 @@ describe("doctor formats", () => {
     ) as Record<string, unknown>;
 
     expect(json).toMatchObject({
-      $schema:
-        "https://unpkg.com/better-supabase/schemas/doctor-report-v1.json",
+      $schema: "https://unpkg.com/better-supabase/schemas/doctor-report.json",
       summary: { errors: 1, warnings: 0, infos: 1 },
     });
     expect(formatReport([], { ...options, format: "text" })).toBe(
@@ -3203,7 +3202,7 @@ describe("doctor command", () => {
     const schema = JSON.parse(
       await readFile(
         new URL(
-          import.meta.resolve("better-supabase/schemas/doctor-report-v1.json"),
+          import.meta.resolve("better-supabase/schemas/doctor-report.json"),
         ),
         "utf-8",
       ),

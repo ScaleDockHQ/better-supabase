@@ -1,6 +1,6 @@
 # 1213: Compare statements by their canonical text, and version the content hash
 
-- Status: accepted
+- Status: accepted; the version in the file name is superseded by 1465
 - Date: 2026-11-23
 
 ## Context

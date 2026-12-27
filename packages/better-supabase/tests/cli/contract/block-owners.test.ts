@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { blockOwners } from "../../../src/cli/contract/block-owners.ts";
+import {
+  blockOwners,
+  getBlockOwners,
+} from "../../../src/cli/contract/block-owners.ts";
 import { storageOf } from "../../../src/cli/contract/storage.ts";
+import { resolveConfig } from "../../../src/config/index.ts";
 import { getFixtureSnapshot } from "../fixtures/render.ts";
 
 const file = (marker: string, ...statements: string[]): string =>
@@ -35,6 +39,20 @@ describe("blockOwners", () => {
     ]).toEqual(["jobs"]);
 
     expect(blockOwners([table]).size).toBe(0);
+  });
+});
+
+describe("getBlockOwners", () => {
+  it("knows the installed blocks before their files exist", async () => {
+    const owners = await getBlockOwners(
+      resolveConfig({ blocks: ["audit"] }, "/tmp/no-files-here"),
+    );
+
+    expect(owners.get("relation better_supabase.audited_tables")).toBe("audit");
+  });
+
+  it("is empty without blocks", async () => {
+    expect((await getBlockOwners(resolveConfig({}, "/tmp/none"))).size).toBe(0);
   });
 });
 

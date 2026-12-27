@@ -22,15 +22,20 @@ import {
   dbDiffCommand,
   dbQueryCommand,
   reserveMigrationPaths,
-  runDbDiff,
-  runDbQuery,
+  runDbDiff as runDbDiffUnchecked,
+  runDbQuery as runDbQueryUnchecked,
 } from "../../../src/cli/commands/db.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { run } from "../../../src/cli/core/run.ts";
 import { MIGRATION_HEADER } from "../../../src/cli/in-stack-diff.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { gatePlan } from "../../../src/create/plan-gate.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+
+const runDbDiff = checkingData("db diff", runDbDiffUnchecked);
+
+const runDbQuery = checkingData("db query", runDbQueryUnchecked);
 
 describe("db query", () => {
   let root: string;

@@ -276,7 +276,7 @@ export async function render(
 
   const storage = storageOf(snapshot, {
     ...contractScope(config),
-    owners: await getBlockOwners(config),
+    owners: await getBlockOwners(declared),
   });
 
   const mapper = config.gen.contentMapper === true;

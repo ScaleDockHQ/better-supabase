@@ -13,7 +13,7 @@ paths:
 | Change | Also update |
 | --- | --- |
 | A generated-file shape | `pnpm regen fixtures clients` |
-| A doctor finding | `schemas/doctor-report-v1.json`, the doctor docs page; retired codes stay reserved (`extending/stability.mdx`) |
+| A doctor finding | `schemas/doctor-report.json`, the doctor docs page; retired codes stay reserved (`extending/stability.mdx`) |
 | The splinter pin | `SPLINTER_COMMIT` and `SPLINTER_SHA256` together |
 | A guard or rule in `lint` | its presets or `configs.recommended`, `repository/guards.mdx` or `repository/lint.mdx` |
 | A `DbError` kind | `problem.ts` status map, the errors docs page |

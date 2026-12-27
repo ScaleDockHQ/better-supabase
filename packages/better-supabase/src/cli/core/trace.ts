@@ -22,3 +22,18 @@ export interface HttpEvent {
 
 /** The `node:diagnostics_channel` name the CLI publishes each HTTP request on. */
 export const HTTP_CHANNEL = "better-supabase:http";
+
+/** A command's answer, published on {@link RESULT_CHANNEL} before it is printed. */
+export interface ResultEvent {
+  /** The command's path, such as `"db diff"`. */
+  readonly command: string;
+  readonly code: number;
+  /** What `data` holds under `--json`; unset for a run without data. */
+  readonly data?: unknown;
+}
+
+/**
+ * The `node:diagnostics_channel` name the CLI publishes each command's answer
+ * on.
+ */
+export const RESULT_CHANNEL = "better-supabase:result";

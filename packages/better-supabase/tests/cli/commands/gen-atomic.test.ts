@@ -20,14 +20,20 @@ import type {
   Generator,
 } from "../../../src/config/index.ts";
 
-import { poll, runTasks } from "../../../src/cli/commands/gen-tasks.ts";
+import {
+  poll,
+  runTasks as runTasksUnchecked,
+} from "../../../src/cli/commands/gen-tasks.ts";
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { GENERATED_HEADER } from "../../../src/cli/gen/emit.ts";
 import { getManifest, MANIFEST_FILE } from "../../../src/cli/gen/manifest.ts";
 import { plain } from "../../../src/cli/style.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { defineGenerator } from "../../../src/generators/kit.ts";
+import { checkingData } from "../data-validator.ts";
 import { snapshotFixture } from "../fixtures/library.ts";
+
+const runTasks = checkingData("gen", runTasksUnchecked);
 
 const baseSnapshot = await parseSnapshot(snapshotFixture);
 

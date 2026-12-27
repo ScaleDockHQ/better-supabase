@@ -21,7 +21,7 @@ import { eventCatalog } from "../../src/event-catalog/index.ts";
 import { eventDataschema } from "../../src/events/index.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 
-const PUBLISHED = "https://unpkg.com/better-supabase/schemas/events-v1.json";
+const PUBLISHED = "https://unpkg.com/better-supabase/schemas/events.json";
 
 const blocksOf = (
   blocks: Parameters<typeof resolveConfig>[0]["blocks"] & {},
@@ -29,10 +29,7 @@ const blocksOf = (
 
 // SAFETY: the generator writes the document, a JSON Schema with $defs.
 const published = JSON.parse(
-  readFileSync(
-    new URL("../../schemas/events-v1.json", import.meta.url),
-    "utf-8",
-  ),
+  readFileSync(new URL("../../schemas/events.json", import.meta.url), "utf-8"),
 ) as { readonly $id: string; readonly $defs: Record<string, object> };
 
 const ajv = (): Ajv2020 =>

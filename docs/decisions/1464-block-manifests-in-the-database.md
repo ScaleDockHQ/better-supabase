@@ -39,7 +39,9 @@ its own. `block_manifests()` holds its manifest instead.
 
 `contract.objects.json` uses the same border: everything a block's file creates
 is one entry, `block invoices`. The storage hash covers the objects without
-their grouping, so it is the same for every way to list them.
+their grouping, so it is the same for every way to list them. The grouping comes
+from rendering the installed blocks, not from their files: one `gen` run writes
+the contract before the files, so a new block would leave a stale contract.
 
 `organization_credential_refs` reads only jsonb columns. `payment_accounts`
 keeps a credential's name in a text column, and reading that as a ref stopped
