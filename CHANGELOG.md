@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.128.0 (2026-12-27)
+
+- **Breaking:** the CLI prints errors in the same format as the runtime, `SerializedError` from `better-supabase/errors`.
+
+  | Before                                                      | Now                                                                 |
+  | ----------------------------------------------------------- | ------------------------------------------------------------------- |
+  | `reason: "config_not_found"`                                | `error.code: "CLI.CONFIG_NOT_FOUND"`                                |
+  | `message`, `next`, `retryable`, `userActionRequired`        | The same names under `error`                                        |
+  | `type` (the docs URL)                                       | `error.docsUrl`                                                     |
+  | `data.suggestion`, `data.missing`, `data.choices` and so on | `error.meta.suggestion`, `error.meta.missing`, `error.meta.choices` |
+  | `data.effects`, `data.digest` of `confirmation_required`    | `error.meta.effects`, `error.meta.digest`                           |
+  | `data` mixed error details with the command's result        | `data` holds only what the failed command returned                  |
+
+  New in `error`: `severity`, `why` and `fix`. Exit codes, `status` and the split between stdout and stderr stay the same, and so does the result document of a run that succeeds.
+
+  Every command now has a JSON Schema for its `data` under `better-supabase/schemas/cli-data/`. `better-supabase <command> --help --json` gives its URL in `data`.
+
+  **Breaking:** the files under `better-supabase/schemas/` have no version in their name: `config-v1.json` is `config.json`, `doctor-report-v1.json` is `doctor-report.json`, and the same for the rest. The older `ai-message-v1.json` and `snapshot-v2.json` are gone. Pin a schema with the package version, as in `https://unpkg.com/better-supabase@<version>/schemas/config.json`. New migrations are named `<stamp>_better_supabase_<kind>_<hash>.sql`, without `v2-` before the hash; the ones you have keep their name.
+- `serializeError(error)` from the new subpath `better-supabase/errors` explains a `DbError` or `DbException`: a stable code such as `DB.FORBIDDEN`, the severity, a docs URL, and whether a retry or a person can fix it. Pass `{ expose: true }` on the server to add the cause, the fix and the commands to run, for example whether `42501` is a missing grant or a policy that refused the row. Without it the result is safe to send to a browser, and it never holds the raw Postgres message or row values. `explainProblem()` adds the same fields to `problemResponse`. The new [database errors](https://bettersupabase.com/docs/database-errors) page lists every kind and code.
+- `toUbl` writes an invoice whose totals are rounded once per VAT group. An app that sums unrounded line amounts per rate stores 11.88 for a line of 12.50 less 5%, while the line itself rounds to 11.87, and `toUbl` refused that invoice. Pass `rounding: { per: "vat-group" }` and the cents the lines miss go onto the largest line of each VAT category and rate, in its discount or in its price with a base quantity. Add `documentDiscount: { bps, amount }` when the app takes a discount on the whole invoice off the unrounded sums. The stored totals are stated as they are and are still checked, `toCii`, `xrechnungFormat` and `peppolBis3Format` take the same option, and without it the document is unchanged. See [totals rounded per VAT group](https://bettersupabase.com/docs/concepts/e-invoicing#totals-rounded-per-vat-group).
+- The shipped Agent Skills say which release they describe, and an agent can walk an upgrade step by step.
+
+  - Each skill has `metadata.library_version` in its frontmatter and starts with a check against the installed package.
+  - `better-supabase skills install` syncs existing copies. It prints the version each copy came from and went to (`from`, `to` and `status` in `data.skills` with `--json`), and removes a file the release no longer ships when an earlier install wrote it and nobody changed it. It keeps that record in `.better-supabase.json` in each skill folder; commit it with the skill.
+  - Without `--for`, `skills install` now updates the folders that hold a copy and the ones in `skills.agents`. It looks for agent folders only when there are neither. To add skills for another agent later, pass `--for`.
+  - `skills list` shows the shipped version and the version of each installed copy, and takes `--global`.
+  - `better-supabase skills steps --from 0.114.0` lists what an app has to change between two versions, with a file of instructions per release. The steps go back to 0.98 and ship in the `better-supabase` skill.
+  - Doctor BS653 warns when an installed skill copy is from another release.
+
 ## 0.127.0 (2026-12-26)
 
 - A kind of link in `blocks.relations.options.kinds` can name its own permission
