@@ -809,6 +809,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1461](1461-one-hashed-contract.md) | `gen` writes the server's schema as one `contract.json` with a content hash, and `contract emit` builds it from the SQL files without a database. | accepted | 2026-12-26 |
 | [1465](1465-one-error-format-for-the-runtime-and-the-cli.md) | `SerializedError` in core is the one shape that explains a failure (dotted code, severity, cause, fix, next steps, docs URL, retry and action flags). `better-supabase/errors` builds it from a `DbError`, `cli-result.json` carries it, and every CLI command has a generated JSON Schema for its `data`. | accepted | 2026-12-26 |
 | [1466](1466-versioned-skills-with-an-upgrade-chain.md) | Skills carry the release they describe, `skills install` syncs them from a manifest, doctor BS653 reports stale copies, and each breaking release ships an upgrade step that a repo check requires | accepted | 2026-12-26 |
+| [1467](1467-write-invoices-whose-totals-round-per-vat-group.md) | `toUbl` takes `rounding: { per: "vat-group" }` and puts the cents the rounded lines miss on the largest line of each VAT group | accepted | 2026-12-27 |
 
 ## Archive
 

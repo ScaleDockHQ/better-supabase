@@ -116,6 +116,8 @@ export {
   type UblTaxCode,
 } from "./ubl.ts";
 
+export type { UblRounding } from "./ubl-rounding.ts";
+
 export {
   isTaxCategoryCode,
   type TaxCategoryCode,
