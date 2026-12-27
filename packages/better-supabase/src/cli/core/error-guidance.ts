@@ -1,4 +1,4 @@
-import type { ErrorSeverity } from "../../error-envelope/index.ts";
+import type { ErrorSeverity } from "../../errors/index.ts";
 import type { CliErrorCode } from "./errors.ts";
 
 /** What the error document adds to a `CliError`, whose message says what failed. */

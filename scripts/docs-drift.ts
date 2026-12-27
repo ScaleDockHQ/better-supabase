@@ -52,7 +52,7 @@ function readJson<const Schema extends v.GenericSchema>(
 function doctorCodes(): string[] {
   const codes = readJson(
     DoctorReport,
-    join(library, "schemas/doctor-report-v1.json"),
+    join(library, "schemas/doctor-report.json"),
   ).properties.findings.items.properties.code.enum;
 
   const page = readFileSync(join(docs, "(reference)/cli/doctor.mdx"), "utf-8");

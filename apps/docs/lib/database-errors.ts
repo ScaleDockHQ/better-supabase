@@ -1,16 +1,16 @@
 import type { DbError, DbErrorKind, RawDbError } from "better-supabase";
-import type { ErrorEnvelope } from "better-supabase/error-envelope";
+import type { SerializedError } from "better-supabase/errors";
 
 import { dbError, mapDbError } from "better-supabase";
-import { toErrorEnvelope } from "better-supabase/error-envelope";
+import { serializeError } from "better-supabase/errors";
 
 /** One entry of the database errors page. */
 export interface DatabaseError {
-  /** The end of the envelope's `docsUrl`, or the database code. */
+  /** The end of the error's `docsUrl`, or the database code. */
   readonly id: string;
   /** `DB.CONFLICT` for a kind, `23505` for a database code. */
   readonly label: string;
-  readonly envelope: ErrorEnvelope;
+  readonly serialized: SerializedError;
 }
 
 /** Extra fields a kind needs before its error is complete. */
@@ -43,13 +43,13 @@ const EXAMPLES = {
   unexpected: dbError("unexpected", ""),
 } satisfies Readonly<Record<DbErrorKind, DbError>>;
 
-/** Every kind, with the guidance `toErrorEnvelope()` gives it. */
+/** Every kind, with the guidance `serializeError()` gives it. */
 export const KIND_ERRORS: readonly DatabaseError[] = Object.values(
   EXAMPLES,
 ).map((error) => {
-  const envelope = toErrorEnvelope(error, { expose: true });
+  const serialized = serializeError(error, { expose: true });
 
-  return { id: error.kind, label: envelope.code, envelope };
+  return { id: error.kind, label: serialized.code, serialized };
 });
 
 const RAW = {
@@ -104,5 +104,5 @@ export const CODE_ERRORS: readonly DatabaseError[] = Object.entries(RAW)
   .map(([label, raw]) => ({
     id: label.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-"),
     label,
-    envelope: toErrorEnvelope(mapDbError(raw), { expose: true }),
+    serialized: serializeError(mapDbError(raw), { expose: true }),
   }));

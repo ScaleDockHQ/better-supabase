@@ -156,7 +156,7 @@ describe("renderResult", () => {
 });
 
 describe("errorDocument", () => {
-  it.each(CLI_ERROR_CODES)("explains %s in the shared envelope", (code) => {
+  it.each(CLI_ERROR_CODES)("explains %s in the shared error format", (code) => {
     const { error } = errorDocument(new CliError(code, "What happened"));
 
     expect(error).toMatchObject({
@@ -177,9 +177,9 @@ describe("errorDocument", () => {
 
     expect(errorDocument(error)).not.toHaveProperty("data");
 
-    const { error: envelope, data } = errorDocument(error, [1]);
+    const { error: serialized, data } = errorDocument(error, [1]);
 
-    expect(envelope.meta).toEqual({
+    expect(serialized.meta).toEqual({
       digest: "abc",
       effects: ["overwrites a.ts"],
     });

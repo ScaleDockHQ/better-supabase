@@ -8,15 +8,15 @@ export const COMMANDS_WITHOUT_DATA: readonly string[] = ["mcp"];
 
 /** The commands whose whole `data` is a document with a schema of its own. */
 const DOCUMENT_SCHEMAS: ReadonlyMap<string, string> = new Map([
-  ["config actions", "config-actions-v1.json"],
-  ["config policies", "config-policies-v1.json"],
-  ["spec emit", "spec-manifest-v1.json"],
-  ["spec validate", "spec-manifest-v1.json"],
+  ["config actions", "config-actions.json"],
+  ["config policies", "config-policies.json"],
+  ["spec emit", "spec-manifest.json"],
+  ["spec validate", "spec-manifest.json"],
 ]);
 
 /** The file under `schemas/` that describes the `data` the command prints. */
 export const dataSchemaFile = (path: string): string =>
-  DOCUMENT_SCHEMAS.get(path) ?? `cli-data/${path.replaceAll(" ", "-")}-v1.json`;
+  DOCUMENT_SCHEMAS.get(path) ?? `cli-data/${path.replaceAll(" ", "-")}.json`;
 
 /**
  * The URL `--help --json` lists for a command's `data`. Commands the app

@@ -6,8 +6,8 @@ Start with `pnpm better-supabase doctor`. It checks the database, RLS,
 ## By `DbError` kind
 
 Branch on `result.error.kind`, not on the message. For the cause and the fix of
-one error, call `toErrorEnvelope(error, { expose: true })` from
-`better-supabase/error-envelope`; it also tells a missing grant from a policy,
+one error, call `serializeError(error, { expose: true })` from
+`better-supabase/errors`; it also tells a missing grant from a policy,
 and a stale schema cache from a missing column.
 
 | Kind                                                  | Usual cause                                                                      | Fix                                                                                                                         |

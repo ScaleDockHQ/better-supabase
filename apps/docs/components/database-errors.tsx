@@ -13,14 +13,14 @@ export const databaseErrorsOf = ({
   of === "kinds" ? KIND_ERRORS : CODE_ERRORS;
 
 /** The severity, and whether a retry or a person helps, as one line. */
-export const databaseErrorFlags = ({ envelope }: DatabaseError): string =>
+export const databaseErrorFlags = ({ serialized }: DatabaseError): string =>
   [
-    envelope.severity,
-    ...(envelope.retryable ? ["retryable"] : []),
-    ...(envelope.userActionRequired ? ["needs a person"] : []),
+    serialized.severity,
+    ...(serialized.retryable ? ["retryable"] : []),
+    ...(serialized.userActionRequired ? ["needs a person"] : []),
   ].join(", ");
 
-/** One anchor per entry, which the `docsUrl` of an envelope links to. */
+/** One anchor per entry, which the `docsUrl` of a serialized error links to. */
 export function DatabaseErrors({ of }: DatabaseErrorsProps) {
   return (
     <dl className="not-prose divide-y text-sm">
@@ -42,9 +42,9 @@ export function DatabaseErrors({ of }: DatabaseErrorsProps) {
             </span>
           </dt>
           <dd className="mt-1 text-fd-muted-foreground">
-            {entry.envelope.why?.replaceAll("`", "")}
+            {entry.serialized.why?.replaceAll("`", "")}
           </dd>
-          <dd className="mt-1">{entry.envelope.fix?.replaceAll("`", "")}</dd>
+          <dd className="mt-1">{entry.serialized.fix?.replaceAll("`", "")}</dd>
         </div>
       ))}
     </dl>

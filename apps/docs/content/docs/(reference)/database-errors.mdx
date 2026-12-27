@@ -3,17 +3,17 @@ title: Database errors
 description: Why each DbError happens, how to fix it, and whether a retry helps.
 ---
 
-`toErrorEnvelope()` turns a [`DbError`](/docs/concepts/results) or a
+`serializeError()` turns a [`DbError`](/docs/concepts/results) or a
 `DbException` into an error that explains itself. It is plain data, and the
 [CLI's errors](/docs/cli/errors) have the same shape.
 
 ```ts
-import { toErrorEnvelope } from "better-supabase/error-envelope";
+import { serializeError } from "better-supabase/errors";
 
 const result = await db.invoices.insert(input);
 
 if (!result.ok) {
-  console.error(toErrorEnvelope(result.error, { expose: true }));
+  console.error(serializeError(result.error, { expose: true }));
 }
 ```
 
@@ -63,7 +63,7 @@ with an idempotency key, or read the row first.
 
 ## In a browser and in a log [#expose]
 
-The default envelope is safe to send to a browser. It says nothing about
+The default result is safe to send to a browser. It says nothing about
 tables, columns, constraints, grants or policies. `expose: true` adds those for
 a server log, a developer tool or an agent that works on the code; keep it out
 of public responses.
@@ -90,6 +90,6 @@ A more specific cause from the next list replaces the text of its kind.
 ## Database codes [#database-error-codes]
 
 SQLSTATEs and PostgREST codes with guidance of their own. The code is
-`meta.sqlstate` in an exposed envelope.
+`meta.sqlstate` with `expose: true`.
 
 <DatabaseErrors of="codes" />

@@ -23,7 +23,8 @@ addFormats(engine);
 
 for (const folder of ["", "cli-data/"]) {
   for (const file of readdirSync(new URL(folder, SCHEMAS))) {
-    if (file.endsWith("-v1.json")) {
+    // error-codes.json is the raise-code catalog, not a JSON Schema.
+    if (file.endsWith(".json") && file !== "error-codes.json") {
       engine.addSchema(
         JSON.parse(
           readFileSync(new URL(`${folder}${file}`, SCHEMAS), "utf-8"),

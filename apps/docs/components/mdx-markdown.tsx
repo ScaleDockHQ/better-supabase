@@ -262,7 +262,7 @@ function DatabaseErrors(props: DatabaseErrorsProps): string {
     ? `\n${databaseErrorsOf(props)
         .map(
           (entry) =>
-            `- \`${entry.label}\` (${databaseErrorFlags(entry)}): ${entry.envelope.why ?? ""} ${entry.envelope.fix ?? ""}`,
+            `- \`${entry.label}\` (${databaseErrorFlags(entry)}): ${entry.serialized.why ?? ""} ${entry.serialized.fix ?? ""}`,
         )
         .join("\n")}\n`
     : "";

@@ -390,7 +390,7 @@ const pointerKeys = (path: string): readonly string[] =>
  * A Standard Schema (v1) for a design, so a form library, a router or an AI SDK
  * tool can validate one with the same rules as `parseDesign`. The output drops
  * the empty parts; each issue's `path` lists the keys of its JSON Pointer.
- * `schemas/design-v1.json` is the JSON Schema of its shape.
+ * `schemas/design.json` is the JSON Schema of its shape.
  */
 export const designSchema: StandardSchemaV1<unknown, CreateDesign> = {
   "~standard": {

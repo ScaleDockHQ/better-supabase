@@ -1,5 +1,5 @@
 import { dbError } from "better-supabase";
-import { toErrorEnvelope } from "better-supabase/error-envelope";
+import { serializeError } from "better-supabase/errors";
 import { describe, expect, it } from "vitest";
 
 import { CODE_ERRORS, KIND_ERRORS } from "../../lib/database-errors";
@@ -11,8 +11,8 @@ describe("database errors", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("anchors the page an envelope links to", () => {
-    const { docsUrl } = toErrorEnvelope(dbError("foreign_key", "Missing"));
+  it("anchors the page a serialized error links to", () => {
+    const { docsUrl } = serializeError(dbError("foreign_key", "Missing"));
 
     expect(
       KIND_ERRORS.map(
@@ -23,12 +23,12 @@ describe("database errors", () => {
 
   it("lists only codes that say more than their kind", () => {
     const generic = new Map(
-      KIND_ERRORS.map(({ id, envelope }) => [id, envelope.why]),
+      KIND_ERRORS.map(({ id, serialized }) => [id, serialized.why]),
     );
 
     const same = CODE_ERRORS.filter(
-      ({ envelope }) =>
-        envelope.why === generic.get(String(envelope.meta["kind"])),
+      ({ serialized }) =>
+        serialized.why === generic.get(String(serialized.meta["kind"])),
     );
 
     expect(same).toEqual([]);

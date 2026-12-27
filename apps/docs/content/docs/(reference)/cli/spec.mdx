@@ -246,12 +246,12 @@ entry imports are not watched, apart from the generated module. With
 Every run writes a diagnostics manifest to
 `node_modules/.cache/better-supabase/specs/diagnostics.json`,
 `--manifest <file>` writes a copy, and `--json` puts it in the envelope's `data`. It follows
-[`schemas/spec-manifest-v1.json`](https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json)
+[`schemas/spec-manifest.json`](https://unpkg.com/better-supabase/schemas/spec-manifest.json)
 and has no timestamps, so the same inputs give the same bytes:
 
 ```json title="spec-manifest.json"
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/spec-manifest-v1.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/spec-manifest.json",
   "version": 1,
   "generator": "better-supabase 0.7.1",
   "failOn": "error",

@@ -15,7 +15,7 @@ import { RESULT_SCHEMA_URL } from "./output.ts";
 import { commandArgs, isVariadic } from "./parse.ts";
 import { isSecretKey } from "./redact.ts";
 
-const COMMANDS_SCHEMA_URL = `${SCHEMAS_URL}cli-commands-v2.json`;
+const COMMANDS_SCHEMA_URL = `${SCHEMAS_URL}cli-commands.json`;
 
 export interface HelpOptions {
   /** The name the CLI was called with. */
@@ -424,8 +424,8 @@ function optionsJson(args: ArgsDef, lists: ReadonlySet<string>): OptionJson[] {
 }
 
 /**
- * One command and its subcommands as `cli-commands-v2.json` describes them.
- * Loads every leaf.
+ * One command and its subcommands as `cli-commands.json` describes them. Loads
+ * every leaf.
  */
 async function commandJson(node: CommandNode): Promise<CommandJson> {
   const { args, lists } = await loadHelpMeta(node);

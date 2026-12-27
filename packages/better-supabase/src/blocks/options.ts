@@ -166,7 +166,7 @@ const JSON_KIND: Readonly<Record<OptionKind, object>> = {
   unknown: {},
 };
 
-/** The JSON Schema of a module's options, for `schemas/config-v1.json`. */
+/** The JSON Schema of a module's options, for `schemas/config.json`. */
 export function optionsJsonSchema(
   schema: BlockOptionsSchema,
 ): Readonly<Record<string, unknown>> {

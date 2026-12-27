@@ -190,13 +190,13 @@ and the `drainRoute`, `deliverRoute` and `relayRoute` options.
 
 ## Retry and docs members
 
-`explainProblem()` from `better-supabase/error-envelope` is a ready-made
+`explainProblem()` from `better-supabase/errors` is a ready-made
 `format`. It keeps the body and adds `retryable`, `userActionRequired` and
 `docsUrl`, the section of [Database errors](/docs/database-errors) for the
 kind:
 
 ```ts
-import { explainProblem } from "better-supabase/error-envelope";
+import { explainProblem } from "better-supabase/errors";
 
 problemResponse(error, { format: explainProblem() });
 ```

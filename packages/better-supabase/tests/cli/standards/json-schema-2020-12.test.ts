@@ -21,7 +21,7 @@ const DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 const shipped = new URL(
   "./",
-  import.meta.resolve("better-supabase/schemas/config-v1.json"),
+  import.meta.resolve("better-supabase/schemas/config.json"),
 );
 
 async function shippedSchemas(): Promise<Map<string, Record<string, unknown>>> {

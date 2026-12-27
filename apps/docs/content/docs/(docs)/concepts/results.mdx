@@ -69,8 +69,8 @@ The `status` field feeds the [RFC 9457](/docs/standards) problem details
 mapping in the server adapters.
 
 A `DbError` says what failed. For why, and what to do about it,
-`toErrorEnvelope(error, { expose: true })` from
-`better-supabase/error-envelope` adds the cause, a fix, the commands that help
+`serializeError(error, { expose: true })` from
+`better-supabase/errors` adds the cause, a fix, the commands that help
 and whether a retry can work; see [Database errors](/docs/database-errors).
 
 ### PostgREST codes

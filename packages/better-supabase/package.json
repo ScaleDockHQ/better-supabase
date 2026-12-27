@@ -442,10 +442,10 @@
       "types": "./dist/recurrence/index.d.ts",
       "default": "./dist/recurrence/index.js"
     },
-    "./error-envelope": {
-      "@better-supabase/source": "./src/error-envelope/index.ts",
-      "types": "./dist/error-envelope/index.d.ts",
-      "default": "./dist/error-envelope/index.js"
+    "./errors": {
+      "@better-supabase/source": "./src/errors/index.ts",
+      "types": "./dist/errors/index.d.ts",
+      "default": "./dist/errors/index.js"
     },
     "./result-schema": {
       "@better-supabase/source": "./src/result-schema/index.ts",
@@ -2083,9 +2083,9 @@
         "types": "./dist/recurrence/index.d.ts",
         "default": "./dist/recurrence/index.js"
       },
-      "./error-envelope": {
-        "types": "./dist/error-envelope/index.d.ts",
-        "default": "./dist/error-envelope/index.js"
+      "./errors": {
+        "types": "./dist/errors/index.d.ts",
+        "default": "./dist/errors/index.js"
       },
       "./result-schema": {
         "types": "./dist/result-schema/index.d.ts",

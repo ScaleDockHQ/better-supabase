@@ -235,7 +235,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     excludes: [`${LIB}/src/event-catalog/catalog.generated.ts`],
     outputs: [
       `${LIB}/src/event-catalog/catalog.generated.ts`,
-      `${LIB}/schemas/events-v1.json`,
+      `${LIB}/schemas/events.json`,
     ],
     write: lib("gen:event-catalog"),
     check: lib("gen:event-catalog", "--check"),
@@ -309,7 +309,7 @@ export const ARTIFACTS: readonly Artifact[] = [
       `${LIB}/tests/config/design-json-schema.ts`,
       `${LIB}/tests/config/config-annotations.ts`,
     ],
-    outputs: [`${LIB}/schemas/config-v1.json`, `${LIB}/schemas/design-v1.json`],
+    outputs: [`${LIB}/schemas/config.json`, `${LIB}/schemas/design.json`],
     write: lib("gen:config-schema"),
     check: libTests(
       {},

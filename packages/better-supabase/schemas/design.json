@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/design.json",
+  "title": "better-supabase design",
+  "description": "A design from app.bettersupabase.com/create: app tables, extra columns on block tables and canvas positions, up to format 9. This schema checks the shape; designSchema and parseDesign in better-supabase/preset also check names, defaults and limits.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "preset": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "framework": {
+              "enum": [
+                "next",
+                "vite",
+                "tanstack-start",
+                "expo",
+                "sveltekit",
+                "nuxt",
+                "hono",
+                "astro",
+                "react-router"
+              ],
+              "type": "string"
+            },
+            "platforms": {
+              "enum": ["web", "native", "both"],
+              "type": "string"
+            },
+            "casing": {
+              "enum": ["snake", "camel"],
+              "type": "string"
+            },
+            "idType": {
+              "enum": ["uuid", "text", "bigint", "integer"],
+              "type": "string"
+            },
+            "scope": {
+              "enum": ["tenant", "user", "none"],
+              "type": "string"
+            },
+            "tenantName": {
+              "enum": ["organization", "workspace", "team"],
+              "type": "string"
+            },
+            "access": {
+              "enum": ["roles", "catalog", "provider", "custom"],
+              "type": "string"
+            },
+            "api": {
+              "enum": ["none", "api"],
+              "type": "string"
+            },
+            "adapters": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "next",
+                  "hono",
+                  "orpc",
+                  "edge",
+                  "expo",
+                  "mcp",
+                  "client",
+                  "react"
+                ],
+                "type": "string"
+              }
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "instances": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "block": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      }
+                    ]
+                  },
+                  "uses": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "tables": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "names": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "subjects": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "team": {
+                          "type": "object",
+                          "properties": {
+                            "actions": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": ["actions"],
+                          "additionalProperties": false
+                        },
+                        "auditReads": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "options": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "appTables": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "enum": [
+                    "text",
+                    "uuid",
+                    "integer",
+                    "bigint",
+                    "numeric",
+                    "boolean",
+                    "timestamptz",
+                    "date",
+                    "jsonb",
+                    "text[]"
+                  ],
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                },
+                "default": {
+                  "type": "string"
+                },
+                "unique": {
+                  "type": "boolean"
+                },
+                "references": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "table": {
+                          "type": "string"
+                        },
+                        "onDelete": {
+                          "enum": [
+                            "cascade",
+                            "restrict",
+                            "set null",
+                            "no action"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": ["table"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "block": {
+                          "type": "string"
+                        },
+                        "table": {
+                          "type": "string"
+                        },
+                        "onDelete": {
+                          "enum": [
+                            "cascade",
+                            "restrict",
+                            "set null",
+                            "no action"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": ["block", "table"],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "format": {
+                  "enum": [
+                    "email",
+                    "url",
+                    "phone",
+                    "phone_e164",
+                    "long_text",
+                    "color",
+                    "rating",
+                    "percent",
+                    "currency",
+                    "bsn",
+                    "iban"
+                  ],
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "comment": {
+                  "type": "string"
+                },
+                "identity": {
+                  "type": "boolean"
+                },
+                "access": {
+                  "enum": ["read", "server"],
+                  "type": "string"
+                },
+                "encrypted": {
+                  "type": "boolean"
+                },
+                "lookup": {
+                  "type": "boolean"
+                },
+                "translatable": {
+                  "type": "boolean"
+                },
+                "locales": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["type"],
+              "additionalProperties": false
+            }
+          },
+          "timestamps": {
+            "type": "boolean"
+          },
+          "id": {
+            "enum": ["uuid", "bigint"],
+            "type": "string"
+          },
+          "unique": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "comment": {
+            "type": "string"
+          },
+          "auditReads": {
+            "type": "boolean"
+          },
+          "embedding": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dimensions": {
+                "type": "number"
+              },
+              "type": {
+                "enum": ["vector", "halfvec"],
+                "type": "string"
+              },
+              "index": {
+                "enum": ["full", "binary"],
+                "type": "string"
+              },
+              "schedule": {
+                "type": "string"
+              },
+              "batch": {
+                "type": "number"
+              }
+            },
+            "required": ["content", "dimensions"],
+            "additionalProperties": false
+          },
+          "columnGroups": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "update": {
+                  "type": "string"
+                }
+              },
+              "required": ["columns", "update"],
+              "additionalProperties": false
+            }
+          },
+          "subject": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "search": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "permissions": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "rank": {
+                "anyOf": [
+                  {
+                    "const": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "group": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "softDelete": {
+                "type": "boolean"
+              },
+              "versions": {
+                "anyOf": [
+                  {
+                    "const": true
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "auto": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["type"],
+            "additionalProperties": false
+          },
+          "rollups": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "via": {
+                  "type": "string"
+                },
+                "aggregate": {
+                  "enum": ["count", "sum", "min", "max", "avg"],
+                  "type": "string"
+                },
+                "column": {
+                  "type": "string"
+                },
+                "where": {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "equals": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["column", "equals"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["table", "via", "aggregate"],
+              "additionalProperties": false
+            }
+          },
+          "lookups": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "via": {
+                  "type": "string"
+                },
+                "column": {
+                  "type": "string"
+                }
+              },
+              "required": ["via", "column"],
+              "additionalProperties": false
+            }
+          },
+          "events": {
+            "anyOf": [
+              {
+                "const": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "array",
+                    "items": {
+                      "enum": ["created", "updated", "deleted"],
+                      "type": "string"
+                    }
+                  },
+                  "include": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "search": {
+            "anyOf": [
+              {
+                "const": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "scope": {
+            "enum": ["inherit", "user", "none"],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "positions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "seeds": {
+      "type": "object",
+      "properties": {
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "locale": {
+          "type": "string"
+        },
+        "sample": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "enum": ["s", "m", "l"],
+              "type": "string"
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["size", "seed"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

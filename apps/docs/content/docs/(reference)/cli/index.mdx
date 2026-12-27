@@ -120,11 +120,11 @@ filtering.
 
 With `--json`, a run that succeeds prints one result document on stdout,
 described by
-[`cli-result-v3.json`](https://unpkg.com/better-supabase/schemas/cli-result-v3.json):
+[`cli-result.json`](https://unpkg.com/better-supabase/schemas/cli-result.json):
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result.json",
   "status": "success",
   "data": {
     "files": [{ "file": "src/lib/supabase/generated.ts", "outcome": "update" }]
@@ -151,7 +151,7 @@ on stdout, so a caller that parses stdout never reads half an answer:
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result.json",
   "status": "error",
   "error": {
     "code": "CLI.UNKNOWN_COMMAND",
@@ -177,7 +177,7 @@ parseable. In a terminal the next commands print on stderr under
 `Next steps:`, and each warning starts with `!`.
 
 `--help --json` prints the command tree instead, described by
-[`cli-commands-v2.json`](https://unpkg.com/better-supabase/schemas/cli-commands-v2.json),
+[`cli-commands.json`](https://unpkg.com/better-supabase/schemas/cli-commands.json),
 so an agent can learn the CLI without parsing help text. The document has the
 CLI's `name`, `version`, the `result` schema and global `options`, and one
 entry per command with its `path`, `description`, `docs` link, `examples`,
@@ -197,7 +197,7 @@ the shape before it runs the command:
 
 ```sh
 better-supabase db diff --help --json | jq -r '.commands[0].data'
-# https://unpkg.com/better-supabase/schemas/cli-data/db-diff-v1.json
+# https://unpkg.com/better-supabase/schemas/cli-data/db-diff.json
 ```
 
 The schema describes the `data` of the result and of an error document, where

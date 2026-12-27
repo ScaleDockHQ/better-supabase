@@ -42,10 +42,10 @@ export const powersyncStreams: v.GenericSchema = planned({
   packs: v.record(v.string(), textMap),
 });
 
-export const spec: v.GenericSchema = published("spec-manifest-v1.json");
+export const spec: v.GenericSchema = published("spec-manifest.json");
 
 export const doctor: v.GenericSchema = either(
-  published("doctor-report-v1.json"),
+  published("doctor-report.json"),
   object({ baseline: text, entries: count }),
   object({ out: text, errors: count, warnings: count }),
 );

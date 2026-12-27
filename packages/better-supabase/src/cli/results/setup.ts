@@ -256,12 +256,10 @@ export const config: v.GenericSchema = either(
   object({ ...presetFields, added: texts, changed: texts }),
 );
 
-export const configActions: v.GenericSchema = published(
-  "config-actions-v1.json",
-);
+export const configActions: v.GenericSchema = published("config-actions.json");
 
 export const configPolicies: v.GenericSchema = published(
-  "config-policies-v1.json",
+  "config-policies.json",
 );
 
 const operationMeta = object({
@@ -309,7 +307,7 @@ export const shareCheck: v.GenericSchema = object({
 });
 
 export const configFunctions: v.GenericSchema = either(
-  published("config-functions-v1.json"),
+  published("config-functions.json"),
   object({ version: v.literal(1), functions: v.array(shareCheck) }),
 );
 

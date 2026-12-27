@@ -7,12 +7,12 @@ Every error the CLI reports has a stable code. In a terminal it prints the
 message on stderr, with the commands that fix it under `Next steps:`. With
 `--json` the CLI prints one error document as a single line on stderr and
 leaves stdout empty. Its `error` has the shape
-[`toErrorEnvelope()`](/docs/database-errors) gives a `DbError`, and `docsUrl`
+[`serializeError()`](/docs/database-errors) gives a `DbError`, and `docsUrl`
 links to the code's section on this page:
 
 ```json
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result-v3.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/cli-result.json",
   "status": "error",
   "error": {
     "code": "CLI.UNKNOWN_COMMAND",

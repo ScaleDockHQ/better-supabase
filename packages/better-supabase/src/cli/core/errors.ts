@@ -139,7 +139,7 @@ export interface CliErrorOptions extends CliProblemExtensions {
   readonly next?: readonly NextStep[];
 }
 
-/** An error the CLI reports as text, or as an `ErrorEnvelope` under `--json`. */
+/** An error the CLI reports as text, or as a `SerializedError` under `--json`. */
 export class CliError extends Error {
   override readonly name = "CliError";
   readonly code: CliErrorCode;

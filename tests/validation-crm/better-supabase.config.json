@@ -1,5 +1,5 @@
 {
-  "$schema": "../../packages/better-supabase/schemas/config-v1.json",
+  "$schema": "../../packages/better-supabase/schemas/config.json",
   "blocks": [
     "read-sets",
     "updated-at",

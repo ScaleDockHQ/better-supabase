@@ -1,8 +1,8 @@
 import type {
-  ErrorEnvelope,
+  SerializedError,
   ErrorMetaValue,
   ErrorNextStep,
-} from "../../error-envelope/index.ts";
+} from "../../errors/index.ts";
 import type { Paint } from "../style.ts";
 import type { CliErrorCode } from "./errors.ts";
 import type { CommandResult, NextStep } from "./io.ts";
@@ -34,7 +34,7 @@ export interface RenderOptions {
   readonly compact?: boolean;
 }
 
-export const RESULT_SCHEMA_URL: string = `${SCHEMAS_URL}cli-result-v3.json`;
+export const RESULT_SCHEMA_URL: string = `${SCHEMAS_URL}cli-result.json`;
 
 /**
  * `action_required` when a person has to act: give an input, confirm, or log
@@ -44,7 +44,7 @@ export type ResultStatus = "success" | "error" | "action_required";
 
 /**
  * The one document `--json` prints on stdout, described by
- * `schemas/cli-result-v3.json`.
+ * `schemas/cli-result.json`.
  */
 export interface ResultEnvelope {
   readonly $schema: string;
@@ -55,7 +55,7 @@ export interface ResultEnvelope {
 }
 
 /** The dotted form of a `CliErrorCode`: `CLI.CONFIG_NOT_FOUND`. */
-export type CliEnvelopeCode = `CLI.${Uppercase<CliErrorCode>}`;
+export type CliSerializedCode = `CLI.${Uppercase<CliErrorCode>}`;
 
 /**
  * The single-line document `--json` prints on stderr when a run fails. Stdout
@@ -64,7 +64,7 @@ export type CliEnvelopeCode = `CLI.${Uppercase<CliErrorCode>}`;
 export interface ErrorDocument {
   readonly $schema: string;
   readonly status: Exclude<ResultStatus, "success">;
-  readonly error: ErrorEnvelope<CliEnvelopeCode>;
+  readonly error: SerializedError<CliSerializedCode>;
   /** What the command had done or found, in the shape of its `data`. */
   readonly data?: unknown;
 }
@@ -114,7 +114,7 @@ export function envelope(
 }
 
 /** The dotted code of a `CliErrorCode`. */
-const envelopeCode = (code: CliErrorCode): CliEnvelopeCode =>
+const envelopeCode = (code: CliErrorCode): CliSerializedCode =>
   // SAFETY: `toUpperCase()` on a CliErrorCode is what `Uppercase` computes.
   `CLI.${code.toUpperCase() as Uppercase<CliErrorCode>}`;
 
