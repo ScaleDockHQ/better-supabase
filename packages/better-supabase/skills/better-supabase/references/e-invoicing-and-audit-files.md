@@ -35,6 +35,11 @@ await invoices.receiveEInvoices({ organizationId, channel }).orThrow();
   reference (the Leitweg-ID), an IBAN, the seller's contact name, phone and
   email, and the city and postal code of both parties; `toUbl` throws naming
   what is missing.
+- An app that sums unrounded line amounts and rounds once per VAT rate passes
+  `rounding: { per: "vat-group" }` to `toUbl` (or in the format's `options`), or
+  `toUbl` throws "subtotal doesn't follow from its lines". Add
+  `documentDiscount: { bps, amount }` when it takes a discount on the whole
+  invoice off the unrounded sums. The invoices block needs neither.
 - `respondToEInvoice({ organizationId, invoiceId, channel, answer: { code,
   reasons, actions } })` answers the seller of a received invoice (Peppol
   Invoice Response: `UQ`, `CA`, `AP`, `RE`, `PD`). The log keeps the last code
