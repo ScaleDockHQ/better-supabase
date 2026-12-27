@@ -235,7 +235,7 @@ export const ARTIFACTS: readonly Artifact[] = [
     excludes: [`${LIB}/src/event-catalog/catalog.generated.ts`],
     outputs: [
       `${LIB}/src/event-catalog/catalog.generated.ts`,
-      `${LIB}/schemas/events-v1.json`,
+      `${LIB}/schemas/events.json`,
     ],
     write: lib("gen:event-catalog"),
     check: lib("gen:event-catalog", "--check"),
@@ -309,7 +309,7 @@ export const ARTIFACTS: readonly Artifact[] = [
       `${LIB}/tests/config/design-json-schema.ts`,
       `${LIB}/tests/config/config-annotations.ts`,
     ],
-    outputs: [`${LIB}/schemas/config-v1.json`, `${LIB}/schemas/design-v1.json`],
+    outputs: [`${LIB}/schemas/config.json`, `${LIB}/schemas/design.json`],
     write: lib("gen:config-schema"),
     check: libTests(
       {},
@@ -318,6 +318,21 @@ export const ARTIFACTS: readonly Artifact[] = [
     ),
     needs: [],
     checkSeconds: 4.3,
+  },
+  {
+    name: "cli-data",
+    summary: "the JSON Schema of each CLI command's data",
+    kind: "generated",
+    inputs: [
+      `${LIB}/src/cli/results/**`,
+      `${LIB}/src/cli/core/data-schemas.ts`,
+      `${LIB}/tests/cli/data-schemas.ts`,
+    ],
+    outputs: [`${LIB}/schemas/cli-data/**`],
+    write: lib("gen:cli-data"),
+    check: libTests({}, "tests/cli/data-schemas.test.ts"),
+    needs: [],
+    checkSeconds: 2,
   },
   {
     name: "golden-sql",
@@ -650,10 +665,12 @@ export const ARTIFACTS: readonly Artifact[] = [
 
 /**
  * Committed snapshots that are inputs, not outputs: the test fixtures a person
- * writes once with `gen --save-snapshot` against a scratch schema.
+ * writes once with `gen --save-snapshot` against a scratch schema, and the JSON
+ * Schema of a snapshot, which has the same file name.
  * `artifact-registry.test.ts` fails when one is gone, so the list stays true.
  */
 export const HAND_KEPT_SNAPSHOTS: readonly string[] = [
+  `${LIB}/schemas/snapshot.json`,
   `${LIB}/tests/cli/fixtures/module-snapshot.json`,
   "tests/validation-crm/snapshot.json",
   "tests/validation-declarative/snapshot.json",

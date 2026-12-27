@@ -895,7 +895,7 @@ describe("config JSON Schema", () => {
   it("describes every config key", async () => {
     const schema = JSON.parse(
       await readFile(
-        new URL(import.meta.resolve("better-supabase/schemas/config-v1.json")),
+        new URL(import.meta.resolve("better-supabase/schemas/config.json")),
         "utf-8",
       ),
     ) as { properties: Record<string, unknown> };

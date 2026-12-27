@@ -244,7 +244,7 @@ block with only SQL gets a directory with just the manifest (and
   option `client: true` when the TypeScript side reads it too: `gen`
   writes it to `blocks.generated.ts` and `defineBlocks` passes it to the
   creator. Run `pnpm --filter better-supabase gen:config-schema` after a
-  change, which rewrites `schemas/config-v1.json`.
+  change, which rewrites `schemas/config.json`.
 - `events` is the block's own map from `events.ts`. Never add a type to a
   shared map in core.
 - `schemas` holds a Standard Schema `input`, `change` and `listFilter` per

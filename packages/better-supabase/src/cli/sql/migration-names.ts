@@ -37,19 +37,14 @@ export function stampAfter(migrations: readonly string[], now: Date): string {
   return migrationStamp(new Date(Math.max(at, newest + 1000)));
 }
 
-/**
- * The version of the content hash `migrationFile` writes (ADR 1213). Version 1
- * hashed the statements as whitespace-collapsed text with `--` lines dropped
- * and has no tag in the name; version 2 hashes the parser's canonical text and
- * is tagged `v2-` before the digits.
- */
-const CONTENT_HASH_VERSION = 2;
-
 const digest = (text: string): string =>
   createHash("sha256").update(text).digest("hex").slice(0, 8);
 
-/** The version 1 hash: the text without `--` lines, whitespace collapsed. */
-const legacyContentHash = (contents: string): string =>
+/**
+ * The hash of text that does not parse, and of every migration an older release
+ * wrote: without `--` lines, whitespace collapsed.
+ */
+const textHash = (contents: string): string =>
   digest(
     contents
       .split("\n")
@@ -60,17 +55,16 @@ const legacyContentHash = (contents: string): string =>
   );
 
 /**
- * The version 2 hash of a migration's statements, or `undefined` when the text
- * does not parse, so the name falls back to version 1.
+ * The hash of a migration's statements as the parser prints them (ADR 1213), or
+ * `undefined` when the text does not parse.
  */
-async function canonicalContentHash(
-  contents: string,
-): Promise<string | undefined> {
+async function canonicalHash(contents: string): Promise<string | undefined> {
   const canonical = await canonicalSql(contents);
 
   return canonical === undefined ? undefined : digest(canonical);
 }
 
+// Releases up to 0.127 wrote `v2-` before the hash.
 const HASH = /_(?:v2-)?[0-9a-f]{8}(?=\.sql$)/;
 
 /**
@@ -85,8 +79,8 @@ export const hasMigrationSuffix = (name: string, suffix: string): boolean =>
  * `existing` (so two tools never share a version, and the Supabase CLI keeps
  * them in order), the `suffix`, and a hash of the statements before `.sql`. A
  * migration an earlier run wrote with the same statements is returned as it is,
- * whether it carries the version 2 hash or the version 1 hash of an older
- * release: a pushed migration is never renamed.
+ * also under the name an older release gave it: a pushed migration is never
+ * renamed.
  */
 export async function migrationFile(
   existing: readonly string[],
@@ -95,13 +89,11 @@ export async function migrationFile(
   contents: string,
   reuse = true,
 ): Promise<{ readonly name: string; readonly exists: boolean }> {
-  const canonical = await canonicalContentHash(contents);
+  const canonical = await canonicalHash(contents);
 
   const hashes = [
-    ...(canonical === undefined
-      ? []
-      : [`v${CONTENT_HASH_VERSION}-${canonical}`]),
-    legacyContentHash(contents),
+    ...(canonical === undefined ? [] : [canonical, `v2-${canonical}`]),
+    textHash(contents),
   ].map((hash) => suffix.replace(/\.sql$/, `_${hash}.sql`));
 
   const same = reuse

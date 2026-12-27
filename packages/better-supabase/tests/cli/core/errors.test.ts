@@ -27,7 +27,7 @@ describe("the errors page", () => {
       .map((section) => {
         const [heading = "", ...body] = section.split("\n");
 
-        return [heading.replaceAll("`", "").trim(), body.join("\n")] as const;
+        return [/\[#([a-z_]+)\]/.exec(heading)?.[1], body.join("\n")] as const;
       }),
   );
 

@@ -23,7 +23,7 @@
     },
     {
       "path": "mapper/contract.json",
-      "hash": "sha256:fd59a60dbed76c595b15d5b09f573f00a3a784c539e77d47c6f54730d7cc449f",
+      "hash": "sha256:a217c3f922daac871fef5a1dd91490110c219f38c3f0c1a395871debcd3df61a",
       "task": "types"
     },
     {

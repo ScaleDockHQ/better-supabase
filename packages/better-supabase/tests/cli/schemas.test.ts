@@ -33,7 +33,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const SCHEMAS = new URL(
   "./",
-  import.meta.resolve("better-supabase/schemas/config-v1.json"),
+  import.meta.resolve("better-supabase/schemas/config.json"),
 );
 
 const load = async (name: string): Promise<Schema> =>
@@ -183,22 +183,20 @@ describe("shipped JSON Schemas", () => {
     );
 
     expect(files.toSorted((a, b) => a.localeCompare(b))).toEqual([
-      "ai-message-v1.json",
-      "ai-message-v2.json",
-      "cli-commands-v2.json",
-      "cli-result-v2.json",
-      "config-actions-v1.json",
-      "config-functions-v1.json",
-      "config-policies-v1.json",
-      "config-v1.json",
+      "ai-message.json",
+      "cli-commands.json",
+      "cli-result.json",
+      "config-actions.json",
+      "config-functions.json",
+      "config-policies.json",
+      "config.json",
       "contract.json",
-      "design-v1.json",
-      "doctor-report-v1.json",
-      "events-v1.json",
-      "record-actions-v1.json",
-      "snapshot-v2.json",
-      "snapshot-v3.json",
-      "spec-manifest-v1.json",
+      "design.json",
+      "doctor-report.json",
+      "events.json",
+      "record-actions.json",
+      "snapshot.json",
+      "spec-manifest.json",
     ]);
 
     for (const file of files) {
@@ -213,12 +211,12 @@ describe("shipped JSON Schemas", () => {
 
     expect(root.code).toBe(0);
     expect(
-      await errorsFor("cli-commands-v2.json", JSON.parse(root.stdout)),
+      await errorsFor("cli-commands.json", JSON.parse(root.stdout)),
     ).toEqual([]);
 
     const gen = JSON.parse((await run(["gen", "--help", "--json"])).stdout);
 
-    expect(await errorsFor("cli-commands-v2.json", gen)).toEqual([]);
+    expect(await errorsFor("cli-commands.json", gen)).toEqual([]);
     expect(
       gen.commands.map((command: { name: string }) => command.name),
     ).toEqual(["gen"]);
@@ -241,7 +239,7 @@ describe("shipped JSON Schemas", () => {
 
     expect(result.code).toBe(code);
     expect(envelope.status).toBe(status);
-    expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+    expect(await errorsFor("cli-result.json", envelope)).toEqual([]);
   });
 
   it("keeps a command's warnings in the --json document", async () => {
@@ -264,7 +262,7 @@ describe("shipped JSON Schemas", () => {
     const envelope = JSON.parse(result.stdout) as Record<string, unknown>;
 
     expect(envelope["warnings"]).toEqual(["the config is stale"]);
-    expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+    expect(await errorsFor("cli-result.json", envelope)).toEqual([]);
   });
 
   describe("in a project", () => {
@@ -321,6 +319,19 @@ describe("shipped JSON Schemas", () => {
       [["config"], 0, "success"],
       [["add", "mfa", "--dry-run"], 0, "success"],
       [["codemod", "read-many", "--dry-run"], 0, "success"],
+      [["codemod", "adopt-names", "--dry-run"], 0, "success"],
+      [["codemod", "expire-tags", "--dry-run"], 0, "success"],
+      [
+        ["codemod", "audit-statement", "public.orders", "--dry-run"],
+        0,
+        "success",
+      ],
+      [["codes"], 0, "success"],
+      [["automations", "list", "--all"], 0, "success"],
+      [["blocks", "list", "--preset", "saas"], 0, "success"],
+      [["config", "operations"], 0, "success"],
+      [["db", "rows"], 0, "success"],
+      [["cache", "purge", "--dry-run"], 0, "success"],
     ])("describe the result of %j", async (argv, code, status) => {
       const result = await run(
         [
@@ -337,24 +348,54 @@ describe("shipped JSON Schemas", () => {
       const envelope = resultDoc(result);
 
       expect([result.code, envelope.status]).toEqual([code, status]);
-      expect(await errorsFor("cli-result-v2.json", envelope)).toEqual([]);
+      expect(await errorsFor("cli-result.json", envelope)).toEqual([]);
     });
   });
 
-  it("list every CLI error reason in the result schema", async () => {
-    const schema = (await load("cli-result-v2.json")) as {
-      $defs: { error: { properties: { reason: { enum: string[] } } } };
+  it("describe the operations of a project with blocks", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "better-supabase-operations-"));
+
+    try {
+      await writeFile(
+        join(dir, "better-supabase.config.json"),
+        JSON.stringify({ blocks: [{ block: "leases" }] }),
+      );
+
+      const result = await run([
+        "config",
+        "operations",
+        "--json",
+        "--cwd",
+        dir,
+      ]);
+
+      const { data } = JSON.parse(result.stdout) as {
+        readonly data: { readonly operations: readonly unknown[] };
+      };
+
+      // tests/setup/cli-data.ts holds each row against the published schema.
+      expect(data.operations.length).toBeGreaterThan(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("list every CLI error code in the result schema", async () => {
+    const schema = (await load("cli-result.json")) as {
+      $defs: { serializedError: { properties: { code: { enum: string[] } } } };
     };
 
-    expect(schema.$defs.error.properties.reason.enum).toEqual(CLI_ERROR_CODES);
+    expect(schema.$defs.serializedError.properties.code.enum).toEqual(
+      CLI_ERROR_CODES.map((code) => `CLI.${code.toUpperCase()}`),
+    );
   });
 
   it("describe the fixture snapshot", async () => {
     // The shared fixture is the saved version 3 file `gen --save-snapshot` writes.
-    expect(await errorsFor("snapshot-v3.json", fixture)).toEqual([]);
+    expect(await errorsFor("snapshot.json", fixture)).toEqual([]);
 
     expect(
-      await errorsFor("snapshot-v3.json", await parseSnapshot(fixture)),
+      await errorsFor("snapshot.json", await parseSnapshot(fixture)),
     ).toEqual([]);
 
     const [first] = fixture.extras.tables;
@@ -375,14 +416,14 @@ describe("shipped JSON Schemas", () => {
       },
     };
 
-    expect(await errorsFor("snapshot-v3.json", broken)).toEqual([
+    expect(await errorsFor("snapshot.json", broken)).toEqual([
       '$.extras.tables[0].foreignKeys[0].onDelete: "explode" is not one of ["no action","restrict","cascade","set null","set default"]',
       "$.extras.tables[0]: unexpected extra",
     ]);
   });
 
   it("embed the postgrest-typegen metadata schema unchanged", async () => {
-    const schema = (await load("snapshot-v3.json")) as {
+    const schema = (await load("snapshot.json")) as {
       $defs: { generator: unknown };
     };
 
@@ -460,13 +501,13 @@ describe("shipped JSON Schemas", () => {
       }),
     ) as unknown;
 
-    expect(await errorsFor("doctor-report-v1.json", report)).toEqual([]);
+    expect(await errorsFor("doctor-report.json", report)).toEqual([]);
     expect(report).toMatchObject({ summary: { incomplete: 1 } });
   });
 
   it("describe the config actions and policies listings", async () => {
     expect(
-      await errorsFor("config-actions-v1.json", {
+      await errorsFor("config-actions.json", {
         version: 1,
         actions: [
           {
@@ -481,7 +522,7 @@ describe("shipped JSON Schemas", () => {
     ).toEqual([]);
 
     expect(
-      await errorsFor("config-functions-v1.json", {
+      await errorsFor("config-functions.json", {
         version: 1,
         counts: {
           public: {
@@ -504,7 +545,7 @@ describe("shipped JSON Schemas", () => {
     ).toEqual([]);
 
     expect(
-      await errorsFor("config-policies-v1.json", {
+      await errorsFor("config-policies.json", {
         version: 1,
         policies: [
           {
@@ -523,7 +564,7 @@ describe("shipped JSON Schemas", () => {
 
   it("describe a full config", async () => {
     const config = {
-      $schema: "https://unpkg.com/better-supabase/schemas/config-v1.json",
+      $schema: "https://unpkg.com/better-supabase/schemas/config.json",
       database: {
         source: { snapshot: "supabase/snapshot.json" },
         schemas: ["public"],
@@ -549,9 +590,9 @@ describe("shipped JSON Schemas", () => {
       },
     };
 
-    expect(await errorsFor("config-v1.json", config)).toEqual([]);
+    expect(await errorsFor("config.json", config)).toEqual([]);
     expect(
-      await errorsFor("config-v1.json", {
+      await errorsFor("config.json", {
         ...config,
         gen: { ...config.gen, casing: "kebab" },
       }),
@@ -573,12 +614,12 @@ describe("shipped JSON Schemas", () => {
       $ci: { gen: { tasks: ["types"] } },
     };
 
-    expect(await errorsFor("config-v1.json", config)).toEqual([]);
+    expect(await errorsFor("config.json", config)).toEqual([]);
     expect(
-      await errorsFor("config-v1.json", { $ci: { gen: { tasks: ["lint"] } } }),
+      await errorsFor("config.json", { $ci: { gen: { tasks: ["lint"] } } }),
     ).toHaveLength(1);
     expect(
-      await errorsFor("config-v1.json", { $env: { staging: { $ci: {} } } }),
+      await errorsFor("config.json", { $env: { staging: { $ci: {} } } }),
     ).toHaveLength(1);
   });
 
@@ -608,9 +649,9 @@ describe("shipped JSON Schemas", () => {
     );
 
     expect(manifest.summary).toEqual({ error: 0, warning: 1, info: 0 });
-    expect(await errorsFor("spec-manifest-v1.json", manifest)).toEqual([]);
+    expect(await errorsFor("spec-manifest.json", manifest)).toEqual([]);
     expect(
-      await errorsFor("spec-manifest-v1.json", { ...manifest, failOn: "loud" }),
+      await errorsFor("spec-manifest.json", { ...manifest, failOn: "loud" }),
     ).toHaveLength(1);
   });
 });

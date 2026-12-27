@@ -86,6 +86,7 @@ export default mergeConfig(
       setupFiles: [
         "./tests/setup/temporal.ts",
         "./tests/setup/connection.ts",
+        "./tests/setup/cli-data.ts",
         "@chat-adapter/tests/setup",
       ],
       // The contract runners in @chat-adapter/tests call describe at import time; loaded

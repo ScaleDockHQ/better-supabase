@@ -10,6 +10,10 @@ paths:
 
 # Code conventions
 
+- No version in a file, type or module name (`config.json`, not
+  `config-v1.json`). A format that is read back later has a `version` field,
+  and the package version pins the rest. Names of an outside standard or
+  dependency that carry one (`h3/v1`, `cvss4`) keep it.
 - Exhaustive `switch` over unions ends in a `never` check.
 - Tests sit in the workspace's `tests/` folder and mirror the `src/` path
   (`src/core/result.ts` is tested in `tests/core/result.test.ts`).
