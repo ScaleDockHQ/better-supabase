@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:cb7ed29f6a93048f7f32f40116adada5979cdbda1c5a87eae21f6fbcf2ac0264
+-- @bsb-hash sha256:542131e946abd6e693adb00049a81a9cce6759119bac55eaf54e27e812e27aa4
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1397,6 +1397,19 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
@@ -1414,7 +1427,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:256a4240006e4f8149dfa13e90e836c8f9006105770a5cdce90152b689ace25f
+-- @bsb-hash sha256:cd2b7424a0bbb8f153c92d976d4e77996855cbbafeb313949d9001197591890f
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3344,6 +3357,23 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"},"tables":[
+  {"name":"better_supabase.document_templates","table":"\"better_supabase\".\"document_templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.document_text_blocks","table":"\"better_supabase\".\"document_text_blocks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rendered_documents","table":"\"better_supabase\".\"rendered_documents\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_template","event_prefix":"document_template"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_text_blocks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_text_block","event_prefix":"document_text_block"}');
@@ -3366,7 +3396,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:16125422b780cbef2871ddc090fef34fe1113fa85beb2c05febdd71066da4d6f
+-- @bsb-hash sha256:5fad55a3c29dac52c043b08c2dc06326163753798f7d00cd1afee3f49585bc8e
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4767,6 +4797,19 @@ create trigger bsb_updated_at before update on "app_private"."document_text_bloc
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
@@ -4784,7 +4827,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:e700b120084fc204f4b49de1cb97d25d66c6a00237c6380eee9ddb22a81ad960
+-- @bsb-hash sha256:88f1c4c2ab69f5070a5afa1441993e4e89970420a676e23b7ff9ff056b85e0d2
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6180,6 +6223,19 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
+
 -- blocks.document-templates.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6454,7 +6510,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:22c7a7e0ca1affcdf3c6331b1d408608cd7ebb9c13308d642dfce75a30f0ac2b
+-- @bsb-hash sha256:3c00378aa151a9451dafa53603b0fcaab2a88fcb913c94d95513b6e149103a8a
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7845,6 +7901,19 @@ create trigger bsb_updated_at before update on "better_supabase"."document_text_
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
@@ -7862,7 +7931,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:7ac61b06a2f102f550cc7e75c8679515c48c7f3481e63a4f5e38a8fa8a9372fc
+-- @bsb-hash sha256:f82533b1e5c9382dde716adf2fe0e1e93188a71e445a72bf1e5a42ff2eb6bcac
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9257,6 +9326,19 @@ create trigger bsb_updated_at before update on "better_supabase"."document_templ
 create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What document-templates declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_document_templates"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"document-templates","level":5,"operations":{"read":"document_templates.read","manage":"document_templates.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_document_templates"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_document_templates"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates

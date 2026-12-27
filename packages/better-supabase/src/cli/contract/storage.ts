@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 
 import type { CatalogTable } from "../../config/index.ts";
 import type { Snapshot } from "../introspect/types.ts";
+import type { BlockOwners } from "./block-owners.ts";
 
 import { canonicalJson } from "../../core/canonical-json.ts";
 import { byCodePoint } from "../compare.ts";
 import { toCatalog } from "../introspect/index.ts";
+import { ownerKey } from "./block-owners.ts";
 
 /** What the contract records about the database it was read from. */
 export interface ContractStorage {
@@ -13,8 +15,9 @@ export interface ContractStorage {
   readonly hash: string;
   /**
    * A short hash per object, by `table public.notes` or `function
-   * public.search(query text)`, so a mismatch names what changed. A schema the
-   * app does not own is one entry, `schema better_supabase`.
+   * public.search(query text)`, so a mismatch names what changed. The objects a
+   * block created are one entry per block, `block invoices`, and what no block
+   * file names is `schema better_supabase`.
    */
   readonly objects: Readonly<Record<string, string>>;
 }
@@ -23,8 +26,10 @@ export interface ContractStorage {
 export interface StorageScope {
   /** Schemas listed object by object. */
   readonly schemas: readonly string[];
-  /** Schemas hashed as a whole. */
+  /** Schemas listed per block, or as a whole for what no block owns. */
   readonly whole: readonly string[];
+  /** Which block created an object of a `whole` schema. */
+  readonly owners?: BlockOwners;
 }
 
 export const sha256 = (text: string): string =>
@@ -117,6 +122,8 @@ function tableFacts(table: CatalogTable): unknown {
 
 interface ObjectFacts {
   readonly schema: string;
+  /** What `BlockOwners` keys the object by. */
+  readonly key: string;
   /** `table public.notes`. */
   readonly label: string;
   /** What gets hashed. */
@@ -143,6 +150,7 @@ function storageFacts(
       .filter((table) => keep.has(table.schema))
       .map((table) => ({
         schema: table.schema,
+        key: ownerKey(table.kind, `${table.schema}.${table.name}`),
         label: `${table.kind} ${table.schema}.${table.name}`,
         facts: tableFacts(table),
       })),
@@ -150,6 +158,7 @@ function storageFacts(
       .filter((entry) => keep.has(entry.schema))
       .map((entry) => ({
         schema: entry.schema,
+        key: ownerKey("enum", `${entry.schema}.${entry.name}`),
         label: `enum ${entry.schema}.${entry.name}`,
         facts: { values: entry.values },
       })),
@@ -160,6 +169,7 @@ function storageFacts(
 
         return {
           schema: fn.schema,
+          key: ownerKey("function", `${fn.schema}.${fn.name}`),
           label: `function ${id}`,
           facts: {
             args: fn.args,
@@ -182,7 +192,11 @@ function storageFacts(
 const digestLines = (digests: readonly (readonly [string, string])[]): string =>
   sha256(digests.map(([label, digest]) => `${label} ${digest}`).join("\n"));
 
-/** The storage half of the contract: one hash, and a short one per object. */
+/**
+ * The storage half of the contract: one hash, and a short one per object. The
+ * hash covers every object by itself, so it doesn't depend on which block an
+ * object is listed under.
+ */
 export function storageOf(
   snapshot: Snapshot,
   scope: StorageScope,
@@ -190,28 +204,43 @@ export function storageOf(
   const digests = storageFacts(snapshot, [
     ...scope.schemas,
     ...scope.whole,
-  ]).map(({ schema, label, facts }) => ({
+  ]).map(({ schema, key, label, facts }) => ({
     schema,
+    key,
     entry: [label, sha256(canonicalJson(facts))] as const,
   }));
 
-  const entriesOf = (
-    schemas: readonly string[],
-  ): (readonly [string, string])[] =>
-    digests
-      .filter(({ schema }) => schemas.includes(schema))
-      .map(({ entry }) => entry);
+  const listed = digests
+    .filter(({ schema }) => scope.schemas.includes(schema))
+    .map(({ entry }) => entry);
+
+  const grouped = new Map<string, (readonly [string, string])[]>();
+
+  for (const { schema, key, entry } of digests) {
+    if (scope.schemas.includes(schema)) {
+      continue;
+    }
+
+    const block = scope.owners?.get(key);
+    const label = block === undefined ? `schema ${schema}` : `block ${block}`;
+    const group = grouped.get(label);
+
+    if (group === undefined) {
+      grouped.set(label, [entry]);
+    } else {
+      group.push(entry);
+    }
+  }
 
   const objects = [
-    ...entriesOf(scope.schemas),
-    ...scope.whole.map(
-      (schema) =>
-        [`schema ${schema}`, digestLines(entriesOf([schema]))] as const,
+    ...listed,
+    ...[...grouped].map(
+      ([label, entries]) => [label, digestLines(entries)] as const,
     ),
-  ];
+  ].toSorted(([a], [b]) => byCodePoint(a, b));
 
   return {
-    hash: `sha256:${digestLines(objects)}`,
+    hash: `sha256:${digestLines(digests.map(({ entry }) => entry))}`,
     objects: Object.fromEntries(
       objects.map(([label, digest]) => [
         label,

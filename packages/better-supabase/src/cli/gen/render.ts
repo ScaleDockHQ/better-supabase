@@ -11,6 +11,7 @@ import type {
 import type { Snapshot } from "../introspect/types.ts";
 
 import { blockTables } from "../../sql/index.ts";
+import { getBlockOwners } from "../contract/block-owners.ts";
 import {
   buildContract,
   contractFiles,
@@ -273,7 +274,10 @@ export async function render(
     ...runtime,
   };
 
-  const storage = storageOf(snapshot, contractScope(config));
+  const storage = storageOf(snapshot, {
+    ...contractScope(config),
+    owners: await getBlockOwners(config),
+  });
 
   const mapper = config.gen.contentMapper === true;
 

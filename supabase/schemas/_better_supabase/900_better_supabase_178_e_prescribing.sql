@@ -1,6 +1,6 @@
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:fdca0e0233e9c338f3b57d0a7dacb5d9be6d008a225e41fea934f92343ed62d1
+-- @bsb-hash sha256:0350938d9f1baa3baffd33d00a919c53cadabb188d00668cba0daedf49b55ec7
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -767,6 +767,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."prescriptions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What e-prescribing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_e_prescribing"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"e-prescribing","level":5,"operations":{"read":"e_prescribing.read","write":"e_prescribing.write","sign":"e_prescribing.sign","manage":"e_prescribing.manage"},"tables":[
+  {"name":"better_supabase.prescriptions","table":"\"better_supabase\".\"prescriptions\"","user":"prescriber_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_e_prescribing"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_e_prescribing"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

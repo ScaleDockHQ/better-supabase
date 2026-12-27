@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:a50c09196bb221d0f2513c7cd14e920750e143002625b8fa5358e0e299a30310
+-- @bsb-hash sha256:d9a74611b675986e80222e6df6e7c05b48588e2859e82b3096d962ba23c52888
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1384,6 +1384,19 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -1401,7 +1414,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:2fb61154cd63a2d68a5d7e1d5718558b8057e915d30d68d101e56b6f9ceb1d93
+-- @bsb-hash sha256:6a19bedc4ede4a0d4112d49ad9b700613717d94bb360acb39841c4f689b15a18
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2901,6 +2914,24 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"},"tables":[
+  {"name":"better_supabase.donation_funds","table":"\"better_supabase\".\"donation_funds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pledges","table":"\"better_supabase\".\"pledges\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.donation_receipts","table":"\"better_supabase\".\"donation_receipts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.donations","table":"\"better_supabase\".\"donations\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation","event_prefix":"donation"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pledges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pledge","event_prefix":"pledge"}');
@@ -2924,7 +2955,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:190a4fa18d9961f992da65f551b17e82c2f46247fb5e6a5ac7cd7792f12f7676
+-- @bsb-hash sha256:d91cb3b2a542dbd04c96ea53c9e3538de36d808265783f67983c17a053e66634
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4312,6 +4343,19 @@ create trigger bsb_updated_at before update on "app_private"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -4329,7 +4373,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:679dc442566d1b971190013559b20d55742512b7697d5ed82a0b8a57e2acd310
+-- @bsb-hash sha256:ab3d22d319ae95128464beb0da993c933ea5e5976ba3f4b60dff3110157771f2
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5712,6 +5756,19 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
+
 -- blocks.donations.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5902,7 +5959,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:0d03c207db5298b1569ca9e55ab7b3cf7dce3c02341c9c6eaffae4d895e08856
+-- @bsb-hash sha256:e72cb01ced857a2c24c9ee9be7563ec5f3768ededde8e1e487a41b00920e88c7
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7274,6 +7331,19 @@ create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -7291,7 +7361,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:474dd94892d717687181bc4edc6d0467181bb230ef6d2abf2ecfcf7e9482da47
+-- @bsb-hash sha256:b70cd54090e4d0bb88364624bec851f9a72ae4ee07f8de89d52b390bdc03181a
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8673,6 +8743,19 @@ create trigger bsb_updated_at before update on "better_supabase"."pledges"
 create trigger bsb_updated_at before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_donations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations

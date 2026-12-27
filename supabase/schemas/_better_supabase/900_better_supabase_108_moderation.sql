@@ -1,6 +1,6 @@
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:163ade417e35093fea442be8fff04cc19195419b691c4bf1fd24449e0f6389c2
+-- @bsb-hash sha256:3d34a32ed1cac87d3d7290d3cb0e7fd11af45980caf67718b8e617a4a6465567
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1873,6 +1873,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."moderation_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"},"tables":[
+  {"name":"better_supabase.moderation_items","table":"\"better_supabase\".\"moderation_items\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.moderation_reports","table":"\"better_supabase\".\"moderation_reports\"","user":"reporter_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_actions","table":"\"better_supabase\".\"moderation_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_bans","table":"\"better_supabase\".\"moderation_bans\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_statements","table":"\"better_supabase\".\"moderation_statements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_notices","table":"\"better_supabase\".\"moderation_notices\"","user":"notifier_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.moderation_flaggers","table":"\"better_supabase\".\"moderation_flaggers\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_appeals","table":"\"better_supabase\".\"moderation_appeals\"","user":"appellant_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_moderation"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

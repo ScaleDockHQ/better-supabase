@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:ccc040928c81801cf2ab592a75473c9fc8d975dc5bd30eee17779837311cf824
+-- @bsb-hash sha256:74c84d05b76587f6e022d6e5e7e0812bec794c6703a4440bf329a45a86a64ff9
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2262,6 +2262,34 @@ create trigger bsb_updated_at
   before update on "better_supabase"."incident_status_pages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What incidents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_incidents"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"incidents","level":3,"operations":{"read":"incidents.read","write":"incidents.write","manage":"incidents.manage"},"tables":[
+  {"name":"better_supabase.incident_status_components","table":"\"better_supabase\".\"incident_status_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_status_component_history","table":"\"better_supabase\".\"incident_status_component_history\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incidents","table":"\"better_supabase\".\"incidents\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_updates","table":"\"better_supabase\".\"incident_updates\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_impacts","table":"\"better_supabase\".\"incident_impacts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_postmortems","table":"\"better_supabase\".\"incident_postmortems\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_postmortem_actions","table":"\"better_supabase\".\"incident_postmortem_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_regulatory_profiles","table":"\"better_supabase\".\"incident_regulatory_profiles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_regulatory_filings","table":"\"better_supabase\".\"incident_regulatory_filings\"","user":"submitted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.incident_status_pages","table":"\"better_supabase\".\"incident_status_pages\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_incidents"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_incidents"() to service_role;
 
 create trigger "bsb_search_incident_index"
   after insert or delete on "better_supabase"."incidents"

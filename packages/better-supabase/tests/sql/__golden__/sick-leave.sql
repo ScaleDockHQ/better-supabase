@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:ce68c88d1531cf48586ab28823cc4041e7ba2daf6838f501426440d094a5a155
+-- @bsb-hash sha256:a970ba714d41ce55d3e6a2aed4aa3a1b00e2117a621b7d01b3ac1251ef26112c
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -345,6 +345,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
@@ -362,7 +375,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:4c8c165afd0a0b5cd1a2ebd804d7e1c8f4f65b8ee02d6e628b17aefe52155e48
+-- @bsb-hash sha256:9ad09f7da07b2afffaada6df6115e3b82faf0bcaf511203f81720054db00f9d8
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -737,6 +750,22 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"},"tables":[
+  {"name":"better_supabase.sick_leave_cases","table":"\"better_supabase\".\"sick_leave_cases\"","user":"reported_by","tenant":"tenant_id"},
+  {"name":"better_supabase.sick_leave_updates","table":"\"better_supabase\".\"sick_leave_updates\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sick_leave_cases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sick_leave_case","event_prefix":"sick_leave_case"}');
 
@@ -757,7 +786,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:aa54b84360acf2c14317abba115b6b2cfb8a196f5ab140f7d957385d78dc314d
+-- @bsb-hash sha256:57d0f6be9f433dadb9fa4b026ec04cff20c631fd8f0bac00397f913af3d0091b
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1106,6 +1135,19 @@ create trigger bsb_updated_at before update on "app_private"."sick_leave_cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
@@ -1123,7 +1165,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:cff7ef8f97bee28e4c03ca235ded88a345bb157157d84a0384ffdbf93e970c16
+-- @bsb-hash sha256:597229b2348010eec41bb407f726b89ee885118e8fc819a6979c55a14181bd76
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1467,6 +1509,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
+
 -- blocks.sick-leave.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1545,7 +1600,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:9bd25d00fe7f270ff08ccadf8176e069edbe9c2d372d1262e84eca4b36749fbb
+-- @bsb-hash sha256:1bffed983cd07ff5267a8a7dd5906200814ed2047bc9b4119dd107166f32d6cf
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1882,6 +1937,19 @@ create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cas
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block-data sick-leave
@@ -1899,7 +1967,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:ed1cabf7ea94d5de20c8c5cc4ac485091e3f262ad2224a60be05a67da0df33d6
+-- @bsb-hash sha256:6c429a4b098d364bbf045b26e12660facf3083fb52b1ce2b8078746484d56195
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2242,6 +2310,19 @@ create index "sick_leave_updates_tenant_idx" on "better_supabase"."sick_leave_up
 create trigger bsb_updated_at before update on "better_supabase"."sick_leave_cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_sick_leave"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_204_sick_leave.sql
 -- better-supabase module: sick-leave

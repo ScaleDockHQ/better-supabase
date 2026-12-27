@@ -280,7 +280,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_089_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
--- @bsb-hash sha256:3029e0ea83094683baeddbcb1ae67d0ce3b1eeebc3ee1121a317b2a107725ded
+-- @bsb-hash sha256:fe70d3edd0bfce85f18f8591ef715aacc2da9d15bed664eb1cdea839f745bb12
 -- Links an email address or a chat user to an app user or a contact. Rows come only from a one-time code the signed-in user issues and the service redeems, or from a confirmed address in auth.users.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -541,6 +541,22 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."on_auth_user_email"() from public, anon, authenticated;
+
+-- What identities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_identities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"identities","level":0,"tables":[
+  {"name":"better_supabase.identity_links","table":"\"better_supabase\".\"identity_links\"","user":"user_id","restore":false},
+  {"name":"better_supabase.identity_link_codes","table":"\"better_supabase\".\"identity_link_codes\"","user":"user_id","export":false,"restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_identities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_identities"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
 -- better-supabase module: identities

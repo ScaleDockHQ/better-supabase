@@ -38,12 +38,12 @@
     },
     {
       "path": "src/contract.json",
-      "hash": "sha256:1042e9d3e37845e260994d219573f580d5855b1972ced98bdca7bfbcdd37c771",
+      "hash": "sha256:1ca070a7972b70cc16e5b8b5039083a95cf28e678060c294eba9017abdba08b5",
       "task": "types"
     },
     {
       "path": "src/contract.objects.json",
-      "hash": "sha256:14d1ea8a65cdee0cf28f074cef517eede99099f5355a1f3b7c29246205763517",
+      "hash": "sha256:16d6c71f8b87a4cc35a696534a9675a7399050b8a2f1bec60671278e22a56f6b",
       "task": "types"
     },
     {
@@ -1438,12 +1438,12 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
-      "hash": "sha256:fc81f85c14da96247ccf62da3a922a143e2ab6a9926860a72465520914a41640",
+      "hash": "sha256:0de0462fccc6ed4d5e26f929e4768750b9ae72a4fc145d2049e2dd16ed828f16",
       "task": "sql"
     },
     {
       "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
-      "hash": "sha256:367d8d93195e79a09f31623e3542ee86d66a2fcaa360ec478da653b22d5dcacb",
+      "hash": "sha256:4024b90fda3ea121703acfb38230253437438b0c3cc06efa218291a5d82ee5a1",
       "task": "sql"
     },
     {
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_058_teams.sql",
-      "hash": "sha256:a8cedc903b7fae0df2122c9eef73eebcaf9fe401a4caaabeeb6bb076a21076aa",
+      "hash": "sha256:701dcdb51f7fb1baefb6abc4c962d93df7920e10c051eaac603631ebf348a3e0",
       "task": "sql"
     },
     {

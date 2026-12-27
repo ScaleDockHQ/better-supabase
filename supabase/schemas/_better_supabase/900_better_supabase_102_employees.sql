@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@4 managed
--- @bsb-hash sha256:438284834860b20c62ea55cd8ecbcaa2aa0cf27fd2efc50dcfdbdd00c2d68d78
+-- @bsb-hash sha256:4ba3ab8c70deedf73a40e8a75bc33783b5465b2d6be3a7fc6a25f13ee7101223
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1698,6 +1698,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."employee_private_details"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What employees declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_employees"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"employees","level":3,"operations":{"read":"employees.read","write":"employees.write","readSensitive":"employees.read_sensitive"},"tables":[
+  {"name":"better_supabase.employees","table":"\"better_supabase\".\"employees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.employee_private_details","table":"\"better_supabase\".\"employee_private_details\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.employee_contracts","table":"\"better_supabase\".\"employee_contracts\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_employees"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_employees"() to service_role;
 
 create trigger "bsb_search_employee_index"
   after insert or delete on "better_supabase"."employees"

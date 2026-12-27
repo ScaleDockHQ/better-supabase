@@ -1,6 +1,6 @@
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:9d10ac12c15a3f5115ff1e0b66e7dc9148455a5b113b7b477e104b2ff69e4a8c
+-- @bsb-hash sha256:0cc75a9354291eab7333bd1c69b0d58c685256c1574fb3df9856d777ba9f55ff
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1846,6 +1846,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."enrollments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What enrollments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_enrollments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"enrollments","level":3,"operations":{"read":"enrollments.read","enroll":"enrollments.enroll","manage":"enrollments.manage"},"tables":[
+  {"name":"better_supabase.enrollment_programs","table":"\"better_supabase\".\"enrollment_programs\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.enrollments","table":"\"better_supabase\".\"enrollments\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.enrollment_steps","table":"\"better_supabase\".\"enrollment_steps\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_enrollments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_enrollments"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

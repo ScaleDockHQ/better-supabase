@@ -1,6 +1,6 @@
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
--- @bsb-hash sha256:eeda6e6f2f93cafd6cd98e7959cb0666ada1efe37ed2b6bb150d167770334d91
+-- @bsb-hash sha256:53ea3ec366fb57828ee1518f404b40d216f36fc11ebf13a7b60bd7b079d54e10
 -- Ordered byte chunks a writer appends and any reader resumes from an index: idempotent batches, a cancel flag the writer reads on its next append, owner reads through RLS, a payload-free Realtime ping on a private topic per stream, and a purge for expired streams.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -493,6 +493,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."streams"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What streams declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_streams"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"streams","level":0,"tables":[
+  {"name":"better_supabase.streams","table":"\"better_supabase\".\"streams\"","user":"owner_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_streams"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_streams"() to service_role;
 
 -- blocks.streams.api: entry points for the Data API.
 create schema if not exists "api";

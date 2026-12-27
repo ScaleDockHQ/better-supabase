@@ -1,6 +1,6 @@
 -- better-supabase module: memory
 -- @bsb-block memory@7 managed
--- @bsb-hash sha256:3572a64f2cad95d4fcca3567435d9ce65d371858e3854ff1a201b7ebd0c6ddb6
+-- @bsb-hash sha256:4a0bad710d0ee7fd9f6642bb98c3a00c7086f58e5d5c78a124835a15529aad96
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1888,6 +1888,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."memory_documents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What memory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_memory"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"memory","level":3,"operations":{"read":"memory.read","manage":"memory.manage"},"tables":[
+  {"name":"better_supabase.memories","table":"\"better_supabase\".\"memories\"","user":"owner_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.memory_message_embeddings","table":"\"better_supabase\".\"memory_message_embeddings\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_memory"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_memory"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

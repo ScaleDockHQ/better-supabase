@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:ee9ca9a537b4ce9f27d0660c1a6d277b377b83d12b938edd6af67be1766b81fe
+-- @bsb-hash sha256:ffba8fe29306c3e570e3f6a108ff5f3c10c492e4b2f0d64c75e9e11fffff3c30
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1286,6 +1286,19 @@ create trigger bsb_updated_at before update on "better_supabase"."organization_p
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
@@ -1303,7 +1316,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:bfb24e7a7a7b0b769da3ceedb6170a301e012cf2da88aa6c37bea0837d573806
+-- @bsb-hash sha256:3da5934bb71345fba831360917ff895849ef5604337a0e75e4612528db005947
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2935,6 +2948,19 @@ create trigger bsb_updated_at before update on "better_supabase"."organization_p
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
@@ -2952,7 +2978,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:9c5c220aacd7bb91bd95ad2ab64c3296aa897b9f98ae1e1ce715173b726c648c
+-- @bsb-hash sha256:77f4338430dd0eeb84f90a958bc4892e9a1320314997247ad6ff08d06a514684
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4243,6 +4269,19 @@ create trigger bsb_updated_at before update on "app_private"."organization_payme
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
@@ -4260,7 +4299,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:8ed8411cf7f73366d0a893ca304821a05756abfdc62877c4ce293c5c00bfac29
+-- @bsb-hash sha256:c0bed0fe2ecf2d4caa5d0340b3e4f2ba966f660410dca690bbcb97093d06d9d7
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5545,6 +5584,19 @@ create trigger bsb_updated_at before update on "better_supabase"."organization_p
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
+
 -- blocks.organizations.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5771,7 +5823,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:ef14c2a14d22818a6a79c2dc71e52d4bfc7b2a6dc4eeacec457e92c2ba8ae3cc
+-- @bsb-hash sha256:f4af192aa838982bac3e2a59a9a01090d48c158947ff93d03a772423d9e007c0
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7045,6 +7097,19 @@ create trigger bsb_updated_at before update on "better_supabase"."organization_p
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
@@ -7062,7 +7127,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:bb98b2963c2a669b31fd14856f6c54b8f16e315b4c323f8e7814071aedc6a149
+-- @bsb-hash sha256:74b2508eb6b935d3898009750a3dd8bb68e282a1d8810cc456f6c1d4c4c2acc7
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8346,6 +8411,19 @@ create trigger bsb_updated_at before update on "better_supabase"."organization_p
 create trigger bsb_updated_at before update on "better_supabase"."organization_payment_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What organizations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_organizations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_organizations"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations

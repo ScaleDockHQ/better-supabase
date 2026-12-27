@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:3671326dcf0467c2f2869573c6e59917a1294e65ba7cbdf1428831efad8ebcf0
+-- @bsb-hash sha256:66de79e2a27a32490482027350fef10dae7a13a6fc226ded7540cd686ecc93b9
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -401,6 +401,19 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
@@ -420,7 +433,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:19d9e5bcbf730fa95480c48deb9510965841d9f5b03cf73e9bfb8277be9f43c4
+-- @bsb-hash sha256:e7e14089df63cfd0361bfd2912075f48180177e8cf3316114846f699b7541569
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -862,6 +875,23 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"},"tables":[
+  {"name":"better_supabase.waitlist_entries","table":"\"better_supabase\".\"waitlist_entries\"","user":"user_id"},
+  {"name":"better_supabase.invite_codes","table":"\"better_supabase\".\"invite_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invite_code_redemptions","table":"\"better_supabase\".\"invite_code_redemptions\"","user":"user_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.waitlist_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"waitlist_entry","event_prefix":"waitlist_entry"}');
 
@@ -884,7 +914,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:9998ecfe576e9a239983289c0e70cd81f2a0d5cbc4d34d586093721e71ae12d5
+-- @bsb-hash sha256:71e5524b3c741ee47fa618d87491ff25d1c0d299aeab47ff425843e03bad1b4e
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1289,6 +1319,19 @@ grant execute on function "app_private"."waitlist_admit"(text, text) to service_
 grant execute on function "app_private"."redeem_for"(text, uuid) to service_role;
 grant execute on function "app_private"."redeem_invite_code"(text) to authenticated, service_role;
 
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
@@ -1308,7 +1351,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:95a5900bb61cb3698448db9f37c81effd329c9dc25da1734d309ce033eeb4848
+-- @bsb-hash sha256:b583118ca54b9f31a7485aa21ead1bba21c3e9339cb41810760d56c10c74bf79
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1708,6 +1751,19 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
+
 -- blocks.waitlist.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1815,7 +1871,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:8e6194105bb281e99d4a398485a00103f98c84dea1a8ebf9ba87c089f7977fba
+-- @bsb-hash sha256:f3092842a001d6f90b80fb7114484c7fea69bb035329f63b243666efaa952173
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2214,6 +2270,19 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
@@ -2233,7 +2302,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:299baee9d19e8ffd4f9e0c82db71e4bc575f9b244eed5260c93868f721fed532
+-- @bsb-hash sha256:b602c918d4421899dd7ed39e2d74bcc0980ccbbef845e6b45a650d4e5d34f05a
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2632,6 +2701,19 @@ grant execute on function "better_supabase"."revoke_invite_code"(uuid) to authen
 grant execute on function "better_supabase"."waitlist_admit"(text, text) to service_role, supabase_auth_admin;
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
+
+-- What waitlist declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_waitlist"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"waitlist","level":3,"operations":{"manage":"waitlist.manage","invite":"waitlist.invite"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_waitlist"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_waitlist"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist

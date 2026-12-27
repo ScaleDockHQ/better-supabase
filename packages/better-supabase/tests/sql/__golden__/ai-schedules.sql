@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:c360f381535bb004dc497ee50bfc9894efe7100f1851084ed26d76afd4e171b2
+-- @bsb-hash sha256:9d14c60b281f7f491ff5ca2b7ab62b61e015d5546034ed56d5858318c901870d
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -766,6 +766,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_t
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
@@ -783,7 +796,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:b95e13f3929a8ffba61fd56fe54752a7bee638ae1c734fb0247c3a24e937d918
+-- @bsb-hash sha256:c222303dbc3517c4edb3c07409a4ec07e643a8c4e1c8b75cc08237e12ab1b382
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1549,6 +1562,22 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_t
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"},"tables":[
+  {"name":"better_supabase.ai_scheduled_tasks","table":"\"better_supabase\".\"ai_scheduled_tasks\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ai_task_runs","table":"\"better_supabase\".\"ai_task_runs\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_scheduled_tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_scheduled_task","event_prefix":"ai_scheduled_task"}');
 
@@ -1569,7 +1598,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:95805e20aebd82e88d3f4160cdf0e56965b0b1d16815d9e41ac832bd6c0a5a15
+-- @bsb-hash sha256:ec6488778dbed318e49abf6f7286a2b99b9d6af2455b35c4c20e549c37e2aee3
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2339,6 +2368,19 @@ create trigger bsb_updated_at before update on "app_private"."ai_scheduled_tasks
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
@@ -2356,7 +2398,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:2c37e482df06da2d9886d51ed0cf594f4080710c47508df27fb179dfb31406d2
+-- @bsb-hash sha256:5d0e264c8cdc0b6d671e23cec374b677b5bc1eb54214ea28122cf03778dfe44f
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3121,6 +3163,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_t
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
+
 -- blocks.ai-schedules.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3263,7 +3318,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:6b6c4b51c8c8d6447ecd6c2188c8260b539f503718678d1978bcbce2284e9ba9
+-- @bsb-hash sha256:4cb861523c43f0c45bee8050f6c7c43025150d02834e361dfede9b83ccaff8e9
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4026,6 +4081,19 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_t
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
@@ -4043,7 +4111,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:72c506797688b786fabf674e924489f24d3d059cc1e1396e07d6496a619d7045
+-- @bsb-hash sha256:12c7c56e94f7b11e18393d51bffa11d50b518ac4dee873e79ba91899a654097c
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4807,6 +4875,19 @@ create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("org
 create trigger bsb_updated_at before update on "better_supabase"."ai_scheduled_tasks"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ai-schedules declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_schedules"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-schedules","level":3,"operations":{"create":"ai_schedules.write","manage":"ai_schedules.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_schedules"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_schedules"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules

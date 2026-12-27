@@ -1,6 +1,6 @@
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
--- @bsb-hash sha256:6e1c17ed290f6499abd3c7badb6d1103fb2a820c2f70e09c06c14e4d7ddc8410
+-- @bsb-hash sha256:05368bf17117b1dada1cf0e798cdab6a8e998f72d622982437b3d246bcfcfb29
 -- Links an email address or a chat user to an app user or a contact. Rows come only from a one-time code the signed-in user issues and the service redeems, or from a confirmed address in auth.users.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -332,6 +332,26 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."on_auth_user_email"() from public, anon, authenticated;
+
+-- What identities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_identities"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"identities","level":0,"tables":[
+  {"name":"better_supabase.identity_links","table":"\"better_supabase\".\"identity_links\"","user":"user_id","restore":false},
+  {"name":"better_supabase.identity_link_codes","table":"\"better_supabase\".\"identity_link_codes\"","user":"user_id","export":false,"restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_identities"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_identities"() to service_role;
 
 -- blocks.identities.api: entry points for the Data API.
 create schema if not exists "api";

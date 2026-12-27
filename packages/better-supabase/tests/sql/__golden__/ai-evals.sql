@@ -1439,7 +1439,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:7daab6bcbd1b08e397c07f5532dfd64d5fb462ddaf8d5beb89dc16cd7c9d2e57
+-- @bsb-hash sha256:6c708416168b23b21440642fefdfc3efdf2a1330bff42401166f7629b662ed96
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2936,6 +2936,24 @@ end;
 $$;
 revoke execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text) to service_role;
+
+-- What ai-evals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_evals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"ai-evals","level":0,"tables":[
+  {"name":"better_supabase.eval_datasets","table":"\"better_supabase\".\"eval_datasets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_runs","table":"\"better_supabase\".\"eval_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_calibrations","table":"\"better_supabase\".\"eval_calibrations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_monitors","table":"\"better_supabase\".\"eval_monitors\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_ai_evals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_ai_evals"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
 -- better-supabase module: ai-evals

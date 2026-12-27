@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:e81d263f14d104d9516d746cb69dc1622378e7c21886ec1f3197e10eb27cd5b5
+-- @bsb-hash sha256:0b4086dc04de915f54b52eaa60655dc6d7a584b906a806b4c2338369a1afd476
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -809,6 +809,19 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
@@ -826,7 +839,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:d5cfc2531c3fdff75d0d81f4954c027982135d2481b6f9498dac3500f673fec0
+-- @bsb-hash sha256:e5ea3baf457a190c38159cbc2e7dc041bbc59a63c02224080602e7f91878fba7
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1674,6 +1687,22 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"},"tables":[
+  {"name":"better_supabase.legal_entities","table":"\"better_supabase\".\"legal_entities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.legal_entity_settings","table":"\"better_supabase\".\"legal_entity_settings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity","event_prefix":"legal_entity","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entity_settings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity_setting","event_prefix":"legal_entity_setting"}');
@@ -1841,7 +1870,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:17ab8c58e46fdddca8d9a3e60a4550a07914b8df1cebf1bdb64a1b6a147b85eb
+-- @bsb-hash sha256:a8602c45280fc8e0e0dfa3101f79849543e8e231c0a1edad18be16fed4432916
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2654,6 +2683,19 @@ create trigger bsb_updated_at before update on "app_private"."legal_entity_setti
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
@@ -2671,7 +2713,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:d0db76972100c26b7f0f5c00e7915374d1ab9dae88430d04140d638cb37bcae6
+-- @bsb-hash sha256:7268e77a76e2f448c38fb2b0a9b505366092b016af59cb75608ebb235697d1a1
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3479,6 +3521,19 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
+
 -- blocks.legal-entities.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3604,7 +3659,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:95633e584e2069febb5f5ac9381d30724fee7c397c31bbd4e0126570bf874f6e
+-- @bsb-hash sha256:4518759ec6f2efe1c6bf1bc2885ac2900168e7fc9c2d32db5c59d459ce686eec
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4402,6 +4457,19 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entity_s
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
@@ -4419,7 +4487,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:b2fec67d18148b6d4f0ab0005c4629c4778d8073fa63c38b48f617b8e9f34e88
+-- @bsb-hash sha256:e0b448ff176155d2aa6a40099a57c28abc491ade4ad531fd9435579b3508a5ca
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5226,6 +5294,19 @@ create trigger bsb_updated_at before update on "better_supabase"."legal_entities
 create trigger bsb_updated_at before update on "better_supabase"."legal_entity_settings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What legal-entities declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_legal_entities"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"legal-entities","level":4,"operations":{"read":"legal_entities.read","manage":"legal_entities.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_legal_entities"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_legal_entities"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities

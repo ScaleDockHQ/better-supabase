@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:937e91c683d7df8de60b23c40f03a8bda1ff3cde2a3856b69a77d8b73bdf98c5
+-- @bsb-hash sha256:8b33bdcc5e65672bbcaa4dcfbde62b92bfec60623cb1b3d4b4c58e286210cdee
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4326,6 +4326,36 @@ create trigger bsb_updated_at
   before update on "better_supabase"."booking_waitlist_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What bookings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_bookings"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"bookings","level":3,"operations":{"manage":"bookings.manage","create":"bookings.create","read":"bookings.read"},"tables":[
+  {"name":"better_supabase.booking_resources","table":"\"better_supabase\".\"booking_resources\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_availability","table":"\"better_supabase\".\"booking_availability\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_exceptions","table":"\"better_supabase\".\"booking_exceptions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_services","table":"\"better_supabase\".\"booking_services\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bookings","table":"\"better_supabase\".\"bookings\"","user":"customer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_seats","table":"\"better_supabase\".\"booking_seats\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_resource_links","table":"\"better_supabase\".\"booking_resource_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_policies","table":"\"better_supabase\".\"booking_policies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_charges","table":"\"better_supabase\".\"booking_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_waitlist_entries","table":"\"better_supabase\".\"booking_waitlist_entries\"","user":"customer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_pencils","table":"\"better_supabase\".\"booking_pencils\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.booking_loan_cars","table":"\"better_supabase\".\"booking_loan_cars\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_bookings"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_bookings"() to service_role;
 
 create trigger "bsb_search_booking_index"
   after insert or delete on "better_supabase"."bookings"

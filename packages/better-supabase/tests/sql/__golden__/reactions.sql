@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:fb96d6bd00eec1df0592b579e1ed52798ca52544dc7545734fd0802cbca51c82
+-- @bsb-hash sha256:55272317561ee0a517d8aec3c471f8ee7f5d849fa65525d553d400b5bcc454b8
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -574,6 +574,19 @@ create trigger bsb_updated_at before update on "better_supabase"."reaction_score
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
@@ -591,7 +604,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:1ee102f0d9731f81232b548a44d51eb50673368507a29351fec850a49697f681
+-- @bsb-hash sha256:ee61dd1c8e1020ab0a817501b9de4776b938ac0e0067b01cec61427708aa1c6a
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1164,6 +1177,23 @@ create trigger bsb_updated_at before update on "better_supabase"."reaction_score
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"},"tables":[
+  {"name":"better_supabase.reactions","table":"\"better_supabase\".\"reactions\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.reaction_scores","table":"\"better_supabase\".\"reaction_scores\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.custom_emoji","table":"\"better_supabase\".\"custom_emoji\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reaction","event_prefix":"reaction"}');
 
@@ -1184,7 +1214,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:8c852760b6769141419bd4a9b96abf6c2ecae7759c94a36998adea1416c92ec2
+-- @bsb-hash sha256:97913b27b37be90b8cc13fa31c22e01ad48fb81545ba5b7e3d8d2eca0cc31f92
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1762,6 +1792,19 @@ create trigger bsb_updated_at before update on "app_private"."reaction_scores"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
@@ -1779,7 +1822,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:cdfe18e748d456e62ec017a182cd0791de46d052891086f620edc53925519cfe
+-- @bsb-hash sha256:fd5b4ea00660393249dddf400688c6c5df5c66004836be416e066a77123ce05a
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2352,6 +2395,19 @@ create trigger bsb_updated_at before update on "better_supabase"."reaction_score
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
+
 -- blocks.reactions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2472,7 +2528,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:f68ac7091b1bfe7305253c38fb7686b6bdbf54ccd7afbd811e190b92797b7877
+-- @bsb-hash sha256:5912af3d2eb56cb27cae9727eba09f96c9ba8a19d753edd92fccada06326201c
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3038,6 +3094,19 @@ create trigger bsb_updated_at before update on "better_supabase"."reaction_score
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
@@ -3055,7 +3124,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@3 managed
--- @bsb-hash sha256:7db39c46b2a5604a96178f32e2807135859887e5ef0f642716d9b290fd2d7069
+-- @bsb-hash sha256:0a1e7edef6b9da367cd8f570786406613c927aef208236b438f2f421e40f3777
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3627,6 +3696,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as res
 create trigger bsb_updated_at before update on "better_supabase"."reaction_scores"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What reactions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reactions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reactions","level":3,"operations":{"read":"reactions.read","create":"reactions.create","manage":"reactions.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reactions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reactions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions

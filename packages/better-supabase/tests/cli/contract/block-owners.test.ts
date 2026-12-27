@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+
+import { blockOwners } from "../../../src/cli/contract/block-owners.ts";
+import { storageOf } from "../../../src/cli/contract/storage.ts";
+import { getFixtureSnapshot } from "../fixtures/render.ts";
+
+const file = (marker: string, ...statements: string[]): string =>
+  [`-- @bsb-block ${marker}`, ...statements].join("\n");
+
+describe("blockOwners", () => {
+  it("maps tables, views, types and functions to their block", () => {
+    const owners = blockOwners([
+      file(
+        "invoices@8 managed",
+        'create table "better_supabase"."invoices" (id uuid);',
+        "create or replace view better_supabase.open_invoices as select 1;",
+        "create type better_supabase.invoice_state as enum ('a');",
+        'create or replace function "better_supabase"."pay" (id uuid)',
+      ),
+    ]);
+
+    expect(Object.fromEntries(owners)).toEqual({
+      "relation better_supabase.invoices": "invoices",
+      "relation better_supabase.open_invoices": "invoices",
+      "type better_supabase.invoice_state": "invoices",
+      "function better_supabase.pay": "invoices",
+    });
+  });
+
+  it("uses the instance name and skips the app's own files", () => {
+    const table = "create table if not exists better_supabase.jobs (id uuid);";
+
+    expect([
+      ...blockOwners([file("tasks@2 managed jobs", table)]).values(),
+    ]).toEqual(["jobs"]);
+
+    expect(blockOwners([table]).size).toBe(0);
+  });
+});
+
+describe("storageOf with owners", () => {
+  it("lists one entry per block and keeps the hash", async () => {
+    const snapshot = await getFixtureSnapshot();
+
+    const first = snapshot.extras.tables.find(
+      (table) => table.schema === "public",
+    );
+
+    const scope = { schemas: [], whole: ["public"] };
+    const plain = storageOf(snapshot, scope);
+
+    const owned = storageOf(snapshot, {
+      ...scope,
+      owners: new Map([[`relation public.${String(first?.name)}`, "notes"]]),
+    });
+
+    expect(Object.keys(plain.objects)).toEqual(["schema public"]);
+    expect(Object.keys(owned.objects)).toEqual([
+      "block notes",
+      "schema public",
+    ]);
+    expect(owned.hash).toBe(plain.hash);
+  });
+});

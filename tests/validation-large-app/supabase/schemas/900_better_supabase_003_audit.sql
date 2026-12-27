@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:3f62d007198dd4010d659143f81fb46bb3ba8dd0f88c17b26c8992ff4f995d30
+-- @bsb-hash sha256:57ba650353c959ba52f7702c015f7b12cf09cbf468872fa33d31fc9d5b977cb0
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2182,3 +2182,20 @@ create policy bsb_tenant_scope_delete on "large_app"."audit_logs"
   for delete
   to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What audit declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_audit"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"audit","level":0,"operations":{"read":"audit.view","readAll":"platform.users.manage","revert":"audit.revert"},"tables":[
+  {"name":"large_app.audit_logs","table":"\"large_app\".\"audit_logs\"","user":"actor_id","tenant":"organization_id","purge":false,"restore":false}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_audit"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_audit"() to service_role;

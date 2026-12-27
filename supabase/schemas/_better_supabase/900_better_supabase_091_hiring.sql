@@ -1,6 +1,6 @@
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:62665fcc56df37090cc68252f3b5a7124dcd0008381ddca61818402b0e292e1e
+-- @bsb-hash sha256:e3539323c43bfcd86ef2ea3fe3060f0acb605b1237cdf970daed7435380af1a0
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1484,6 +1484,31 @@ create trigger bsb_updated_at
   before update on "better_supabase"."applications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What hiring declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_hiring"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"hiring","level":5,"operations":{"read":"hiring.read","write":"hiring.write","manage":"hiring.manage"},"tables":[
+  {"name":"better_supabase.job_openings","table":"\"better_supabase\".\"job_openings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.applications","table":"\"better_supabase\".\"applications\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_scorecards","table":"\"better_supabase\".\"application_scorecards\"","user":"reviewer_id","tenant":"tenant_id"},
+  {"name":"better_supabase.interviews","table":"\"better_supabase\".\"interviews\"","tenant":"tenant_id"},
+  {"name":"better_supabase.job_knockout_questions","table":"\"better_supabase\".\"job_knockout_questions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_knockout_answers","table":"\"better_supabase\".\"application_knockout_answers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.application_retention","table":"\"better_supabase\".\"application_retention\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_hiring"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_hiring"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

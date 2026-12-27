@@ -1,6 +1,6 @@
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
--- @bsb-hash sha256:d726974bcd52a85fe306a4250edd5405546ef04cb1bcd47f6ac95ab41d915fe7
+-- @bsb-hash sha256:d72136e4f87bcba3fa39a251de3f1e8e23a990c76d7ac1ca0cdcb18067325b9a
 -- Model responses cached by a key the application derives from the request, with a TTL capped by maxTtl, hit counts and a purge of expired entries; only the service role reads and writes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -169,6 +169,25 @@ revoke execute
   from public, anon, authenticated;
 
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
+
+-- What ai-cache declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_cache"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-cache","level":0,"tables":[
+  {"name":"better_supabase.ai_cache_entries","table":"\"better_supabase\".\"ai_cache_entries\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_cache"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_cache"() to service_role;
 
 -- blocks.ai-cache.api: entry points for the Data API.
 create schema if not exists "api";

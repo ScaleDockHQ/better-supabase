@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:425fa4d57104b98938f61fd21ce2aad16a4a7ae18916db28b52dc0a3ae3ed15c
+-- @bsb-hash sha256:d81f5b65d1d3376301ffad5919b179757faf440e5d566100e3e80f2f66caf63c
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1379,6 +1379,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subject_collec
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -1396,7 +1409,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:254644c23fc36b82a925eebd469fe6c0b29833c7682c715a65c4258d1334f193
+-- @bsb-hash sha256:a0eae0631ee974e8bca25fdd75b1efa80fa988564381fc34ef66e5112d1a8309
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2774,6 +2787,25 @@ create trigger bsb_updated_at before update on "better_supabase"."subject_collec
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"},"tables":[
+  {"name":"better_supabase.subject_collections","table":"\"better_supabase\".\"subject_collections\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.subject_collection_entries","table":"\"better_supabase\".\"subject_collection_entries\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.collection_favorites","table":"\"better_supabase\".\"collection_favorites\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.collection_star_folders","table":"\"better_supabase\".\"collection_star_folders\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.saved_items","table":"\"better_supabase\".\"saved_items\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subject_collections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');
 
@@ -2794,7 +2826,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:238bd7d98d7228f4a9e173e958c7ab00b0ad13160a3124c7fb2a9d00be06c1e5
+-- @bsb-hash sha256:84b4f2e25ac018dd5f14936aefb53c2dc89567565a38412c31b496494180556a
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4177,6 +4209,19 @@ create trigger bsb_updated_at before update on "app_private"."subject_collection
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -4194,7 +4239,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:1e1cea6f33f2a9d8a600337f676b015a4d5cba60e1d8034ef218919cb5978e54
+-- @bsb-hash sha256:731f423b6a6f28395f93e81dcd10fb77764d042821a7ab16e8740cfba57cd142
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5572,6 +5617,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subject_collec
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
+
 -- blocks.collections.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5817,7 +5875,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:48a37265eee2e0364a6e9a86de07e5de757ddc26bcf7b31abd2761c833c3b3ee
+-- @bsb-hash sha256:36c88872d4f6ed6e8a9bbb1e10d3aa7e388d4159ca6813e46f9e1567f2c09ae1
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7187,6 +7245,19 @@ create trigger bsb_updated_at before update on "better_supabase"."subject_collec
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -7204,7 +7275,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:5196dee1344a6cb8a9178d68e84eccf17cf3517652153d3512c3a5a82865c7e7
+-- @bsb-hash sha256:17f8615e30a1cdd3a4daad3a97a925c56d038f36b21e82277c2f4508533bfb0d
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8581,6 +8652,19 @@ create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("org_i
 create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_collections"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections

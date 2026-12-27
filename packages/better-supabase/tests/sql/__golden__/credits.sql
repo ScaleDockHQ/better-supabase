@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:91554c9c8190674b46ca160fff14c8d64d784ace16a5c7a03dc2847559183056
+-- @bsb-hash sha256:71862196ba876f3dccc888fb9c0e3867c658e37d8e9530d4401b24c2ce832034
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1280,6 +1280,19 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
@@ -1297,7 +1310,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:b5ea0fd07c4abf60f6848247e76849dc848b3dd864774ae8627c83dbb7a85017
+-- @bsb-hash sha256:62a9a5ea70f407429426d6380f9c5ea3f46c0f36361b8020242041501ab787d9
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2730,6 +2743,24 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"},"tables":[
+  {"name":"better_supabase.credit_accounts","table":"\"better_supabase\".\"credit_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_grants","table":"\"better_supabase\".\"credit_grants\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_transactions","table":"\"better_supabase\".\"credit_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_allowances","table":"\"better_supabase\".\"credit_allowances\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_grant","event_prefix":"credit_grant"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.credit_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"credit_account","event_prefix":"credit_account"}');
@@ -2754,7 +2785,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:8224156a2898c072c295550c2cd3ec0c6ff7ccda8a608af28eb86d2e159a47a1
+-- @bsb-hash sha256:de7a66e48812bc64e6c174419960856e38f78e96c0c3757c0384898d13322961
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4038,6 +4069,19 @@ create trigger bsb_updated_at before update on "app_private"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
@@ -4055,7 +4099,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:87f676f479f4ed0c47996ecc33748b0a8a0c1286d59bb413d9cbb78b9989a133
+-- @bsb-hash sha256:deb5c9ffcea77616f31950a8f0d685f278b465cd987d6f0f33d8ef3b114d576f
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5334,6 +5378,19 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
+
 -- blocks.credits.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5505,7 +5562,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:85bd270f53d568ae360b317b1d7f519d25e140a88fd9f43df0a549f251278c12
+-- @bsb-hash sha256:5b3687012e5fa60b7f89706bc3745c054ee8dfd3c1cbee7ab837d73442212b32
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6741,6 +6798,19 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_allowan
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block-data credits
@@ -6758,7 +6828,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_210_credits.sql
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:c8c7b55a3a2ccdfe7d761fae6614692ebe62eb131e4c924854cb10c64ee851c7
+-- @bsb-hash sha256:0f0d003f1ade58ef10dee60e735ebb3378e1a967590a6e22f4089d4d002debc6
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8036,6 +8106,19 @@ create trigger bsb_updated_at before update on "better_supabase"."credit_rates"
 create trigger bsb_updated_at before update on "better_supabase"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_credits"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_210_credits.sql
 -- better-supabase module: credits

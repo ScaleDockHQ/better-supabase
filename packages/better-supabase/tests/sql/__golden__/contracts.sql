@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:190e378951277c925f305d58681611cd76f195691daf3fd6abed6ed82d327647
+-- @bsb-hash sha256:a7f9c18baa49917e9c2f590f0eacbd6a1a1378d9324b6594faa239ea1202666b
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2007,6 +2007,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -2024,7 +2037,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5b0f8fc6d78df047120e226b1778e916320a6c462a76443c67a9ef45a22d9449
+-- @bsb-hash sha256:ff35df5504df387c24b427a12067ef2e0ec0c45f81edbb82abc316093ee0a2ae
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4205,6 +4218,25 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"},"tables":[
+  {"name":"better_supabase.contracts","table":"\"better_supabase\".\"contracts\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_obligations","table":"\"better_supabase\".\"contract_obligations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_coverages","table":"\"better_supabase\".\"contract_coverages\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.contract_assets","table":"\"better_supabase\".\"contract_assets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.coverage_decisions","table":"\"better_supabase\".\"coverage_decisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
@@ -4227,7 +4259,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:d643fcf6294d5c12f983690f0cc57d60f50ac30217cfc9a4fc1541f91bd3c59c
+-- @bsb-hash sha256:f7134b322aaaae367ca763635adc7c943d17796ceb0507fdfda8e1a473285cbe
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6238,6 +6270,19 @@ create trigger bsb_updated_at before update on "app_private"."contract_obligatio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -6255,7 +6300,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bf474cf1bc736bc95bf8656db8604ec3ffab1f0d8678e7a5ec933d3f90a329da
+-- @bsb-hash sha256:51eb624bf3a48c406009ed107b4fe3038f703d3a202e4f235183a300ef144cc3
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8261,6 +8306,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- blocks.contracts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8491,7 +8549,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:cf2acc7556e4c109f8f30e874f432378123194477bbd03133c310b72aa83e10c
+-- @bsb-hash sha256:f1630b4c29d33265760f8bc6f48c3d884b30aa88540728f27e9cfb065c38612e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10432,6 +10490,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contract_oblig
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -10449,7 +10520,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5bb3a6a5ab3f085ed75fc0085d11a64ba4d12c02c6507ebe49c437ffb26f2d1f
+-- @bsb-hash sha256:a702651b86c3deeceab675691c6a268510385b8375318146cbe85eba98de45e9
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12454,6 +12525,19 @@ create trigger bsb_updated_at before update on "better_supabase"."contracts"
 create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What contracts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_contracts"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"contracts","level":5,"operations":{"read":"contracts.read","write":"contracts.write","manage":"contracts.manage","revise":"contracts.revise","override":"contracts.override"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_contracts"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_contracts"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts

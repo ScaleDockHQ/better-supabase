@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:dcceb6088504f2a079d2652b7d396580f5fa2367184055214855d1cc2682eb32",
+  "storage": "sha256:5c16ccb80813a68a6f26dee80d5d2951f3e1dc5cedbdc465de98972631a54451",
   "objects": {
     "enum public.app_locale": "d2e5260dc878b8e0",
     "enum public.approval_actor_kind": "eb2600fff81dd45a",
@@ -809,7 +809,6 @@
     "table public.workflow_opt_outs": "34aa8e789df94ced",
     "table public.workflow_run_steps": "eae0c26030617864",
     "table public.workflow_runs": "034b2e6b7b762ee6",
-    "table public.workflow_schedules": "486f808ebcb3ec66",
-    "schema better_supabase": "e3b0c44298fc1c14"
+    "table public.workflow_schedules": "486f808ebcb3ec66"
   }
 }

@@ -1,6 +1,6 @@
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:e4d26f08a70d9abfb1af08772815e6f4837a5ab88dc3e87543d5ab62897faa94
+-- @bsb-hash sha256:c9967e558db25c78ac6570b23cbe6659a1123f1a6982a8933dd9001a364f975f
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -486,6 +486,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."sick_leave_cases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sick-leave declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sick_leave"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"sick-leave","level":3,"operations":{"read":"sick_leave.read","report":"sick_leave.report","manage":"sick_leave.manage"},"tables":[
+  {"name":"better_supabase.sick_leave_cases","table":"\"better_supabase\".\"sick_leave_cases\"","user":"reported_by","tenant":"tenant_id"},
+  {"name":"better_supabase.sick_leave_updates","table":"\"better_supabase\".\"sick_leave_updates\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_sick_leave"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_sick_leave"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

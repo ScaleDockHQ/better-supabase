@@ -1,6 +1,6 @@
 -- better-supabase module: financing
 -- @bsb-block financing@1 managed
--- @bsb-hash sha256:0967c9f156be691227855286c6c1492620bcbddc6e2326433791d65bfc5ec862
+-- @bsb-hash sha256:cb4e0513636d9bfde694560c2dc7485b055716bdbb39095b3f5b863b4d95c1b9
 -- Loans, hire purchase, and finance and operating leases of assets to parties: monthly annuity schedules with down payment, financed fees, APR, balloon or residual value, installments posted on the ledger when due and split into principal and interest, payoff quotes and early settlement, purchase or return at the end with excess usage charged, and termination that calls in the outstanding principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1653,6 +1653,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."financing_agreements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What financing declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_financing"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"financing","level":4,"operations":{"read":"financing.read","manage":"financing.manage"},"tables":[
+  {"name":"better_supabase.financing_agreements","table":"\"better_supabase\".\"financing_agreements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.financing_installments","table":"\"better_supabase\".\"financing_installments\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_financing"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_financing"() to service_role;
 
 create trigger "bsb_search_financing_agreement_index"
   after insert or delete on "better_supabase"."financing_agreements"

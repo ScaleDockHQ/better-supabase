@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:29c98c4222739e4588fedc01f9dba5ad488f68b3f66b4164892564812dc38337
+-- @bsb-hash sha256:92bbd15248ca1b8c4622f139e22d4dfeb16fdb511b781648d4d2946a269dd80d
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -860,6 +860,19 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -877,7 +890,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:9f7a30fb80c0ad6992c1d6c63489604bb5a7ca1b2fab302b2700a7a77d9979e9
+-- @bsb-hash sha256:54008d6e085cdeb7d40b3a925c97ad99ed9d44ac423927cf92c910311c34d32c
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1736,6 +1749,24 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"},"tables":[
+  {"name":"better_supabase.promotions","table":"\"better_supabase\".\"promotions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.promotion_codes","table":"\"better_supabase\".\"promotion_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.cart_promotion_codes","table":"\"better_supabase\".\"cart_promotion_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.promotion_redemptions","table":"\"better_supabase\".\"promotion_redemptions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.promotions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
 
@@ -1756,7 +1787,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:3bfdfcc56b5020621d85fc7f681705c8579911c4649f7dde85ceaf43cf9cdbbd
+-- @bsb-hash sha256:7a84cc74852ada43ffc388452a55be12510851598f873d9deb4f2b94b3c170d0
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2620,6 +2651,19 @@ create trigger bsb_updated_at before update on "app_private"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -2637,7 +2681,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:32437b73679692bb127578fb493b2d25b3862be9b32be6414c666172a03887e7
+-- @bsb-hash sha256:912c94bcf32d72345d66b52e09abd20cb902656a05059853f1674b24c37e7e32
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3496,6 +3540,19 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
+
 -- blocks.promotions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3580,7 +3637,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:ace1065b051c253e5ede92c21c1ed0a4768357556e071a581ed5a4b49e31d9e9
+-- @bsb-hash sha256:c97888fb3827e9af167f3c8a9911fa1e13436686260bf166d3883847a12c10ab
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4428,6 +4485,19 @@ create trigger bsb_updated_at before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -4445,7 +4515,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:2176d8d5df9898179757e3e48422c1b029b8bcd0b082aee9b89ff3c88a85bd22
+-- @bsb-hash sha256:d4f629e57e5e353138b3dc8c77ef1106be266b466a3c050b9382e65b880b7309
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5303,6 +5373,19 @@ create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_
 create trigger bsb_updated_at before update on "better_supabase"."promotions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What promotions declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_promotions"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"promotions","level":5,"operations":{"manage":"promotions.manage","read":"promotions.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_promotions"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_promotions"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions

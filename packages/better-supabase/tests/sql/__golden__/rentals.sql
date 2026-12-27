@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:b827bc74241c7b703dc2630e47b2d35bcae09fdd93c257cfb46b64719506f91c
+-- @bsb-hash sha256:5f9ee3d73861e6bc5b970e912adbec60d13a91158c8777185bbe31ff00ff889b
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1890,6 +1890,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -1907,7 +1920,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:2ccf440e40c2b14531d13391143abe317f53db2c07d201cae5f32e461d5bcd29
+-- @bsb-hash sha256:0d0ceb8206fb2194a16a6b2e3d98ef99682deb16e2a5869880887544e78d95e9
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4169,6 +4182,26 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"},"tables":[
+  {"name":"better_supabase.rental_rates","table":"\"better_supabase\".\"rental_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rentals","table":"\"better_supabase\".\"rentals\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_lines","table":"\"better_supabase\".\"rental_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_periods","table":"\"better_supabase\".\"rental_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_extras","table":"\"better_supabase\".\"rental_extras\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_handovers","table":"\"better_supabase\".\"rental_handovers\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rentals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental","event_prefix":"rental"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rental_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental_rate","event_prefix":"rental_rate"}');
@@ -4190,7 +4223,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:b22528119d98cdc8213d7a26d1a8ed53ae8faf2951962af4f5cc8308c446d5b6
+-- @bsb-hash sha256:4f8835b95d05a638826afcff655b10b08363a6d624136d8e0c0d51ab10dce38b
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6084,6 +6117,19 @@ create trigger bsb_updated_at before update on "app_private"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -6101,7 +6147,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:f10d56bf6bd54b59f35590ab4d5196f03288f553ebd829300d5506307fd30bd5
+-- @bsb-hash sha256:a712e7f5361df25a336c6bb232e338290401272c75f12bb2c2a6f6d2e7db7ddd
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7990,6 +8036,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
+
 -- blocks.rentals.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8228,7 +8287,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:6770a94be865dc88459abc48f922bda0753058e9e41c48ac13dd01fde08eef9e
+-- @bsb-hash sha256:f4a091d737b68adb0efa75e95849fcf3f85e8bfd7e2b896baffce939b2b40f74
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10083,6 +10142,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -10100,7 +10172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:84deb3132139500efea43682d024fbe3c893ff0c83af266f13d2a90e68580225
+-- @bsb-hash sha256:c09e79a48f79e378f8b8bd0360705d15b79399b291a6167404cf8d3439d447c7
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11988,6 +12060,19 @@ create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
 create trigger bsb_updated_at before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_rentals"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals

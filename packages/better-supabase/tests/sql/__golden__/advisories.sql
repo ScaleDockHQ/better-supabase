@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:2415ad5c6fce79ae8387bf82fb8df4c7a3faa9a30cfc0c12d17767d603ade882
+-- @bsb-hash sha256:799521a172ff8e92ad541b7ae976c2249fb1ede137cddeae8642adf58910fff6
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1808,6 +1808,19 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
@@ -1825,7 +1838,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:98f5712299321215c4e40c5662b9923a162162314909cb0eb36996abcb28aa1d
+-- @bsb-hash sha256:a1dc8709b948c46411d6ca2fafd409304346f4b16fce91032a3cefdde6dc02da
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3732,6 +3745,28 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"},"tables":[
+  {"name":"better_supabase.advisory_products","table":"\"better_supabase\".\"advisory_products\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_product_versions","table":"\"better_supabase\".\"advisory_product_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.sbom_components","table":"\"better_supabase\".\"sbom_components\"","tenant":"tenant_id"},
+  {"name":"better_supabase.vulnerabilities","table":"\"better_supabase\".\"vulnerabilities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.vex_statements","table":"\"better_supabase\".\"vex_statements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisories","table":"\"better_supabase\".\"advisories\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_vulnerabilities","table":"\"better_supabase\".\"advisory_vulnerabilities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.advisory_revisions","table":"\"better_supabase\".\"advisory_revisions\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory","event_prefix":"advisory"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_product","event_prefix":"advisory_product","archive_column":"archived_at"}');
@@ -3759,7 +3794,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:fd5e146db1cd5c581b2344ff7227e87a739252dd88e7b75165a2ffa6a0310365
+-- @bsb-hash sha256:8b54a45004af366cb2ad564fec8810800b43c7415c122776393a76761e95d5b6
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5571,6 +5606,19 @@ create trigger bsb_updated_at before update on "app_private"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
@@ -5588,7 +5636,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:965dde5db730bb83f0b0d3d582e7d0f1962e25550d7b483ffa8645bd716c6843
+-- @bsb-hash sha256:890d8c66e7824b05617969cde7a277f862542da7585c78ca9e927973cfabe8c8
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7395,6 +7443,19 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
+
 -- blocks.advisories.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7607,7 +7668,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:d9901225a968eb907e84757f53f1b39d895274fe0ca9d28811c949e7000a1db9
+-- @bsb-hash sha256:60c77fd66ed17e3ed23ca82aea11822a2218d401227cac001ca231f3e29883be
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9394,6 +9455,19 @@ create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
@@ -9411,7 +9485,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:a92964cdfcafacff4d8241d373c557116990515634d3237100eb1a28017cd3f2
+-- @bsb-hash sha256:a0b995041f7ab613d6ca2ff93f0cd4e12f4c6436b8184a14b64c6dfa32fc05b3
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11217,6 +11291,19 @@ create trigger bsb_updated_at before update on "better_supabase"."vex_statements
 create trigger bsb_updated_at before update on "better_supabase"."advisories"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What advisories declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_advisories"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"advisories","level":4,"operations":{"read":"advisories.read","write":"advisories.write","publish":"advisories.publish"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_advisories"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_advisories"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories

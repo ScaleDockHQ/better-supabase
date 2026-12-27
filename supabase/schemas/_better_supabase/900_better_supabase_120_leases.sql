@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:4bf44b211450e346358292699ca28cd86b45a6405b0914cdb7c7e7e8acd8f336
+-- @bsb-hash sha256:693f9c7ae42f0017cc93e7bdc9e04ed1efc8b021e72cd6363a27c3cf50e634fe
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1375,6 +1375,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."leases"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What leases declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_leases"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"leases","level":4,"operations":{"read":"leases.read","manage":"leases.manage","maintain":"leases.maintain"},"tables":[
+  {"name":"better_supabase.leases","table":"\"better_supabase\".\"leases\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_charges","table":"\"better_supabase\".\"lease_charges\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_indexations","table":"\"better_supabase\".\"lease_indexations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_parties","table":"\"better_supabase\".\"lease_parties\"","tenant":"tenant_id"},
+  {"name":"better_supabase.lease_rent_free_periods","table":"\"better_supabase\".\"lease_rent_free_periods\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_leases"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_leases"() to service_role;
 
 create trigger "bsb_search_lease_index"
   after insert or delete on "better_supabase"."leases"

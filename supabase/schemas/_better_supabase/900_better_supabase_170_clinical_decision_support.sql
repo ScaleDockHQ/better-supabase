@@ -1,6 +1,6 @@
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:49db061a71229adff02e28f58103193b76c5c14ac11553842a6022c3eb1b7c6f
+-- @bsb-hash sha256:08514f93854d981e1307bf273b592b5969b7e6ad9a6e169a5c64816aef6a4a80
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1164,6 +1164,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."care_alerts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What clinical-decision-support declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_clinical_decision_support"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"clinical-decision-support","level":5,"operations":{"read":"clinical_decision_support.read","write":"clinical_decision_support.write","manage":"clinical_decision_support.manage"},"tables":[
+  {"name":"better_supabase.care_rules","table":"\"better_supabase\".\"care_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.care_alerts","table":"\"better_supabase\".\"care_alerts\"","user":"decided_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_clinical_decision_support"()
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase."block_manifest_clinical_decision_support"()
+  to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

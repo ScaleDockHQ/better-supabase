@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:a1f462c119312476676e0fee24b2cbac1f7480d7bf4881af268f0c41e52c8268
+-- @bsb-hash sha256:ee3a67560dbfafdf3adab3ad2c951af566d8647b4d4e392b2966d31175188599
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1082,6 +1082,19 @@ create trigger bsb_updated_at before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -1099,7 +1112,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:904b63e2fd1c37e71b072484fb0dd8502a35a13893f2f74017b27d3673dcdfbb
+-- @bsb-hash sha256:ed8eabf9aec5b97f9bca7f365eec4866fdeab383bd28120c4d03dde33d7d612a
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2250,6 +2263,24 @@ create trigger bsb_updated_at before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"},"tables":[
+  {"name":"better_supabase.agents","table":"\"better_supabase\".\"agents\"","user":"owner_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.agent_installs","table":"\"better_supabase\".\"agent_installs\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.agent_ratings","table":"\"better_supabase\".\"agent_ratings\"","user":"user_id","restore":false},
+  {"name":"better_supabase.agent_versions","table":"\"better_supabase\".\"agent_versions\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent","event_prefix":"agent","archive_column":"archived_at"}');
 
@@ -2270,7 +2301,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:bf454187d2d0112a558994a8022a10c220317e48ee8b33a92d963e913d6774c1
+-- @bsb-hash sha256:59d4d46566c5875ee0cd974259bd5175a7eab2270b281221d7cc88c18b27e76e
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3356,6 +3387,19 @@ create trigger bsb_updated_at before update on "app_private"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -3373,7 +3417,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:4d56f8d0eef235aa368869e47e48628baa6da91ed36f7c0c976bddc687fde85e
+-- @bsb-hash sha256:00edb8992aa396ee5fcd0daee9cdf4a26390d5650b21ee3718fafeb63bee4689
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4454,6 +4498,19 @@ create trigger bsb_updated_at before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
+
 -- blocks.agents.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4586,7 +4643,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:c86e75d1de6e498508aa85ca7b152fa4deb997860898415023d8e2b118c3c5e8
+-- @bsb-hash sha256:2950c59382ae8ce786b0843dd9974691f42c0b53122cbd06a41ede126b663712
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5658,6 +5715,19 @@ create trigger bsb_updated_at before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -5675,7 +5745,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:e88cd2ce112a3b78fb39cc165e4a05010c5adb07a8545f3ff398580a6c3d4248
+-- @bsb-hash sha256:df18c55f2c9ddc9f8496a81f316a4a3699b27c6ae00a17ed9e559a3967f7ccae
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6755,6 +6825,19 @@ create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" (
 create trigger bsb_updated_at before update on "better_supabase"."agents"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What agents declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_agents"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"agents","level":3,"operations":{"read":"agents.read","create":"agents.write","publish":"agents.publish","moderate":"agents.moderate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_agents"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_agents"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents

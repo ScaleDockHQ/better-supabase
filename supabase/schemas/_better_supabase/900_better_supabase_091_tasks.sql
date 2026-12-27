@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:f964530ff4dd191853e264431f30db7bf00e11070e27ce0c0df6c8dd26976c5d
+-- @bsb-hash sha256:8f82f91fa216cbeb0616870bdd8bb0d64c9c5a6c7643b81dde20828fcfac4898
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5694,6 +5694,35 @@ create trigger bsb_updated_at
   before update on "better_supabase"."milestones"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tasks declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tasks"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"tasks","level":5,"operations":{"read":"tasks.read","write":"tasks.write","manage":"tasks.manage","share":"tasks.share"},"tables":[
+  {"name":"better_supabase.work_items","table":"\"better_supabase\".\"work_items\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_item_claims","table":"\"better_supabase\".\"work_item_claims\"","user":"holder_id","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.work_item_specification_lines","table":"\"better_supabase\".\"work_item_specification_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_item_blockers","table":"\"better_supabase\".\"work_item_blockers\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.work_item_holds","table":"\"better_supabase\".\"work_item_holds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_item_material_lines","table":"\"better_supabase\".\"work_item_material_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_item_checklist_items","table":"\"better_supabase\".\"work_item_checklist_items\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_item_assignees","table":"\"better_supabase\".\"work_item_assignees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.work_projects","table":"\"better_supabase\".\"work_projects\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iterations","table":"\"better_supabase\".\"iterations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.milestones","table":"\"better_supabase\".\"milestones\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iteration_cadences","table":"\"better_supabase\".\"iteration_cadences\"","tenant":"tenant_id"},
+  {"name":"better_supabase.iteration_snapshots","table":"\"better_supabase\".\"iteration_snapshots\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_tasks"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_tasks"() to service_role;
 
 create trigger "bsb_search_work_item_index"
   after insert or delete on "better_supabase"."work_items"

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:a5703e60ff668849c830b38a8aa33c5859d6bffe25a4f0a887062dc86e88cd01
+-- @bsb-hash sha256:08754d47f1ef2c0df1f95cd1591f2d04302cb7e81a4aa7f0d5fc55b92eec6eab
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -563,6 +563,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
@@ -580,7 +593,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:2089aa8dccb23580e9a225abd4363bca486613649f6b3a1a702b02e6c40cc66e
+-- @bsb-hash sha256:3a57b760c14c55a5c304a226fada2ce52cd4d50b4e58898b1b8f75251483433a
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1234,6 +1247,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"},"tables":[
+  {"name":"better_supabase.periods","table":"\"better_supabase\".\"periods\"","user":"closed_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.periods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"period","event_prefix":"period"}');
 
@@ -1254,7 +1282,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:2436ee7a4d634000df65b4c0756c32b27d621d196baffa6846440ac49fedb46c
+-- @bsb-hash sha256:3b76cb29e4aca07ce7bfc64013e9e4dcfb8e6d8a7f35f011b2f17018be485492
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1821,6 +1849,19 @@ create policy bsb_tenant_scope_delete on "app_private"."periods" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
@@ -1838,7 +1879,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:a24725f86553f53b6c3a6358f9e190f0096bcca79d8b5bff0e5626fb59147094
+-- @bsb-hash sha256:58a93cd2c652e957d53fe1568cacaef28ca49faa139206efc318c14b02c34cda
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2400,6 +2441,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
+
 -- blocks.periods.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2514,7 +2568,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:b51b87fcfc139f18827c505003ad7e9ec17b57799e150cb8baddadc474a0ece2
+-- @bsb-hash sha256:4f3d17721ab70ebafa3a47afeed7ddac6601686a15c0601d3398e88415e2c654
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3074,6 +3128,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block-data periods
@@ -3091,7 +3158,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:9ccd23c3202106f675d5a92c9b0b69a5f06d59a07dc744c6bdb843d8bd5b96cf
+-- @bsb-hash sha256:11e06da6f353b20acacc4e3e162577c22f5212c063d938c696098c246805828d
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3652,6 +3719,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."periods" as restrict
 create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What periods declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_periods"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"periods","level":3,"operations":{"read":"periods.read","write":"periods.write","manage":"periods.manage","postClosing":"periods.post_closing"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_periods"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_periods"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_171_periods.sql
 -- better-supabase module: periods

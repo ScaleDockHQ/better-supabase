@@ -1,6 +1,6 @@
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:243c52d321a9a4190a7a6fdde9ddb256833c6d10b9f0517bb8d9d0e94616defe
+-- @bsb-hash sha256:0089bbd214165aebccc13082ac636a9c873422bf78cf61a4fe98083cc8b958bf
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1745,6 +1745,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."credit_allowances"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What credits declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_credits"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"credits","level":4,"operations":{"read":"credits.read","manage":"credits.manage","grant":"credits.grant"},"tables":[
+  {"name":"better_supabase.credit_accounts","table":"\"better_supabase\".\"credit_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_grants","table":"\"better_supabase\".\"credit_grants\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_transactions","table":"\"better_supabase\".\"credit_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.credit_allowances","table":"\"better_supabase\".\"credit_allowances\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_credits"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_credits"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

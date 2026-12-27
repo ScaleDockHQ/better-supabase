@@ -1,6 +1,6 @@
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:96440537b2d8491f51b67e100876130bf9c38d8feb6dfa7802c72554484e832b
+-- @bsb-hash sha256:3d59eb9648c9f828857eb4f297d319ce8704236c2411f5833fc66e3f19e8582f
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2080,6 +2080,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."donations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What donations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_donations"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"donations","level":4,"operations":{"read":"donations.read","manage":"donations.manage"},"tables":[
+  {"name":"better_supabase.donation_funds","table":"\"better_supabase\".\"donation_funds\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pledges","table":"\"better_supabase\".\"pledges\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.donation_receipts","table":"\"better_supabase\".\"donation_receipts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.donations","table":"\"better_supabase\".\"donations\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_donations"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_donations"() to service_role;
 
 create trigger "bsb_search_donation_fund_index"
   after insert or delete on "better_supabase"."donation_funds"

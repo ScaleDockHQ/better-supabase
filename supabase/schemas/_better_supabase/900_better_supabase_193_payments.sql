@@ -1,6 +1,6 @@
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:6dd86ffbbfc4e12176faf5aa685c69a0908391afadc9f3216a8177da0c1f0386
+-- @bsb-hash sha256:ed1b003449d852e67cde371c5e6248c2e61c75a870729dadab11b0e0e72c5b87
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and provider mandates as references only, SEPA mandates kept per payer with their sequence, revocation and a retry policy after a reversal, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3183,6 +3183,31 @@ create trigger bsb_updated_at
   before update on "better_supabase"."payment_mandates"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What payments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_payments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"payments","level":4,"operations":{"read":"payments.read","write":"payments.write","manage":"payments.manage"},"tables":[
+  {"name":"better_supabase.payment_accounts","table":"\"better_supabase\".\"payment_accounts\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.payments","table":"\"better_supabase\".\"payments\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.payment_refunds","table":"\"better_supabase\".\"payment_refunds\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_disputes","table":"\"better_supabase\".\"payment_disputes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_payouts","table":"\"better_supabase\".\"payment_payouts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_methods","table":"\"better_supabase\".\"payment_methods\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_mandates","table":"\"better_supabase\".\"payment_mandates\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_payments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_payments"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

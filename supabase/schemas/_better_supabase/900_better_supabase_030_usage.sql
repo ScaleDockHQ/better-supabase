@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:a146d51e280f5b44ef9348dea4ee8f840fc3f9940ba9ee2f546b4620de2f172d
+-- @bsb-hash sha256:980db06c711710962b9c6d5391d68a8334579261027c25cb7300671b4e7ca576
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1870,6 +1870,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."usage_counters"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What usage declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_usage"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"usage","level":3,"operations":{"read":"usage.read","record":"usage.record"},"tables":[
+  {"name":"better_supabase.usage_counters","table":"\"better_supabase\".\"usage_counters\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_events","table":"\"better_supabase\".\"usage_events\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_history","table":"\"better_supabase\".\"usage_history\"","user":"actor_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_distinct","table":"\"better_supabase\".\"usage_distinct\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_billed_periods","table":"\"better_supabase\".\"usage_billed_periods\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_quotas","table":"\"better_supabase\".\"usage_quotas\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.usage_leases","table":"\"better_supabase\".\"usage_leases\"","user":"actor_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_usage"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_usage"() to service_role;
 
 -- blocks.usage.api: entry points for the Data API.
 create schema if not exists "api";

@@ -410,7 +410,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:28d528539265a92a86eb3092ad32af0b6548bb4288771398908258d77fc6b79b
+-- @bsb-hash sha256:8ffbb4b34cfe4fdb5583f227bbed2a990bfdbfba9981d16691168f86631f9d45
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1245,6 +1245,24 @@ create index "subject_lifecycles_tenant_idx" on "better_supabase"."subject_lifec
 create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What state-machine declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_state_machine"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"state-machine","level":3,"tables":[
+  {"name":"better_supabase.status_history","table":"\"better_supabase\".\"status_history\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_stages","table":"\"better_supabase\".\"status_stages\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.subject_lifecycles","table":"\"better_supabase\".\"subject_lifecycles\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_action_requests","table":"\"better_supabase\".\"status_action_requests\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_state_machine"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_state_machine"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine

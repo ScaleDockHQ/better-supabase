@@ -1,6 +1,6 @@
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:827bc397ffe0831dadec32ca1de5c2acaf9aeaa1915ef131ff5b8c0d822198a4
+-- @bsb-hash sha256:8ee76458776f526836242c9e7ee179338d58624a9d8024887131fe47de8ea926
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1885,6 +1885,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."time_entries"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What time-entries declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_time_entries"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"time-entries","level":4,"operations":{"read":"time_entries.read","track":"time_entries.track","approve":"time_entries.approve","manage":"time_entries.manage"},"tables":[
+  {"name":"better_supabase.time_entries","table":"\"better_supabase\".\"time_entries\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.timesheets","table":"\"better_supabase\".\"timesheets\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_time_entries"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_time_entries"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:852189a7995be9c0c4b1876009b7c33cb806e16127ab14bcc3d21919662d45ed
+-- @bsb-hash sha256:2124fe9cdcd53e48d74b7d52c3facb83cf008b8e88f9881d922fcae4c8f80e07
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1348,6 +1348,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."project_billing_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What project-budgets declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_project_budgets"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"project-budgets","level":6,"operations":{"read":"project_budgets.read","manage":"project_budgets.manage"},"tables":[
+  {"name":"better_supabase.project_budgets","table":"\"better_supabase\".\"project_budgets\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.project_billing_methods","table":"\"better_supabase\".\"project_billing_methods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.project_phase_fees","table":"\"better_supabase\".\"project_phase_fees\"","tenant":"tenant_id"},
+  {"name":"better_supabase.project_change_orders","table":"\"better_supabase\".\"project_change_orders\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.project_budget_lines","table":"\"better_supabase\".\"project_budget_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_project_budgets"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_project_budgets"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

@@ -1,6 +1,6 @@
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:2b1ef1ea03cd3c3e4d1e083a98892880a55496f27aface6933fbe983f4222e0c
+-- @bsb-hash sha256:7271a3f3bb038dc8bddee87ce3a32dd4be37d8bd1bb650cb77e3d1a8fc79f9ed
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1887,6 +1887,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What sso declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_sso"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"sso","level":3,"operations":{"manage":"sso.manage"},"tables":[
+  {"name":"better_supabase.sso_domains","table":"\"better_supabase\".\"sso_domains\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.sso_providers","table":"\"better_supabase\".\"sso_providers\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_users","table":"\"better_supabase\".\"scim_users\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_groups","table":"\"better_supabase\".\"scim_groups\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.scim_group_roles","table":"\"better_supabase\".\"scim_group_roles\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_sso"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_sso"() to service_role;
 
 -- blocks.sso.api: entry points for the Data API.
 create schema if not exists "api";

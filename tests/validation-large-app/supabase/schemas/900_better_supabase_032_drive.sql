@@ -1,6 +1,6 @@
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:af89f6d326d7d206fa985f0a1e4b46b4f091fb52bdfb7718028d8f03b16200c7
+-- @bsb-hash sha256:f648a1571195cb1fb5b5a31232b214b775303906b8e13d112bd7ec2f93d1f1ee
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1383,3 +1383,25 @@ create policy bsb_tenant_scope_delete on "large_app"."file_node"
   for delete
   to public
   using ("organization_id" in (select better_supabase.member_organization_ids()));
+
+-- What drive declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_drive"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"drive","level":5,"operations":{"read":"drive.read","create":"drive.create","manage":"drive.manage"},"tables":[
+  {"name":"large_app.file_node","table":"\"large_app\".\"file_node\"","user":"created_by","tenant":"organization_id"},
+  {"name":"large_app.file_node_grant","table":"\"large_app\".\"file_node_grant\"","tenant":"organization_id","restore":false},
+  {"name":"better_supabase.drive_drives","table":"\"better_supabase\".\"drive_drives\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.drive_drive_grants","table":"\"better_supabase\".\"drive_drive_grants\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.drive_connections","table":"\"better_supabase\".\"drive_connections\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.drive_node_texts","table":"\"better_supabase\".\"drive_node_texts\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_drive"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_drive"() to service_role;

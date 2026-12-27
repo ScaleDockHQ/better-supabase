@@ -1,6 +1,6 @@
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:6b2334cf960416adbd80b2d20f4b563ec6657d51ec8cc94d12312c8c6c3b1fcb
+-- @bsb-hash sha256:b0461e4a898c0b8427cb99b8490dcfb2bbee44f3a9e92d69d120e9e10a016039
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2797,6 +2797,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."calendar_events"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"},"tables":[
+  {"name":"better_supabase.calendars","table":"\"better_supabase\".\"calendars\"","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_events","table":"\"better_supabase\".\"calendar_events\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.calendar_attendees","table":"\"better_supabase\".\"calendar_attendees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_event_alarms","table":"\"better_supabase\".\"calendar_event_alarms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_working_hours","table":"\"better_supabase\".\"calendar_working_hours\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_calendar"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
 
 create trigger "bsb_search_calendar_event_index"
   after insert or delete on "better_supabase"."calendar_events"

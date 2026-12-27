@@ -1,6 +1,6 @@
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:8656b1373f332727de03674ce11fdf5477537b76b2d62e199dbaa49fcf30be38
+-- @bsb-hash sha256:89dd2f04656f46066da82898e2aa204afb02470289a2f98c96ced4855c38a90d
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1167,6 +1167,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."guest_grants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What guests declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_guests"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"guests","level":3,"operations":{"read":"guests.read","manage":"guests.manage"},"tables":[
+  {"name":"better_supabase.guests","table":"\"better_supabase\".\"guests\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.guest_grants","table":"\"better_supabase\".\"guest_grants\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_guests"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_guests"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

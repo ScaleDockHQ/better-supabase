@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:e199c8cf2fde68e8a1577417515abbebdc8c458ef4c2b15773055f4b450f379e
+-- @bsb-hash sha256:d12077ea66a644400cc6587c2ad419786907fa6a84f8645dd7e6d373a4905c04
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2566,6 +2566,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
@@ -2583,7 +2596,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:4823e7664d228617addb00abbafa8d1dac43c708a7364eb08c53db3a16ec691f
+-- @bsb-hash sha256:3c24635310710875cefeaec5d69aa27cf2194d82e7dde76904e29f50dbcba338
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6318,6 +6331,24 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"},"tables":[
+  {"name":"better_supabase.import_runs","table":"\"better_supabase\".\"import_runs\"","user":"created_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_records","table":"\"better_supabase\".\"import_records\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.import_chunks","table":"\"better_supabase\".\"import_chunks\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.import_dry_run_keys","table":"\"better_supabase\".\"import_dry_run_keys\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
@@ -6335,7 +6366,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:cf7b5d7c0af97f2d2d56751a397af688e67de9f79902847a678dd55679e188b4
+-- @bsb-hash sha256:a1a85f8adec86b463294343d4d6379718e0847e5bc322cdd331184dea4f8755a
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8905,6 +8936,19 @@ create policy bsb_tenant_scope_delete on "app_private"."import_records" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
@@ -8922,7 +8966,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:ba5f777a02651210fe8d7fc0d8a6675593bd17770f2c8e807ed56312a217e106
+-- @bsb-hash sha256:323cd2f5ae30c57f0f2077cd0e37cefc7c282a48fd64a21f7486ef02abd96eca
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11487,6 +11531,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
+
 -- blocks.imports.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -11880,7 +11937,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:c717c1e7f825e23de9e8446026fe6068a021438057cee52266419b00106fb0a0
+-- @bsb-hash sha256:a1026ee658c52036558bdce90f31b93439cc662dee73b6a5d128f95a58be2af8
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14427,6 +14484,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
@@ -14444,7 +14514,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:8d956d3ca50d5f2615b4f7499b4620bb275e5d41f45c6a2112c34c352201f77d
+-- @bsb-hash sha256:e1a8c9688c2bd28351b6bce1d6759a544de562048875bd0e36b9776833e0fb85
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17008,6 +17078,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."import_records" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What imports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_imports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"imports","level":3,"operations":{"manage":"imports.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_imports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_imports"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports

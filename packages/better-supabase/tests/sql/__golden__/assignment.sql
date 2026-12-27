@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:547f37e3e23705c39a562ab588b23de0eb21c0fd9cf614f7d5985b8a9f56a671
+-- @bsb-hash sha256:f63101de7cd6d9510d5a8702232a9bfc3dcc42308187ee58bf513256cfe4e23b
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -545,6 +545,19 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -562,7 +575,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:46247370a7219c23f2b877ab70766901f33b7e10177cd516ccd4bf2fa4614b15
+-- @bsb-hash sha256:da6753b1d30f935f34de0aa8e1761e0a6a77c534fdf106a4ad222b9437b31f99
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1115,6 +1128,23 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"},"tables":[
+  {"name":"better_supabase.assignment_queues","table":"\"better_supabase\".\"assignment_queues\"","tenant":"tenant_id"},
+  {"name":"better_supabase.assignment_queue_members","table":"\"better_supabase\".\"assignment_queue_members\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.assignments","table":"\"better_supabase\".\"assignments\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
 
@@ -1135,7 +1165,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:adea83393b8c11f5fb1aa2e91d8bbdc66823091ba5483754c96a2e7b7efe7602
+-- @bsb-hash sha256:2431424086188e13b47f34c4458100dc2939478eacf438abaa2c0a85304e892f
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1684,6 +1714,19 @@ create trigger bsb_updated_at before update on "app_private"."assignment_queues"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -1701,7 +1744,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:549924a97d25efd0f14eb9fc65db8e623c6f64a7dec3178a6c9ebc46e0fee464
+-- @bsb-hash sha256:15eca8b1c3ace6c60d3f22c5a2a73dd078318167296474817e7e84d3403b07e9
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2245,6 +2288,19 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
+
 -- blocks.assignment.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2325,7 +2381,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:a7652e4464dd62e3ec039932e1ef463d379029bc65d0a2332c73cc9ec919f5cf
+-- @bsb-hash sha256:1e6dff4e36a99262f3cfdc02e14c0c96fcbfd2efd581459ba05e138893a8b0b2
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2854,6 +2910,19 @@ create trigger bsb_updated_at before update on "better_supabase"."assignment_que
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -2871,7 +2940,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:4f7e0de85b81644779510f4c40d919b79c1d56e24a90412498af65022df5f385
+-- @bsb-hash sha256:2b86e19cb0ed3a82c923cc0f7262310bd3b8d8ca0af0e24f6cc292990238aa56
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3414,6 +3483,19 @@ create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignm
 create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What assignment declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_assignment"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"assignment","level":4,"operations":{"read":"assignment.read","manage":"assignment.manage","assign":"assignment.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_assignment"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_assignment"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment

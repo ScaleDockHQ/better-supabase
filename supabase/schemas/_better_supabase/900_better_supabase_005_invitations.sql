@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:b3409ade20e2a4bc832c9a3784b0fb86573ce943fb348bd282a4eaabcc1468f5
+-- @bsb-hash sha256:c5c1aad72bdf55c7aa5e4258c3fa8752d616f48b0e79721cf6a148cef50d2060
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1419,6 +1419,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."invitations"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What invitations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_invitations"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"invitations","level":3,"operations":{"invite":"members.invite","revoke":"members.invite","read":"members.invite","invitePlatform":"platform.invite"},"tables":[
+  {"name":"better_supabase.invitations","table":"\"better_supabase\".\"invitations\"","tenant":"tenant_id","restore":false,"omit":["token_hash"]}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_invitations"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_invitations"() to service_role;
 
 -- blocks.invitations.api: entry points for the Data API.
 create schema if not exists "api";

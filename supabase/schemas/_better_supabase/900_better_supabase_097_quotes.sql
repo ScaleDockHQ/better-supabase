@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:111edb33e010167c986f36a7cf9a3e142043a34ee9c8af17fcce7f99b9993c30
+-- @bsb-hash sha256:62dec0386a445cfa101c86d3aad9004057021a748ae6e8c9e08d29c790e9b46d
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3637,6 +3637,33 @@ create trigger bsb_updated_at
   before update on "better_supabase"."quotes"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What quotes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_quotes"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"quotes","level":4,"operations":{"read":"quotes.read","write":"quotes.write","manage":"quotes.manage"},"tables":[
+  {"name":"better_supabase.quote_alternative_sets","table":"\"better_supabase\".\"quote_alternative_sets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_alternatives","table":"\"better_supabase\".\"quote_alternatives\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_line_groups","table":"\"better_supabase\".\"quote_line_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_line_terms","table":"\"better_supabase\".\"quote_line_terms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quotes","table":"\"better_supabase\".\"quotes\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_lines","table":"\"better_supabase\".\"quote_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_versions","table":"\"better_supabase\".\"quote_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_version_lines","table":"\"better_supabase\".\"quote_version_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.quote_tax_lines","table":"\"better_supabase\".\"quote_tax_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_quotes"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_quotes"() to service_role;
 
 create trigger "bsb_search_quote_index"
   after insert or delete on "better_supabase"."quotes"

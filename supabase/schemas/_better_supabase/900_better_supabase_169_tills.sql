@@ -1,6 +1,6 @@
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:f18ab32e4f77a62cf6f5b66c313041c9a045937158e9a6243f4905dfe211f06a
+-- @bsb-hash sha256:d674e3970b60df485d0c293d59583ca3735cb2547038fa51b9fd22c9cdbe2c8f
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1512,6 +1512,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."tills"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tills declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tills"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"tills","level":4,"operations":{"read":"tills.read","write":"tills.write","manage":"tills.manage"},"tables":[
+  {"name":"better_supabase.tills","table":"\"better_supabase\".\"tills\"","tenant":"tenant_id"},
+  {"name":"better_supabase.till_sessions","table":"\"better_supabase\".\"till_sessions\"","user":"opened_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_movements","table":"\"better_supabase\".\"till_movements\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_counts","table":"\"better_supabase\".\"till_counts\"","user":"counted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.till_deposits","table":"\"better_supabase\".\"till_deposits\"","user":"created_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_tills"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_tills"() to service_role;
 
 create trigger "bsb_search_till_index"
   after insert or delete on "better_supabase"."tills"

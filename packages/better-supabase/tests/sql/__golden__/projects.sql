@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:ff1d4cfe27092eb60952bbb2d8e5454bf7024b26dc55ee74a6e6afcc02b6a7c6
+-- @bsb-hash sha256:3ac50c7fbd25a2ff06c015b8567791a013223559062992f8791d686c587e5e9b
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -286,6 +286,19 @@ create trigger bsb_updated_at before update on "better_supabase"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -303,7 +316,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:80526f8115d9b73eec1f5c376d7b7f1894a847509c1d098af4fcebf924716ce6
+-- @bsb-hash sha256:62289d09e039007519507b4eab815021feef88bd1dcdfb5fc9212de934e544a6
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -593,6 +606,23 @@ create trigger bsb_updated_at before update on "better_supabase"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"},"tables":[
+  {"name":"better_supabase.project_updates","table":"\"better_supabase\".\"project_updates\"","user":"author_id","tenant":"tenant_id"},
+  {"name":"better_supabase.initiatives","table":"\"better_supabase\".\"initiatives\"","tenant":"tenant_id"},
+  {"name":"better_supabase.initiative_projects","table":"\"better_supabase\".\"initiative_projects\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.project_updates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project_update","event_prefix":"project_update"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.initiatives deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"initiative","event_prefix":"initiative","archive_column":"archived_at"}');
@@ -622,7 +652,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:70d8ffa667d78f71ec455cd9e48c73481217ef311f9c195ad7df324758399da4
+-- @bsb-hash sha256:873bdecc37f8116749ca2297caa19f03b332e6c209ad55fdd28963ff84abe2da
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -912,6 +942,19 @@ create trigger bsb_updated_at before update on "app_private"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -929,7 +972,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:6873af78cd09b721e69505ca4cab0c86fdccbe6b56546c4592f4ab1d16ef7d5c
+-- @bsb-hash sha256:01f658ceb8b79e55b4cd9527ec6c54b4f2a8cb0f44ea0a2e89d90d5cbd1cb031
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1214,6 +1257,19 @@ create trigger bsb_updated_at before update on "better_supabase"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
+
 -- blocks.projects.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1310,7 +1366,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:3808c7bddd1250ff0f4fee7e1608871f214673f028665ff8feb994e77d93e188
+-- @bsb-hash sha256:b339da7ea934a1f04e8d1940f33b334d6b2b3b75c122df6a55d87628ee820061
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1591,6 +1647,19 @@ create trigger bsb_updated_at before update on "better_supabase"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -1608,7 +1677,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:31c0d77a992dc2c78144c259c0e666974c0132f9b91b5027a689e58178cb48d0
+-- @bsb-hash sha256:eab9475d695c5bd30df7645faf6bff318ee46887d94d27398ff71c3161622a34
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1892,6 +1961,19 @@ grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid
 create trigger bsb_updated_at before update on "better_supabase"."initiatives"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What projects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_projects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"projects","level":6,"operations":{"read":"initiatives.read","manage":"initiatives.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_projects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_projects"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects

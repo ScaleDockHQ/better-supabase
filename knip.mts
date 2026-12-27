@@ -71,14 +71,13 @@ const config: KnipConfig = {
         "tests/cli/fixtures/topics/broadcast-topic.mjs",
       ],
       // Peers of @supabase/config, which src/cli/supabase-config.ts loads lazily,
-      // and @next/playwright and @supabase/lite, which src/testing/instant.ts,
-      // src/lite/runtime.ts and src/cli/lite.ts load by a variable specifier.
+      // and @next/playwright, which src/testing/instant.ts loads by a variable
+      // specifier.
       // supports-color only pins debug's optional peer, so next resolves to
       // the examples' copy.
       ignoreDependencies: [
         "@next/playwright",
         "supports-color",
-        "@supabase/lite",
         "@supabase/config",
         "effect",
         "@effect/platform-node",

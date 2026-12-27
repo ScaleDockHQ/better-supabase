@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:4ec622d51a7b23864ab749a26d4a74edf06b207e537dd63d3881deb92b546fbf
+-- @bsb-hash sha256:ab7bf99156813000b1f3457802bdd4adbdb68819fb05373e7705743109f22b0e
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9020,6 +9020,48 @@ create trigger bsb_updated_at
   before update on "better_supabase"."stock_count_lines"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What inventory declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_inventory"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"inventory","level":4,"operations":{"manage":"inventory.manage","read":"inventory.read","reserve":"inventory.reserve","purchase":"inventory.purchase"},"tables":[
+  {"name":"better_supabase.inventory_locations","table":"\"better_supabase\".\"inventory_locations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_levels","table":"\"better_supabase\".\"stock_levels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_reservations","table":"\"better_supabase\".\"stock_reservations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_transfers","table":"\"better_supabase\".\"stock_transfers\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_transfer_lines","table":"\"better_supabase\".\"stock_transfer_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_orders","table":"\"better_supabase\".\"purchase_orders\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_lines","table":"\"better_supabase\".\"purchase_order_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_tax_lines","table":"\"better_supabase\".\"purchase_order_tax_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_requisitions","table":"\"better_supabase\".\"purchase_requisitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_requisition_lines","table":"\"better_supabase\".\"purchase_requisition_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inventory_receipts","table":"\"better_supabase\".\"inventory_receipts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.inventory_receipt_lines","table":"\"better_supabase\".\"inventory_receipt_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_items","table":"\"better_supabase\".\"stock_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_bins","table":"\"better_supabase\".\"stock_bins\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_lots","table":"\"better_supabase\".\"stock_lots\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_serials","table":"\"better_supabase\".\"stock_serials\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_buckets","table":"\"better_supabase\".\"stock_buckets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_allocations","table":"\"better_supabase\".\"stock_allocations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_counts","table":"\"better_supabase\".\"stock_counts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_count_lines","table":"\"better_supabase\".\"stock_count_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_requests","table":"\"better_supabase\".\"stock_requests\"","tenant":"tenant_id"},
+  {"name":"better_supabase.purchase_order_line_origins","table":"\"better_supabase\".\"purchase_order_line_origins\"","tenant":"tenant_id"},
+  {"name":"better_supabase.supplier_returns","table":"\"better_supabase\".\"supplier_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.stock_count_rounds","table":"\"better_supabase\".\"stock_count_rounds\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_inventory"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_inventory"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

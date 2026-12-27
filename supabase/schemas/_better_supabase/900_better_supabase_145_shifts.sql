@@ -1,6 +1,6 @@
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:018f225738322f358c4ef807f47ae934ba3e5faccdff7eee024b13329dd374c0
+-- @bsb-hash sha256:40cf0c646dc5b69caea41be4bea081089cef764e11e4e7eb97cfd88502dc5186
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2231,6 +2231,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."shift_assignments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What shifts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shifts"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"shifts","level":4,"operations":{"read":"shifts.read","write":"shifts.write","request":"shifts.request","manage":"shifts.manage"},"tables":[
+  {"name":"better_supabase.shift_templates","table":"\"better_supabase\".\"shift_templates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shifts","table":"\"better_supabase\".\"shifts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_assignments","table":"\"better_supabase\".\"shift_assignments\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_swaps","table":"\"better_supabase\".\"shift_swaps\"","user":"from_id","tenant":"tenant_id"},
+  {"name":"better_supabase.shift_availability","table":"\"better_supabase\".\"shift_availability\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_shifts"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_shifts"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

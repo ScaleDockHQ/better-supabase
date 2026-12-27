@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:c1a72bd4ad1266ca6b0ae36af1980fa43bfe782843f0d44cff532a0b36efd88a
+-- @bsb-hash sha256:412c139193b081dadeb10df20d7c60830ee46dd7e2d2dc4995dd3fea054084cc
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -576,6 +576,19 @@ create trigger bsb_updated_at before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
@@ -593,7 +606,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:b2061d36f9d59b36b268fadf0428fa9e663af0de505f597e56cde2fd482526b4
+-- @bsb-hash sha256:d2f349e6f9be9f4ab30b5f65af303ff41e3de1ddee9a50ee284dc33402b9ab7b
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1230,6 +1243,22 @@ create trigger bsb_updated_at before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"},"tables":[
+  {"name":"better_supabase.number_sequences","table":"\"better_supabase\".\"number_sequences\"","tenant":"tenant_id"},
+  {"name":"better_supabase.number_rules","table":"\"better_supabase\".\"number_rules\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
@@ -1247,7 +1276,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:a92d75d59f35a50b03edf9fbae187c7280944b4f6c65014ada83bf14f7a8c0c3
+-- @bsb-hash sha256:ec80283a4f1bd9ea3259d31b0dda5b097ec4e386f2aa900dbab9293c960dc22c
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1827,6 +1856,19 @@ create trigger bsb_updated_at before update on "app_private"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
@@ -1844,7 +1886,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:c03a7be92f01200cf552eabf54d6977fad1058eeaa5cfe25e3f398c0b85c8db3
+-- @bsb-hash sha256:7c8a3ba98e8b542358992b4f4ead9cda743caad3ff8b0f25ad9523d4c4370516
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2419,6 +2461,19 @@ create trigger bsb_updated_at before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
+
 -- blocks.numbering.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2623,7 +2678,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:0e7e620c9f3e569fcb594fa775cf894b75ca03351387bdea6a5c50ee9b08efcd
+-- @bsb-hash sha256:f35d8169014ea116e75bdf5ea048bb397f3c764605e81d856f718f416198eb7e
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3195,6 +3250,19 @@ create trigger bsb_updated_at before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
@@ -3212,7 +3280,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:2bc41869a7607b3786be549e918b419682aecf326cec6dbb3bc230967a39daf5
+-- @bsb-hash sha256:4e27e921c8de12bb23e23ebf908c41f389cb17c1c487492eaba00ef8a037d1b3
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3786,6 +3854,19 @@ create trigger bsb_updated_at before update on "better_supabase"."number_sequenc
 create trigger bsb_updated_at before update on "better_supabase"."number_rules"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What numbering declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_numbering"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"numbering","level":3,"operations":{"read":"numbering.read","assign":"numbering.assign"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_numbering"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_numbering"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering

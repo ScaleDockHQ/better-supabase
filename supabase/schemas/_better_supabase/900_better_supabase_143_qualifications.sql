@@ -1,6 +1,6 @@
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:8cf0498090858ea99fc812e27c1162348a0a1a2e6a6acf9376398da70ab76f16
+-- @bsb-hash sha256:464c6ac199e21f99a38a71dd02690ed181022e554915f30a14229ee236641f30
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1422,6 +1422,27 @@ create trigger bsb_updated_at
   before update on "better_supabase"."qualifications"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What qualifications declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_qualifications"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"qualifications","level":4,"operations":{"read":"qualifications.read","grant":"qualifications.grant","manage":"qualifications.manage"},"tables":[
+  {"name":"better_supabase.qualification_types","table":"\"better_supabase\".\"qualification_types\"","tenant":"tenant_id"},
+  {"name":"better_supabase.qualification_requirements","table":"\"better_supabase\".\"qualification_requirements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.qualifications","table":"\"better_supabase\".\"qualifications\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_qualifications"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_qualifications"() to service_role;
 
 create trigger "bsb_search_qualification_type_index"
   after insert or delete on "better_supabase"."qualification_types"

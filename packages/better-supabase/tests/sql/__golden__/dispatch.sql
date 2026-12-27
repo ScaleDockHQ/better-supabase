@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:43faa7fcec5435395541ea70b9a7d889afcd3e4b2304ad86791cdb67b316a0dd
+-- @bsb-hash sha256:90901e7ba4eef48b09e3c736595617a798d1e156f91eac45dd0ac33e488e81f2
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2410,6 +2410,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -2427,7 +2440,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:1de883deef3d5919d722c9636fe6aa8ee41083ced7b65c09a06fdbff68de4fb7
+-- @bsb-hash sha256:76e92df30607918970a8ae78b598a460ffd0c907ebbe86a8cfa4de037702f92a
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5043,6 +5056,30 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"},"tables":[
+  {"name":"better_supabase.work_orders","table":"\"better_supabase\".\"work_orders\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.dispatch_routes","table":"\"better_supabase\".\"dispatch_routes\"","user":"technician_id","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_route_stops","table":"\"better_supabase\".\"dispatch_route_stops\"","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_bookings","table":"\"better_supabase\".\"dispatch_bookings\"","user":"technician_id","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_booking_journals","table":"\"better_supabase\".\"dispatch_booking_journals\"","user":"recorded_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_postings","table":"\"better_supabase\".\"work_order_postings\"","user":"posted_by","tenant":"tenant_id"},
+  {"name":"better_supabase.dispatch_route_proposals","table":"\"better_supabase\".\"dispatch_route_proposals\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_phases","table":"\"better_supabase\".\"work_order_phases\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_dependencies","table":"\"better_supabase\".\"work_order_dependencies\"","tenant":"tenant_id"},
+  {"name":"better_supabase.work_order_parts","table":"\"better_supabase\".\"work_order_parts\"","user":"recorded_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order","event_prefix":"work_order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
@@ -5065,7 +5102,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:8e1fa16375f3a13895b6a9c587dea44053699841f2960149a97d5733cebe1856
+-- @bsb-hash sha256:ef6125ff8c24b1584175c8481ee0df11ed35c87609fc9f81f841105ad7ba0e15
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7479,6 +7516,19 @@ create trigger bsb_updated_at before update on "app_private"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -7496,7 +7546,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:1a2202ce87600351f3402e9dc26d753a0532ab75125e99dc7cadbe5c55bf02c6
+-- @bsb-hash sha256:dbc34c1a42c686c7b2000f7bc3e3e6316c4a390d7d76ad3bb1ddeb039b959217
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9905,6 +9955,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
+
 -- blocks.dispatch.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -10227,7 +10290,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:30e972c71a5767c0898ffa24a30e85ade391b22f53dc850be5e4b12e6d9fe6d0
+-- @bsb-hash sha256:96e52853240a4eeec6cf0ac256ba2a650e9c1798c2bb03e6bd74508b041e1020
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12552,6 +12615,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_booki
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -12569,7 +12645,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:91f669e0c4a245c0b64597639d9ec447340ad2f1c12eef690ee267d2ea73010c
+-- @bsb-hash sha256:d6b731ba80eea2b9a37475c39aca539c1144e2f814f7686f5b81b6aba96bbedd
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14977,6 +15053,19 @@ create trigger bsb_updated_at before update on "better_supabase"."dispatch_route
 create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What dispatch declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_dispatch"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"dispatch","level":3,"operations":{"read":"dispatch.read","manage":"dispatch.manage","work":"dispatch.work"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_dispatch"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_dispatch"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch

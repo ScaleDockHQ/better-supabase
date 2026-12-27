@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:4d02d7b988e4b747241b8ae341de1a1d05921a80e1e803bb9b58a6445387d5cd
+-- @bsb-hash sha256:f4bfb179ffcdcb7cfff3b11ebcc506de54aee4e86be3023ba4d77afd0f8e4cfb
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1591,6 +1591,19 @@ create trigger bsb_updated_at before update on "better_supabase"."observation_de
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block-data observations
@@ -1608,7 +1621,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:e0be782a12c584fe48a85a2cb5e0eda7011fc14b1fee96a9f4ad9a62f85da0b8
+-- @bsb-hash sha256:47e9375eaaa44fcd65c4e4f49dc8a8c1adabc8ff289a4df7b248a7b5fe5697b2
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3432,6 +3445,22 @@ create trigger bsb_updated_at before update on "better_supabase"."observation_de
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"},"tables":[
+  {"name":"better_supabase.observation_definitions","table":"\"better_supabase\".\"observation_definitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.observations","table":"\"better_supabase\".\"observations\"","user":"performer_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.observations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation","event_prefix":"observation"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.observation_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"observation_definition","event_prefix":"observation_definition","archive_column":"archived_at"}');
@@ -3453,7 +3482,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:f0142c19863e4380bc0c23c85e73db202744d803e6ed44af6c08a5c88079ab7b
+-- @bsb-hash sha256:1c4ee66b5e39a06772d502a7436955ccfb8b6b12be258cb954ea485832015d52
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5048,6 +5077,19 @@ create trigger bsb_updated_at before update on "app_private"."observation_defini
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block-data observations
@@ -5065,7 +5107,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:e582663cdf77b113fa85f9cf18f45ba6cbb5ab96c68b0854f7d20791dc22fcc1
+-- @bsb-hash sha256:e2557dc6336233dcf78179b22df88b1d379ee4042dfe15bb2e97df66c7ac2f77
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6655,6 +6697,19 @@ create trigger bsb_updated_at before update on "better_supabase"."observation_de
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
+
 -- blocks.observations.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6828,7 +6883,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:abe04463abb832b955ee5d42a6426a3397c2e037bed6de2a548a9b7aba1d3ae4
+-- @bsb-hash sha256:c50fe27272a2282892be7192e2da1707934406b9b6c00cf84832a5fe43f17985
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8401,6 +8456,19 @@ create trigger bsb_updated_at before update on "better_supabase"."observation_de
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block-data observations
@@ -8418,7 +8486,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:14a91fc10de20e8f55934063a36d762cbad8af0bf91a9a887c11aea6a8a80965
+-- @bsb-hash sha256:ea78639def435d307b0440416e38be7034f2c570630b008e9c01b81c966304ec
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10007,6 +10075,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."observations" as res
 create trigger bsb_updated_at before update on "better_supabase"."observation_definitions"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What observations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_observations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"observations","level":4,"operations":{"read":"observations.read","record":"observations.record","manage":"observations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_observations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_observations"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
