@@ -6,8 +6,8 @@
  * - The version and the `public` mark in the block manifests,
  * - The subject collection in each SQL module's `names.events`.
  *
- * It writes `schemas/events-v1.json`, the document a relayed event's
- * `dataschema` names, and `src/event-catalog/catalog.generated.ts`, which
+ * It writes `schemas/events.json`, the document a relayed event's `dataschema`
+ * names, and `src/event-catalog/catalog.generated.ts`, which
  * `better-supabase/event-catalog` reads. A published schema only changes in
  * ways every receiver keeps reading: the script refuses another change until
  * the event map raises the event's version.
@@ -38,7 +38,7 @@ import {
 import { SQL_MODULES } from "../src/sql/registry.ts";
 
 const ROOT = dirname(import.meta.dirname);
-const DOCUMENT = join(ROOT, "schemas/events-v1.json");
+const DOCUMENT = join(ROOT, "schemas/events.json");
 const MODULE = join(ROOT, "src/event-catalog/catalog.generated.ts");
 
 type Json = Readonly<Record<string, unknown>>;

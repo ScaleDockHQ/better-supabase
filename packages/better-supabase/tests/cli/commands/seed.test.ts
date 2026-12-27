@@ -3,11 +3,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { seedCommand, runSeed } from "../../../src/cli/commands/seed.ts";
+import {
+  seedCommand,
+  runSeed as runSeedUnchecked,
+} from "../../../src/cli/commands/seed.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
 import { fakeSql, pgError } from "../fixtures/fake-sql.ts";
+
+const runSeed = checkingData("db seed", runSeedUnchecked);
 
 const SEED = `export const seed = {
   [Symbol.for("better-supabase.seed")]: true,

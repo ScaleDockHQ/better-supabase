@@ -296,6 +296,19 @@ describe("portable gen manifest", () => {
       JSON.stringify({ "x-generated-by": "better-supabase" }),
     );
 
+    for (const [file, schema] of [
+      ["snapshot.json", "snapshot.json"],
+      ["config.json", "config.json"],
+      ["old-config.json", "config-v1.json"],
+    ] as const) {
+      await put(
+        `src/db/${file}`,
+        JSON.stringify({
+          $schema: `https://unpkg.com/better-supabase/schemas/${schema}`,
+        }),
+      );
+    }
+
     const found = await leftoverFiles(root, [], {
       scanRoots: [join(root, "src/db"), join(root, "does-not-exist")],
       excludeDirs: [join(root, "src/db/excluded")],
@@ -305,6 +318,9 @@ describe("portable gen manifest", () => {
     expect(found).toContain("src/db/comment.json");
     expect(found).toContain("src/db/xgen.json");
     expect(found).not.toContain("src/db/excluded/ignored.ts");
+    expect(found).toContain("src/db/snapshot.json");
+    expect(found).not.toContain("src/db/config.json");
+    expect(found).not.toContain("src/db/old-config.json");
     expect(found).not.toContain("src/db/bad.json");
     expect(found).not.toContain("src/db/arr.json");
 

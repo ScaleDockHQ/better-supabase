@@ -215,7 +215,7 @@ TOML that `supabase init` wrote before CLI 3.4, which writes `config.jsonc`.
 
 ```json title="better-supabase.config.json"
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/config-v1.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/config.json",
   "casing": "camel",
   "plugins": { "timestamps": true }
 }
@@ -264,7 +264,7 @@ of the key its checks use: `provider` for the provider's record type or block
 key, and `default` for the block's own key, not `config`. `key` is `null` when nothing names a key for the
 action, such as a topic's `send` that the provider doesn't list. The JSON has
 `version: 1` and a schema in
-[`config-actions-v1.json`](https://unpkg.com/better-supabase/schemas/config-actions-v1.json).
+[`config-actions.json`](https://unpkg.com/better-supabase/schemas/config-actions.json).
 Use it to check a provider's `actionKeys` against what the app asks for.
 
 From code, `listActions(config)` in `better-supabase/sql` returns the same rows.
@@ -282,7 +282,7 @@ pnpm better-supabase config policies --json
 policy name, the permission key, the tenant column and whether the policy
 carries the actor guard. The tag's SQL is rendered from the same rows, so the
 list and the SQL can't differ. The JSON has `version: 1` and a schema in
-[`config-policies-v1.json`](https://unpkg.com/better-supabase/schemas/config-policies-v1.json).
+[`config-policies.json`](https://unpkg.com/better-supabase/schemas/config-policies.json).
 
 From code, `listAccessPolicies(config, comments)` in `better-supabase/sql`
 returns the same rows for the table comments you pass.
@@ -312,7 +312,7 @@ nothing. It reads the database (`--db-url-stdin` reads the connection string
 from stdin, `--project-ref` a hosted project), or a snapshot saved by this
 release or later with `--snapshot`. Doctor [BS643](/docs/cli/doctor#bs643) prints the same counts.
 The JSON has `version: 1` and a schema in
-[`config-functions-v1.json`](https://unpkg.com/better-supabase/schemas/config-functions-v1.json).
+[`config-functions.json`](https://unpkg.com/better-supabase/schemas/config-functions.json).
 From code, `listFunctions(snapshot.extras.functionInventory)` in
 `better-supabase/sql` returns the same rows.
 

@@ -388,7 +388,7 @@ describe("BS376 and BS377", () => {
 
   it("keeps reading past a guarded column step of a reviewed upgrade", async () => {
     const reviewed = (step: string) => ({
-      path: "supabase/migrations/20260102000000_better_supabase_reviewed_upgrade_v2-0a1b2c3d.sql",
+      path: "supabase/migrations/20260102000000_better_supabase_reviewed_upgrade_0a1b2c3d.sql",
       text: `-- @bsb-migration reviewed_upgrade 1.0.0\n${step}`,
     });
 

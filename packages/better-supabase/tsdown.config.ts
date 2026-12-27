@@ -329,6 +329,7 @@ const entries = [
   "realtime/index",
   "rate-limit/index",
   "recurrence/index",
+  "errors/index",
   "result-schema/index",
   "generators/index",
   "plugins/index",
