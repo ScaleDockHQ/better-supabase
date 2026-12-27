@@ -1,4 +1,4 @@
-# 1467: One client binds a role first and has every way to query on it
+# 1468: One client binds a role first and has every way to query on it
 
 - Status: accepted
 - Date: 2026-12-26

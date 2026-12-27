@@ -396,7 +396,7 @@ export function serverProgram(profile: Profile): string {
  * The query builder of `better-supabase/database` over the same tables: per
  * queried table a filtered and sorted select, an aggregate over an inner and a
  * left join, a subquery, a `with` query, and an update with returned columns,
- * plus the same in a transaction (ADR 1467).
+ * plus the same in a transaction (ADR 1468).
  */
 export function databaseProgram(profile: Profile): string {
   const lines = [
