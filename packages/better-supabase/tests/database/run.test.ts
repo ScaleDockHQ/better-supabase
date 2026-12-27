@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DbException, dbError } from "../../src/core/errors.ts";
 import { err, ok } from "../../src/core/result.ts";
 import { sql } from "../../src/database/index.ts";
-import { claims, plainDatabase, statements } from "./lane.ts";
+import { claims, plainDatabase, statements } from "./databases.ts";
 
 const pgError = (code: string, message: string) =>
   Object.assign(new Error(message), { code });
@@ -176,7 +176,7 @@ describe("$transaction", () => {
     expect(result.error?.message).toContain("serialize");
   });
 
-  it("keeps the lanes on every db made from tx", async () => {
+  it("keeps `$sql` and `$transaction` on every db made from tx", async () => {
     const { database, fake } = plainDatabase();
 
     await database

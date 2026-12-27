@@ -33,7 +33,7 @@ import {
   scopedDatabase,
   statements,
   TENANT,
-} from "./lane.ts";
+} from "./databases.ts";
 
 const db = plainDatabase().database.as(claims);
 const customers = db.$sql.from("customers");

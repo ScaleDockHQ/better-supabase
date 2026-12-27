@@ -92,7 +92,7 @@ const database = createDatabase(betterSupabase, {
 });
 ```
 
-| Lane                 | Direct Postgres | PostgREST                                        |
+| Query with           | Direct Postgres | PostgREST                                        |
 | -------------------- | --------------- | ------------------------------------------------ |
 | Repositories, `$rpc` | yes             | yes                                              |
 | `$sql`, `.stream()`  | yes             | not in the type; reading it throws `unsupported` |
@@ -254,7 +254,7 @@ scope it. With a plugin that filters rows installed, `raw()` fails with
 same holds for a table you name inside a `sql` fragment, which no check can
 see. RLS applies to both.
 
-A plugin can also make a change the SQL lane can't carry, such as a read that
+A plugin can also make a change `$sql` can't carry, such as a read that
 has to go through a logging function. The query then fails and says which
 repository to use.
 
@@ -301,7 +301,7 @@ const result = await db.$transaction(async (tx) => {
 });
 ```
 
-`tx` has the same lanes and the same role. A returned failed `Result` and a
+`tx` has the same methods and the same role. A returned failed `Result` and a
 throw both roll back, and come back as the error of the result. A throw that
 isn't a `DbException` is a bug, so it is logged as well.
 

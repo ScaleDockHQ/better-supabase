@@ -12,7 +12,7 @@ import type {
   SqlClaims,
 } from "../postgres/pool.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
-import type { Lane } from "./run.ts";
+import type { Connection } from "./run.ts";
 import type { PostgresDb } from "./types.ts";
 
 import { userContext } from "../auth/impersonation.ts";
@@ -22,7 +22,7 @@ import { rewrapDb, runnerOf } from "../core/define-runtime.ts";
 import { DbException, dbError } from "../core/errors.ts";
 import { AsyncResult as Results } from "../core/result.ts";
 import { postgresExecutor } from "../postgres/executor.ts";
-import { SqlLaneRuntime } from "./query.ts";
+import { SqlBuilderRuntime } from "./query.ts";
 import { runTransaction } from "./run.ts";
 
 provideConnectionRuntime();
@@ -72,7 +72,7 @@ export interface BetterDatabase<
   asService(options?: Options): Bound;
 }
 
-/** Every lane: repositories, `$sql`, streams and `$transaction`. */
+/** Everything: repositories, `$sql`, streams and `$transaction`. */
 export type PostgresDatabase<
   M extends AnyModels,
   F extends AnyFunctions,
@@ -162,8 +162,11 @@ type AnyDefinition = BetterSupabase;
 
 type Transport = PostgresTransport | RestTransport<PostgrestClientLike>;
 
-/** Adds the lanes to a db connected to `client`, and to the dbs made from it. */
-function withLanes(
+/**
+ * Adds `$sql`, `$transaction` and the streams to a db connected to `client`,
+ * and to the dbs made from it.
+ */
+function withPostgres(
   db: AnyDb,
   definition: AnyDefinition,
   client: SqlClient,
@@ -175,7 +178,7 @@ function withLanes(
     throw new TypeError("better-supabase: the db has no connection");
   }
 
-  const lane: Lane = {
+  const connection: Connection = {
     runner,
     client,
     inTransaction,
@@ -185,37 +188,37 @@ function withLanes(
     throwAs: definition.options.throwAs,
   };
 
-  const lanesOf = (name: string): ((...args: unknown[]) => AnyDb) => {
+  const boundTo = (name: string): ((...args: unknown[]) => AnyDb) => {
     // SAFETY: $with, $withoutPlugins and $wrapExecutor are methods that return a db.
     const method = db[name] as (...args: unknown[]) => AnyDb;
 
     return (...args) =>
-      withLanes(method(...args), definition, client, inTransaction);
+      withPostgres(method(...args), definition, client, inTransaction);
   };
 
   return Object.assign(db, {
-    $sql: new SqlLaneRuntime(lane),
+    $sql: new SqlBuilderRuntime(connection),
     $transaction: (fn: (tx: AnyDb) => PromiseLike<unknown>) =>
-      runTransaction(lane, (scoped) => {
+      runTransaction(connection, (scoped) => {
         const tx = rewrapDb(db, () => postgresExecutor(scoped));
 
         if (!tx) {
           throw new TypeError("better-supabase: the db has no connection");
         }
 
-        return fn(withLanes(tx, definition, scoped, true));
+        return fn(withPostgres(tx, definition, scoped, true));
       }),
-    $with: lanesOf("$with"),
-    $withoutPlugins: lanesOf("$withoutPlugins"),
-    $wrapExecutor: lanesOf("$wrapExecutor"),
+    $with: boundTo("$with"),
+    $withoutPlugins: boundTo("$withoutPlugins"),
+    $wrapExecutor: boundTo("$wrapExecutor"),
   });
 }
 
 const NO_SQL =
   "needs direct Postgres: this database runs over PostgREST, which has no SQL and no transactions. Pass createPostgres() to createDatabase()";
 
-/** For callers without types: the lanes PostgREST lacks say so. */
-function withoutLanes(db: AnyDb): AnyDb {
+/** For callers without types: what PostgREST lacks says so. */
+function withoutPostgres(db: AnyDb): AnyDb {
   return Object.defineProperties(db, {
     $sql: {
       configurable: true,
@@ -267,7 +270,7 @@ function postgresBinder(
     );
 
     // SAFETY: a db is an object of repositories and $ methods.
-    return withLanes(db as AnyDb, definition, client, false);
+    return withPostgres(db as AnyDb, definition, client, false);
   };
 }
 
@@ -287,7 +290,7 @@ function restBinder(
     );
 
     // SAFETY: a db is an object of repositories and $ methods.
-    return withoutLanes(db as AnyDb);
+    return withoutPostgres(db as AnyDb);
   };
 }
 
@@ -310,9 +313,9 @@ function restBinder(
  * );
  * ```
  *
- * Over direct Postgres every lane is there. Over PostgREST (`{ client }`) the
- * db has the repositories; `$sql` and `$transaction` don't exist in its type
- * and fail with `unsupported` when called anyway.
+ * Over direct Postgres all of it is there. Over PostgREST (`{ client }`) the db
+ * has the repositories; `$sql` and `$transaction` don't exist in its type and
+ * fail with `unsupported` when called anyway.
  */
 export function createDatabase<
   M extends AnyModels,

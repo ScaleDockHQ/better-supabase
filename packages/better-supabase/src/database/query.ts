@@ -14,7 +14,7 @@ import type {
   SortTerm,
   Source,
 } from "./expression.ts";
-import type { Lane, RunOptions, StreamOptions } from "./run.ts";
+import type { Connection, RunOptions, StreamOptions } from "./run.ts";
 
 import { DbException, dbError } from "../core/errors.ts";
 import { byKey } from "../core/row-keys.ts";
@@ -34,7 +34,7 @@ import {
 
 /*
  * The builders without their types. `types.ts` describes them per schema and
- * `createSqlLane` hands them out under those types. Each method returns a new
+ * `SqlBuilderRuntime` hands them out under those types. Each method returns a new
  * builder, so a query can be shared and extended.
  */
 
@@ -79,20 +79,23 @@ function byName<T>(
   );
 }
 
-function columnsOf(lane: Lane, source: Source): Fields {
+function columnsOf(connection: Connection, source: Source): Fields {
   return byName(
     (name) => new SqlExpression({ kind: "column", source, name }),
-    () => columnNames(lane, source),
+    () => columnNames(connection, source),
   );
 }
 
 /** For `{ ...t.customers }`: the columns a read without `select` returns. */
-function columnNames(lane: Lane, source: Source): readonly string[] {
+function columnNames(
+  connection: Connection,
+  source: Source,
+): readonly string[] {
   if (source.query) {
-    return queryNames(lane, source.query.state);
+    return queryNames(connection, source.query.state);
   }
 
-  const table = lane.runner.runtime.meta.tables[source.table ?? ""];
+  const table = connection.runner.runtime.meta.tables[source.table ?? ""];
 
   if (!table) {
     invalidRequest(
@@ -105,17 +108,20 @@ function columnNames(lane: Lane, source: Source): readonly string[] {
   );
 }
 
-function queryNames(lane: Lane, state: QueryState): readonly string[] {
+function queryNames(
+  connection: Connection,
+  state: QueryState,
+): readonly string[] {
   if (state.kind === "compound") {
-    return queryNames(lane, state.left);
+    return queryNames(connection, state.left);
   }
 
   return state.fields
     ? Object.keys(state.fields)
-    : columnNames(lane, state.sources[0].source);
+    : columnNames(connection, state.sources[0].source);
 }
 
-function scopeOf(lane: Lane, sources: readonly Source[]): Scope {
+function scopeOf(connection: Connection, sources: readonly Source[]): Scope {
   const byAlias = new Map(sources.map((source) => [source.alias, source]));
 
   return byName(
@@ -128,16 +134,16 @@ function scopeOf(lane: Lane, sources: readonly Source[]): Scope {
         );
       }
 
-      return columnsOf(lane, source);
+      return columnsOf(connection, source);
     },
     () => [...byAlias.keys()],
   );
 }
 
-function outputsOf(lane: Lane, state: QueryState): Outputs {
+function outputsOf(connection: Connection, state: QueryState): Outputs {
   return byName(
     (name) => new OutputColumn(name),
-    () => queryNames(lane, state),
+    () => queryNames(connection, state),
   );
 }
 
@@ -196,11 +202,11 @@ function changed<S extends QueryState>(state: S, change: () => Partial<S>): S {
 
 abstract class QueryBuilder<S extends QueryState> extends SubqueryBase {
   readonly "~state": S;
-  protected readonly lane: Lane;
+  protected readonly connection: Connection;
 
-  constructor(lane: Lane, state: S) {
+  constructor(connection: Connection, state: S) {
     super();
-    this.lane = lane;
+    this.connection = connection;
     this["~state"] = state;
   }
 
@@ -212,7 +218,9 @@ abstract class QueryBuilder<S extends QueryState> extends SubqueryBase {
     const state = this["~state"];
 
     return this.derive(() => {
-      const terms = sortTerms(pick(this.scope(), outputsOf(this.lane, state)));
+      const terms = sortTerms(
+        pick(this.scope(), outputsOf(this.connection, state)),
+      );
 
       const orderBy: QueryState["orderBy"] = [...state.orderBy, ...terms];
 
@@ -261,7 +269,7 @@ abstract class QueryBuilder<S extends QueryState> extends SubqueryBase {
     };
 
     return new CompoundBuilder(
-      this.lane,
+      this.connection,
       changed(empty, () => ({ right: stateOf(query, operator) })),
     );
   }
@@ -283,9 +291,9 @@ abstract class QueryBuilder<S extends QueryState> extends SubqueryBase {
     const state = this["~state"];
 
     return streamRows(
-      this.lane,
-      () => compiled(this.lane, state, true, options.signal),
-      () => tableOf(this.lane, state),
+      this.connection,
+      () => compiled(this.connection, state, true, options.signal),
+      () => tableOf(this.connection, state),
       options,
     );
   }
@@ -294,30 +302,40 @@ abstract class QueryBuilder<S extends QueryState> extends SubqueryBase {
     const state = this["~state"];
 
     return resultOf(
-      this.lane,
-      async () => textOf(await compiled(this.lane, state, false, undefined)),
-      () => tableOf(this.lane, state),
+      this.connection,
+      async () =>
+        textOf(await compiled(this.connection, state, false, undefined)),
+      () => tableOf(this.connection, state),
     );
   }
 
   #run(state: QueryState, options: RunOptions): AsyncResult<unknown[]> {
-    const { lane } = this;
+    const { connection } = this;
 
     return resultOf(
-      lane,
+      connection,
       async () => {
-        const statement = await compiled(lane, state, false, options.signal);
+        const statement = await compiled(
+          connection,
+          state,
+          false,
+          options.signal,
+        );
 
         const { rows } = await execute(
-          lane,
+          connection,
           statement,
-          { table: tableOf(lane, state), operation: "select", rows: "json" },
+          {
+            table: tableOf(connection, state),
+            operation: "select",
+            rows: "json",
+          },
           options,
         );
 
         return rows;
       },
-      () => tableOf(lane, state),
+      () => tableOf(connection, state),
     );
   }
 }
@@ -327,37 +345,40 @@ function textOf({ text, params }: Statement): SqlQuery {
 }
 
 /** The table errors and events of a query are about: the first one it reads. */
-function tableOf(lane: Lane, state: QueryState): TableMeta | undefined {
+function tableOf(
+  connection: Connection,
+  state: QueryState,
+): TableMeta | undefined {
   if (state.kind === "compound") {
-    return tableOf(lane, state.left);
+    return tableOf(connection, state.left);
   }
 
   const { source } = state.sources[0];
 
   return source.query
-    ? tableOf(lane, source.query.state)
-    : lane.runner.runtime.meta.tables[source.table ?? ""];
+    ? tableOf(connection, source.query.state)
+    : connection.runner.runtime.meta.tables[source.table ?? ""];
 }
 
 async function compiled(
-  lane: Lane,
+  connection: Connection,
   state: QueryState,
   streamed: boolean,
   signal: AbortSignal | undefined,
 ): Promise<Statement> {
-  const { meta } = lane.runner.runtime;
+  const { meta } = connection.runner.runtime;
   const references = new References();
   references.addState(state, true);
 
   await ensureTables(
-    lane,
+    connection,
     meta,
     references.found.map(({ source }) => source),
   );
 
   return new StatementCompiler(
     meta.tables,
-    scopeReferences(lane.runner, references, streamed, signal),
+    scopeReferences(connection.runner, references, streamed, signal),
   ).query(state);
 }
 
@@ -365,15 +386,15 @@ async function compiled(
 export class SelectBuilder extends QueryBuilder<SelectState> {
   readonly #withs: Withs;
 
-  constructor(lane: Lane, state: SelectState, withs: Withs) {
-    super(lane, state);
+  constructor(connection: Connection, state: SelectState, withs: Withs) {
+    super(connection, state);
     this.#withs = withs;
   }
 
   protected derive(change: () => Partial<SelectState>): this {
     // SAFETY: no class extends SelectBuilder, so the copy has the type of `this`.
     return new SelectBuilder(
-      this.lane,
+      this.connection,
       changed(this["~state"], change),
       this.#withs,
     ) as this;
@@ -381,7 +402,7 @@ export class SelectBuilder extends QueryBuilder<SelectState> {
 
   protected scope(): Scope {
     return scopeOf(
-      this.lane,
+      this.connection,
       this["~state"].sources.map(({ source }) => source),
     );
   }
@@ -415,7 +436,7 @@ export class SelectBuilder extends QueryBuilder<SelectState> {
         );
       }
 
-      const reached = scopeOf(this.lane, [
+      const reached = scopeOf(this.connection, [
         ...sources.map((other) => other.source),
         source,
       ]);
@@ -485,7 +506,7 @@ class CompoundBuilder extends QueryBuilder<CompoundState> {
   protected derive(change: () => Partial<CompoundState>): this {
     // SAFETY: no class extends CompoundBuilder, so the copy has the type of `this`.
     return new CompoundBuilder(
-      this.lane,
+      this.connection,
       changed(this["~state"], change),
     ) as this;
   }
@@ -571,11 +592,11 @@ interface WriteState {
 }
 
 class WriteBuilder {
-  readonly #lane: Lane;
+  readonly #connection: Connection;
   readonly #state: WriteState;
 
-  constructor(lane: Lane, state: WriteState) {
-    this.#lane = lane;
+  constructor(connection: Connection, state: WriteState) {
+    this.#connection = connection;
     this.#state = state;
   }
 
@@ -587,10 +608,13 @@ class WriteBuilder {
     }
 
     try {
-      return new WriteBuilder(this.#lane, { ...state, ...change() });
+      return new WriteBuilder(this.#connection, { ...state, ...change() });
     } catch (cause) {
       if (cause instanceof DbException) {
-        return new WriteBuilder(this.#lane, { ...state, failure: cause.error });
+        return new WriteBuilder(this.#connection, {
+          ...state,
+          failure: cause.error,
+        });
       }
 
       throw cause;
@@ -598,7 +622,7 @@ class WriteBuilder {
   }
 
   #scope(): Scope {
-    return scopeOf(this.#lane, [this.#state.source]);
+    return scopeOf(this.#connection, [this.#state.source]);
   }
 
   values(rows: unknown): WriteBuilder {
@@ -661,14 +685,14 @@ class WriteBuilder {
 
   toSql(): AsyncResult<SqlQuery> {
     return resultOf(
-      this.#lane,
+      this.#connection,
       async () => textOf((await this.#compiled(undefined)).statement),
       () => this.#table(),
     );
   }
 
   #table(): TableMeta | undefined {
-    return this.#lane.runner.runtime.meta.tables[
+    return this.#connection.runner.runtime.meta.tables[
       this.#state.source.table ?? ""
     ];
   }
@@ -676,15 +700,15 @@ class WriteBuilder {
   #run(
     options: RunOptions,
   ): AsyncResult<{ readonly rows: unknown[]; readonly count: number }> {
-    const lane = this.#lane;
+    const connection = this.#connection;
 
     return resultOf(
-      lane,
+      connection,
       async () => {
         const { op, statement } = await this.#compiled(options.signal);
 
         const { rows, count } = await execute(
-          lane,
+          connection,
           statement,
           {
             table: op.table,
@@ -697,7 +721,7 @@ class WriteBuilder {
 
         // Picked columns are not rows of the table, so listeners learn the keys
         // from the filter instead.
-        await lane.runner.afterMutation(op, {
+        await connection.runner.afterMutation(op, {
           rows: this.#state.returning === "row" ? rows : [],
           count,
         });
@@ -712,14 +736,14 @@ class WriteBuilder {
     signal: AbortSignal | undefined,
   ): Promise<{ readonly op: MutationOp; readonly statement: Statement }> {
     const state = this.#state;
-    const { runner } = this.#lane;
+    const { runner } = this.#connection;
     const { builder, meta } = runner.runtime;
 
     if (state.failure) {
       throw new DbException(state.failure);
     }
 
-    await ensureTables(this.#lane, meta, [state.source]);
+    await ensureTables(this.#connection, meta, [state.source]);
     const table = builder.table(state.source.table ?? "");
     const fields = state.returning === "row" ? undefined : state.returning;
     const { where, ...rest } = state.source.options;
@@ -743,7 +767,7 @@ class WriteBuilder {
     }
 
     await ensureTables(
-      this.#lane,
+      this.#connection,
       meta,
       references.found.map(({ source }) => source),
     );
@@ -759,7 +783,7 @@ class WriteBuilder {
 
   #operation(table: TableMeta, where: unknown): MutationOp {
     const state = this.#state;
-    const { builder } = this.#lane.runner.runtime;
+    const { builder } = this.#connection.runner.runtime;
 
     const returning =
       state.returning === undefined
@@ -864,22 +888,22 @@ function writtenExpressions(
 // Raw statements
 
 class RawBuilder {
-  readonly #lane: Lane;
+  readonly #connection: Connection;
   readonly #fragment: unknown;
   readonly #unscoped: boolean;
 
-  constructor(lane: Lane, fragment: unknown, unscoped: boolean) {
-    this.#lane = lane;
+  constructor(connection: Connection, fragment: unknown, unscoped: boolean) {
+    this.#connection = connection;
     this.#fragment = fragment;
     this.#unscoped = unscoped;
   }
 
   all(options: RunOptions = {}): AsyncResult<unknown[]> {
     return resultOf(
-      this.#lane,
+      this.#connection,
       async () => {
         const { rows } = await execute(
-          this.#lane,
+          this.#connection,
           await this.#compiled(options.signal),
           { table: undefined, operation: "select", rows: "plain" },
           options,
@@ -897,14 +921,14 @@ class RawBuilder {
 
   toSql(): AsyncResult<SqlQuery> {
     return resultOf(
-      this.#lane,
+      this.#connection,
       async () => textOf(await this.#compiled(undefined)),
       () => undefined,
     );
   }
 
   async #compiled(signal: AbortSignal | undefined): Promise<Statement> {
-    const { runner } = this.#lane;
+    const { runner } = this.#connection;
 
     if (!(this.#fragment instanceof SqlExpression)) {
       invalidRequest("raw() needs a sql`...` fragment");
@@ -927,7 +951,7 @@ class RawBuilder {
     references.addExpression(this.#fragment);
 
     await ensureTables(
-      this.#lane,
+      this.#connection,
       runner.runtime.meta,
       references.found.map(({ source }) => source),
     );
@@ -940,12 +964,12 @@ class RawBuilder {
 }
 
 /** `db.$sql`, without its types. */
-export class SqlLaneRuntime {
-  readonly #lane: Lane;
+export class SqlBuilderRuntime {
+  readonly #connection: Connection;
   readonly #withs: Withs;
 
-  constructor(lane: Lane, withs: Withs = new Map()) {
-    this.#lane = lane;
+  constructor(connection: Connection, withs: Withs = new Map()) {
+    this.#connection = connection;
     this.#withs = withs;
   }
 
@@ -963,7 +987,7 @@ export class SqlLaneRuntime {
     };
 
     return new SelectBuilder(
-      this.#lane,
+      this.#connection,
       changed(fallback, () => ({
         sources: [{ source: sourceOf(name, options, this.#withs) }],
       })),
@@ -971,8 +995,8 @@ export class SqlLaneRuntime {
     );
   }
 
-  with(name: string, query: unknown): SqlLaneRuntime {
-    const { meta } = this.#lane.runner.runtime;
+  with(name: string, query: unknown): SqlBuilderRuntime {
+    const { meta } = this.#connection.runner.runtime;
     const state = stateOf(query, "with");
 
     if (
@@ -980,14 +1004,14 @@ export class SqlLaneRuntime {
       Object.hasOwn(meta.tables, name) ||
       Object.hasOwn(meta.tableGetters ?? {}, name)
     ) {
-      // Not recorded in a query: `with` returns the lane, which has no result.
+      // Not recorded in a query: `with` returns the builder, which has no result.
       throw new TypeError(
         `better-supabase: with("${name}") uses the name of a table or of another with() query`,
       );
     }
 
-    return new SqlLaneRuntime(
-      this.#lane,
+    return new SqlBuilderRuntime(
+      this.#connection,
       new Map([...this.#withs, [name, state]]),
     );
   }
@@ -1008,7 +1032,11 @@ export class SqlLaneRuntime {
     fragment: unknown,
     options: { readonly unscoped?: boolean } = {},
   ): RawBuilder {
-    return new RawBuilder(this.#lane, fragment, options.unscoped === true);
+    return new RawBuilder(
+      this.#connection,
+      fragment,
+      options.unscoped === true,
+    );
   }
 
   #write(
@@ -1016,7 +1044,7 @@ export class SqlLaneRuntime {
     name: string,
     options: Options = {},
   ): WriteBuilder {
-    return new WriteBuilder(this.#lane, {
+    return new WriteBuilder(this.#connection, {
       kind,
       source: { alias: name, table: name, options },
       rows: [],

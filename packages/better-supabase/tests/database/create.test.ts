@@ -9,7 +9,7 @@ import { createDatabase, sql } from "../../src/database/index.ts";
 import { createPostgres } from "../../src/postgres/pool.ts";
 import { fakePgPool } from "../fixtures/fake-pg-pool.ts";
 import { schema } from "../fixtures/generated-camel.ts";
-import { TENANT, USER, claims, plainDatabase } from "./lane.ts";
+import { TENANT, USER, claims, plainDatabase } from "./databases.ts";
 
 /** The claims and role the last transaction was opened with. */
 function recorded() {

@@ -32,7 +32,7 @@ const database = createDatabase(createSupabase(schema), { postgres });
 const db = database.as({ sub: "u" });
 const { $sql } = db;
 
-describe("lanes", () => {
+describe("the bound db", () => {
   it("has none before a role is bound", () => {
     expectTypeOf(database).not.toHaveProperty("customers");
     expectTypeOf(database).not.toHaveProperty("$sql");
@@ -44,7 +44,7 @@ describe("lanes", () => {
     expectTypeOf(database.$sql).toBeAny();
   });
 
-  it("has every lane over Postgres, in a transaction too", async () => {
+  it("has `$sql` and `$transaction` over Postgres, in a transaction too", async () => {
     expectTypeOf(db.customers).toHaveProperty("list");
     expectTypeOf(database.asAnon().$sql).toEqualTypeOf($sql);
     expectTypeOf(database.asService().$sql).toEqualTypeOf($sql);
@@ -198,9 +198,9 @@ describe("select", () => {
       .select((t) => ({ customerId: t.notes.customerId, n: count() }))
       .groupBy((t) => t.notes.customerId);
 
-    const lane = $sql.with("totals", totals);
+    const builder = $sql.with("totals", totals);
 
-    const rows = await lane
+    const rows = await builder
       .from("customers")
       .leftJoin("totals", (t) => eq(t.totals.customerId, t.customers.id))
       .select((t) => ({
@@ -217,8 +217,8 @@ describe("select", () => {
     >();
 
     // @ts-expect-error -- its filters belong in the query itself.
-    lane.from("totals", { where: { n: 1 } });
-    // @ts-expect-error -- the name belongs to the lane `with` returned.
+    builder.from("totals", { where: { n: 1 } });
+    // @ts-expect-error -- the name belongs to the builder `with` returned.
     $sql.from("totals");
 
     const names = $sql

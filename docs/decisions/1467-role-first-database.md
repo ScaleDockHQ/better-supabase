@@ -1,4 +1,4 @@
-# 1467: One client binds a role first and has every query lane on it
+# 1467: One client binds a role first and has every way to query on it
 
 - Status: accepted
 - Date: 2026-12-26
@@ -6,15 +6,15 @@
 
 ## Context
 
-A caller picked between `connect(client)`, `server.db()`, `admin()`, `createPostgres().asUser(claims)`, `transactionFor(claims, fn)` and `queryRaw`. Each has other lanes, and nothing marks which of them run without RLS. A join or a report over direct Postgres meant `queryRaw`, which has no types, no casing, no codecs, and no tenant filter from the plugins. PRODUCT.md also ruled out "an ORM that bypasses PostgREST and RLS", while direct Postgres under RLS has shipped since the Postgres executor.
+A caller picked between `connect(client)`, `server.db()`, `admin()`, `createPostgres().asUser(claims)`, `transactionFor(claims, fn)` and `queryRaw`. Each can do other things, and nothing marks which of them run without RLS. A join or a report over direct Postgres meant `queryRaw`, which has no types, no casing, no codecs, and no tenant filter from the plugins. PRODUCT.md also ruled out "an ORM that bypasses PostgREST and RLS", while direct Postgres under RLS has shipped since the Postgres executor.
 
 ## Decision
 
-1. `createDatabase(definition, transport)` returns an object with `as(claims)`, `asAnon()` and `asService()` and nothing else. Reading a table or a lane on it is a type error and throws at run time. `as()` binds only `authenticated` and `anon`, copies the claims, and trusts them: verifying the token stays the caller's job. Service access has its own method.
-2. The transport is an option. `{ postgres }` gives every lane. `{ client }` takes a function from the role to a Supabase client; `$sql` and `$transaction` are then absent from the type and fail as `unsupported`.
+1. `createDatabase(definition, transport)` returns an object with `as(claims)`, `asAnon()` and `asService()` and nothing else. Reading a table or `$sql` on it is a type error and throws at run time. `as()` binds only `authenticated` and `anon`, copies the claims, and trusts them: verifying the token stays the caller's job. Service access has its own method.
+2. The transport is an option. `{ postgres }` gives everything. `{ client }` takes a function from the role to a Supabase client; `$sql` and `$transaction` are then absent from the type and fail as `unsupported`.
 3. `db.$sql` is a builder over the generated schema. It extends the compiler the repositories use, so filters, casing, codecs, quoting and the tenant guard on upserts have one implementation. The library makes up every alias, values are always parameters, and an update or delete needs `where()` or `allowAll()`.
 4. The builder runs the plugins. Each table reference (joins, subqueries, `with` queries, set operations) goes through `transformQuery` as a read of its own, and its filter lands in that reference's `where`, or in the `on` clause of a left join. Writes also run `beforeMutation` and `afterMutation`. A rewrite the statement can't carry is refused. `raw()` can't be scoped, so with a plugin that filters rows it needs `{ unscoped: true }`.
-5. Every lane uses the transaction-local role and claims of `createPostgres()`. A stream holds one such transaction open around `declare ... cursor` and throws its errors. A statement sent after its transaction ended is refused, because the pooled connection has no role by then.
+5. Every query uses the transaction-local role and claims of `createPostgres()`. A stream holds one such transaction open around `declare ... cursor` and throws its errors. A statement sent after its transaction ended is refused, because the pooled connection has no role by then.
 6. The new code lives in its own entry. `connect()`, `createServer()` and `postgres.transaction()` keep working.
 
 ## Alternatives considered

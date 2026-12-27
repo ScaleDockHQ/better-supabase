@@ -21,7 +21,7 @@ import { createPostgres } from "../../src/postgres/pool.ts";
 import { defineSchema } from "../../src/schema/define.ts";
 import { fakePgPool } from "../fixtures/fake-pg-pool.ts";
 import { schema } from "../fixtures/generated-camel.ts";
-import { TENANT, USER, claims, scopedDatabase } from "./lane.ts";
+import { TENANT, USER, claims, scopedDatabase } from "./databases.ts";
 
 const { database } = scopedDatabase();
 const db = database.as(claims);
@@ -402,10 +402,10 @@ describe("other rewrites", () => {
       }),
     );
 
-    for (const { $sql: lane } of [capped, dropped]) {
-      expect((await lane.from("customers").toSql()).error?.message).toContain(
-        "a plugin changed",
-      );
+    for (const { $sql: builder } of [capped, dropped]) {
+      expect(
+        (await builder.from("customers").toSql()).error?.message,
+      ).toContain("a plugin changed");
     }
   });
 

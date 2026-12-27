@@ -24,8 +24,8 @@ import { fromPgError } from "../postgres/pg-error.ts";
 
 type Row = Record<string, unknown>;
 
-/** What a role-bound SQL lane runs on. */
-export interface Lane {
+/** What a role-bound query runs on. */
+export interface Connection {
   readonly runner: OperationRunner;
   readonly client: SqlClient;
   /** The client is inside a transaction already, so a cursor needs no other. */
@@ -51,7 +51,7 @@ const DEFAULT_BATCH_SIZE = 100;
 
 /** Loads the tables a schema with lazy tables has not loaded yet. */
 export async function ensureTables(
-  lane: Lane,
+  connection: Connection,
   meta: SchemaMeta,
   sources: Iterable<{
     readonly table?: string;
@@ -64,13 +64,18 @@ export async function ensureTables(
 
   for (const { table, options } of sources) {
     if (table !== undefined) {
-      await getReachedTables(meta, table, options["where"], lane.register);
+      await getReachedTables(
+        meta,
+        table,
+        options["where"],
+        connection.register,
+      );
     }
   }
 }
 
 /** A driver error as a `DbError`, through the definition's mappers. */
-function errorOf(lane: Lane, cause: unknown): DbException {
+function errorOf(connection: Connection, cause: unknown): DbException {
   if (cause instanceof DbException) {
     return cause;
   }
@@ -78,7 +83,9 @@ function errorOf(lane: Lane, cause: unknown): DbException {
   const raw = fromPgError(cause);
 
   return new DbException(
-    raw ? mapDbError(raw, lane.runner.runtime.errorMappers) : toDbError(cause),
+    raw
+      ? mapDbError(raw, connection.runner.runtime.errorMappers)
+      : toDbError(cause),
   );
 }
 
@@ -90,7 +97,7 @@ function checkSignal(signal: AbortSignal | undefined): void {
 
 /** A `Result` that `throwAs` maps in `.orThrow()`, like a repository's. */
 export function resultOf<T>(
-  lane: Lane,
+  connection: Connection,
   run: () => Promise<T>,
   tableOf: () => TableMeta | undefined,
 ): AsyncResult<T> {
@@ -98,14 +105,16 @@ export function resultOf<T>(
     try {
       return ok(await run());
     } catch (cause) {
-      const { error } = errorOf(lane, cause);
+      const { error } = errorOf(connection, cause);
       const table = tableOf();
 
-      return table ? lane.runner.fail<T>(table, error) : err(error);
+      return table ? connection.runner.fail<T>(table, error) : err(error);
     }
   });
 
-  return lane.throwAs ? withErrorMapper(result, lane.throwAs) : result;
+  return connection.throwAs
+    ? withErrorMapper(result, connection.throwAs)
+    : result;
 }
 
 type Executed = {
@@ -116,7 +125,7 @@ type Executed = {
 
 /** Runs a statement once and reports it as a `query` event. */
 export async function execute(
-  lane: Lane,
+  connection: Connection,
   statement: Statement,
   about: {
     readonly table: TableMeta | undefined;
@@ -129,12 +138,12 @@ export async function execute(
 ): Promise<Executed> {
   checkSignal(signal);
 
-  const { events } = lane.runner.runtime;
+  const { events } = connection.runner.runtime;
   const started = performance.now();
   let executed: Executed | undefined;
 
   try {
-    const found = await lane.client.queryRaw<Row>(statement.text, [
+    const found = await connection.client.queryRaw<Row>(statement.text, [
       ...statement.params,
     ]);
 
@@ -154,7 +163,7 @@ export async function execute(
     return executed;
   } catch (cause) {
     throw new DbException(
-      withMaxAffected(errorOf(lane, cause).error, about.maxAffected),
+      withMaxAffected(errorOf(connection, cause).error, about.maxAffected),
     );
   } finally {
     if (about.table && events.has("query")) {
@@ -220,7 +229,7 @@ let cursors = 0;
  * @yields {Row} Each decoded row
  */
 export async function* streamRows(
-  lane: Lane,
+  connection: Connection,
   prepare: () => Promise<Statement>,
   tableOf: () => TableMeta | undefined,
   { batchSize = DEFAULT_BATCH_SIZE, signal }: StreamOptions,
@@ -229,14 +238,16 @@ export async function* streamRows(
   let failure: DbException | undefined;
 
   const fail = (cause: unknown): unknown => {
-    failure = errorOf(lane, cause);
+    failure = errorOf(connection, cause);
     const table = tableOf();
 
     const error = table
-      ? (lane.runner.fail(table, failure.error).error ?? failure.error)
+      ? (connection.runner.fail(table, failure.error).error ?? failure.error)
       : failure.error;
 
-    return lane.throwAs ? lane.throwAs(error) : new DbException(error);
+    return connection.throwAs
+      ? connection.throwAs(error)
+      : new DbException(error);
   };
 
   try {
@@ -252,10 +263,10 @@ export async function* streamRows(
       checkSignal(signal);
       statement = await prepare();
 
-      if (lane.inTransaction) {
-        ({ client } = lane);
+      if (connection.inTransaction) {
+        ({ client } = connection);
       } else {
-        held = await heldTransaction(lane.client);
+        held = await heldTransaction(connection.client);
         ({ client } = held);
       }
 
@@ -413,17 +424,17 @@ function isResult(value: unknown): value is ResultLike {
 const levels = new WeakMap<SqlClient, Level>();
 
 /**
- * Runs `fn` in one transaction, or in a savepoint when `lane` is in one. A
- * returned failed `Result` and a throw roll back.
+ * Runs `fn` in one transaction, or in a savepoint when `connection` is in one.
+ * A returned failed `Result` and a throw roll back.
  */
 export function runTransaction(
-  lane: Lane,
+  connection: Connection,
   fn: (client: SqlClient) => PromiseLike<unknown>,
 ): AsyncResult<unknown> {
-  const outer = levels.get(lane.client);
+  const outer = levels.get(connection.client);
 
   const result = AsyncResult.from<unknown>(async () => {
-    const { client } = lane;
+    const { client } = connection;
     let holds = false;
 
     try {
@@ -461,12 +472,13 @@ export function runTransaction(
     } catch (cause) {
       if (!(cause instanceof DbException) && !fromPgError(cause)) {
         // The Result keeps the message; the stack goes to the log.
-        lane.runner.runtime.events.logger.error("a $transaction() threw", {
-          cause,
-        });
+        connection.runner.runtime.events.logger.error(
+          "a $transaction() threw",
+          { cause },
+        );
       }
 
-      return err(errorOf(lane, cause).error);
+      return err(errorOf(connection, cause).error);
     } finally {
       if (outer && holds) {
         outer.nested = false;
@@ -474,5 +486,7 @@ export function runTransaction(
     }
   });
 
-  return lane.throwAs ? withErrorMapper(result, lane.throwAs) : result;
+  return connection.throwAs
+    ? withErrorMapper(result, connection.throwAs)
+    : result;
 }

@@ -58,7 +58,7 @@ interface BaselineEntry extends Profile {
   readonly mapper?: MapperTimes;
   /** The server program over the profile's schema (ADR 0450). */
   readonly server?: Readonly<Record<Compiler, Measurement>>;
-  /** The SQL lane's program over the profile's schema (ADR 1467). */
+  /** The query builder program over the profile's schema (ADR 1467). */
   readonly database?: Readonly<Record<Compiler, Measurement>>;
 }
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { SqlLane } from "../../src/database/index.ts";
+import type { SqlBuilder } from "../../src/database/index.ts";
 import type { Models } from "../fixtures/generated-camel.ts";
 
 import { createdByExtension } from "../../src/blocks/created-by/index.ts";
@@ -78,7 +78,7 @@ const IDENTITY = `select current_user as "user",
 
 /** Streams customers one at a time and breaks out when `enough` says so. */
 async function leave(
-  { $sql }: { readonly $sql: SqlLane<Models> },
+  { $sql }: { readonly $sql: SqlBuilder<Models> },
   enough: () => boolean | Promise<boolean>,
 ): Promise<void> {
   for await (const row of $sql.from("customers").stream({ batchSize: 1 })) {
@@ -132,8 +132,8 @@ describe.skipIf(!live)("role-bound database", () => {
         await tx.$sql
           .insert("organizations")
           .values([
-            { id: NORTH, name: "North", slug: "database-lanes-north" },
-            { id: SOUTH, name: "South", slug: "database-lanes-south" },
+            { id: NORTH, name: "North", slug: "database-roles-north" },
+            { id: SOUTH, name: "South", slug: "database-roles-south" },
           ])
           .run()
           .orThrow();
@@ -233,7 +233,7 @@ describe.skipIf(!live)("role-bound database", () => {
         .all()
         .orThrow();
 
-    it("applies RLS to every lane of a user", async () => {
+    it("applies RLS to every query of a user", async () => {
       expect((await names(north)).map((row) => row.name)).toEqual([
         "Alder",
         "Birch",
@@ -541,9 +541,9 @@ describe.skipIf(!live)("role-bound database", () => {
         .select((t) => ({ customerId: t.notes.customerId, notes: count() }))
         .groupBy((t) => t.notes.customerId);
 
-      const lane = north.$sql.with("busy", perCustomer);
+      const builder = north.$sql.with("busy", perCustomer);
 
-      const rows = await lane
+      const rows = await builder
         .from("customers")
         .leftJoin("busy", (t) => eq(t.busy.customerId, t.customers.id))
         .select((t) => ({
@@ -963,7 +963,7 @@ describe.skipIf(!live)("role-bound database", () => {
     const current = async (): Promise<string | undefined> =>
       (await north.customers.get(customer(3)).orThrow()).name;
 
-    it("commits every lane together", async () => {
+    it("commits every write together", async () => {
       const data = await north
         .$transaction(async (tx) => {
           await rename(tx, "Cedar I").orThrow();

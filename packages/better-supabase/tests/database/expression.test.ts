@@ -13,7 +13,7 @@ import {
   scalar,
   sql,
 } from "../../src/database/index.ts";
-import { claims, plainDatabase } from "./lane.ts";
+import { claims, plainDatabase } from "./databases.ts";
 
 const db = plainDatabase().database.as(claims);
 const name = sql<string>`name`;

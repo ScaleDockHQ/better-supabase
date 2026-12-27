@@ -23,7 +23,7 @@ import {
 import { createPostgres } from "../../src/postgres/pool.ts";
 import { fakePgPool } from "../fixtures/fake-pg-pool.ts";
 import { schema } from "../fixtures/generated-camel.ts";
-import { claims, plainDatabase, statements } from "./lane.ts";
+import { claims, plainDatabase, statements } from "./databases.ts";
 
 const db = plainDatabase().database.as(claims);
 

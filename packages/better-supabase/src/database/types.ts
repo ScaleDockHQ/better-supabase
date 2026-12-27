@@ -231,7 +231,7 @@ interface Override {
  * `db.$sql`: SQL over the generated schema, as the bound role. The plugins
  * apply to every table it names, as they do to the repositories.
  */
-export interface SqlLane<
+export interface SqlBuilder<
   M extends AnyModels,
   E = unknown,
   W extends Rows = Record<never, never>,
@@ -246,11 +246,11 @@ export interface SqlLane<
     table: N,
     options?: SourceOptions<M, E, N, A>,
   ): SelectQuery<M, E, W, { [K in A]: Row<M, N> }, Row<M, N>>;
-  /** Names a query, so `from` and the joins of the returned lane can read it. */
+  /** Names a query, so `from` and the joins of the returned builder can read it. */
   with<const N extends string, R extends object>(
     name: N,
     query: Subquery<R>,
-  ): SqlLane<M, E, W & { [K in N]: R }>;
+  ): SqlBuilder<M, E, W & { [K in N]: R }>;
   insert<const T extends TableKey<M>>(
     table: T,
     options?: Override,
@@ -291,12 +291,17 @@ export type TransactionData<R> =
   R extends Ok<infer T> ? T : R extends Err<unknown> ? never : R;
 
 /** What a db bound over direct Postgres has besides the repositories. */
-export interface SqlLanes<M extends AnyModels, F extends AnyFunctions, E, B> {
+export interface PostgresMethods<
+  M extends AnyModels,
+  F extends AnyFunctions,
+  E,
+  B,
+> {
   /** Typed SQL as the bound role: joins, aggregates, streams, writes. */
-  readonly $sql: SqlLane<M, E>;
+  readonly $sql: SqlBuilder<M, E>;
   /**
-   * Runs `fn` in one transaction as the bound role. `tx` has the same lanes as
-   * `db`. A returned failed `Result` and a throw roll back, and come back as
+   * Runs `fn` in one transaction as the bound role. `tx` has the same methods
+   * as `db`. A returned failed `Result` and a throw roll back, and come back as
    * the error of the result; `tx.$transaction` is a savepoint, which rolls back
    * alone.
    */
@@ -317,4 +322,4 @@ export type PostgresDb<
   F extends AnyFunctions,
   E,
   B = unknown,
-> = SqlLanes<M, F, E, B> & Db<M, F, E, undefined, B>;
+> = PostgresMethods<M, F, E, B> & Db<M, F, E, undefined, B>;
