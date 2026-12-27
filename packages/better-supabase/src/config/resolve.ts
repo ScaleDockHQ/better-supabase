@@ -271,7 +271,7 @@ function blockDefaultsOf(sql: SqlConfig = {}): {
 }
 
 export const CONFIG_SCHEMA_URL =
-  "https://unpkg.com/better-supabase/schemas/config-v1.json";
+  "https://unpkg.com/better-supabase/schemas/config.json";
 
 /**
  * Types `better-supabase.config.ts` and returns it with its literal types. With

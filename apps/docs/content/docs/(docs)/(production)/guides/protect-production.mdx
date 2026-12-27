@@ -61,7 +61,7 @@ Ways out:
 
 The command only reads the policy from that database. When it can't (no
 permission, or no connection), it stops with
-[`policy_unreadable`](/docs/cli/errors#policy_unreadable) and plans nothing.
+[`CLI.POLICY_UNREADABLE`](/docs/cli/errors#policy_unreadable) and plans nothing.
 
 A migration that never went through `db diff` still meets the event triggers at
 `supabase db push`, where the statement fails and its migration rolls back.

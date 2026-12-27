@@ -412,7 +412,7 @@ export const invoicingBlock = defineBlock({
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`     | The block's name, kebab-case                                                                                                                                      |
 | `sql`      | The SQL modules it installs, the keys of `blocks` in the config                                                                                                   |
-| `options`  | A `blockOptions` schema per SQL module, which types `blocks.<module>.options` and `schemas/config-v1.json`                                                        |
+| `options`  | A `blockOptions` schema per SQL module, which types `blocks.<module>.options` and `schemas/config.json`                                                           |
 | `events`   | Its own events, from `defineEvents`                                                                                                                               |
 | `consumes` | The ports it needs, each `optional` or `required`                                                                                                                 |
 | `provides` | The ports it builds from its client, such as `notifier: (client) => client`                                                                                       |

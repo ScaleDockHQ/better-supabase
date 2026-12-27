@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/better-supabase/schemas/snapshot-v3.json",
+  "$schema": "https://unpkg.com/better-supabase/schemas/snapshot.json",
   "version": 3,
   "schemas": ["better_supabase", "public"],
   "generator": {

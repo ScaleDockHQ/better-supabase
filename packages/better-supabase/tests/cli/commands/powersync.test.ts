@@ -16,10 +16,13 @@ import { primeModuleDefaults } from "../../../src/cli/adopted-columns.ts";
 import { configuredTasks } from "../../../src/cli/commands/gen-pipeline.ts";
 import {
   powersyncStreamsCommand,
-  runPowerSync,
+  runPowerSync as runPowerSyncUnchecked,
 } from "../../../src/cli/commands/powersync.ts";
 import { hasMigrationSuffix } from "../../../src/cli/sql/migration-names.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runPowerSync = checkingData("powersync streams", runPowerSyncUnchecked);
 
 const SNAPSHOT = resolve(
   import.meta.dirname,

@@ -150,8 +150,10 @@ describe("strict parsing", () => {
 
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
-      reason: "unknown_flag",
-      data: { flag: "--chek", suggestion: "--check" },
+      error: {
+        code: "CLI.UNKNOWN_FLAG",
+        meta: { flag: "--chek", suggestion: "--check" },
+      },
     });
   });
 
@@ -179,8 +181,10 @@ describe("strict parsing", () => {
     const gen = await run(["gen", "help", "--cwd", dir, "--json"]);
 
     expect(errorDoc(gen)).toMatchObject({
-      reason: "usage",
-      data: { suggestion: "better-supabase gen --help" },
+      error: {
+        code: "CLI.USAGE",
+        meta: { suggestion: "better-supabase gen --help" },
+      },
     });
   });
 

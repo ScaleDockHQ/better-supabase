@@ -2,8 +2,11 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runDbTest } from "../../../src/cli/commands/pgtap.ts";
+import { runDbTest as runDbTestUnchecked } from "../../../src/cli/commands/pgtap.ts";
+import { checkingData } from "../data-validator.ts";
 import { FakeCluster, fakeStack } from "../fixtures/fake-cluster.ts";
+
+const runDbTest = checkingData("db test", runDbTestUnchecked);
 
 let root: string | undefined;
 

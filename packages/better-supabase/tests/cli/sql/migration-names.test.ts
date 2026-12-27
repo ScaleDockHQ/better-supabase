@@ -43,7 +43,7 @@ describe("migrationFile", () => {
   const now = new Date("2026-03-04T05:06:07.000Z");
   const suffix = "_better_supabase_block_upgrade.sql";
 
-  it("puts a versioned hash of the statements before .sql and a free stamp first", async () => {
+  it("puts a hash of the statements before .sql and a free stamp first", async () => {
     const first = await migrationFile(
       ["20260304050607_other.sql"],
       now,
@@ -53,7 +53,7 @@ describe("migrationFile", () => {
 
     expect(first.exists).toBe(false);
     expect(first.name).toMatch(
-      /^20260304050608_better_supabase_block_upgrade_v2-[0-9a-f]{8}\.sql$/,
+      /^20260304050608_better_supabase_block_upgrade_[0-9a-f]{8}\.sql$/,
     );
   });
 
@@ -93,7 +93,7 @@ describe("migrationFile", () => {
     ).toBe(true);
   });
 
-  it("recognizes the file a release with the version 1 hash wrote", async () => {
+  it("recognizes the file a release that hashed the text wrote", async () => {
     const legacy = `20260101000000${suffix.replace(".sql", `_${createHash("sha256").update("select 1;").digest("hex").slice(0, 8)}.sql`)}`;
 
     expect(
@@ -102,11 +102,22 @@ describe("migrationFile", () => {
     expect(hasMigrationSuffix(legacy, suffix)).toBe(true);
   });
 
-  it("falls back to the version 1 hash for text that does not parse", async () => {
+  it("hashes the text itself when it does not parse", async () => {
     const result = await migrationFile([], now, suffix, "selec 1;");
 
     expect(result.name).toMatch(/_[0-9a-f]{8}\.sql$/);
     expect(result.name).not.toContain("v2-");
+  });
+
+  it("recognizes the file a release up to 0.127 wrote", async () => {
+    const { name } = await migrationFile([], now, suffix, "select 1;");
+    const tagged = name.replace(/_([0-9a-f]{8}\.sql)$/, "_v2-$1");
+
+    expect(tagged).toContain("_v2-");
+    expect(await migrationFile([tagged], now, suffix, "select 1;")).toEqual({
+      name: tagged,
+      exists: true,
+    });
   });
 
   it("writes a new file when the statements change", async () => {

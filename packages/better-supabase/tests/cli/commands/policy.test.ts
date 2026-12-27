@@ -8,14 +8,19 @@ import {
   dbPolicySetCommand,
   dbPolicyShowCommand,
   loosened,
-  runPolicySet,
-  runPolicyShow,
+  runPolicySet as runPolicySetUnchecked,
+  runPolicyShow as runPolicyShowUnchecked,
 } from "../../../src/cli/commands/policy.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { UNRECORDED_POLICY } from "../../../src/cli/database-policy.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
 import { policyAnswer } from "../fixtures/fake-policy.ts";
+
+const runPolicyShow = checkingData("db policy show", runPolicyShowUnchecked);
+
+const runPolicySet = checkingData("db policy set", runPolicySetUnchecked);
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 const REMOTE = "postgresql://postgres:pw@db.example.com:5432/postgres";

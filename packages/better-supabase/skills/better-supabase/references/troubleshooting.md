@@ -5,7 +5,10 @@ Start with `pnpm better-supabase doctor`. It checks the database, RLS,
 
 ## By `DbError` kind
 
-Branch on `result.error.kind`, not on the message.
+Branch on `result.error.kind`, not on the message. For the cause and the fix of
+one error, call `serializeError(error, { expose: true })` from
+`better-supabase/errors`; it also tells a missing grant from a policy,
+and a stale schema cache from a missing column.
 
 | Kind                                                  | Usual cause                                                                      | Fix                                                                                                                         |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +52,7 @@ Branch on `result.error.kind`, not on the message.
   column on both sides is named after the remaining column. Set
   `tables.<name>.relations` in the config to keep the old name.
 - The CLI exits with 2: the command line, the config or an environment
-  variable needs a change. Rerun with `--json` to get the error `code`, and
+  variable needs a change. Rerun with `--json` to get `error.code`, `error.why` and `error.fix`, and
   look it up at https://bettersupabase.com/docs/cli/errors.
 - `--db-url` is rejected: set `$DATABASE_URL` or `$SUPABASE_DB_URL`, or pipe
   the URL in with `--db-url-stdin`.
@@ -68,11 +71,11 @@ https://bettersupabase.com/docs/guides/limitations.md
   in `-- bsb: rename old -> new`. Pass `--allow-data-loss` or
   `--allow-access-widening` only after the user agreed to those statements;
   neither implies the other.
-- `policy_forbids`: the database policy forbids the change, or takes migrations
+- `CLI.POLICY_FORBIDS`: the database policy forbids the change, or takes migrations
   only (`change: migrate`), so `db reset`, `baseline apply` and schema changes
   through `db query` are refused. Change the migration, or tell the user which
   policy stands in the way. Only a person loosens it.
-- `policy_unreadable`: connect as the role that owns
+- `CLI.POLICY_UNREADABLE`: connect as the role that owns
   `better_supabase.database_policies` (`postgres`). Don't work around it.
 - A migration that fails with `DATABASE_POLICY_DATA_LOSS` or
   `DATABASE_POLICY_ACCESS_WIDENING` met the event triggers of the

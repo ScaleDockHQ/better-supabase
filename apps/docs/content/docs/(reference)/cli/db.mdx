@@ -119,7 +119,7 @@ The plan is checked before anything is written:
   because nobody could read it before.
 - The [policy](#policy) the stack records decides whether a flag is enough:
   under `forbidden` the diff fails with
-  [`policy_forbids`](/docs/cli/errors#policy_forbids) whatever you pass, and
+  [`CLI.POLICY_FORBIDS`](/docs/cli/errors#policy_forbids) whatever you pass, and
   under `permitted` it needs no flag. With `--policy-url-stdin` it also obeys the
   database the migration is for, and the stricter of the two wins.
 - Under pg-delta the diff runs with strict coverage and strict schema DML

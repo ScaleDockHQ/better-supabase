@@ -166,7 +166,7 @@ describe("next commands", () => {
       }),
     ).toEqual({
       command: "better-supabase init --package apps/web --yes",
-      when: 'with the value the user picks from choices["--package"]',
+      when: 'with the value the user picks from meta.choices["--package"]',
     });
     expect(missingInputNext(["init", "--yes"], ["--name"]).command).toBe(
       "better-supabase init --yes --name '<name>'",
@@ -387,17 +387,19 @@ describe("agent mode in run()", () => {
     expect(result.stdout).toBe("");
     expect(errorDoc(result)).toMatchObject({
       status: "action_required",
-      reason: "input_required",
-      userActionRequired: true,
-      data: {
-        missing: ["--package"],
-        choices: { "--package": ["apps/web", "."] },
-      },
-      next: [
-        {
-          command: `better-supabase ask --cwd ${dir} --package apps/web --yes`,
+      error: {
+        code: "CLI.INPUT_REQUIRED",
+        userActionRequired: true,
+        meta: {
+          missing: ["--package"],
+          choices: { "--package": ["apps/web", "."] },
         },
-      ],
+        next: [
+          {
+            command: `better-supabase ask --cwd ${dir} --package apps/web --yes`,
+          },
+        ],
+      },
     });
   });
 
@@ -409,15 +411,17 @@ describe("agent mode in run()", () => {
 
     const body = errorDoc(first) as {
       readonly status: string;
-      readonly reason: string;
-      readonly data: { readonly digest: string };
+      readonly error: {
+        readonly code: string;
+        readonly meta: { readonly digest: string };
+      };
     };
 
     expect(body.status).toBe("action_required");
-    expect(body.reason).toBe("confirmation_required");
+    expect(body.error.code).toBe("CLI.CONFIRMATION_REQUIRED");
 
     const agreed = await cli.run(
-      [...argv, "--yes", "--effects-digest", body.data.digest],
+      [...argv, "--yes", "--effects-digest", body.error.meta.digest],
       { env: { CLAUDECODE: "1" } },
     );
 
@@ -432,8 +436,7 @@ describe("agent mode in run()", () => {
     });
 
     expect(errorDoc(confirm)).toMatchObject({
-      reason: "flag_renamed",
-      data: { flag: "--confirm" },
+      error: { code: "CLI.FLAG_RENAMED", meta: { flag: "--confirm" } },
     });
 
     const person = await cli.run(argv, { env: {} });
