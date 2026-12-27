@@ -333,6 +333,7 @@
   "concepts/verifiable-credentials",
   "content-mapper",
   "data",
+  "database-errors",
   "entry-contexts",
   "eve",
   "eve/approvals",

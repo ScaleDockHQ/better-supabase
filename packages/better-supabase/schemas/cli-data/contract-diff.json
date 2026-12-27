@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/contract-diff.json",
+  "title": "better-supabase contract diff data",
+  "description": "The `data` of `better-supabase contract diff --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "equal": {
+      "type": "boolean"
+    },
+    "objects": {
+      "type": "object",
+      "properties": {
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["added", "removed", "changed"],
+      "additionalProperties": false
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["added", "removed", "changed"],
+      "additionalProperties": false
+    },
+    "from": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        }
+      },
+      "required": ["hash", "storage"],
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        }
+      },
+      "required": ["hash", "storage"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["equal", "schema", "from", "to"],
+  "additionalProperties": false
+}

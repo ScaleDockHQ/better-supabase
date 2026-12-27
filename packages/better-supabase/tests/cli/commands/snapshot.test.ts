@@ -453,7 +453,7 @@ describe("serializeSnapshot", () => {
 
     expect(
       text.startsWith(
-        '{\n  "$schema": "https://unpkg.com/better-supabase/schemas/snapshot-v3.json",\n  "version": 3,',
+        '{\n  "$schema": "https://unpkg.com/better-supabase/schemas/snapshot.json",\n  "version": 3,',
       ),
     ).toBe(true);
     expect(text.endsWith("}\n")).toBe(true);

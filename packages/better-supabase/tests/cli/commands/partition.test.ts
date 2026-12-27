@@ -4,11 +4,14 @@ import type { PgQueryable } from "../../../src/cli/db.ts";
 
 import {
   dbPartitionCommand,
-  runPartition,
+  runPartition as runPartitionUnchecked,
 } from "../../../src/cli/commands/partition.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+
+const runPartition = checkingData("db partition", runPartitionUnchecked);
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 

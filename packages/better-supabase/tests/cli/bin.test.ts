@@ -61,8 +61,7 @@ describe("the built bin", () => {
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
       status: "error",
-      reason: "unknown_command",
-      data: { suggestion: "gen" },
+      error: { code: "CLI.UNKNOWN_COMMAND", meta: { suggestion: "gen" } },
     });
   });
 
@@ -71,8 +70,7 @@ describe("the built bin", () => {
 
     expect(result.code).toBe(2);
     expect(errorDoc(result)).toMatchObject({
-      reason: "missing_value",
-      data: { flag: "--db-url-stdin" },
+      error: { code: "CLI.MISSING_VALUE", meta: { flag: "--db-url-stdin" } },
     });
   });
 });

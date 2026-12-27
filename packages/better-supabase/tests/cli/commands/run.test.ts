@@ -5,13 +5,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { InheritedOptions } from "../../../src/cli/exec.ts";
 
-import { runCommand, runWithStackEnv } from "../../../src/cli/commands/run.ts";
+import {
+  runCommand,
+  runWithStackEnv as runWithStackEnvUnchecked,
+} from "../../../src/cli/commands/run.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { createLog } from "../../../src/cli/core/log.ts";
 import { run } from "../../../src/cli/core/run.ts";
 import { PROCESS_ENV } from "../../../src/cli/env.ts";
 import { spawnInherited } from "../../../src/cli/exec.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
+
+const runWithStackEnv = checkingData("dev run", runWithStackEnvUnchecked);
 
 const STATUS = {
   API_URL: "http://127.0.0.1:55021",

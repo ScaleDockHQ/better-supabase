@@ -1,7 +1,7 @@
 /**
- * Renders `schemas/config-v1.json` from the config schema and the options
- * schema of every block, and `schemas/design-v1.json` from the design schema,
- * then formats them with Oxfmt.
+ * Renders `schemas/config.json` from the config schema and the options schema
+ * of every block, and `schemas/design.json` from the design schema, then
+ * formats them with Oxfmt.
  */
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
@@ -26,4 +26,4 @@ execFileSync(
   { stdio: "inherit" },
 );
 
-console.log("wrote schemas/config-v1.json and schemas/design-v1.json");
+console.log("wrote schemas/config.json and schemas/design.json");

@@ -241,7 +241,7 @@ export function missingInputNext(
     command: nextCommand(argv, [...filled, ...yes]),
     when:
       missing.length === 1 && (choices[missing[0] ?? ""]?.length ?? 0) > 1
-        ? `with the value the user picks from choices["${missing[0] ?? ""}"]`
+        ? `with the value the user picks from meta.choices["${missing[0] ?? ""}"]`
         : "with the values the user gives",
   };
 }

@@ -7,11 +7,14 @@ import {
   backfillStatements,
   dbBackfillCommand,
   parseColumnPath,
-  runBackfill,
+  runBackfill as runBackfillUnchecked,
 } from "../../../src/cli/commands/backfill.ts";
 import { parseCommandArgs } from "../../../src/cli/core/command.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { checkingData } from "../data-validator.ts";
 import { fakeConnect } from "../fixtures/fake-connect.ts";
+
+const runBackfill = checkingData("db backfill", runBackfillUnchecked);
 
 const LOCAL = { DATABASE_URL: "postgresql://postgres@127.0.0.1:5432/postgres" };
 

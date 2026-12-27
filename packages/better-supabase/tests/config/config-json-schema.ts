@@ -1,5 +1,5 @@
 /**
- * Renders `schemas/config-v1.json` from the config's valibot schema
+ * Renders `schemas/config.json` from the config's valibot schema
  * (`configSchemas()`), the options schema of every block
  * (`BLOCK_OPTION_SCHEMAS`) and the descriptions in `config-annotations.ts`, so
  * the JSON Schema, the CLI's config check and the `BetterSupabaseConfig` type
@@ -17,7 +17,7 @@ import { PRESET_NAMES } from "../../src/preset/index.ts";
 import { CONFIG_ANNOTATIONS } from "./config-annotations.ts";
 
 export const CONFIG_SCHEMA: URL = new URL(
-  "../../schemas/config-v1.json",
+  "../../schemas/config.json",
   import.meta.url,
 );
 
@@ -171,7 +171,7 @@ export function tidy(node: unknown): unknown {
   );
 }
 
-/** `config-v1.json`, rendered. */
+/** `config.json`, rendered. */
 export function renderConfigSchema(): string {
   const {
     config,
@@ -245,7 +245,7 @@ export function renderConfigSchema(): string {
 
   const schema: Json = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: "https://unpkg.com/better-supabase/schemas/config-v1.json",
+    $id: "https://unpkg.com/better-supabase/schemas/config.json",
     title: "better-supabase config",
     description: "Configuration for better-supabase.config.ts (or .json).",
     ...rendered,
