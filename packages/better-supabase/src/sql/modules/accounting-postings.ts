@@ -203,6 +203,10 @@ begin
     if v_line.value ->> 'role' in ('tax_payable', 'tax_receivable') and v_tax.${t("id")} is not null then
       v_account := case when v_tax.${t("type")} = 'purchase' then v_tax.${t("purchaseAccount")}
         else coalesce(v_tax.${t("salesAccount")}, v_tax.${t("purchaseAccount")}) end;
+      -- A code without an account books to the account of the tax role.
+      if v_account is null then
+        ${role("v_line.value ->> 'role'")};
+      end if;
     elsif coalesce(v_line.value ->> 'accountId', '') ~ '^[0-9a-fA-F-]{36}$' then
       ${account(`y.${a("id")} = (v_line.value ->> 'accountId')::uuid`)};
     elsif v_line.value ->> 'accountCode' is not null then
@@ -431,19 +435,22 @@ revoke execute on function ${fn("accounting_sync_dimension_value")}(${idType}, t
 export function accountingTaxReport(ctx: BlockSqlContext): string {
   const settings = ctx.table("settings");
   const entries = ctx.table("entries");
+  const roles = ctx.table("roles");
   const lines = ctx.table("lines");
   const tx = ctx.of("tax");
   const taxes = tx.table("codes");
   const s = (column: string): string => ctx.col("settings", column);
   const e = (column: string): string => ctx.col("entries", column);
   const l = (column: string): string => ctx.col("lines", column);
+  const r = (column: string): string => ctx.col("roles", column);
   const t = (column: string): string => tx.col("codes", column);
   const fn = (name: string): string => ctx.fn(name);
   const idType = ctx.idType;
 
   return `
 -- The tax return of a date range: a line with a tax code counts as tax when it
--- is on the code's account and as base otherwise. Sales count credits and
+-- is on the code's account, or for a code without one on an account that plays
+-- tax_payable or tax_receivable, and as base otherwise. Sales count credits and
 -- purchases debits, so a credit note lowers both.
 create or replace function ${fn("accounting_tax_report")}(tenant ${idType}, since date, until date)
 returns jsonb
@@ -453,18 +460,20 @@ security invoker
 set search_path = ''
 as $$
   with booked as (
-    select y.${l("taxCode")} as tax_code, y.${l("account")} as account, y.${l("credit")} - y.${l("debit")} as net
+    select y.${l("taxCode")} as tax_code, y.${l("credit")} - y.${l("debit")} as net,
+      coalesce(y.${l("account")} = (case when w.${t("type")} = 'purchase' then w.${t("purchaseAccount")} else coalesce(w.${t("salesAccount")}, w.${t("purchaseAccount")}) end),
+        exists (select 1 from ${roles} q where q.${r("tenant")} = z.${e("tenant")} and q.${r("account")} = y.${l("account")} and q.${r("role")} in ('tax_payable', 'tax_receivable'))) as is_tax
     from ${lines} y join ${entries} z on z.${e("id")} = y.${l("entry")}
+    join ${taxes} w on w.${t("id")} = y.${l("taxCode")}
     where z.${e("tenant")} = accounting_tax_report.tenant and z.${e("status")} in ('posted', 'reversed')
-      and y.${l("taxCode")} is not null
       and z.${e("entryDate")} >= accounting_tax_report.since and z.${e("entryDate")} <= accounting_tax_report.until
   ),
   codes as (
     select w.${t("id")} as id, w.${t("code")} as code, w.${t("name")} as name,
       (case when w.${t("type")} = 'purchase' then 'purchase' else 'sales' end) as kind,
       coalesce(${fn("tax_rate_on")}(w.${t("id")}, accounting_tax_report.until), 0) as rate_bps, w.${t("returnBoxes")} as boxes,
-      (case when w.${t("type")} = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.account is distinct from (case when w.${t("type")} = 'purchase' then w.${t("purchaseAccount")} else coalesce(w.${t("salesAccount")}, w.${t("purchaseAccount")}) end)), 0) as base,
-      (case when w.${t("type")} = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.account = (case when w.${t("type")} = 'purchase' then w.${t("purchaseAccount")} else coalesce(w.${t("salesAccount")}, w.${t("purchaseAccount")}) end)), 0) as tax
+      (case when w.${t("type")} = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where not b.is_tax), 0) as base,
+      (case when w.${t("type")} = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.is_tax), 0) as tax
     from booked b join ${taxes} w on w.${t("id")} = b.tax_code
     group by w.${t("id")}
   )

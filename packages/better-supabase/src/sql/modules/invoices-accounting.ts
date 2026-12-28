@@ -1,7 +1,13 @@
 import type { AccountingSource } from "../accounting-sources-sql.ts";
 import type { BlockSqlContext } from "../context.ts";
 
-import { countedLine, lineAmount, lineColumn } from "../line-items-sql.ts";
+import {
+  countedLine,
+  declared,
+  lineAmount,
+  lineColumn,
+  lineDiscount,
+} from "../line-items-sql.ts";
 import { hasPartyCredit, partyPaymentSource } from "./invoices-collections.ts";
 import { invoiceParty } from "./invoices-functions.ts";
 import { invoiceCashCode } from "./invoices-ledger.ts";
@@ -31,13 +37,19 @@ export function invoiceAccountingSources(
   const le = (column: string): string => ledger.col("entries", column);
   const la = (column: string): string => ledger.col("accounts", column);
   const amount = lineAmount(ctx, "lines", "l");
-  const discount = `round(${amount} * ${lineColumn(ctx, "lines", "l", "discountBps")} / 10000.0)`;
+
+  const discount = lineDiscount(
+    ctx,
+    "lines",
+    "l",
+    amount,
+    declared(ctx, "lines", "discountBps")
+      ? lineColumn(ctx, "lines", "l", "discountBps")
+      : null,
+  );
+
   const rate = lineColumn(ctx, "lines", "l", "taxRateBps");
   const code = lineColumn(ctx, "lines", "l", "taxCode");
-
-  const inclusive = ctx.has("invoices", "pricesIncludeTax")
-    ? `x.${i("pricesIncludeTax")}`
-    : "false";
 
   const purchase = ctx.has("invoices", "direction");
   const cashCode = (alias: string): string => invoiceCashCode(ctx, alias);
@@ -53,13 +65,22 @@ export function invoiceAccountingSources(
     return id === undefined ? "null" : `${alias}.${i(`${id}Id`)}::text`;
   };
 
-  // Splits the invoice's total over the rate groups by weight; the last group
-  // takes the rounding, so the groups add up to it exactly.
-  const share = (total: string, weight: string): string =>
-    `case when sum(g.${weight}) over () = 0
-        then case when row_number() over w = count(*) over () then ${total} else 0 end
-        else round(${total} * sum(g.${weight}) over w / sum(g.${weight}) over ()) - round(${total} * (sum(g.${weight}) over w - g.${weight}) / sum(g.${weight}) over ())
+  // Splits `total` over the rows of `scope` by `weight`; the last row takes the
+  // rounding, so the rows add up to the total exactly. `w` is the running window.
+  const share = (total: string, weight: string, scope = ""): string => {
+    const sum = `sum(${weight}) over (${scope})`;
+
+    return `case when coalesce(${sum}, 0) = 0
+        then case when row_number() over w = count(*) over (${scope}) then ${total} else 0 end
+        else round(${total} * sum(${weight}) over w / ${sum}) - round(${total} * (sum(${weight}) over w - ${weight}) / ${sum})
       end`;
+  };
+
+  // A rate's share of an invoice total: what the invoice counted at that rate.
+  // Only when the counted rates don't come to the stored total, as when the app
+  // keeps its own totals, the total is split over the rates in proportion.
+  const rateShare = (total: string, weight: string): string =>
+    `case when sum(${weight}) over () = ${total} then ${weight} else ${share(total, weight)} end`;
 
   const chargeTable = ctx.hasTable("charges");
   const ch = (column: string): string => ctx.col("charges", column);
@@ -114,13 +135,32 @@ export function invoiceAccountingSources(
       ? `(inv.purchase and inv.ordered and ${lineColumn(ctx, "lines", "l", "productId")} is not null)`
       : "false";
 
+  // A purchase bill splits each rate's cost over its lines' dimensions and over
+  // what clears a stock receipt. A sale books one line per rate.
+  const shares = purchase
+    ? `  parts as (
+    select ${rate} as rate, ${code}::text as code, ${clearing} as clearing, ${lineDimensions} as dim, sum(${amount} - ${discount}) as net
+    from ${lines} l cross join inv
+    where l.${l("parent")} = inv.id and inv.purchase and ${countedLine(ctx, "lines", "l")}
+    group by 1, 2, 3, 4
+  ),
+  shares as (
+    select r.rate, r.code, coalesce(p.clearing, false) as clearing, coalesce(p.dim, '{}'::jsonb) as dim,
+      ${share("r.net", "p.net", "partition by r.rate, r.code")} as net
+    from rates r left join parts p on p.rate = r.rate and p.code is not distinct from r.code
+    window w as (partition by r.rate, r.code order by p.clearing, p.dim::text rows between unbounded preceding and current row)
+  )`
+    : `  shares as (
+    select r.rate, r.code, false as clearing, '{}'::jsonb as dim, r.net from rates r
+  )`;
+
   const salesLines = `jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'debit', (inv.sign * inv.total)::text, 'partyId', inv.party)))
       || coalesce((select jsonb_agg(${taxLine("'revenue'", "s.net")}) from shares s where s.net <> 0), '[]'::jsonb)
-      || coalesce((select jsonb_agg(${taxLine("'tax_payable'", "s.tax")}) from shares s where s.tax <> 0), '[]'::jsonb)`;
+      || coalesce((select jsonb_agg(${taxLine("'tax_payable'", "s.tax")}) from rates s where s.tax <> 0), '[]'::jsonb)`;
 
   const purchaseLines = `jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('role', 'payable', 'credit', (inv.sign * inv.total)::text, 'partyId', inv.party)))
       || coalesce((select jsonb_agg(${taxLine("case when s.clearing then 'payable' else 'expense' end", "s.net", "debit", "'dimensions', case when not s.clearing then nullif(coalesce(inv.dimensions, '{}'::jsonb) || s.dim, '{}'::jsonb) end")}) from shares s where s.net <> 0), '[]'::jsonb)
-      || coalesce((select jsonb_agg(${taxLine("'tax_receivable'", "s.tax", "debit")}) from shares s where s.tax <> 0), '[]'::jsonb)`;
+      || coalesce((select jsonb_agg(${taxLine("'tax_receivable'", "s.tax", "debit")}) from rates s where s.tax <> 0), '[]'::jsonb)`;
 
   return [
     {
@@ -132,7 +172,7 @@ export function invoiceAccountingSources(
       body: `  with inv as (
     select x.${i("id")} as id, x.${i("tenant")} as tenant, x.${i("issuedOn")} as issued_on, x.${i("currency")} as currency,
       x.${i("identifier")} as identifier, x.${i("title")} as title, x.${i("subtotal")} as subtotal, x.${i("taxTotal")} as tax_total,
-      x.${i("total")} as total, ${party("x")} as party, ${inclusive} as inclusive,
+      x.${i("total")} as total, ${party("x")} as party,
       case when ${ctx.is("invoices", "kind", `x.${i("kind")}`, ["credit_note"])} then -1 else 1 end as sign${
         purchase
           ? `,
@@ -143,20 +183,18 @@ export function invoiceAccountingSources(
     from ${invoices} x
     where x.${i("id")} = better_supabase.try_column_type(source_id, (null::${invoices}).${i("id")}) and ${ctx.is("invoices", "status", `x.${i("status")}`, ["draft", "void"], true)}
   ),
-  groups as (
-    select ${rate} as rate, ${code} as code, ${clearing} as clearing, ${lineDimensions} as dim, sum(${amount} - ${discount}) as net,
-      sum((${amount} - ${discount}) * ${rate} / case when inv.inclusive then 10000.0 + ${rate} else 10000.0 end) as tax
-    from ${lines} l cross join inv
-    where l.${l("parent")} = inv.id and ${countedLine(ctx, "lines", "l")}
-    group by 1, 2, 3, 4
+  counted as (
+    select (g.value ->> 'rate')::integer as rate, g.value ->> 'code' as code, (g.value ->> 'net')::bigint as net, (g.value ->> 'tax')::bigint as tax
+    from inv cross join lateral jsonb_array_elements(${ctx.fn("invoice_totals_by_rate")}(inv.id) -> 'groups') g
   ),
-  shares as (
-    select g.rate, g.code, g.clearing, g.dim,
-      ${share("inv.subtotal", "net")} as net,
-      ${share("inv.tax_total", "tax")} as tax
-    from groups g cross join inv
-    window w as (order by g.rate, g.code nulls first, g.clearing, g.dim::text rows between unbounded preceding and current row)
-  )
+  rates as (
+    select g.rate, g.code,
+      ${rateShare("inv.subtotal", "g.net")} as net,
+      ${rateShare("inv.tax_total", "g.tax")} as tax
+    from counted g cross join inv
+    window w as (order by g.rate, g.code nulls first rows between unbounded preceding and current row)
+  ),
+${shares}
   select jsonb_build_object(
     'organizationId', inv.tenant,
     'entryDate', inv.issued_on,
