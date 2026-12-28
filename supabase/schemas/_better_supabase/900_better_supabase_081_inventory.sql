@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:4ec622d51a7b23864ab749a26d4a74edf06b207e537dd63d3881deb92b546fbf
+-- @bsb-hash sha256:5da8a35c02305dff337714e5c3c684310af8e1d3b9566e0507c825c2d8e7b7fa
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -800,6 +800,8 @@ create table "better_supabase"."stock_requests" (
 alter table "better_supabase"."stock_requests"
   enable row level security;
 
+grant select, delete on "better_supabase"."stock_requests" to service_role;
+
 alter table "better_supabase"."stock_levels"
   add column "home_bin" uuid;
 
@@ -847,6 +849,8 @@ create table "better_supabase"."purchase_order_line_origins" (
 alter table "better_supabase"."purchase_order_line_origins"
   enable row level security;
 
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
+
 create index bsb_po_line_origins_line_idx
   on "better_supabase"."purchase_order_line_origins" (line_id);
 
@@ -876,6 +880,8 @@ create table "better_supabase"."supplier_returns" (
 alter table "better_supabase"."supplier_returns"
   enable row level security;
 
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
+
 create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 
 create index bsb_supplier_returns_line_idx
@@ -894,6 +900,8 @@ create table "better_supabase"."stock_count_rounds" (
 
 alter table "better_supabase"."stock_count_rounds"
   enable row level security;
+
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 
 create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 

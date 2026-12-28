@@ -1,7 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { fail, lifecycleGrant, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -38,6 +38,7 @@ create table if not exists ${indexations} (
   created_at timestamptz not null default now()
 );
 alter table ${indexations} enable row level security;
+${lifecycleGrant(indexations)}
 create unique index if not exists bsb_${ctx.tableName("indexations").name}_effective_idx on ${indexations} (lease_id, effective_on);
 create index if not exists bsb_${ctx.tableName("indexations").name}_tenant_idx on ${indexations} (${tc});
 
@@ -51,6 +52,7 @@ create table if not exists ${parties} (
   created_at timestamptz not null default now()
 );
 alter table ${parties} enable row level security;
+${lifecycleGrant(parties)}
 create index if not exists bsb_${ctx.tableName("parties").name}_tenant_idx on ${parties} (${tc});
 
 create table if not exists ${rentFree} (
@@ -64,6 +66,7 @@ create table if not exists ${rentFree} (
   check (ends_on > starts_on)
 );
 alter table ${rentFree} enable row level security;
+${lifecycleGrant(rentFree)}
 create index if not exists bsb_${ctx.tableName("rentFreePeriods").name}_tenant_idx on ${rentFree} (${tc});
 
 -- Applies a rent indexation on effective_on and records history (R5).

@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@11 managed tasks
--- @bsb-hash sha256:7ee1c62d62f45e0ecee438cd78a849d9a5bf7c3cab361be88177fea56e114b8d
+-- @bsb-hash sha256:c74a3a3499fc1de962faa68988e40daed162adc8eff02426b351865877344ca3
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -589,6 +589,8 @@ create table "better_supabase"."maintenance_request_blockers" (
 alter table "better_supabase"."maintenance_request_blockers"
   enable row level security;
 
+grant select, delete on "better_supabase"."maintenance_request_blockers" to service_role;
+
 create index bsb_maintenance_request_blockers_tenant_idx
   on "better_supabase"."maintenance_request_blockers" (tenant_id);
 
@@ -615,6 +617,8 @@ create table "better_supabase"."maintenance_request_holds" (
 
 alter table "better_supabase"."maintenance_request_holds"
   enable row level security;
+
+grant select, delete on "better_supabase"."maintenance_request_holds" to service_role;
 
 create index bsb_maintenance_request_holds_tenant_idx
   on "better_supabase"."maintenance_request_holds" (tenant_id);
@@ -2840,6 +2844,10 @@ revoke execute
   on function "better_supabase"."recount_maintenance_request_needs"(uuid[])
   from public, anon, authenticated;
 
+grant execute
+  on function "better_supabase"."recount_maintenance_request_needs"(uuid[])
+  to service_role;
+
 create or replace function "better_supabase"."maintenance_request_needs_changed"()
   returns trigger
   language plpgsql
@@ -2883,9 +2891,10 @@ create trigger "bsb_maintenance_request_needs_relation"
   execute function "better_supabase"."maintenance_request_needs_changed"();
 
 -- Recounts the tasks whose external blockers a statement added, released or
--- removed, so a blocker written straight to the table counts too. No role is
--- granted the table, so only the owner and the block's functions write it, and
--- the trigger runs as invoker.
+-- removed, so a blocker written straight to the table counts too. The trigger
+-- runs as invoker: the block's functions write the table as its owner, and the
+-- organization purge deletes from it as service_role, which may call the
+-- recount.
 create or replace function "better_supabase"."maintenance_request_blockers_changed"()
   returns trigger
   language plpgsql
@@ -4447,6 +4456,9 @@ create trigger bsb_realtime_delete after delete on "better_supabase"."maintenanc
 create schema if not exists "api";
 
 grant usage on schema "api" to anon, authenticated, service_role;
+
+-- Helpers for the module's policies and triggers have no entry point.
+
 
 create or replace function "api"."upsert_maintenance_request_specification_line" (
   task    uuid,

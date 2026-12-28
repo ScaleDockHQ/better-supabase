@@ -18,6 +18,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { loadRecord, loadRecordUnguarded } from "../record-guard.ts";
 import {
   SERVICE_CALLER,
+  lifecycleGrant,
   revokeTable,
   userGrant,
   serviceGrant,
@@ -219,7 +220,7 @@ create unique index if not exists support_sessions_one_active_idx on ${sessions}
 create index if not exists support_sessions_grant_idx on ${sessions} (${c("grantRef")}) where ${c("endedAt")} is null;
 alter table ${sessions} enable row level security;
 ${revokeTable(sessions)}
-grant select on ${sessions} to service_role;
+${lifecycleGrant(sessions)}
 -- Platform staff read every session.
 ${renderPolicy(makePolicy({ table: sessions, name: "bsb_support_read", command: "select", roles: ["authenticated"], using: `(select ${ctx.of("permissions").fn("is_platform")}(${ctx.permission("read", OPERATIONS["impersonation.read"])}))` }), { target: sessions })}
 grant select on ${sessions} to authenticated;
@@ -281,7 +282,7 @@ create index if not exists support_requests_target_idx on ${requests} (${c("targ
 create index if not exists support_requests_approved_by_idx on ${requests} (${c("approvedBy")});
 alter table ${requests} enable row level security;
 ${revokeTable(requests)}
-grant select on ${requests} to service_role;
+${lifecycleGrant(requests)}
 -- The requester reads their own requests; platform staff read every one.
 ${renderPolicy(
   makePolicy({

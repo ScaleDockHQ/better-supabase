@@ -8,7 +8,13 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, schemaPreamble, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  fail,
+  lifecycleGrant,
+  schemaPreamble,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -156,6 +162,7 @@ create table if not exists ${agreements} (
   updated_at timestamptz not null default now(),
   unique (${tc}, asset_id)
 );
+${lifecycleGrant(agreements)}
 
 create table if not exists ${costs} (
   id uuid primary key default gen_random_uuid(),
@@ -170,6 +177,7 @@ create table if not exists ${costs} (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+${lifecycleGrant(costs)}
 create index if not exists bsb_${ctx.tableName("costs").name}_tenant_idx on ${costs} (${tc});
 
 create table if not exists ${statements} (
@@ -192,6 +200,7 @@ create table if not exists ${statements} (
   updated_at timestamptz not null default now(),
   unique (${tc}, owner_type, owner_id, period_start, period_end)
 );
+${lifecycleGrant(statements)}
 
 create table if not exists ${lines} (
   id uuid primary key default gen_random_uuid(),
@@ -205,6 +214,7 @@ create table if not exists ${lines} (
   source_id text,
   created_at timestamptz not null default now()
 );
+${lifecycleGrant(lines)}
 create index if not exists bsb_${ctx.tableName("lines").name}_tenant_idx on ${lines} (${tc});
 create index if not exists bsb_${ctx.tableName("lines").name}_statement_idx on ${lines} (statement_id);
 

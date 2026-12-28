@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:cb5d646a4804f084c8db5145b3c64a2aa7db9b017fca0546f458b745c525c9fc
+-- @bsb-hash sha256:9fcfde1a4f6976fcb04613bfad84ce23ff9bfeb3fbe78396cae67adbdd8ce5d0
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -303,7 +303,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
+  for each row execute function "better_supabase"."document_links_guard"('tenant_id');
 create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
   for each row execute function "better_supabase"."document_links_check"();
 
@@ -1013,7 +1013,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:f3b2b1dc5a6e5ec6c207ae49af222f9af5c45c22c32431a1e70b1399884f5d08
+-- @bsb-hash sha256:9f78ee279b75483079b70d5166b576f4af30b883db684e7050e6943e86c4f719
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1381,6 +1381,15 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   if tg_op = 'DELETE' then
     raise exception 'document links are append-only: release one instead of deleting it' using errcode = 'PT409', hint = 'DOCUMENT_LINKS_APPEND_ONLY';
   end if;
@@ -1456,7 +1465,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
+  for each row execute function "better_supabase"."document_links_guard"('tenant_id');
 create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
   for each row execute function "better_supabase"."document_links_check"();
 create trigger "bsb_document_links_purchase_order" before update of "status" on "better_supabase"."purchase_orders"
@@ -2796,7 +2805,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:491897b195e2dbb204d2e9f15ade774c57f974520b94196073abe365a5452843
+-- @bsb-hash sha256:11e97855e24e21a7ac6183ccdb2099939a235eb61741e4ba44e3feff012a0225
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3103,7 +3112,7 @@ end;
 $$;
 revoke execute on function "app_private"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "app_private"."document_links"
-  for each row execute function "app_private"."document_links_guard"();
+  for each row execute function "app_private"."document_links_guard"('tenant_id');
 create trigger "bsb_document_links_check" before insert on "app_private"."document_links"
   for each row execute function "app_private"."document_links_check"();
 
@@ -3813,7 +3822,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:3b8df8a19cd657013448c093cf6707c516d2f7061a12406688bcb402eca5a60b
+-- @bsb-hash sha256:34c381a5e25092d04efeaedbb90e061fc6ebc0bc9a11529ec16277d8afeba451
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4115,7 +4124,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
+  for each row execute function "better_supabase"."document_links_guard"('tenant_id');
 create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
   for each row execute function "better_supabase"."document_links_check"();
 
@@ -4926,7 +4935,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:05db6e79b2d0c17b6180ce2c22a98ea7ac169e51c8374b3bc90c164c5bcd0237
+-- @bsb-hash sha256:b7e74b96da7f3c15e6e99e56318f30c2f7e15aaa0bb1364048dd03e22a951734
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5219,7 +5228,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
+  for each row execute function "better_supabase"."document_links_guard"('tenant_id');
 create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
   for each row execute function "better_supabase"."document_links_check"();
 
@@ -5929,7 +5938,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_194_document_links.sql
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:0c0147b9d1a5f3db52102623c5f0d46d7195c52ee887dcedd441a62399160944
+-- @bsb-hash sha256:26da70ba47d3a1c1631226c8442b22c71375785ff8cc86bc2677fe4ed8a0e703
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6231,7 +6240,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."document_links_cancel_guard"() from public, anon, authenticated;
 create trigger "bsb_document_links_guard" before update or delete on "better_supabase"."document_links"
-  for each row execute function "better_supabase"."document_links_guard"();
+  for each row execute function "better_supabase"."document_links_guard"('org_id');
 create trigger "bsb_document_links_check" before insert on "better_supabase"."document_links"
   for each row execute function "better_supabase"."document_links_check"();
 

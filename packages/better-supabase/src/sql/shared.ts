@@ -867,6 +867,15 @@ ${revokeTable(table)}
 ${options.read ? `${grantTable(table, ["select"], ["authenticated"])}\n` : ""}${grantTable(table, ["all"], ["service_role"])}`;
 
 /**
+ * What the data-lifecycle functions need on a table only the module's own
+ * functions write: `data_export_rows` reads it and `purge_organization` deletes
+ * from it, both as the `service_role` that calls them. Every other write stays
+ * with the definer functions, so this grants no insert or update.
+ */
+export const lifecycleGrant = (table: string): string =>
+  grantTable(table, ["select", "delete"], ["service_role"]);
+
+/**
  * Monthly range partitions for any table created `partition by range` on a
  * timestamptz column: a registry, `ensure_partitions(parent, months_ahead)`,
  * which creates `<parent>_pYYYYMM` for this month and the next ones (UTC

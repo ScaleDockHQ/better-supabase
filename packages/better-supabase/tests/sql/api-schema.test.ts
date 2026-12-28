@@ -52,6 +52,19 @@ describe("blocks.<module>.api", () => {
     },
   );
 
+  it("writes no wrapper for an internal helper named after a renamed entity", () => {
+    const file = renderBlocks(["tasks", "relations"], {
+      modules: { tasks: { api: "api", entities: { task: "work_item" } } },
+    }).find(({ module, kind }) => module === "tasks" && kind === "schema")!;
+
+    expect(file.contents).toMatch(
+      /^grant execute on function "better_supabase"\."recount_work_item_needs"/m,
+    );
+    expect(file.contents).not.toMatch(
+      /create or replace function "api"\."recount_/,
+    );
+  });
+
   it("drops the wrappers of signatures the module itself drops", () => {
     const dropping = `create or replace function better_supabase.counts(tenant uuid)
 returns integer
