@@ -321,7 +321,7 @@ export const PRINT_FORMATS: BlockSqlDefinition = {
   description:
     "Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.",
   requires: ["memberships", "permissions", "legal-entities"],
-  integrates: ["outbox", "audit", "document-templates"],
+  integrates: ["outbox", "audit", "document-templates", "data-lifecycle"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,

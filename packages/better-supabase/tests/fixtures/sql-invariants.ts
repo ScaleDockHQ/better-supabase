@@ -406,6 +406,31 @@ function factsOf(statements: readonly Statement[]): Facts {
   return facts;
 }
 
+/**
+ * The privileges the SQL grants `role` on each table it creates, as
+ * `schema.table` to lowercase names, with `all` for a grant of every one and an
+ * empty set for a table the role has no grant on. Revokes are not subtracted:
+ * the modules never revoke from `service_role`.
+ */
+export async function tablePrivileges(
+  sql: string,
+  role: string,
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const facts = factsOf(await parseStatements(sql));
+
+  const privileges = new Map<string, Set<string>>(
+    [...facts.tables.keys()].map((table) => [table, new Set<string>()]),
+  );
+
+  for (const grant of facts.grants) {
+    if (grant.role === role) {
+      privileges.get(grant.table)?.add(grant.privilege);
+    }
+  }
+
+  return privileges;
+}
+
 /** Whether `columns` are the first columns of `key`, in any order. */
 function leads(key: readonly string[], columns: readonly string[]): boolean {
   const prefix = new Set(key.slice(0, columns.length));

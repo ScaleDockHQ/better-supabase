@@ -157,6 +157,16 @@ codemod; a new block uses the convention from the start.
   (with `credentialSubject: "user"` when the ref is stored per user): exports
   leave it out and the organization purger revokes it before the purge.
   `tests/sql/credential-columns.test.ts` fails on one that isn't declared.
+- Exports and purges run as `service_role` with its own privileges, so every
+  table needs `lifecycleGrant(table)` from `src/sql/shared.ts` after
+  `enable row level security`, or a wider grant of its own.
+  `tests/sql/service-role-grants.test.ts` fails on a table without `select` and
+  `delete`; a table that leaves them out on purpose goes in its `EXEMPT` list
+  with the reason. An append-only guard that refuses deletes calls
+  `purgeBypass` first, and a trigger that fires on such a delete may only call
+  functions `service_role` can execute.
+  `data-lifecycle-privileges.integration.test.ts` exports and purges every
+  installed table.
 - A status column is declared in the module's `machines`
   (`<module>-machines.ts`, ADR 1434): the check comes from `statesCheck`, the
   guard, the history and `<entity>.status_changed` from the generator. A
@@ -202,8 +212,8 @@ codemod; a new block uses the convention from the start.
   `blocks/index.mdx` is checked against both lists by
   `tests/cli/docs-drift.test.ts`.
 - Shared SQL lives in `src/sql/shared.ts`: `raise`, `userGrant`,
-  `serviceGrant`, `serviceOnly`, `sha256Hex` and `pageSize`. Don't copy them
-  into a module.
+  `serviceGrant`, `lifecycleGrant`, `serviceOnly`, `sha256Hex` and `pageSize`.
+  Don't copy them into a module.
 - Raise errors with an `errcode` and a `hint` such as `API_KEY_FORBIDDEN`;
   the TypeScript side passes the hint through as the `DbError` hint. A
   conflict with the record's state ("already decided", "already open") uses

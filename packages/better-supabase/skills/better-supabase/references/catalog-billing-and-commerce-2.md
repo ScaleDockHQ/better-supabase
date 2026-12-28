@@ -58,7 +58,7 @@ Links between documents with the open quantity of every source line: copy a quot
 - Client: `documentLinksBlock` from `better-supabase/blocks/document-links`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `approvals`, `subjects`, `relations`, `document-lifecycle`
+- Works with: `outbox`, `audit`, `approvals`, `subjects`, `relations`, `document-lifecycle`, `data-lifecycle`
 - Entities: `document_link`, `document_closure`
 - Tables: `document_links`, `document_closures`
 - Permission keys: `document_links.read`, `document_links.link`, `document_links.close`
@@ -73,7 +73,7 @@ A letterhead per legal entity, a print format per document type, entity and loca
 - Client: `printFormatsBlock` from `better-supabase/blocks/print-formats`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `legal-entities`
-- Works with: `outbox`, `audit`, `document-templates`
+- Works with: `outbox`, `audit`, `document-templates`, `data-lifecycle`
 - Entities: `letterhead`, `print_format`, `printed_document`
 - Tables: `letterheads`, `print_formats`, `printed_documents`
 - Permission keys: `print_formats.read`, `print_formats.manage`, `print_formats.print`

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:425fa4d57104b98938f61fd21ce2aad16a4a7ae18916db28b52dc0a3ae3ed15c
+-- @bsb-hash sha256:ed03e203dc3c81af08344975de37c9c2dad2541689c3aa9d559e340eed4217fc
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -74,6 +74,7 @@ create table "better_supabase"."collection_star_folders" (
   "rank" text collate "C" not null default 'V'
 );
 alter table "better_supabase"."collection_star_folders" enable row level security;
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 alter table "better_supabase"."collection_favorites" add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
 create index "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;
@@ -1396,7 +1397,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:254644c23fc36b82a925eebd469fe6c0b29833c7682c715a65c4258d1334f193
+-- @bsb-hash sha256:47786fdfe6539fe7b6180950593f2f689f11b69fa8134f840c94ba37edd7dee8
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1469,6 +1470,7 @@ create table "better_supabase"."collection_star_folders" (
   "rank" text collate "C" not null default 'V'
 );
 alter table "better_supabase"."collection_star_folders" enable row level security;
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 alter table "better_supabase"."collection_favorites" add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
 create index "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;
@@ -2794,7 +2796,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:238bd7d98d7228f4a9e173e958c7ab00b0ad13160a3124c7fb2a9d00be06c1e5
+-- @bsb-hash sha256:3d2e20a1c57ee37336f263bd00bf4bb92ac6d60b38ab979972d87f6b8ed4838a
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2872,6 +2874,7 @@ create table "app_private"."collection_star_folders" (
   "rank" text collate "C" not null default 'V'
 );
 alter table "app_private"."collection_star_folders" enable row level security;
+grant select, delete on "app_private"."collection_star_folders" to service_role;
 alter table "app_private"."collection_favorites" add column "folder_id" uuid references "app_private"."collection_star_folders" ("id") on delete set null;
 create index "collection_star_folders_user_idx" on "app_private"."collection_star_folders" ("user_id");
 create index "collection_favorites_folder_idx" on "app_private"."collection_favorites" ("folder_id") where "folder_id" is not null;
@@ -4194,7 +4197,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:1e1cea6f33f2a9d8a600337f676b015a4d5cba60e1d8034ef218919cb5978e54
+-- @bsb-hash sha256:36cdfbb46bd9e5d09e57bc999e77698e5f3fbf515bd34e89712a35b29a6ccb6e
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4267,6 +4270,7 @@ create table "better_supabase"."collection_star_folders" (
   "rank" text collate "C" not null default 'V'
 );
 alter table "better_supabase"."collection_star_folders" enable row level security;
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 alter table "better_supabase"."collection_favorites" add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
 create index "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;
@@ -5817,7 +5821,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:48a37265eee2e0364a6e9a86de07e5de757ddc26bcf7b31abd2761c833c3b3ee
+-- @bsb-hash sha256:7e0eecf506017a13732e72f32dcec724c6a2be2f7c6418b76a75b31cacf3b80d
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5883,6 +5887,7 @@ alter table "better_supabase"."collection_star_folders" add column if not exists
 alter table "better_supabase"."collection_star_folders" add column if not exists "rank" text collate "C" not null default 'V';
 create index if not exists "collection_star_folders_id_idx" on "better_supabase"."collection_star_folders" ("id");
 alter table "better_supabase"."collection_star_folders" enable row level security;
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 alter table "better_supabase"."collection_favorites" add column if not exists "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index if not exists "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
 create index if not exists "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;
@@ -7204,7 +7209,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:5196dee1344a6cb8a9178d68e84eccf17cf3517652153d3512c3a5a82865c7e7
+-- @bsb-hash sha256:907c564f75b33ff2a9db4b392dc42f63811061923d095d318f5ce9d9b96ec053
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7277,6 +7282,7 @@ create table "better_supabase"."collection_star_folders" (
   "rank" text collate "C" not null default 'V'
 );
 alter table "better_supabase"."collection_star_folders" enable row level security;
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 alter table "better_supabase"."collection_favorites" add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id") on delete set null;
 create index "collection_star_folders_user_idx" on "better_supabase"."collection_star_folders" ("user_id");
 create index "collection_favorites_folder_idx" on "better_supabase"."collection_favorites" ("folder_id") where "folder_id" is not null;

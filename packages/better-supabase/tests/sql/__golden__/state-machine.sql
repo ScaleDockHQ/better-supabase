@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:a71e586d0e45b76f81ebe2ed0ea6b0df828d8e94c43a5e8275c42cce7c92a1a8
+-- @bsb-hash sha256:fe2b5c582def78c633296f7fcc5f1cd1bfd1fa97a296c1917a85fd6558b3c239
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -138,6 +138,7 @@ create table "better_supabase"."status_action_requests" (
   primary key (tenant_id, idempotency_key)
 );
 alter table "better_supabase"."status_action_requests" enable row level security;
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -410,7 +411,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:28d528539265a92a86eb3092ad32af0b6548bb4288771398908258d77fc6b79b
+-- @bsb-hash sha256:0adbe74571b439b754e11bf10579003a3537b6a226362ff3d197369eda3aa122
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -741,6 +742,7 @@ create table "better_supabase"."status_action_requests" (
   primary key (tenant_id, idempotency_key)
 );
 alter table "better_supabase"."status_action_requests" enable row level security;
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -1263,7 +1265,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:c22f1fe7850bd70f4e2da4d7f389db3af14ea20c22cebfcb8a2fe70c917524c0
+-- @bsb-hash sha256:152971a6d30424a63cb95a1f629607659678fd469f7482a088856dc964fa81a6
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1405,6 +1407,7 @@ create table "app_private"."status_action_requests" (
   primary key (tenant_id, idempotency_key)
 );
 alter table "app_private"."status_action_requests" enable row level security;
+grant select, delete on "app_private"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -1677,7 +1680,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:6048ee5385783bd8f9c714d36c4f52c37400491270da82fc9e2f54b8a01c8b9e
+-- @bsb-hash sha256:ab075621a698d5aa99867f866723da9b85944ce1d65a7e925b3d5235dec6a20e
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1814,6 +1817,7 @@ create table "better_supabase"."status_action_requests" (
   primary key (tenant_id, idempotency_key)
 );
 alter table "better_supabase"."status_action_requests" enable row level security;
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -2175,7 +2179,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:235d4e38efc280e266752b7b939d497b674677fa0de6eab2a5b84ba974870919
+-- @bsb-hash sha256:89aa6e968c0ccaced2f6f5e8fb7da1a96a761fea080643e3c77f4af5a77eee9d
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2306,6 +2310,7 @@ alter table "better_supabase"."status_action_requests" add column if not exists 
 alter table "better_supabase"."status_action_requests" add column if not exists result jsonb;
 alter table "better_supabase"."status_action_requests" add column if not exists created_at timestamptz not null default now();
 alter table "better_supabase"."status_action_requests" enable row level security;
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 
@@ -2578,7 +2583,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:82ce5cc90855ebff8786b8981bb28370ce1155c9e4fcfa54f3b803c74caf5e06
+-- @bsb-hash sha256:ac74da27ee386a12b78f4733e6e35648ab6d8a9cc997b676052a1ce75773b6ee
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2715,6 +2720,7 @@ create table "better_supabase"."status_action_requests" (
   primary key (org_id, idempotency_key)
 );
 alter table "better_supabase"."status_action_requests" enable row level security;
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 

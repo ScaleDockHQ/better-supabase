@@ -4,7 +4,13 @@ import type { Machine, MachineAction } from "./state-machine-options.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { asColumnType } from "../column-type.ts";
 import { loadRecordUnguarded } from "../record-guard.ts";
-import { fail, quotedTable, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  fail,
+  lifecycleGrant,
+  quotedTable,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { idMatches } from "./state-machine-visible.ts";
 
 const textArray = (values: readonly string[]): string =>
@@ -217,6 +223,7 @@ create table if not exists ${reqTable} (
   primary key (${tc}, idempotency_key)
 );
 alter table ${reqTable} enable row level security;
+${lifecycleGrant(reqTable)}
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 drop function if exists ${ctx.fn("run_action")}(text, text, text, jsonb, text, timestamptz, text, text);

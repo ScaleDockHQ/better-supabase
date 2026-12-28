@@ -1,6 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { fail, lifecycleGrant, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -188,6 +188,7 @@ create table if not exists ${bundleItems} (
 );
 
 alter table ${bundleItems} enable row level security;
+${lifecycleGrant(bundleItems)}
 create index if not exists bsb_${ctx.tableName("bundleItems").name}_tenant_idx on ${bundleItems} (${tc});
 create index if not exists bsb_${ctx.tableName("bundleItems").name}_component_idx on ${bundleItems} (component_variant_id);
 
