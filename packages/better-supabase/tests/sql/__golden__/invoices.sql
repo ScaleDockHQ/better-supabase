@@ -5273,7 +5273,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@8 managed
--- @bsb-hash sha256:f3dec84349aa07b72c31b77c5eee9302b43afe06f2ed58983dceae64e253dab6
+-- @bsb-hash sha256:15f10416311b36bdb0a3d06345ed427c7f1b572e48aac1292d1ba35245b25678
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11603,32 +11603,44 @@ as $$
   with inv as (
     select x."id" as id, x."tenant_id" as tenant, x."issued_on" as issued_on, x."currency" as currency,
       x."identifier" as identifier, x."title" as title, x."subtotal" as subtotal, x."tax_total" as tax_total,
-      x."total" as total, x."company_id"::text as party, x."prices_include_tax" as inclusive,
+      x."total" as total, x."company_id"::text as party,
       case when x."kind" = 'credit_note' then -1 else 1 end as sign,
       x."direction" = 'purchase' as purchase, nullif(x."dimensions", '{}'::jsonb) as dimensions,
       x."purchase_order_id" is not null as ordered
     from "better_supabase"."invoices" x
     where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoices")."id") and x."status" not in ('draft', 'void')
   ),
-  groups as (
-    select l."tax_rate_bps" as rate, l."tax_code" as code, (inv.purchase and inv.ordered and l."product_id" is not null) as clearing, case when inv.purchase then coalesce(l."dimensions", '{}'::jsonb) else '{}'::jsonb end as dim, sum(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as net,
-      sum((round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * l."tax_rate_bps" / case when inv.inclusive then 10000.0 + l."tax_rate_bps" else 10000.0 end) as tax
+  counted as (
+    select (g.value ->> 'rate')::integer as rate, g.value ->> 'code' as code, (g.value ->> 'net')::bigint as net, (g.value ->> 'tax')::bigint as tax
+    from inv cross join lateral jsonb_array_elements("better_supabase"."invoice_totals_by_rate"(inv.id) -> 'groups') g
+  ),
+  rates as (
+    select g.rate, g.code,
+      case when sum(g.net) over () = inv.subtotal then g.net else case when coalesce(sum(g.net) over (), 0) = 0
+        then case when row_number() over w = count(*) over () then inv.subtotal else 0 end
+        else round(inv.subtotal * sum(g.net) over w / sum(g.net) over ()) - round(inv.subtotal * (sum(g.net) over w - g.net) / sum(g.net) over ())
+      end end as net,
+      case when sum(g.tax) over () = inv.tax_total then g.tax else case when coalesce(sum(g.tax) over (), 0) = 0
+        then case when row_number() over w = count(*) over () then inv.tax_total else 0 end
+        else round(inv.tax_total * sum(g.tax) over w / sum(g.tax) over ()) - round(inv.tax_total * (sum(g.tax) over w - g.tax) / sum(g.tax) over ())
+      end end as tax
+    from counted g cross join inv
+    window w as (order by g.rate, g.code nulls first rows between unbounded preceding and current row)
+  ),
+  parts as (
+    select l."tax_rate_bps" as rate, l."tax_code"::text as code, (inv.purchase and inv.ordered and l."product_id" is not null) as clearing, case when inv.purchase then coalesce(l."dimensions", '{}'::jsonb) else '{}'::jsonb end as dim, sum(round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + sign(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) * least(abs(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)), coalesce(l."discount_amount", 0)))) as net
     from "better_supabase"."invoice_lines" l cross join inv
-    where l."parent_id" = inv.id and true
+    where l."parent_id" = inv.id and inv.purchase and true
     group by 1, 2, 3, 4
   ),
   shares as (
-    select g.rate, g.code, g.clearing, g.dim,
-      case when sum(g.net) over () = 0
-        then case when row_number() over w = count(*) over () then inv.subtotal else 0 end
-        else round(inv.subtotal * sum(g.net) over w / sum(g.net) over ()) - round(inv.subtotal * (sum(g.net) over w - g.net) / sum(g.net) over ())
-      end as net,
-      case when sum(g.tax) over () = 0
-        then case when row_number() over w = count(*) over () then inv.tax_total else 0 end
-        else round(inv.tax_total * sum(g.tax) over w / sum(g.tax) over ()) - round(inv.tax_total * (sum(g.tax) over w - g.tax) / sum(g.tax) over ())
-      end as tax
-    from groups g cross join inv
-    window w as (order by g.rate, g.code nulls first, g.clearing, g.dim::text rows between unbounded preceding and current row)
+    select r.rate, r.code, coalesce(p.clearing, false) as clearing, coalesce(p.dim, '{}'::jsonb) as dim,
+      case when coalesce(sum(p.net) over (partition by r.rate, r.code), 0) = 0
+        then case when row_number() over w = count(*) over (partition by r.rate, r.code) then r.net else 0 end
+        else round(r.net * sum(p.net) over w / sum(p.net) over (partition by r.rate, r.code)) - round(r.net * (sum(p.net) over w - p.net) / sum(p.net) over (partition by r.rate, r.code))
+      end as net
+    from rates r left join parts p on p.rate = r.rate and p.code is not distinct from r.code
+    window w as (partition by r.rate, r.code order by p.clearing, p.dim::text rows between unbounded preceding and current row)
   )
   select jsonb_build_object(
     'organizationId', inv.tenant,
@@ -11638,9 +11650,9 @@ as $$
     'memo', inv.title,
     'lines', case when inv.purchase then jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('role', 'payable', 'credit', (inv.sign * inv.total)::text, 'partyId', inv.party)))
       || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', case when s.clearing then 'payable' else 'expense' end, 'debit', (inv.sign * s.net)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'dimensions', case when not s.clearing then nullif(coalesce(inv.dimensions, '{}'::jsonb) || s.dim, '{}'::jsonb) end))) from shares s where s.net <> 0), '[]'::jsonb)
-      || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', 'tax_receivable', 'debit', (inv.sign * s.tax)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'partyId', inv.party))) from shares s where s.tax <> 0), '[]'::jsonb) else jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'debit', (inv.sign * inv.total)::text, 'partyId', inv.party)))
+      || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', 'tax_receivable', 'debit', (inv.sign * s.tax)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'partyId', inv.party))) from rates s where s.tax <> 0), '[]'::jsonb) else jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('role', 'receivable', 'debit', (inv.sign * inv.total)::text, 'partyId', inv.party)))
       || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', 'revenue', 'credit', (inv.sign * s.net)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'partyId', inv.party))) from shares s where s.net <> 0), '[]'::jsonb)
-      || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', 'tax_payable', 'credit', (inv.sign * s.tax)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'partyId', inv.party))) from shares s where s.tax <> 0), '[]'::jsonb) end
+      || coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('role', 'tax_payable', 'credit', (inv.sign * s.tax)::text, 'taxCode', s.code, 'taxRateBps', s.rate, 'partyId', inv.party))) from rates s where s.tax <> 0), '[]'::jsonb) end
   ) || case when inv.purchase then jsonb_build_object('journal', 'purchase') else '{}'::jsonb end
   from inv
 $$;
