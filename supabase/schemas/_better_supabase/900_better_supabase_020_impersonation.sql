@@ -1,6 +1,6 @@
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:adeca8e667f233035adfe4fb9280877e7f9e3d2a213474a97fac1e090035db68
+-- @bsb-hash sha256:a3656599e1f74cf238a6cf3a675c52ec2380df71620e194a36cbf98d7411dc60
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,7 +47,7 @@ alter table "better_supabase"."support_sessions"
 
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
 
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
@@ -91,7 +91,7 @@ alter table "better_supabase"."support_requests"
 
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
 
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"

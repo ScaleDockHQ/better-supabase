@@ -21,7 +21,9 @@ import { importPath } from "../core/io.ts";
 import { runGenerators } from "../generators/run.ts";
 import {
   cachedDatabaseTypes,
+  cachedStorage,
   cachedTypesModule,
+  snapshotDigests,
   typesModuleKey,
 } from "../introspect/cache.ts";
 import { METADATA_GAPS } from "../introspect/from-metadata.ts";
@@ -246,9 +248,11 @@ export async function render(
     ...(defaultSchema === undefined ? {} : { defaultSchema }),
   };
 
+  const digests = snapshotDigests(snapshot);
+
   const databaseTypes = await cachedDatabaseTypes(
     config.root,
-    [typegenOptions, await oxfmtInstalled(), snapshot.generator],
+    [typegenOptions, await oxfmtInstalled(), digests.generator],
     () => generateDatabaseTypes(snapshot.generator, typegenOptions),
   );
 
@@ -273,7 +277,11 @@ export async function render(
     ...runtime,
   };
 
-  const storage = storageOf(snapshot, contractScope(config), model.catalog);
+  const scope = contractScope(config);
+
+  const storage = await cachedStorage(config.root, [digests, scope], () =>
+    storageOf(snapshot, scope, model.catalog),
+  );
 
   const mapper = config.gen.contentMapper === true;
 

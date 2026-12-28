@@ -1328,6 +1328,7 @@ const CONTRIBUTES: BlockContributes = {
 
 export const WORK_ITEMS: BlockSqlDefinition = {
   contributes: CONTRIBUTES,
+  internal: ["recount_task_needs"],
   name: "tasks",
   scopes: ["tenant"],
   title: "Work items",

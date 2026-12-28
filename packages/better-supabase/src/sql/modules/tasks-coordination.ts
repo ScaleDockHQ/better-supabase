@@ -4,7 +4,7 @@ import type { TaskNames } from "./tasks-functions.ts";
 import type { HoldApproval } from "./tasks-hold-approvals.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { fail, userGrant } from "../shared.ts";
+import { fail, serviceGrant, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 import {
   claimsSql,
@@ -430,7 +430,7 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function ${fn("recount_task_needs")}(uuid[]) from public, anon, authenticated;
+${serviceGrant(`${fn("recount_task_needs")}(uuid[])`)}
 
 create or replace function ${fn("task_needs_changed")}()
 returns trigger
@@ -470,9 +470,10 @@ create trigger ${ctx.trigger("task_needs_relation")}
   for each row execute function ${fn("task_needs_changed")}();
 
 -- Recounts the tasks whose external blockers a statement added, released or
--- removed, so a blocker written straight to the table counts too. No role is
--- granted the table, so only the owner and the block's functions write it, and
--- the trigger runs as invoker.
+-- removed, so a blocker written straight to the table counts too. The trigger
+-- runs as invoker: the block's functions write the table as its owner, and the
+-- organization purge deletes from it as service_role, which may call the
+-- recount.
 create or replace function ${fn("task_blockers_changed")}()
 returns trigger
 language plpgsql

@@ -1,6 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { fail, lifecycleGrant, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -32,6 +32,7 @@ create table if not exists ${extras} (
   created_at timestamptz not null default now()
 );
 alter table ${extras} enable row level security;
+${lifecycleGrant(extras)}
 create index if not exists bsb_${ctx.tableName("extras").name}_tenant_idx on ${extras} (${tc});
 
 -- Structured handover records (out or in) serving as attachment subjects for photos (R4).
@@ -46,6 +47,7 @@ create table if not exists ${handovers} (
   recorded_at timestamptz not null default now()
 );
 alter table ${handovers} enable row level security;
+${lifecycleGrant(handovers)}
 create index if not exists bsb_${ctx.tableName("handovers").name}_tenant_idx on ${handovers} (${tc});
 create index if not exists bsb_${ctx.tableName("handovers").name}_idx on ${handovers} (rental_id, recorded_at);
 

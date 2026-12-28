@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:d80246cdbac26b5e9c9cdd6b163a0de83ba48b2abf52e66ed974f1aaaabac4e0
+-- @bsb-hash sha256:309284c2a8a29177d2013d03b20ce4f3bfe0ae9c4bd0d2ec5f2c05196b1216e5
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5120,6 +5120,8 @@ create table "better_supabase"."product_bundle_items" (
 
 alter table "better_supabase"."product_bundle_items"
   enable row level security;
+
+grant select, delete on "better_supabase"."product_bundle_items" to service_role;
 
 create index bsb_product_bundle_items_tenant_idx
   on "better_supabase"."product_bundle_items" ("tenant_id");

@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { conflict, endedSessionCheck } from "../shared.ts";
+import { purgeBypass } from "./ledger.ts";
 
 /**
  * The trigger that guards every write to a standalone expense (ADR 1090):
@@ -349,7 +350,7 @@ as $$
 declare
   v_client boolean := current_user::text in ('authenticated', 'anon');
   v_state text;
-begin
+begin${purgeBypass(ctx)}
   if pg_trigger_depth() > 1 then
     return coalesce(new, old);
   end if;
@@ -371,6 +372,6 @@ revoke execute on function ${fn("expense_line_guard")}() from public, anon, auth
 drop trigger if exists ${ctx.naming.rename("bsb_expense_line_guard")} on ${lines};
 create trigger ${ctx.naming.rename("bsb_expense_line_guard")}
   before insert or update or delete on ${lines}
-  for each row execute function ${fn("expense_line_guard")}();
+  for each row execute function ${fn("expense_line_guard")}('${ctx.colName("lines", "tenant")}');
 `;
 }

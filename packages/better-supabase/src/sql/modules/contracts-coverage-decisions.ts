@@ -1,7 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { fail, lifecycleGrant, SERVICE_CALLER } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -50,6 +50,7 @@ create table if not exists ${contractAssets} (
 );
 
 alter table ${contractAssets} enable row level security;
+${lifecycleGrant(contractAssets)}
 create index if not exists bsb_${ctx.tableName("contractAssets").name}_tenant_idx on ${contractAssets} (${tc});
 
 create table if not exists ${decisions} (
@@ -68,6 +69,7 @@ create table if not exists ${decisions} (
 );
 
 alter table ${decisions} enable row level security;
+${lifecycleGrant(decisions)}
 create index if not exists bsb_${ctx.tableName("coverageDecisions").name}_tenant_idx on ${decisions} (${tc});
 create index if not exists bsb_${ctx.tableName("coverageDecisions").name}_coverage_idx on ${decisions} (coverage_id);
 

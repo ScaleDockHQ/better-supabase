@@ -10,6 +10,7 @@ import {
 import { dirname, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
+import type { ContractStorage } from "../contract/storage.ts";
 import type { IntrospectionSource } from "./source.ts";
 import type { Snapshot } from "./types.ts";
 
@@ -139,29 +140,12 @@ export async function cachedIntrospect(
   );
 }
 
-/**
- * Calls `produce`, or returns the `database.types.ts` cached under `root` for
- * the same `inputs`, config imports, CLI version, generator implementation
- * fingerprint and installed typegen version. Typegen and oxfmt are most of a
- * `gen` run on a large schema, and their output only depends on the inputs.
- */
-export async function cachedDatabaseTypes(
-  root: string,
-  inputs: unknown,
-  produce: () => Promise<string>,
+/** The text stored at `file` under `key`, else what `produce` returns. */
+async function cachedText(
+  file: string,
+  key: string,
+  produce: () => Promise<string> | string,
 ): Promise<string> {
-  const key = sha256(
-    JSON.stringify([
-      VERSION,
-      await generatorHash(),
-      await typegenVersion(),
-      configImportsKey(root),
-      inputs,
-    ]),
-  );
-
-  const file = resolve(root, CACHE_DIR, "database-types.json");
-
   const cached: unknown = await readFile(file, "utf-8")
     .then((text): unknown => JSON.parse(text))
     .catch(() => undefined);
@@ -183,6 +167,77 @@ export async function cachedDatabaseTypes(
   );
 
   return contents;
+}
+
+/**
+ * Calls `produce`, or returns the `database.types.ts` cached under `root` for
+ * the same `inputs`, config imports, CLI version, generator implementation
+ * fingerprint and installed typegen version. Typegen and oxfmt are most of a
+ * `gen` run on a large schema, and their output only depends on the inputs.
+ */
+export async function cachedDatabaseTypes(
+  root: string,
+  inputs: unknown,
+  produce: () => Promise<string>,
+): Promise<string> {
+  const key = sha256(
+    JSON.stringify([
+      VERSION,
+      await generatorHash(),
+      await typegenVersion(),
+      configImportsKey(root),
+      inputs,
+    ]),
+  );
+
+  return cachedText(
+    resolve(root, CACHE_DIR, "database-types.json"),
+    key,
+    produce,
+  );
+}
+
+/** A digest per half of the snapshot, to key a cache on without hashing twice. */
+export const snapshotDigests = (
+  snapshot: Snapshot,
+): { readonly generator: string; readonly extras: string } => ({
+  generator: sha256(JSON.stringify(snapshot.generator)),
+  extras: sha256(JSON.stringify(snapshot.extras)),
+});
+
+/** Hashes this process computed, for `gen --watch`. */
+const storageMemory = new Map<string, ContractStorage>();
+
+/**
+ * Calls `produce`, or returns the storage half of the contract cached in this
+ * process or under `root` for the same `inputs`, CLI version and generator
+ * implementation. The inputs name the snapshot by its digests and the scope as
+ * plain JSON.
+ */
+export async function cachedStorage(
+  root: string,
+  inputs: unknown,
+  produce: () => ContractStorage,
+): Promise<ContractStorage> {
+  const key = sha256(JSON.stringify([VERSION, await generatorHash(), inputs]));
+  const held = storageMemory.get(key);
+
+  if (held !== undefined) {
+    return held;
+  }
+
+  const contents = await cachedText(
+    resolve(root, CACHE_DIR, "contract-storage.json"),
+    key,
+    () => JSON.stringify(produce()),
+  );
+
+  // SAFETY: only the call above writes this file, and the key holds the CLI
+  // version and a hash of its code, so the shape is this version's.
+  const storage = JSON.parse(contents) as ContractStorage;
+  storageMemory.set(key, storage);
+
+  return storage;
 }
 
 /**
