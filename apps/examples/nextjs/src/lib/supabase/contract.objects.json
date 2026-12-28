@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:2309e41253a839f04e1edb72e4cc13e64acbe2bc65acdb52e8882ea28c575a77",
+  "storage": "sha256:af5f0062ac40621c1dc11257018f5025b38ba3d076fd3624a7f6af101eb29889",
   "objects": {
     "block access-requests": "4032307af3ab1800",
     "block accounting": "6e15c2c69fdbba3c",
@@ -56,6 +56,7 @@
     "block custom-objects": "430c6479f4b87943",
     "block dam": "063885ee593e88aa",
     "block data-lifecycle": "76e5eaf30e8fafdb",
+    "block database-signature": "e26d01a00a3bc613",
     "block deadlines": "f682e92d85521c5c",
     "block deals": "e2182f358ccf0c72",
     "block dispatch": "9a6426638e6913b3",
@@ -160,7 +161,7 @@
     "block row-scopes": "8508b16f47d11e46",
     "block saved-views": "a2e624a2fdae0632",
     "block scores": "07e4987ce40c66b9",
-    "block search": "6cdc9c6efbea2435",
+    "block search": "d32b35ec79a41539",
     "block security-events": "703cec85bd56e446",
     "block seeds": "bbc2768326918240",
     "block segments": "be66550d7936306f",

@@ -59,6 +59,7 @@
 | `custom-objects`            | Database primitives       | full          |
 | `dam`                       | Content & files           | full          |
 | `data-lifecycle`            | Admin & compliance        | full          |
+| `database-signature`        | Database primitives       | none          |
 | `deadlines`                 | Work management           | full          |
 | `deals`                     | CRM & sales               | full          |
 | `dispatch`                  | Work management           | full          |

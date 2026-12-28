@@ -1,6 +1,6 @@
 -- better-supabase module: search
 -- @bsb-block search@7 managed
--- @bsb-hash sha256:ab207866c3ff51c0733ea1d6b16face7996984b8694b9ede321009464772a3cc
+-- @bsb-hash sha256:7a49af8490be05c2b10c60304e18990a266532cebb4c961d6f3e93b62b1d57f1
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1434,7 +1434,8 @@ create trigger "bsb_search_drive_node_watch_0_u"
 -- Full-text and trigram matches (plus nearest embeddings when the query
 -- carries one, fused by reciprocal rank), as the caller: the policy keeps
 -- the caller's tenants and can_subject drops what they can't read, trashed
--- rows included.
+-- rows included. The permission check is materialized: inlined, a nested loop
+-- repeats it for every match.
 create or replace function "better_supabase"."search" (
   q           text,
   types       text[]  default null,
@@ -1500,7 +1501,7 @@ begin
     fused as materialized (
       select t.subject_type, t.subject_id, t.score from text_hits t
     ),
-    ok as (
+    ok as materialized (
       select t.subject_type, r.id as subject_id
       from (select distinct x.subject_type from fused x) t
       cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
@@ -1624,7 +1625,7 @@ begin
         order by d."sort_key", d."subject_id", d."subject_type"
         limit v_batch
       ),
-      ok as (
+      ok as materialized (
         select t.subject_type, r.id
       from (select distinct x.subject_type from cand x) t
       cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from cand y where y.subject_type = t.subject_type), 'read') r(id)
@@ -1691,7 +1692,7 @@ begin
       order by score desc, d."subject_type", d."subject_id"
       limit 500
     ),
-    ok as (
+    ok as materialized (
       select t.subject_type, r.id
       from (select distinct x.subject_type from pool x) t
       cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from pool y where y.subject_type = t.subject_type), 'read') r(id)
@@ -1783,7 +1784,7 @@ create or replace function "better_supabase"."search_recents" (
     where s.opened_at is not null
       and (search_recents.types is null or s.subject_type = any (search_recents.types))
   ),
-  ok as (
+  ok as materialized (
     select t.subject_type, r.id
     from (select distinct s.subject_type from s) t
     cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from s y where y.subject_type = t.subject_type), 'read') r(id)
@@ -1827,7 +1828,7 @@ create or replace function "better_supabase"."search_favorites" (
     where s.starred_at is not null
       and (search_favorites.types is null or s.subject_type = any (search_favorites.types))
   ),
-  ok as (
+  ok as materialized (
     select t.subject_type, r.id
     from (select distinct s.subject_type from s) t
     cross join lateral "better_supabase"."can_subjects"(t.subject_type, array(select y.subject_id from s y where y.subject_type = t.subject_type), 'read') r(id)

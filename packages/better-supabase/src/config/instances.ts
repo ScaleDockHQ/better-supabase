@@ -13,6 +13,7 @@ export const CORE_BLOCKS: ReadonlySet<string> = new Set([
   "created-by",
   "grants",
   "data-lifecycle",
+  "database-signature",
   "entitlements",
   "flags",
   "field-access",

@@ -783,8 +783,7 @@
     "row-triggers": 6
   },
   "signatures": {
-    "security-definer-functions": 108,
-    "table-without-created-at": 1
+    "security-definer-functions": 108
   },
   "signing-keys": {
     "security-definer-functions": 45,

@@ -23,12 +23,12 @@
     },
     {
       "path": "contract.json",
-      "hash": "sha256:37fa2841f8433e379964c658a053a329f08a1faa258fa5863fc44f2c96797030",
+      "hash": "sha256:559be3d51170e66c4619fce50aa1196806644e3c9bb774b53e2675ff5c6a1720",
       "task": "types"
     },
     {
       "path": "contract.objects.json",
-      "hash": "sha256:162bd920e2bc00ee4d66de2162cf660e89576fef96111e6384241d92b732e3b6",
+      "hash": "sha256:e06e4e26639cbf7ede480956589e924197dc145bfd9f7f1dbbba890684500254",
       "task": "types"
     },
     {

@@ -103,6 +103,7 @@
   "blocks/custom-objects",
   "blocks/dam",
   "blocks/data-lifecycle",
+  "blocks/database-signature",
   "blocks/deadlines",
   "blocks/deals",
   "blocks/dispatch",
