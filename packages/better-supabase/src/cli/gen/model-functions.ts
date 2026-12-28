@@ -95,18 +95,18 @@ function raisesTag(comment: string | undefined): readonly string[] {
  * not-null results.
  */
 function blockNotNull(
-  blocks: ModelContext["config"]["blocks"],
+  instances: ModelContext["config"]["instances"],
   schema: string,
   name: string,
 ): true | readonly string[] | undefined {
-  for (const [key, entry] of Object.entries(blocks)) {
-    const resolved = resolveBlock(entry);
+  for (const instance of Object.values(instances)) {
+    const resolved = resolveBlock(instance.config);
 
     if (resolved.schema !== schema && resolved.api?.schema !== schema) {
       continue;
     }
 
-    const declared = clientNotNull(entry?.block ?? key, name);
+    const declared = clientNotNull(instance.block, name);
 
     if (declared !== undefined) {
       return declared;
@@ -182,7 +182,7 @@ export function buildFunctions(
       )?.notNull;
 
       const tagged = notNullTag(fn.comment);
-      const declared = blockNotNull(config.blocks, fn.schema, fn.name);
+      const declared = blockNotNull(config.instances, fn.schema, fn.name);
 
       // Config, then the function's own tag, then what its block declares, then
       // what the body shows.

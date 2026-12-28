@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:2d1b13195c2fa810929f50091467a4acea9c368daf8e57ce2154b0dc8c7cdc9d
+-- @bsb-hash sha256:6ac2a5be16f7b5845e9c6a7afb909f1c2bea314d683df9c997c1a58e1bc3cd29
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -448,7 +448,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+  for each row execute function "better_supabase"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -526,7 +526,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:358d1a64be5bda335d04696c4cccc9bd9837f66ba8bf613857911fef03acc0b6
+-- @bsb-hash sha256:85dcb9c35c5d3c8b3810068745da17787a94af98e453bfb35618c828c082a44b
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1018,12 +1018,21 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   raise exception 'printed documents never change: print the document again instead' using errcode = 'PT409', hint = 'PRINT_FORMATS_APPEND_ONLY';
 end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+  for each row execute function "better_supabase"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1106,7 +1115,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:d3642a54afcb7b707a233b18f16f346bda50f0f9a2d339dd03ffc6d685437025
+-- @bsb-hash sha256:9fc399e2c01b811865ec6a796c7e2304dcb9a28538a62ff69a9a59345b0d22da
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1558,7 +1567,7 @@ end;
 $$;
 revoke execute on function "app_private"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "app_private"."printed_documents"
-  for each row execute function "app_private"."printed_documents_guard"();
+  for each row execute function "app_private"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1636,7 +1645,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:dde17cf57102eb8a816f162ce4b520f7a3fa16bbc166c20b590fc6b4ee69a947
+-- @bsb-hash sha256:d9a248ed5cfa062170d9edbb2c079b8ac1ee66a79c26234143f62cd763f9d815
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2083,7 +2092,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+  for each row execute function "better_supabase"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2232,7 +2241,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:ddd36885d46773ed18e98bdf4b007651a79a54ab366cb8f391dce9af14595d35
+-- @bsb-hash sha256:384730ce1a08ee4c75dd3ceec248719655508880f8f72527f72db7ab965197e4
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2674,7 +2683,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+  for each row execute function "better_supabase"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2752,7 +2761,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_195_print_formats.sql
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:65865a3895e799f720a14272e63d2dd800dfa67ec2e53a5e8d953c78ccd8efa6
+-- @bsb-hash sha256:1ae5a731f46393a00413d26258712c1b0e04bbb06f8659612444112789f98bc0
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3199,7 +3208,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
 create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
-  for each row execute function "better_supabase"."printed_documents_guard"();
+  for each row execute function "better_supabase"."printed_documents_guard"('org_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

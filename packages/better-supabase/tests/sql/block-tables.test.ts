@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveConfig } from "../../src/config/index.ts";
-import { blockTables } from "../../src/sql/index.ts";
+import { blockFunction, blockTables } from "../../src/sql/index.ts";
 
 describe("blockTables", () => {
   it("returns the default names without renames", () => {
@@ -92,5 +92,34 @@ describe("blockTables", () => {
       "label_id",
     );
     expect(tables.memberships).toBeUndefined();
+  });
+
+  it("returns the same tables for blocks listed by name", () => {
+    expect(
+      blockTables(
+        resolveConfig({ blocks: ["memberships", "organizations"] }, "/app"),
+      ),
+    ).toEqual(
+      blockTables(
+        resolveConfig(
+          { blocks: { memberships: {}, organizations: {} } },
+          "/app",
+        ),
+      ),
+    );
+  });
+});
+
+describe("blockFunction", () => {
+  it.each([
+    ["a list of names", ["invoices"]],
+    ["a map by name", { invoices: {} }],
+  ])("names a function of an installed block for %s", (_form, blocks) => {
+    const config = resolveConfig({ blocks }, "/app");
+
+    expect(blockFunction(config, "invoices", "open_items_drift_rows")).toBe(
+      '"better_supabase"."open_items_drift_rows"',
+    );
+    expect(blockFunction(config, "tags", "tag_record")).toBeUndefined();
   });
 });

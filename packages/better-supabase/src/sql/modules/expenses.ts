@@ -549,6 +549,7 @@ export const EXPENSES: BlockSqlDefinition = {
     "employees",
     "accounting",
     "sessions",
+    "data-lifecycle",
   ],
   target: "schema",
   modes: ["managed", "custom"],

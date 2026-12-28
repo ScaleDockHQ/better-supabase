@@ -6612,6 +6612,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "employees",
         "accounting",
         "sessions",
+        "data-lifecycle",
         "approvals"
       ],
       "manifest": "expenses",
@@ -13883,7 +13884,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "subjects",
         "relations",
-        "document-lifecycle"
+        "document-lifecycle",
+        "data-lifecycle"
       ],
       "manifest": "document-links",
       "scopes": [
@@ -13957,7 +13959,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "document-templates"
+        "document-templates",
+        "data-lifecycle"
       ],
       "manifest": "print-formats",
       "scopes": [

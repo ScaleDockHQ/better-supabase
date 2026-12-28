@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:0065b05191e40ccef54d748d8e3cbd7bb8e9d449578960ff7b86f411c61c557e
+-- @bsb-hash sha256:6d6ba16448f3cba2e8ec67970b1e4e6e1b24ad7ecac22b1ff992889a7cb060d0
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -164,6 +164,8 @@ create table "better_supabase"."status_action_requests" (
 
 alter table "better_supabase"."status_action_requests"
   enable row level security;
+
+grant select, delete on "better_supabase"."status_action_requests" to service_role;
 
 -- Runs one named machine action with idempotency, expected status and lock handling.
 

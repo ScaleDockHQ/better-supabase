@@ -1,6 +1,6 @@
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:38631ff0c7f303d67681428728338988d35e08c25a757c7a0551881be42c4a63
+-- @bsb-hash sha256:bfde8b19127c3fdd9cd090aa8e9979c6474c35df78c9369797f3b704926b22ba
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -107,6 +107,8 @@ create table "better_supabase"."collection_star_folders" (
 
 alter table "better_supabase"."collection_star_folders"
   enable row level security;
+
+grant select, delete on "better_supabase"."collection_star_folders" to service_role;
 
 alter table "better_supabase"."collection_favorites"
   add column "folder_id" uuid references "better_supabase"."collection_star_folders" ("id")

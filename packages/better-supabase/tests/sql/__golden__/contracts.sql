@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:190e378951277c925f305d58681611cd76f195691daf3fd6abed6ed82d327647
+-- @bsb-hash sha256:a7fa772b01ad03df78c1bfd1166623db527fb36e3e2b419dd8102882fd5095a6
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1768,6 +1768,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+grant select, delete on "better_supabase"."contract_assets" to service_role;
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
@@ -1786,6 +1787,7 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
 create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
@@ -2024,7 +2026,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5b0f8fc6d78df047120e226b1778e916320a6c462a76443c67a9ef45a22d9449
+-- @bsb-hash sha256:30cb766a5cd794e6c61c4444c35a474628df271ab17d1e39bdb9eb3dc86af7cc
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3920,6 +3922,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+grant select, delete on "better_supabase"."contract_assets" to service_role;
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
@@ -3938,6 +3941,7 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
 create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
@@ -4227,7 +4231,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:d643fcf6294d5c12f983690f0cc57d60f50ac30217cfc9a4fc1541f91bd3c59c
+-- @bsb-hash sha256:1fabf59c0eb3ff0c485b61c9f294bbffce809c4f43a95d05519d459f5960cc7c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5999,6 +6003,7 @@ create table "app_private"."contract_assets" (
 );
 
 alter table "app_private"."contract_assets" enable row level security;
+grant select, delete on "app_private"."contract_assets" to service_role;
 create index bsb_contract_assets_tenant_idx on "app_private"."contract_assets" ("tenant_id");
 
 create table "app_private"."coverage_decisions" (
@@ -6017,6 +6022,7 @@ create table "app_private"."coverage_decisions" (
 );
 
 alter table "app_private"."coverage_decisions" enable row level security;
+grant select, delete on "app_private"."coverage_decisions" to service_role;
 create index bsb_coverage_decisions_tenant_idx on "app_private"."coverage_decisions" ("tenant_id");
 create index bsb_coverage_decisions_coverage_idx on "app_private"."coverage_decisions" (coverage_id);
 
@@ -6255,7 +6261,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bf474cf1bc736bc95bf8656db8604ec3ffab1f0d8678e7a5ec933d3f90a329da
+-- @bsb-hash sha256:9acf9229f53c6687c9b550207730113e615ce9d2d01ccf61c20e2c62cc95472c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8022,6 +8028,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+grant select, delete on "better_supabase"."contract_assets" to service_role;
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
@@ -8040,6 +8047,7 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
 create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
@@ -8491,7 +8499,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:cf2acc7556e4c109f8f30e874f432378123194477bbd03133c310b72aa83e10c
+-- @bsb-hash sha256:3c85e3262d7aa348ca0360652b4cddb9d05433e078912b3e4981a7f3edd3c6ad
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10237,6 +10245,7 @@ create index if not exists "contract_assets_id_idx" on "better_supabase"."contra
 create index if not exists "contract_assets_contract_id_idx" on "better_supabase"."contract_assets" (contract_id);
 
 alter table "better_supabase"."contract_assets" enable row level security;
+grant select, delete on "better_supabase"."contract_assets" to service_role;
 create index if not exists bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 -- better_supabase.coverage_decisions is the app's table: this block adds only the columns it needs.
@@ -10255,6 +10264,7 @@ alter table "better_supabase"."coverage_decisions" add column if not exists deci
 create index if not exists "coverage_decisions_id_idx" on "better_supabase"."coverage_decisions" (id);
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 create index if not exists bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("tenant_id");
 create index if not exists bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 
@@ -10449,7 +10459,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5bb3a6a5ab3f085ed75fc0085d11a64ba4d12c02c6507ebe49c437ffb26f2d1f
+-- @bsb-hash sha256:8dd13d7583a3f53610fa40fd89219f80db7c595a8041bde043b4ff595554e63a
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12216,6 +12226,7 @@ create table "better_supabase"."contract_assets" (
 );
 
 alter table "better_supabase"."contract_assets" enable row level security;
+grant select, delete on "better_supabase"."contract_assets" to service_role;
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("org_id");
 
 create table "better_supabase"."coverage_decisions" (
@@ -12234,6 +12245,7 @@ create table "better_supabase"."coverage_decisions" (
 );
 
 alter table "better_supabase"."coverage_decisions" enable row level security;
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 create index bsb_coverage_decisions_tenant_idx on "better_supabase"."coverage_decisions" ("org_id");
 create index bsb_coverage_decisions_coverage_idx on "better_supabase"."coverage_decisions" (coverage_id);
 

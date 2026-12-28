@@ -955,24 +955,30 @@ describe("BS411 optional templates", () => {
 });
 
 describe("BS427 notNull", () => {
-  it("reports a gen.functions notNull an installed block already declares", async () => {
-    const result = await findings("BS427", {
-      blocks: { webhooks: {} },
-      gen: {
-        functions: {
-          dispatch_webhook: { notNull: true },
-          "public.own": { notNull: true },
+  it.each([
+    ["a map by name", { webhooks: {} }],
+    ["a list of names", ["webhooks"]],
+  ])(
+    "reports a gen.functions notNull a block in %s already declares",
+    async (_form, blocks) => {
+      const result = await findings("BS427", {
+        blocks,
+        gen: {
+          functions: {
+            dispatch_webhook: { notNull: true },
+            "public.own": { notNull: true },
+          },
         },
-      },
-    });
+      });
 
-    expect(result.map((finding) => finding.target)).toContain(
-      "gen.functions.dispatch_webhook.notNull",
-    );
-    expect(result.map((finding) => finding.target)).not.toContain(
-      "gen.functions.public.own.notNull",
-    );
-  });
+      expect(result.map((finding) => finding.target)).toContain(
+        "gen.functions.dispatch_webhook.notNull",
+      );
+      expect(result.map((finding) => finding.target)).not.toContain(
+        "gen.functions.public.own.notNull",
+      );
+    },
+  );
 });
 
 describe("BS427 provider actionKeys", () => {

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:8657aeca23e799315a671896c1038b81ec61d8f2eee39ea79e71c7a8abb841b9
+-- @bsb-hash sha256:62ef5eac66e476b28a5f1a2c7fab28aa97e161c2085bcaffd8925b5550bb2961
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34,7 +34,7 @@ create unique index support_sessions_one_active_idx on "better_supabase"."suppor
 create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
   for select to authenticated
@@ -66,7 +66,7 @@ create index support_requests_target_idx on "better_supabase"."support_requests"
 create index support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
 alter table "better_supabase"."support_requests" enable row level security;
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
   for select to authenticated
@@ -1345,7 +1345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:c801e0d971ea8832540afa3424f2d08323ada0580c8bda07ef5ccae982222567
+-- @bsb-hash sha256:81227013ab4f35e21a7682c6fbe99805a0878394ce28e4a766d453b085206ba0
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1378,7 +1378,7 @@ create unique index support_sessions_one_active_idx on "better_supabase"."suppor
 create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
   for select to authenticated
@@ -1410,7 +1410,7 @@ create index support_requests_target_idx on "better_supabase"."support_requests"
 create index support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
 alter table "better_supabase"."support_requests" enable row level security;
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
   for select to authenticated
@@ -2731,7 +2731,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:2f77e7f776d2f1d9a166063332aea78694c406da568076e213d479e5d2660990
+-- @bsb-hash sha256:26f06d0424018f2626f5e5613137dcb3ca58feb1022850b2d35efd0bef2659d4
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2770,7 +2770,7 @@ create unique index support_sessions_one_active_idx on "app_private"."support_se
 create index support_sessions_grant_idx on "app_private"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "app_private"."support_sessions" enable row level security;
 revoke all on "app_private"."support_sessions" from public, anon, authenticated;
-grant select on "app_private"."support_sessions" to service_role;
+grant select, delete on "app_private"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "app_private"."support_sessions"
   for select to authenticated
@@ -2802,7 +2802,7 @@ create index support_requests_target_idx on "app_private"."support_requests" ("t
 create index support_requests_approved_by_idx on "app_private"."support_requests" ("approved_by");
 alter table "app_private"."support_requests" enable row level security;
 revoke all on "app_private"."support_requests" from public, anon, authenticated;
-grant select on "app_private"."support_requests" to service_role;
+grant select, delete on "app_private"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "app_private"."support_requests"
   for select to authenticated
@@ -4081,7 +4081,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:55151e3449d55929baa4fd89af889e1d4331252d20b835e5839e04b04c068360
+-- @bsb-hash sha256:f3c5515f40bf02d314176e65bcda96e08ea8f505f0c2df16b1adda26ec2347d9
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4114,7 +4114,7 @@ create unique index support_sessions_one_active_idx on "better_supabase"."suppor
 create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
   for select to authenticated
@@ -4146,7 +4146,7 @@ create index support_requests_target_idx on "better_supabase"."support_requests"
 create index support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
 alter table "better_supabase"."support_requests" enable row level security;
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
   for select to authenticated
@@ -5562,7 +5562,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:446ee280a7763a037413981a3b87c73b0d617bf3f1b3c464ed460223fb358a25
+-- @bsb-hash sha256:99fa24f81dea62ad6b24dbbbce6b5d7e8bfcc9ddf3177c49a7b2561818bc3646
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5588,7 +5588,7 @@ create index if not exists support_sessions_target_idx on "better_supabase"."sup
 create unique index if not exists support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
 create index if not exists support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
   for select to authenticated
@@ -5615,7 +5615,7 @@ create index if not exists support_requests_admin_idx on "better_supabase"."supp
 create index if not exists support_requests_target_idx on "better_supabase"."support_requests" ("target_id");
 create index if not exists support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
 alter table "better_supabase"."support_requests" enable row level security;
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
   for select to authenticated
@@ -6894,7 +6894,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:f73b937c9e7545039cc7a43296ba7809e39a399e3947512f2feb00cfb106e7dd
+-- @bsb-hash sha256:e150a9b4a9e469b5a5ec2d86eb8b4d530be24917b2968153770388c4e8df56ce
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6927,7 +6927,7 @@ create unique index support_sessions_one_active_idx on "better_supabase"."suppor
 create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
-grant select on "better_supabase"."support_sessions" to service_role;
+grant select, delete on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
   for select to authenticated
@@ -6959,7 +6959,7 @@ create index support_requests_target_idx on "better_supabase"."support_requests"
 create index support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
 alter table "better_supabase"."support_requests" enable row level security;
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
-grant select on "better_supabase"."support_requests" to service_role;
+grant select, delete on "better_supabase"."support_requests" to service_role;
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
   for select to authenticated
