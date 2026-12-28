@@ -9,6 +9,7 @@ import {
   triggerGrant,
   userGrant,
 } from "../shared.ts";
+import { purgeBypass } from "./ledger.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The print-formats module's functions. */
@@ -392,13 +393,13 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $$
-begin
+begin${purgeBypass(ctx)}
   ${conflict("PRINT_FORMATS_APPEND_ONLY", "printed documents never change: print the document again instead")}
 end;
 $$;
 ${triggerGrant(`${fn("printed_documents_guard")}()`)}
 drop trigger if exists ${ctx.trigger("printed_documents_guard")} on ${printed};
 create trigger ${ctx.trigger("printed_documents_guard")} before update or delete on ${printed}
-  for each row execute function ${fn("printed_documents_guard")}();
+  for each row execute function ${fn("printed_documents_guard")}('${ctx.colName("printed", "tenant")}');
 `;
 }

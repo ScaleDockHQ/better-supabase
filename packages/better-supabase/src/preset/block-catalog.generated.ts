@@ -4680,6 +4680,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "employees",
         "accounting",
         "sessions",
+        "data-lifecycle",
         "approvals"
       ],
       "modes": [
@@ -7710,7 +7711,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "subjects",
         "relations",
-        "document-lifecycle"
+        "document-lifecycle",
+        "data-lifecycle"
       ],
       "modes": [
         "managed",
@@ -7746,7 +7748,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "outbox",
         "audit",
-        "document-templates"
+        "document-templates",
+        "data-lifecycle"
       ],
       "modes": [
         "managed",

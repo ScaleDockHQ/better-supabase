@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:10c88a22f05d2c017f0823f69fd760fbcd7e32fa979c31545ae48f7065e67ad8
+-- @bsb-hash sha256:8688da73ddea198db49e4367c79109fdc70f746907b52fef763ced181be1e69f
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -505,6 +505,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+grant select, delete on "better_supabase"."task_blockers" to service_role;
 create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open_idx
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -525,6 +526,7 @@ create table "better_supabase"."task_holds" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+grant select, delete on "better_supabase"."task_holds" to service_role;
 create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind_idx
   on "better_supabase"."task_holds" ("task_id", kind)
@@ -4202,7 +4204,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:297136860ea07380021356bf7430b2182048067ccbec7feb5f2f87023420b00a
+-- @bsb-hash sha256:264be77b5a1862ae3126e68fe99bb78d33fa53533c7dd295312ad45ac1d75a0f
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4706,6 +4708,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+grant select, delete on "better_supabase"."task_blockers" to service_role;
 create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open_idx
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -4726,6 +4729,7 @@ create table "better_supabase"."task_holds" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+grant select, delete on "better_supabase"."task_holds" to service_role;
 create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind_idx
   on "better_supabase"."task_holds" ("task_id", kind)
@@ -7664,6 +7668,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."recount_task_needs"(uuid[]) from public, anon, authenticated;
+grant execute on function "better_supabase"."recount_task_needs"(uuid[]) to service_role;
 
 create or replace function "better_supabase"."task_needs_changed"()
 returns trigger
@@ -7701,9 +7706,10 @@ create trigger "bsb_task_needs_relation"
   for each row execute function "better_supabase"."task_needs_changed"();
 
 -- Recounts the tasks whose external blockers a statement added, released or
--- removed, so a blocker written straight to the table counts too. No role is
--- granted the table, so only the owner and the block's functions write it, and
--- the trigger runs as invoker.
+-- removed, so a blocker written straight to the table counts too. The trigger
+-- runs as invoker: the block's functions write the table as its owner, and the
+-- organization purge deletes from it as service_role, which may call the
+-- recount.
 create or replace function "better_supabase"."task_blockers_changed"()
 returns trigger
 language plpgsql
@@ -9067,7 +9073,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:46b2aa2f4654acb2cb8a122eddf56f317e49d7d053a04c39f3ddfd75995902de
+-- @bsb-hash sha256:776df030a3ce450bd90776a00eb06c4d73c76142c03ac25341075b46d2857060
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9576,6 +9582,7 @@ create table "app_private"."task_blockers" (
   released_at timestamptz
 );
 alter table "app_private"."task_blockers" enable row level security;
+grant select, delete on "app_private"."task_blockers" to service_role;
 create index bsb_task_blockers_tenant_idx on "app_private"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open_idx
   on "app_private"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -9596,6 +9603,7 @@ create table "app_private"."task_holds" (
   created_at timestamptz not null default now()
 );
 alter table "app_private"."task_holds" enable row level security;
+grant select, delete on "app_private"."task_holds" to service_role;
 create index bsb_task_holds_tenant_idx on "app_private"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind_idx
   on "app_private"."task_holds" ("task_id", kind)
@@ -13273,7 +13281,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:1447fddeaa377fda2da838bc367af5e0c7940dcaafc80cf74c50fc31519213ed
+-- @bsb-hash sha256:0946dc5e5baefb7fcef7e24513a25e06595c6435607965d428e241a36bf23355
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13777,6 +13785,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+grant select, delete on "better_supabase"."task_blockers" to service_role;
 create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index bsb_task_blockers_one_open_idx
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -13797,6 +13806,7 @@ create table "better_supabase"."task_holds" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+grant select, delete on "better_supabase"."task_holds" to service_role;
 create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index bsb_task_holds_one_open_per_kind_idx
   on "better_supabase"."task_holds" ("task_id", kind)
@@ -18017,7 +18027,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:b8ad83a1b2dbc8ad972d9d6683c6d770ead9abc5c5e99d5c5d038474e26a14c9
+-- @bsb-hash sha256:6912a6ee6d15cd021e2b2ac51dcdd52ce26e42b451fe27d4a3c251daf81e1c1e
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18506,6 +18516,7 @@ alter table "better_supabase"."task_blockers" add column if not exists created_a
 alter table "better_supabase"."task_blockers" add column if not exists released_at timestamptz;
 create index if not exists "task_blockers_id_idx" on "better_supabase"."task_blockers" (id);
 alter table "better_supabase"."task_blockers" enable row level security;
+grant select, delete on "better_supabase"."task_blockers" to service_role;
 create index if not exists bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (tenant_id);
 create unique index if not exists bsb_task_blockers_one_open_idx
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -18526,6 +18537,7 @@ alter table "better_supabase"."task_holds" add column if not exists released_at 
 alter table "better_supabase"."task_holds" add column if not exists created_at timestamptz not null default now();
 create index if not exists "task_holds_id_idx" on "better_supabase"."task_holds" (id);
 alter table "better_supabase"."task_holds" enable row level security;
+grant select, delete on "better_supabase"."task_holds" to service_role;
 create index if not exists bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (tenant_id);
 create unique index if not exists bsb_task_holds_one_open_per_kind_idx
   on "better_supabase"."task_holds" ("task_id", kind)
@@ -22203,7 +22215,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:66716fa525a0584a0e1655ed3b8952f7645c7121843ebef483b02fc0505b62bc
+-- @bsb-hash sha256:337b4b80ac6f5e0d2cea2404aacb5829d2207f16737873e0a47f546b5135bd41
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22707,6 +22719,7 @@ create table "better_supabase"."task_blockers" (
   released_at timestamptz
 );
 alter table "better_supabase"."task_blockers" enable row level security;
+grant select, delete on "better_supabase"."task_blockers" to service_role;
 create index bsb_task_blockers_tenant_idx on "better_supabase"."task_blockers" (org_id);
 create unique index bsb_task_blockers_one_open_idx
   on "better_supabase"."task_blockers" ("task_id", kind, subject_type, subject_id)
@@ -22727,6 +22740,7 @@ create table "better_supabase"."task_holds" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."task_holds" enable row level security;
+grant select, delete on "better_supabase"."task_holds" to service_role;
 create index bsb_task_holds_tenant_idx on "better_supabase"."task_holds" (org_id);
 create unique index bsb_task_holds_one_open_per_kind_idx
   on "better_supabase"."task_holds" ("task_id", kind)

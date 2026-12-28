@@ -17,6 +17,7 @@ import {
   userGrant,
 } from "../shared.ts";
 import { idMatches, traceFunctions } from "./document-links-trace.ts";
+import { purgeBypass } from "./ledger.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const typeBranches = (
@@ -417,7 +418,7 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $$
-begin
+begin${purgeBypass(ctx)}
   if tg_op = 'DELETE' then
     ${conflict("DOCUMENT_LINKS_APPEND_ONLY", "document links are append-only: release one instead of deleting it")}
   end if;
@@ -495,7 +496,7 @@ ${triggerGrant(`${fn("document_links_cancel_guard")}()`)}
 
 drop trigger if exists ${ctx.trigger("document_links_guard")} on ${links};
 create trigger ${ctx.trigger("document_links_guard")} before update or delete on ${links}
-  for each row execute function ${fn("document_links_guard")}();
+  for each row execute function ${fn("document_links_guard")}('${ctx.colName("links", "tenant")}');
 drop trigger if exists ${ctx.trigger("document_links_check")} on ${links};
 create trigger ${ctx.trigger("document_links_check")} before insert on ${links}
   for each row execute function ${fn("document_links_check")}();
