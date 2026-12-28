@@ -15,6 +15,7 @@ import {
   clearKeyCaches,
   prefetchJwks,
   resolveAuth,
+  verifierFingerprint,
 } from "../../src/auth/resolve.ts";
 import {
   clearSessionChecks,
@@ -1106,25 +1107,26 @@ describe("bearer session check", () => {
 
 const next = await createTestSigner();
 
+/** An issuer whose JWKS endpoint serves `initial` until `set` replaces it. */
+function served(initial: readonly JsonWebKey[]): {
+  readonly fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+  set(keys: readonly JsonWebKey[]): void;
+} {
+  let current = initial;
+
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ keys: current }),
+  );
+
+  return {
+    fetch,
+    set: (value) => {
+      current = value;
+    },
+  };
+}
+
 describe("key rotation and revocation through a JWKS URL", () => {
-  function served(initial: readonly JsonWebKey[]): {
-    readonly fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
-    set(keys: readonly JsonWebKey[]): void;
-  } {
-    let current = initial;
-
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      Response.json({ keys: current }),
-    );
-
-    return {
-      fetch,
-      set: (value) => {
-        current = value;
-      },
-    };
-  }
-
   it("accepts a rotated key after one refetch and skips unknown kids inside the cooldown", async () => {
     const issuer = served(signer.jwks.keys);
     let clock = 1_000_000;
@@ -1192,5 +1194,115 @@ describe("key rotation and revocation through a JWKS URL", () => {
       kind: "invalid",
       error: { code: "INVALID_JWT" },
     });
+  });
+});
+
+describe("key rotation behind SUPABASE_JWKS", () => {
+  function pinned(path: string): ResolveAuthOptions["env"] {
+    return {
+      ...env,
+      jwks: keys(),
+      jwksUrl: new URL(`${PROJECT_URL}/${path}/auth/v1/.well-known/jwks.json`),
+    };
+  }
+
+  it("verifies a kid the inline set holds without a fetch, and any other against the JWKS URL", async () => {
+    const issuer = served([...signer.jwks.keys, ...next.jwks.keys]);
+
+    const options: ResolveAuthOptions = {
+      env: pinned("pinned"),
+      fetch: issuer.fetch,
+    };
+
+    const known = await signer.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(known), options)).auth.kind).toBe("user");
+    expect(issuer.fetch).not.toHaveBeenCalled();
+
+    const rotated = await next.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(rotated), options)).auth.kind).toBe(
+      "user",
+    );
+    expect(issuer.fetch).toHaveBeenCalledOnce();
+
+    expect((await resolveAuth(bearer(known), options)).auth.kind).toBe("user");
+    expect(issuer.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a kid neither set holds and refetches once per cooldown", async () => {
+    const issuer = served(signer.jwks.keys);
+    let clock = 3_000_000;
+
+    const options: ResolveAuthOptions = {
+      env: pinned("pinned-forged"),
+      fetch: issuer.fetch,
+      now: () => clock,
+    };
+
+    const forged = await next.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(forged), options)).auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "INVALID_JWT" },
+    });
+
+    const fetched = issuer.fetch.mock.calls.length;
+
+    clock += 1000;
+
+    expect((await resolveAuth(bearer(forged), options)).auth.kind).toBe(
+      "invalid",
+    );
+    expect(issuer.fetch).toHaveBeenCalledTimes(fetched);
+  });
+
+  it("keeps the inline set in charge when the issuer can't be reached", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new TypeError("fetch failed");
+    });
+
+    const options: ResolveAuthOptions = {
+      env: pinned("pinned-unreachable"),
+      fetch,
+    };
+
+    const rotated = await next.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(rotated), options)).auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "INVALID_JWT", kind: "unauthorized" },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+
+    const known = await signer.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(known), options)).auth.kind).toBe("user");
+  });
+
+  it("never fetches for keys the app passes as auth.jwks", async () => {
+    const issuer = served([...signer.jwks.keys, ...next.jwks.keys]);
+
+    const options: ResolveAuthOptions = {
+      env: pinned("pinned-option"),
+      jwks: keys(),
+      fetch: issuer.fetch,
+    };
+
+    const rotated = await next.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(rotated), options)).auth.kind).toBe(
+      "invalid",
+    );
+    expect(issuer.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fingerprints the URL that backs the inline set", () => {
+    expect(verifierFingerprint({ env: pinned("pinned-a") })).not.toBe(
+      verifierFingerprint({ env: pinned("pinned-b") }),
+    );
+    expect(verifierFingerprint({ env: pinned("pinned-a"), jwks: keys() })).toBe(
+      verifierFingerprint({ env: pinned("pinned-b"), jwks: keys() }),
+    );
   });
 });

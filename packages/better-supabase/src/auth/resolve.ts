@@ -353,6 +353,17 @@ function jwksOf(options: ResolveAuthOptions): JwksSource {
   return options.jwks ?? options.env.jwks ?? options.env.jwksUrl;
 }
 
+/**
+ * `env.jwksUrl` when the keys are `SUPABASE_JWKS`: a token whose `kid` that set
+ * lacks is checked against the issuer's own set, so a signing key rotation
+ * needs no new value. `auth.jwks` is the app's own choice and never fetches.
+ */
+function rotationUrlOf(options: ResolveAuthOptions): URL | undefined {
+  return options.jwks === undefined && options.env.jwks !== undefined
+    ? options.env.jwksUrl
+    : undefined;
+}
+
 /** FNV-1a as 8 hex digits, so a fingerprint never holds a secret as given. */
 function digest(text: string): string {
   let hash = 0x81_1c_9d_c5;
@@ -370,11 +381,11 @@ function digest(text: string): string {
 /**
  * Names what a verification depends on: the project URL (the default issuer),
  * `issuer`, `audience`, the loopback aliases, the key source (the JWKS URL, or
- * a digest of an inline set) and a digest of `jwtSecret`. Two configurations
- * with the same fingerprint accept the same tokens, so they may share
- * verified-token memo entries. The claims schema counts only by its presence:
- * the proxy and the render are separate module graphs (ADR 0340) and build
- * equal schemas as different objects.
+ * a digest of an inline set and the URL that backs `SUPABASE_JWKS`) and a
+ * digest of `jwtSecret`. Two configurations with the same fingerprint accept
+ * the same tokens, so they may share verified-token memo entries. The claims
+ * schema counts only by its presence: the proxy and the render are separate
+ * module graphs (ADR 0340) and build equal schemas as different objects.
  */
 export function verifierFingerprint(options: ResolveAuthOptions): string {
   const source = jwksOf(options);
@@ -387,6 +398,7 @@ export function verifierFingerprint(options: ResolveAuthOptions): string {
     source instanceof URL
       ? source.href
       : `inline:${digest(JSON.stringify(source))}`,
+    rotationUrlOf(options)?.href ?? null,
     options.jwtSecret === undefined ? null : digest(options.jwtSecret),
     options.claims !== undefined,
   ]);
@@ -431,44 +443,68 @@ function sharedOptionsOf(options: ResolveAuthOptions): JwksSourceOptions {
   };
 }
 
+/** Whether `keys` holds a key with the `kid` of `token`'s header. */
+function hasKid(keys: readonly object[], kid: string): boolean {
+  return keys.some((key) => "kid" in key && key.kid === kid);
+}
+
 /**
- * The keys to verify `token` with. A JWKS URL goes through the process-wide
- * cache (`sharedJwks`) and is passed inline, so `@supabase/server` never keeps
- * a resolver of its own; a `kid` the cached set lacks refetches it once per
- * cooldown, for key rotations. Workaround for supabase/server#198: pass the URL
- * once `@supabase/server` keeps one resolver per URL. An inline set is imported
- * again on every verification (supabase/server#199); the speed for that comes
- * from upstream, not from a verifier here (ADR 1314).
+ * The issuer's key set at `url`, through the process-wide cache (`sharedJwks`);
+ * a `kid` the cached set lacks refetches it once per cooldown, for key
+ * rotations.
+ */
+async function remoteKeys(
+  url: URL,
+  kid: unknown,
+  options: ResolveAuthOptions,
+): Promise<InlineJwks | DbError> {
+  const shared = sharedOptionsOf(options);
+
+  let result = await sharedJwks(url, false, shared);
+
+  if (result.ok && typeof kid === "string" && !hasKid(result.data.keys, kid)) {
+    result = await sharedJwks(url, true, shared);
+  }
+
+  // SAFETY: the issuer's JWK Set as served; jose validates each key it imports.
+  return result.ok ? (result.data as InlineJwks) : result.error;
+}
+
+/**
+ * The keys to verify `token` with. A JWKS URL goes through `remoteKeys` and is
+ * passed inline, so `@supabase/server` never keeps a resolver of its own.
+ * Workaround for supabase/server#198: pass the URL once `@supabase/server`
+ * keeps one resolver per URL. An inline set is imported again on every
+ * verification (supabase/server#199); the speed for that comes from upstream,
+ * not from a verifier here (ADR 1314). `SUPABASE_JWKS` answers without a fetch
+ * for every `kid` it holds; a token with another `kid` is checked against
+ * `env.jwksUrl`, and an issuer that can't be reached leaves the configured keys
+ * in charge.
  */
 async function keysFor(
   options: ResolveAuthOptions,
   token: string | null,
 ): Promise<InlineJwks | DbError> {
   const source = jwksOf(options);
+  const kid = token ? decodeJwtHeader(token)?.["kid"] : undefined;
 
-  if (!(source instanceof URL)) {
+  if (source instanceof URL) {
+    return token ? remoteKeys(source, kid, options) : NO_KEYS;
+  }
+
+  const rotationUrl = rotationUrlOf(options);
+
+  if (
+    rotationUrl === undefined ||
+    typeof kid !== "string" ||
+    hasKid(source.keys, kid)
+  ) {
     return source;
   }
 
-  if (!token) {
-    return NO_KEYS;
-  }
+  const rotated = await remoteKeys(rotationUrl, kid, options);
 
-  const shared = sharedOptionsOf(options);
-
-  let result = await sharedJwks(source, false, shared);
-  const kid = decodeJwtHeader(token)?.["kid"];
-
-  if (
-    result.ok &&
-    typeof kid === "string" &&
-    !result.data.keys.some((key) => key["kid"] === kid)
-  ) {
-    result = await sharedJwks(source, true, shared);
-  }
-
-  // SAFETY: the issuer's JWK Set as served; jose validates each key it imports.
-  return result.ok ? (result.data as InlineJwks) : result.error;
+  return "keys" in rotated ? rotated : source;
 }
 
 function serverEnv(options: ResolveAuthOptions, jwks: InlineJwks): SupabaseEnv {
