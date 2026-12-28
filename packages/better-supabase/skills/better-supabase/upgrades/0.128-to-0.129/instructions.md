@@ -224,6 +224,35 @@ Behaviour: `usageEntries` records the cost on `ai.cost` and `ai.market_cost`
 when `meters` names no money meter. If the app recorded the cost on a meter
 of its own next to `usageEntries`, remove one of the two.
 
+The cost of a run is the sum of all its steps:
+
+- `usageOf` reads `{ usage, steps }`. Replace `finalStep`, `totalUsage` and
+  `providerMetadata` with `usage` and `steps` of the awaited `streamText` or
+  `generateText` result. The results `createAssistant` and the generation
+  routes pass to your callbacks carry `steps` in place of `finalStep`.
+- Behaviour: `usageEntries` also writes the cache read, cache write and
+  reasoning token meters. Declare them, or name your own in `meters`.
+- The payload of a `costBackfill` job is
+  `{ generationIds, runId, organizationId }` instead of
+  `{ generationId, organizationId }`, and `onGiveUp` gets a list of ids. A job
+  that is still queued with the old payload fails on 0.129, so let the queue
+  run empty before you deploy.
+- Behaviour: a cached answer of `cacheMiddleware` reports no usage, cost or
+  generation id.
+
+### AI SDK: assistant and policies
+
+Search for `.prepare(` and `mergeGatewayPolicies`.
+
+- `prepare` claims the chat before it stores the user message, and returns
+  `streamId`, `runId`, `messageId` and `displaced` (the run it took over, if
+  any). A caller of `prepare` holds the claim: write the answer under
+  `streamId`, or end it with `runs.release`.
+- `mergeGatewayPolicies` returns an error when both policies pin a region and
+  the regions differ. It used to keep the app's region.
+- Behaviour: a flagged message whose moderation record can't be written stops
+  the turn.
+
 ### AI SDK: instructions, memory and compaction
 
 Search for `withMemory(` and `compact:`.
@@ -263,6 +292,23 @@ Search for `DurableStep`, `durableSteps`, `saveMessagesStep` and
 | `chatId` in a step's input                    | `threadId`                             |
 | `DurableHook`, `DurableStop`, `DurableResume` | `TurnHook`, `TurnStop`, `TurnResume`   |
 | `DurableTurnAgentResult`                      | `TurnPassResult<DurableTurnStep>`      |
+
+- `durableTurn` needs `sleep` next to `createHook`, the Workflow SDK's
+  `sleep`. An approval wait ends after seven days (`approvalTimeoutMs`), and
+  what is still pending is denied.
+- `createWorkflowAgentRuntime` needs `check`. Move `authorizer`,
+  `authorizeTool`, `authorizeModel`, `chats` and the other check options into a
+  step of your own:
+
+  ```ts
+  async function checkAgent(check: WorkflowAgentCheck) {
+    "use step";
+
+    return await workflowAgentCheck({ authorizer, chats, context }, check);
+  }
+  ```
+
+- `generateId` on `durableChat` is gone; the claim creates the ids.
 
 A step function that passes `name` and `input` on to `runDurableStep` only
 needs the new types. The methods of `aiChatTurnStore` return a `Result`;
