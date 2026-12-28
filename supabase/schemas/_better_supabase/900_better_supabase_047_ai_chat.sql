@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@10 managed
--- @bsb-hash sha256:7be1ec7ffdf4d978e375241ed766412a01f31ab5f2b4ac7ebbfefc8e666adefd
+-- @bsb-block ai-chat@11 managed
+-- @bsb-hash sha256:9b56a00871a959a6529ff2a8298f13fdbe2d7616bd332bb397593b0184777858
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41,34 +41,39 @@ create policy bsb_ai_projects_owner_read on "better_supabase"."ai_projects"
 -- One row per conversation. current_leaf_id is the message the chat shows;
 -- active_stream_id is the reply being written, claimed compare-and-set.
 create table "better_supabase"."ai_chats" (
-  "id"               uuid        primary key default gen_random_uuid(),
-  "tenant_id"        uuid        not null,
-  "owner_id"         uuid        not null references auth.users (id) on delete cascade,
-  "project_id"       uuid        references "better_supabase"."ai_projects" ("id") on delete
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "owner_id"           uuid        not null references auth.users (id) on delete cascade,
+  "project_id"         uuid        references "better_supabase"."ai_projects" ("id") on delete
     set null,
-  "agent_id"         text        constraint bsb_ai_chats_agent_id_check
+  "agent_id"           text        constraint bsb_ai_chats_agent_id_check
     check (length("agent_id") <= 200),
-  "title"            text        not null default '' constraint bsb_ai_chats_title_check
+  "title"              text        not null default '' constraint bsb_ai_chats_title_check
     check (length("title") <= 300),
-  "model"            text        constraint bsb_ai_chats_model_check check (length("model") <= 200),
-  "visibility"       text        not null default 'private' constraint bsb_ai_chats_visibility_check
+  "model"              text        constraint bsb_ai_chats_model_check
+    check (length("model") <= 200),
+  "visibility"         text        not null default 'private'
+    constraint bsb_ai_chats_visibility_check
     check ("visibility" in ('private', 'organization', 'shared')),
-  "mode"             text        constraint bsb_ai_chats_mode_check check (length("mode") <= 100),
-  "subject_type"     text        constraint bsb_ai_chats_subject_type_check
+  "mode"               text        constraint bsb_ai_chats_mode_check check (length("mode") <= 100),
+  "subject_type"       text        constraint bsb_ai_chats_subject_type_check
     check (length("subject_type") <= 100),
-  "subject_id"       text        constraint bsb_ai_chats_subject_id_check
+  "subject_id"         text        constraint bsb_ai_chats_subject_id_check
     check (length("subject_id") <= 200),
-  "pinned"           boolean     not null default false,
-  "archived_at"      timestamptz,
-  "is_temporary"     boolean     not null default false,
-  "expires_at"       timestamptz,
-  "current_leaf_id"  text,
-  "active_stream_id" text,
-  "active_run_id"    uuid,
-  "last_message_at"  timestamptz not null default clock_timestamp(),
-  "created_at"       timestamptz not null default now(),
-  "updated_at"       timestamptz not null default now(),
-  "search_tsv"       tsvector    generated always as (to_tsvector('simple'::regconfig, "title"))
+  "pinned"             boolean     not null default false,
+  "archived_at"        timestamptz,
+  "is_temporary"       boolean     not null default false,
+  "expires_at"         timestamptz,
+  "current_leaf_id"    text,
+  "active_stream_id"   text,
+  "active_run_id"      uuid,
+  "last_message_at"    timestamptz not null default clock_timestamp(),
+  "summary"            text        constraint bsb_ai_chats_summary_check
+    check (length("summary") <= 100000),
+  "summary_through_id" text,
+  "created_at"         timestamptz not null default now(),
+  "updated_at"         timestamptz not null default now(),
+  "search_tsv"         tsvector    generated always as (to_tsvector('simple'::regconfig, "title"))
     stored,
   constraint bsb_ai_chats_check check (not "is_temporary" or "expires_at" is not null),
   constraint bsb_ai_chats_subject_check check (("subject_type" is null) = ("subject_id" is null))
@@ -195,6 +200,8 @@ create policy bsb_ai_chats_read on "better_supabase"."ai_chats"
 -- The message tree: (chat_id, id) is the key, parent_id the previous turn.
 -- Editing a prompt or regenerating a reply adds a sibling, never an update.
 -- parts holds the canonical AI message parts; native the SDK's own shape.
+-- native is json, not jsonb: it keeps the key order of what the model wrote,
+-- so the next turn sends the same bytes and reads the prompt cache.
 create table "better_supabase"."ai_messages" (
   "chat_id"    uuid        not null references "better_supabase"."ai_chats" ("id")
     on delete cascade,
@@ -214,7 +221,7 @@ create table "better_supabase"."ai_messages" (
   ),
   "format"     text        not null default 'canonical' constraint bsb_ai_messages_format_check
     check (length("format") >= 1 and length("format") <= 50),
-  "native"     jsonb,
+  "native"     json,
   "metadata"   jsonb       not null default '{}' constraint bsb_ai_messages_metadata_check
     check (jsonb_typeof("metadata") = 'object'),
   "model"      text,
@@ -972,7 +979,7 @@ begin
     if v_row."owner_id" <> v_owner then
       raise exception 'Chat % exists', v_id using errcode = '23505', hint = 'AI_CHAT_EXISTS';
     end if;
-    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'summary', v_row."summary", 'summary_through_id', v_row."summary_through_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
   end if;
   if v_project is not null and not exists (select 1 from "better_supabase"."ai_projects" pr where pr."id" = v_project and pr."owner_id" = v_owner and (pr."tenant_id" = create_ai_chat.tenant or (pr."tenant_id" is null and create_ai_chat.tenant is null))) then
     raise exception 'No project %', v_project using errcode = 'P0002', hint = 'AI_PROJECT_NOT_FOUND';
@@ -1070,7 +1077,7 @@ begin
   if not v_temporary then
     perform "better_supabase"."ai_chat_notify"(v_id, v_owner, 'chat.created', '{}'::jsonb, true);
   end if;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'summary', v_row."summary", 'summary_through_id', v_row."summary_through_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 
@@ -1133,7 +1140,7 @@ begin
   where x."id" = update_ai_chat.chat
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."id", v_row."owner_id", 'chat.updated', '{}'::jsonb, not v_row."is_temporary");
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'summary', v_row."summary", 'summary_through_id', v_row."summary_through_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 
@@ -1191,7 +1198,7 @@ begin
     raise exception 'No chat %', get_ai_chat.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."ai_chats" x where x."id" = get_ai_chat.chat;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'project_id', v_row."project_id", 'agent_id', v_row."agent_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'title', v_row."title", 'model', v_row."model", 'visibility', v_row."visibility", 'mode', v_row."mode", 'pinned', v_row."pinned", 'archived_at', v_row."archived_at", 'is_temporary', v_row."is_temporary", 'expires_at', v_row."expires_at", 'current_leaf_id', v_row."current_leaf_id", 'active_stream_id', v_row."active_stream_id", 'active_run_id', v_row."active_run_id", 'last_message_at', v_row."last_message_at", 'summary', v_row."summary", 'summary_through_id', v_row."summary_through_id", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
 
@@ -1237,7 +1244,7 @@ begin
     v_at := split_part(list_ai_chats.after, '|', 1)::timestamptz;
     v_id := split_part(list_ai_chats.after, '|', 2)::uuid;
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', page."id", 'organization_id', page."tenant_id", 'owner_id', page."owner_id", 'project_id', page."project_id", 'agent_id', page."agent_id", 'subject_type', page."subject_type", 'subject_id', page."subject_id", 'title', page."title", 'model', page."model", 'visibility', page."visibility", 'mode', page."mode", 'pinned', page."pinned", 'archived_at', page."archived_at", 'is_temporary', page."is_temporary", 'expires_at', page."expires_at", 'current_leaf_id', page."current_leaf_id", 'active_stream_id', page."active_stream_id", 'active_run_id', page."active_run_id", 'last_message_at', page."last_message_at", 'created_at', page."created_at", 'updated_at', page."updated_at") order by page."last_message_at" desc, page."id" desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', page."id", 'organization_id', page."tenant_id", 'owner_id', page."owner_id", 'project_id', page."project_id", 'agent_id', page."agent_id", 'subject_type', page."subject_type", 'subject_id', page."subject_id", 'title', page."title", 'model', page."model", 'visibility', page."visibility", 'mode', page."mode", 'pinned', page."pinned", 'archived_at', page."archived_at", 'is_temporary', page."is_temporary", 'expires_at', page."expires_at", 'current_leaf_id', page."current_leaf_id", 'active_stream_id', page."active_stream_id", 'active_run_id', page."active_run_id", 'last_message_at', page."last_message_at", 'summary', page."summary", 'summary_through_id', page."summary_through_id", 'created_at', page."created_at", 'updated_at', page."updated_at") order by page."last_message_at" desc, page."id" desc), '[]'::jsonb)
   into v_items
   from (
     select x.* from "better_supabase"."ai_chats" x
@@ -1477,7 +1484,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1502,7 +1509,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1527,7 +1534,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1552,7 +1559,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."last_message_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1577,7 +1584,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1602,7 +1609,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1627,7 +1634,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1652,7 +1659,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'project_id', x."project_id", 'agent_id', x."agent_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'title', x."title", 'model', x."model", 'visibility', x."visibility", 'mode', x."mode", 'pinned', x."pinned", 'archived_at', x."archived_at", 'is_temporary', x."is_temporary", 'expires_at', x."expires_at", 'current_leaf_id', x."current_leaf_id", 'active_stream_id', x."active_stream_id", 'active_run_id', x."active_run_id", 'last_message_at', x."last_message_at", 'summary', x."summary", 'summary_through_id', x."summary_through_id", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((lower(coalesce(x."title", '')))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_chats" x
       where (x."owner_id" = v_uid or (x."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = x."id" and ((((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) and (x."tenant_id" is null or x."tenant_id" in (select better_supabase.member_organization_ids()))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and ((x."tenant_id")::text, ('ai-chat')::text, (x."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
@@ -1970,7 +1977,7 @@ create or replace function "better_supabase"."list_ai_chats_for_subject" (
   security definer
   set search_path = ''
   as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organization_id', y."tenant_id", 'owner_id', y."owner_id", 'project_id', y."project_id", 'agent_id', y."agent_id", 'subject_type', y."subject_type", 'subject_id', y."subject_id", 'title', y."title", 'model', y."model", 'visibility', y."visibility", 'mode', y."mode", 'pinned', y."pinned", 'archived_at', y."archived_at", 'is_temporary', y."is_temporary", 'expires_at', y."expires_at", 'current_leaf_id', y."current_leaf_id", 'active_stream_id', y."active_stream_id", 'active_run_id', y."active_run_id", 'last_message_at', y."last_message_at", 'created_at', y."created_at", 'updated_at', y."updated_at") order by y."last_message_at" desc, y."id" desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'organization_id', y."tenant_id", 'owner_id', y."owner_id", 'project_id', y."project_id", 'agent_id', y."agent_id", 'subject_type', y."subject_type", 'subject_id', y."subject_id", 'title', y."title", 'model', y."model", 'visibility', y."visibility", 'mode', y."mode", 'pinned', y."pinned", 'archived_at', y."archived_at", 'is_temporary', y."is_temporary", 'expires_at', y."expires_at", 'current_leaf_id', y."current_leaf_id", 'active_stream_id', y."active_stream_id", 'active_run_id', y."active_run_id", 'last_message_at', y."last_message_at", 'summary', y."summary", 'summary_through_id', y."summary_through_id", 'created_at', y."created_at", 'updated_at', y."updated_at") order by y."last_message_at" desc, y."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."ai_chats" x
     where x."tenant_id" = list_ai_chats_for_subject.tenant
@@ -2027,6 +2034,55 @@ revoke execute
 
 comment on function "better_supabase"."ai_chat_subject_merge"(text, text, text) is
   'better-supabase:subject-merge';
+
+-- Keeps the summary of a chat's older messages (the service role only).
+-- through_message_id is the last message the summary covers; the turns after
+-- it send the summary in place of the messages up to it. A null summary clears
+-- it. Returns whether the chat changed. The service role holds the tables'
+-- grants and passes row level security, so the function runs as the caller.
+create or replace function "better_supabase"."set_ai_chat_summary" (
+  chat               uuid,
+  summary            text,
+  through_message_id text
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
+#variable_conflict use_variable
+declare
+  v_chat "better_supabase"."ai_chats";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server keeps a chat''s summary' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_chat from "better_supabase"."ai_chats" x where x."id" = set_ai_chat_summary.chat for update;
+  if not found then
+    raise exception 'No chat %', set_ai_chat_summary.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
+  end if;
+  if nullif(set_ai_chat_summary.summary, '') is null then
+    update "better_supabase"."ai_chats" x set "summary" = null, "summary_through_id" = null
+    where x."id" = v_chat."id" and x."summary" is not null;
+    return found;
+  end if;
+  if set_ai_chat_summary.through_message_id is null or not exists (
+    select 1 from "better_supabase"."ai_messages" x
+    where x."chat_id" = v_chat."id" and x."id" = set_ai_chat_summary.through_message_id
+  ) then
+    raise exception 'No message %', set_ai_chat_summary.through_message_id using errcode = 'P0002', hint = 'AI_MESSAGE_NOT_FOUND';
+  end if;
+  update "better_supabase"."ai_chats" x set "summary" = set_ai_chat_summary.summary, "summary_through_id" = set_ai_chat_summary.through_message_id
+  where x."id" = v_chat."id";
+  return true;
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."set_ai_chat_summary"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."set_ai_chat_summary"(uuid, text, text) to service_role;
 
 -- Adds someone to a chat, or changes their role: viewer or editor. The
 -- chat's owner with 'ai_chat.share', or the service role.
@@ -2532,7 +2588,7 @@ create or replace function "better_supabase"."ai_message_path_of" (
     where up.depth < 10000
   )
   select coalesce(jsonb_agg(
-    jsonb_build_object('id', up."id", 'parent_id', up."parent_id", 'author_id', up."author_id", 'role', up."role", 'parts', up."parts", 'metadata', up."metadata", 'format', up."format", 'native', case when ai_message_path_of.include_native then up."native" end, 'model', up."model", 'status', up."status", 'created_at', up."created_at") || jsonb_build_object(
+    jsonb_build_object('id', up."id", 'parent_id', up."parent_id", 'author_id', up."author_id", 'role', up."role", 'parts', up."parts", 'metadata', up."metadata", 'format', up."format", 'native', case when ai_message_path_of.include_native then (up."native")::text end, 'model', up."model", 'status', up."status", 'created_at', up."created_at") || jsonb_build_object(
       'sibling_count', (select count(*) from "better_supabase"."ai_messages" sb where sb."chat_id" = up."chat_id" and sb."parent_id" is not distinct from up."parent_id"),
       'sibling_index', (select count(*) from "better_supabase"."ai_messages" sb where sb."chat_id" = up."chat_id" and sb."parent_id" is not distinct from up."parent_id" and sb."seq" < up."seq")
     )
@@ -2756,6 +2812,8 @@ grant execute
 -- the server saves once at the end and again after a resumed stream. Copies
 -- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
 -- https, and moves the leaf to the reply.
+-- native is json: it is stored as sent, in the key order of the model's output.
+
 create or replace function "better_supabase"."upsert_ai_assistant_message" (
   chat      uuid,
   message   jsonb,
@@ -2763,7 +2821,7 @@ create or replace function "better_supabase"."upsert_ai_assistant_message" (
   status    text  default 'complete',
   model     text  default null,
   format    text  default 'canonical',
-  native    jsonb default null,
+  native    json  default null,
   run       uuid  default null
 )
   returns jsonb
@@ -2833,23 +2891,25 @@ $$;
 
 revoke execute
   on function
-    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb,
-    uuid)
+    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, json, uuid)
   from public, anon, authenticated;
 
 grant execute
   on function
-    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb,
-    uuid)
+    "better_supabase"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, json, uuid)
   to service_role;
 
 -- Claims the reply stream of a chat: an atomic compare-and-set on the chat
 -- row. claim_ai_chat_stream and the approval continuation call it after their
 -- own checks. A live claim of another stream is refused; one whose run ended,
 -- whose stream closed or that is older than 10 minutes is taken over.
--- A takeover of a run that had not ended cancels that run's stream and
--- returns the run as displaced, so the server can end its writer. It runs as
--- its caller, which is one of this block's definer functions.
+-- A second claim of the stream that holds the chat answers the first and
+-- records external_run_id when the run has none, so a durable engine can
+-- claim from inside its run; stop_requested says a stop was asked for before
+-- that claim. A takeover of a run that had not ended cancels
+-- that run's stream and returns the run as displaced, so the server can end
+-- its writer. It runs as its caller, which is one of this block's definer
+-- functions.
 create or replace function "better_supabase"."ai_chat_claim_stream" (
   chat            uuid,
   stream          text,
@@ -2877,7 +2937,12 @@ begin
   if v_chat."active_stream_id" is not null then
     select * into v_run from "better_supabase"."ai_runs" x where x."id" = v_chat."active_run_id";
     if v_chat."active_stream_id" = ai_chat_claim_stream.stream then
-      return jsonb_build_object('claimed', true, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
+      if ai_chat_claim_stream.external_run_id is not null then
+        update "better_supabase"."ai_runs" x set "external_run_id" = ai_chat_claim_stream.external_run_id
+        where x."id" = v_chat."active_run_id" and x."external_run_id" is null;
+      end if;
+      return jsonb_build_object('claimed', true, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id")
+        || case when v_run."status" = 'cancel_requested' then jsonb_build_object('stop_requested', true) else '{}'::jsonb end;
     end if;
     if v_run."id" is not null
       and v_run."status" in ('queued', 'running', 'cancel_requested')
@@ -5629,6 +5694,23 @@ grant execute
   on function "api"."list_ai_chats_for_subject"(uuid, text, text, integer)
   to authenticated, service_role;
 
+create or replace function "api"."set_ai_chat_summary" (
+  chat               uuid,
+  summary            text,
+  through_message_id text
+)
+  returns boolean
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."set_ai_chat_summary"($1, $2, $3) $$;
+
+revoke execute
+  on function "api"."set_ai_chat_summary"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute on function "api"."set_ai_chat_summary"(uuid, text, text) to service_role;
+
 create or replace function "api"."create_ai_chat_participant" (
   chat             uuid,
   participant      uuid,
@@ -5853,7 +5935,7 @@ create or replace function "api"."upsert_ai_assistant_message" (
   status    text  default 'complete',
   model     text  default null,
   format    text  default 'canonical',
-  native    jsonb default null,
+  native    json  default null,
   run       uuid  default null
 )
   returns jsonb
@@ -5863,11 +5945,11 @@ create or replace function "api"."upsert_ai_assistant_message" (
   as $$ select "better_supabase"."upsert_ai_assistant_message"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 
 revoke execute
-  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid)
+  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, json, uuid)
   from public, anon, authenticated;
 
 grant execute
-  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid)
+  on function "api"."upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, json, uuid)
   to service_role;
 
 create or replace function "api"."claim_ai_chat_stream" (

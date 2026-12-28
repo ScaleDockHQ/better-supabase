@@ -2,7 +2,7 @@
 from: "0.128"
 to: "0.129"
 breaking:
-  workflow-and-chat-sdk-runtime: "Run keys belong to a tenant, cancelling runs returns one result shape, and the chat scheduler is gone."
+  workflow-and-chat-sdk-runtime: "Run keys belong to a tenant, cancelling runs returns one result shape, the chat scheduler is gone, and the AI entry has one gateway builder, one usage set and a new durable step contract."
 codemods: []
 ---
 
@@ -11,7 +11,8 @@ codemods: []
 ## workflow-and-chat-sdk-runtime
 
 For apps that import `better-supabase/workflow-sdk`,
-`better-supabase/workflow-sdk/world` or `better-supabase/chat-sdk`. The type
+`better-supabase/workflow-sdk/world`, `better-supabase/chat-sdk` or
+`better-supabase/ai-sdk` and its subpaths. The type
 checker finds every change below except the ones marked "behaviour".
 
 The `workflow-sdk` SQL module moves to version 12, so run
@@ -19,6 +20,11 @@ The `workflow-sdk` SQL module moves to version 12, so run
 `tenant_id` to `workflow.workflow_run_keys`, fills it from each key's run and
 drops the run key functions without a tenant. Deploy the migration and the new
 release together: the old release calls the dropped functions.
+
+The `ai-chat` SQL module moves to version 11 in the same upgrade. The step
+changes `ai_messages.native` from `jsonb` to `json` and adds `summary` and
+`summary_through_id` to `ai_chats`. A `native` value written before the
+upgrade keeps the key order `jsonb` gave it.
 
 ### Run keys
 
@@ -86,6 +92,13 @@ Search for `wakeOnApproval` and `waitForApproval`.
 - `createSupabaseWorld({ pool })` throws when the pool's options name no
   connection string and no port. Set `connection: "session"` or
   `connection: "transaction"` next to `pool`.
+- `better-supabase/workflow-sdk/world` no longer exports `deriveRunKey`,
+  `parseKeyRing`, `parseMasterKey`, `RingKey`, `ringKeyFor`, `runCreatedAt`,
+  `signDelivery`, `verifyDelivery`, `isServerless` and `resolveFlowUrl`. They
+  were the World's own helpers and have no replacement. Import
+  `usesTransactionPooler` from `better-supabase/postgres`.
+- The tested `eve` range is `>=1.29.0 <2`. Move an older eve to 1.29.0 or
+  later with `ai` 7.1.20 or later.
 
 ### Chat SDK
 
@@ -110,8 +123,8 @@ Search for `stateScheduler`, `scheduledAdapter`, `publishDue` and
   ```
 
   Inside a workflow, `await sleep("1 day")` before the step that posts does
-  the same. Posts the old scheduler still holds in the chat state are not
-  moved: publish them before you upgrade, or enqueue them again.
+  the same. Posts the old scheduler still holds are not moved: read "Posts
+  the scheduler still holds" below before you upgrade.
 
 - Behaviour: `chatWebhookPipeline` stores a delivery without an `externalId`
   under a hash of the adapter and the body. Keep your own `externalId` when
@@ -123,3 +136,143 @@ Search for `stateScheduler`, `scheduledAdapter`, `publishDue` and
   it posts the partial text with `metadata.stream_interrupted: true`. A
   handler that relied on `thread.post(stream)` resolving after a model error
   needs a `catch`.
+
+Nothing else in the Chat SDK entry breaks. If the app keeps its own lock so a
+thread gets one answer at a time, `withThreadLease` replaces it: it waits up
+to `waitMs` and throws `ThreadLeaseBusyError`. A stop button goes through
+`stopOnAction` with `inboxTurnStop`, and `startForThread` with
+`resumeThreadHook` of `better-supabase/workflow-sdk` keeps one run per thread
+and stops it. A durable turn that answers in an inbox conversation takes
+`inboxTurnStore`. Read `whatsappReplyState` where the app computed the 24-hour
+WhatsApp window itself.
+
+### Chat SDK: posts the scheduler still holds
+
+The upgrade does not move or send the posts `stateScheduler` holds. After it,
+nothing reads them: they never go out, and they stay in the chat state under
+`better-supabase:scheduled` (or your `key`, or the older `chat:scheduled`)
+until you delete that key. Do one of these on 0.128, before you deploy 0.129:
+
+1. Let them go out. Stop calling `thread.schedule()` and `scheduler.schedule()`,
+   keep the cron that calls `maintain` or `publishDue` running, and upgrade
+   once `scheduler.pending()` returns an empty list.
+2. Re-create them as delayed queue jobs. For each post of
+   `scheduler.pending()`, enqueue a job with the delay until its `postAt` and
+   a `dedupeKey` from its `id`, then call `scheduler.cancel(post.id)`:
+
+   ```ts
+   for (const post of await scheduler.pending()) {
+     const seconds = Math.max(
+       0,
+       Math.ceil((Date.parse(post.postAt) - Date.now()) / 1000),
+     );
+
+     await jobs.enqueue(
+       "chat_reminder",
+       {
+         adapter: post.adapter,
+         threadId: post.threadId,
+         message: post.message,
+       },
+       { delay: seconds, dedupeKey: `scheduled:${post.id}` },
+     );
+     await scheduler.cancel(post.id);
+   }
+   ```
+
+   The worker of 0.129 posts each job with
+   `chat.getAdapter(adapter).postMessage(threadId, message)`.
+
+   Stop the cron that calls `maintain` or `publishDue` before you run this,
+   so the scheduler does not send a post whose job is already queued. The
+   loop is safe to run again: the queue keeps one waiting job per
+   `dedupeKey`.
+
+### AI SDK: gateway options
+
+Search for `governedGatewayOptions`, `downgradedGatewayOptions`,
+`byokOptions`, `tenantGatewayOptions` and `gatewayOptions(`.
+
+| Before                                                     | Now                                                                                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `gatewayOptions(context, extra)`                           | `gatewayOptions({ context, options: extra })`                                                                     |
+| `governedGatewayOptions(context, policy, extra, decision)` | `gatewayOptions({ context, policy, options: extra, downgrade: decision.downgrade })`                              |
+| `downgradedGatewayOptions(gateway, downgrade)`             | `gatewayOptions({ options: gateway, downgrade }).gateway`                                                         |
+| `byokOptions(keys)`                                        | `gatewayOptions({ keys }).gateway`                                                                                |
+| `tenantGatewayOptions(providers, context, extra)`          | `gatewayOptions({ context, options: extra, keys })` with `keys` from `providers.keys.resolve({ organizationId })` |
+
+`gatewayOptions` returns `{ gateway }`, and a `Result` of it only when you
+pass `policy`. Behaviour: a `user` inside `options` is dropped, so merge the
+options a `createAssistant` `run` receives by spreading them, as in
+`{ gateway: { ...providerOptions.gateway, ...gatewayOptions({ keys }).gateway } }`.
+
+### AI SDK: usage and cost
+
+Search for `gatewayCost`, `gatewayRunRelease` and `costUsage`.
+
+| Before                             | Now                           |
+| ---------------------------------- | ----------------------------- |
+| `gatewayCostOf(result)`            | `usageOf(result)`             |
+| `gatewayCostEntries(cost, meters)` | `usageEntries(usage, meters)` |
+| `gatewayRunRelease(status, cost)`  | `runRelease(status, usage)`   |
+| `gatewayCostBackfill(options)`     | `costBackfill(options)`       |
+| `GatewayCost`                      | `AiUsage`                     |
+| `GatewayCostMeters`                | `AiUsageMeters`               |
+
+`costUsage` is gone: `runRelease` builds the run's `usage` object.
+Behaviour: `usageEntries` records the cost on `ai.cost` and `ai.market_cost`
+when `meters` names no money meter. If the app recorded the cost on a meter
+of its own next to `usageEntries`, remove one of the two.
+
+### AI SDK: instructions, memory and compaction
+
+Search for `withMemory(` and `compact:`.
+
+```ts
+// Before
+instructions: await withMemory(INSTRUCTIONS, memory, organizationId),
+
+// Now
+instructions: [
+  { role: "system", content: INSTRUCTIONS },
+  ...(await withMemory(memory, organizationId)),
+],
+```
+
+- Behaviour: `createAgentRuntime` sends the app's `instructions` and the
+  agent's own as two system messages. A test that reads the joined string
+  needs both.
+- `compact` on `createAgentRuntime` needs `afterInputTokens`. Behaviour: the
+  messages are pruned once when a model call's input reaches it, not on every
+  step. Set it to the input size at which pruning pays for the cache it ends.
+
+### AI SDK: durable turns
+
+Search for `DurableStep`, `durableSteps`, `saveMessagesStep` and
+`args.toolOrder`.
+
+| Before                                        | Now                                    |
+| --------------------------------------------- | -------------------------------------- |
+| `DurableStepName`                             | `TurnStepName`                         |
+| `DurableStepInput<K>`                         | `TurnStepInput<K, AiMessage>`          |
+| `DurableStepOutput<K>`                        | `TurnStepOutput<K>`                    |
+| `durableSteps(chats)`                         | `aiChatTurnStore(chats)`               |
+| `saveMessagesStep(chats, input)`              | `runDurableStep(chats, "save", input)` |
+| step `approvals`                              | step `requestApprovals`                |
+| step `expire`                                 | step `expireApprovals`                 |
+| `chatId` in a step's input                    | `threadId`                             |
+| `DurableHook`, `DurableStop`, `DurableResume` | `TurnHook`, `TurnStop`, `TurnResume`   |
+| `DurableTurnAgentResult`                      | `TurnPassResult<DurableTurnStep>`      |
+
+A step function that passes `name` and `input` on to `runDurableStep` only
+needs the new types. The methods of `aiChatTurnStore` return a `Result`;
+`runDurableStep` maps a failure to a Workflow SDK step error as before.
+Behaviour:
+
+- The turn's first step is `claim`. A turn that does not hold the chat ends
+  with `owned: false` and writes nothing, and `durableChat` no longer calls
+  `runs.attach`.
+- Each pass releases its run with the cost of that pass. A report that took
+  the cost of a turn from its last run has to add the runs of the message up.
+- `durableChat.resume` sends the `x-workflow-stream-tail-index` header only
+  when the World's stream answered; the stream store fallback has none.

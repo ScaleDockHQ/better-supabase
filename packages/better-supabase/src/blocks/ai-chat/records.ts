@@ -45,8 +45,20 @@ export interface AiChatRecord<M extends string = string> {
   readonly activeStreamId: string | undefined;
   readonly activeRunId: string | undefined;
   readonly lastMessageAt: Temporal.Instant;
+  /**
+   * The summary of the older messages, when one is kept (`chats.setSummary`). A
+   * turn sends it in place of the messages up to `throughMessageId`.
+   */
+  readonly summary?: AiChatSummary | undefined;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
+}
+
+/** The stored summary of a chat's older messages. */
+export interface AiChatSummary {
+  readonly text: string;
+  /** The last message the summary covers. */
+  readonly throughMessageId: string;
 }
 
 export interface AiChatInput<M extends string = string> {
@@ -213,6 +225,11 @@ export interface AiStreamClaim {
    * caller ends the writer behind it.
    */
   readonly displaced?: AiDisplacedRun;
+  /**
+   * `true` when the claim repeats the stream that holds the chat and a stop was
+   * asked for in the meantime (`runs.stop`).
+   */
+  readonly stopRequested?: boolean;
 }
 
 /**

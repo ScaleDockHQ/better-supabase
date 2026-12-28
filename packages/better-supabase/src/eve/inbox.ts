@@ -1,4 +1,4 @@
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type { EveSessionAuth } from "./types.ts";
 
 /** The parts of a Chat SDK thread `routeInbox` reads. */

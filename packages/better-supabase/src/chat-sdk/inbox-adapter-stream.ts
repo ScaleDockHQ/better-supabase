@@ -1,6 +1,6 @@
 import type { RawMessage } from "chat";
 
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type { InboxMessage } from "../blocks/inbox/types.ts";
 import type {
   InboxAdapter,

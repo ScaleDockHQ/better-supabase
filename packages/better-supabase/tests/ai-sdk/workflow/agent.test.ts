@@ -8,8 +8,11 @@ import type {
 } from "../../../src/ai-sdk/workflow/index.ts";
 import type { Agent } from "../../../src/blocks/agents/index.ts";
 
+import { agentRunContext } from "../../../src/ai-sdk/agents/index.ts";
 import {
   createWorkflowAgentRuntime,
+  rebuildTools,
+  toolManifest,
   workflowAgentCheck,
 } from "../../../src/ai-sdk/workflow/index.ts";
 import { DbException } from "../../../src/core/db-exception.ts";
@@ -192,6 +195,164 @@ describe("createWorkflowAgentRuntime", () => {
       kind: "forbidden",
       code: "AI_MODEL_NOT_ALLOWED",
     });
+  });
+});
+
+describe("createWorkflowAgentRuntime options", () => {
+  const allowed: Check = () =>
+    Promise.resolve({ kind: "model", allowed: true });
+
+  /** The settings `WorkflowAgent` keeps private. */
+  const privateOf = (runtime: object) =>
+    runtime as {
+      instructions: unknown;
+      toolOrder: unknown;
+      toolCallConcurrency: unknown;
+      telemetry: unknown;
+      prepareCall: (call: unknown) => Promise<Record<string, unknown>>;
+    };
+
+  it("runs the app's prepareStep after the model check and checks the model it picks", async () => {
+    const check = vi.fn<Check>(allowed);
+    const prepareStep = vi.fn(() => ({ model: "openai/gpt-5-mini" }));
+
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check,
+      model: () => "openai/gpt-5",
+      prepareStep,
+    });
+
+    const step = { model: "openai/gpt-5", messages: [] };
+
+    expect(await prepareStepOf(runtime)(step)).toEqual({
+      model: "openai/gpt-5-mini",
+    });
+    expect(prepareStep).toHaveBeenCalledWith(step);
+    expect(check.mock.calls).toEqual([
+      [{ kind: "model", modelId: "openai/gpt-5" }],
+      [{ kind: "model", modelId: "openai/gpt-5-mini" }],
+    ]);
+  });
+
+  it("refuses a model the app's prepareStep picks and the check refuses", async () => {
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check: (asked) =>
+        Promise.resolve({
+          kind: "model",
+          allowed: asked.kind === "model" && asked.modelId === "openai/gpt-5",
+        }),
+      model: () => "openai/gpt-5",
+      prepareStep: () => ({ model: "openai/o9" }),
+    });
+
+    await expect(
+      prepareStepOf(runtime)({ model: "openai/gpt-5" }),
+    ).rejects.toBeInstanceOf(DbException);
+  });
+
+  it("accepts a prepareStep that returns nothing", async () => {
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check: allowed,
+      model: () => "openai/gpt-5",
+      prepareStep: () => undefined,
+    });
+
+    expect(await prepareStepOf(runtime)({ model: "openai/gpt-5" })).toEqual({});
+  });
+
+  it("keeps the caller's context and the gateway attribution over the app's prepareCall", async () => {
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check: allowed,
+      model: () => "openai/gpt-5",
+      caller: { userId: "u1", organizationId: "o1" },
+      gateway: { chatId: "chat1" },
+      promptCache: true,
+      prepareCall: () => ({
+        temperature: 0,
+        runtimeContext: agentRunContext(agent, {
+          userId: "forged",
+          organizationId: "forged",
+        }),
+        providerOptions: { gateway: { order: ["anthropic"] } },
+      }),
+    });
+
+    const prepared = await privateOf(runtime).prepareCall({
+      runtimeContext: {},
+      providerOptions: undefined,
+    });
+
+    expect(prepared).toMatchObject({
+      temperature: 0,
+      runtimeContext: { organizationId: "o1", userId: "u1" },
+      providerOptions: {
+        gateway: {
+          order: ["anthropic"],
+          user: "u1",
+          caching: "auto",
+          sessionId: "chat:chat1",
+        },
+      },
+    });
+  });
+
+  it("passes the settings, the telemetry and the prompt cache to the agent", () => {
+    const integration = { onStart: () => undefined };
+
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check: allowed,
+      model: () => "openai/gpt-5",
+      tools: { b: echo("b"), a: echo("a"), c: echo("c") },
+      policies: { a: "auto", b: "auto", c: "auto" },
+      instructions: "Follow the rules",
+      promptCache: { toolOrder: ["b", "a"] },
+      settings: { toolCallConcurrency: 2 },
+      telemetry: { integrations: [integration] },
+    });
+
+    const marker = { anthropic: { cacheControl: { type: "ephemeral" } } };
+    const own = privateOf(runtime);
+
+    expect(own.toolCallConcurrency).toBe(2);
+    expect(own.toolOrder).toEqual(["b", "a"]);
+    expect(own.telemetry).toEqual({
+      functionId: "agent:a1",
+      integrations: [integration],
+    });
+    expect(own.instructions).toMatchObject([
+      { role: "system", content: "Follow the rules", providerOptions: marker },
+      { role: "system", content: "Be brief" },
+    ]);
+    expect(runtime.tools["a"]).toMatchObject({ providerOptions: marker });
+    expect(runtime.tools["b"]).not.toHaveProperty("providerOptions.anthropic");
+  });
+
+  it("takes the tools a manifest was rebuilt into", async () => {
+    const manifest = await toolManifest(
+      { a: echo("a"), b: echo("b") },
+      { toolOrder: ["b"] },
+    );
+
+    const rebuilt = rebuildTools(manifest, {
+      execute: (entry) => () => Promise.resolve(entry.name),
+    });
+
+    const runtime = createWorkflowAgentRuntime({
+      agent,
+      check: allowed,
+      model: () => "openai/gpt-5",
+      tools: rebuilt.tools,
+      policies: { a: "auto", b: "auto" },
+      promptCache: { toolOrder: rebuilt.toolOrder },
+    });
+
+    expect(Object.keys(runtime.tools).toSorted()).toEqual(["a", "b"]);
+    expect(privateOf(runtime).toolOrder).toEqual(["b", "a"]);
   });
 });
 

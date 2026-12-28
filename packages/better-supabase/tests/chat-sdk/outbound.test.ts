@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatLike } from "../../src/chat-sdk/index.ts";
 
 import { createInbox } from "../../src/blocks/inbox/index.ts";
-import { deliver, whatsappWindowOpen } from "../../src/chat-sdk/outbound.ts";
+import { ThreadLeaseBusyError } from "../../src/chat-sdk/lease.ts";
+import { deliver } from "../../src/chat-sdk/outbound.ts";
+import { whatsappWindowOpen } from "../../src/chat-sdk/whatsapp.ts";
 import {
   AT,
   conversationRow,
@@ -278,6 +280,61 @@ describe("deliver", () => {
       channel: "whatsapp",
       externalId: "wamid.out",
     });
+  });
+
+  it("posts once when two workers run one job at the same time", async () => {
+    let delivery: unknown = null;
+    const sent = { ...messageRow, direction: "outbound", author_type: "agent" };
+
+    const { chat, inbox, postMessage, deliveries } = setup({
+      message: () => ({ ...sent, delivery }),
+      recordDelivery: (args) => {
+        delivery = { channel: args["channel"], status: args["status"] };
+
+        return null;
+      },
+    });
+
+    const send = deliver({ chat, inbox });
+    const job = { message_id: "m1", conversation_id: "c1" };
+    const [first, second] = await Promise.all([send(job), send(job)]);
+
+    expect(postMessage).toHaveBeenCalledOnce();
+    expect(first?.id).toBe("wamid.out");
+    expect(second).toBeNull();
+    expect(deliveries()).toMatchObject([{ status: "sent" }]);
+  });
+
+  it("fails the job, without a post, while another worker still holds the reply", async () => {
+    const { chat, inbox, state, postMessage, deliveries } = setup();
+
+    await state.acquireLock("better-supabase:inbox:deliver:m1", 60_000);
+
+    const send = deliver({ chat, inbox, lockWaitMs: 0 });
+
+    await expect(
+      send({ message_id: "m1", conversation_id: "c1" }),
+    ).rejects.toBeInstanceOf(ThreadLeaseBusyError);
+
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(deliveries()).toEqual([]);
+  });
+
+  it("delivers without the lock when the state cannot lock", async () => {
+    const { chat, inbox, state, postMessage, deliveries } = setup();
+
+    vi.spyOn(state, "acquireLock").mockRejectedValue(
+      new Error("state is down"),
+    );
+
+    const raw = await deliver({ chat, inbox })({
+      message_id: "m1",
+      conversation_id: "c1",
+    });
+
+    expect(raw?.id).toBe("wamid.out");
+    expect(postMessage).toHaveBeenCalledOnce();
+    expect(deliveries()).toMatchObject([{ status: "sent" }]);
   });
 
   it("skips a reply whose delivery is already recorded as sent", async () => {

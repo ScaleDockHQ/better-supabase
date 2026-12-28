@@ -89,6 +89,7 @@ function setup(
     streams?: boolean;
     reasoning?: "drop" | "metadata";
     download?: (file: MessageFile) => Promise<ArrayBuffer>;
+    onStop?: (threadId: string) => unknown;
   } = {},
 ) {
   const { transport, call } = fakeTransport(answers);
@@ -97,6 +98,7 @@ function setup(
     inbox: createInbox({ transport }),
     userName: "helper",
     ...(options.download === undefined ? {} : { download: options.download }),
+    ...(options.onStop === undefined ? {} : { onStop: options.onStop }),
     ...(options.reasoning === undefined
       ? {}
       : { reasoning: options.reasoning }),
@@ -634,6 +636,42 @@ describe("inboxAdapter", () => {
       expect.objectContaining({ id: "f1", name: "a.pdf" }),
     );
     expect(adapter.supportsTurnCancellation).toBe(true);
+  });
+
+  it("stops the thread's turn outside Chat SDK when the stop action arrives", async () => {
+    const order: string[] = [];
+
+    const onStop = vi.fn(async (threadId: string) => {
+      order.push(`onStop ${threadId}`);
+    });
+
+    const { adapter, chat } = setup({ onStop });
+    await adapter.initialize(chat);
+
+    vi.spyOn(chat, "abortTurn").mockImplementation(async () => {
+      order.push("abortTurn");
+    });
+
+    const processAction = vi.spyOn(chat, "processAction");
+
+    await adapter.dispatchAction({
+      conversation_id: "c1",
+      message_id: "m1",
+      action_id: "chat:stop",
+      inbox_id: "i1",
+    });
+
+    expect(order).toEqual(["abortTurn", "onStop inbox:i1:c1"]);
+    expect(processAction).not.toHaveBeenCalled();
+
+    await adapter.dispatchAction({
+      conversation_id: "c1",
+      message_id: "m1",
+      action_id: "approve",
+      inbox_id: "i1",
+    });
+
+    expect(onStop).toHaveBeenCalledOnce();
   });
 
   it("hands actions and reactions to the Chat SDK, and stops a turn", async () => {

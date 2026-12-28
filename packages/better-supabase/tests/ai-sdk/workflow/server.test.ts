@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HookNotFoundError } from "workflow/errors";
 
 import type { AssistantTurn } from "../../../src/ai-sdk/chat/index.ts";
+import type { PromptCache } from "../../../src/ai-sdk/prompt-cache.ts";
 import type { DurableChatContext } from "../../../src/ai-sdk/workflow/index.ts";
 import type {
   AiApprovalDecisions,
@@ -158,7 +159,7 @@ interface Setup {
   readonly continuation?: AiTurnContinuation | DbError;
   readonly stopped?: { streamId: string; runId: string };
   readonly turn?: Partial<AssistantTurn> | Response;
-  readonly attach?: DbError;
+  readonly promptCache?: PromptCache;
   readonly context?: () => Response | { readonly project: string };
   /** Fails every `runs.release` with this error. */
   readonly release?: DbError;
@@ -186,9 +187,6 @@ function setup(options: Setup = {}) {
       return found ? result(found) : failure(dbError("not_found", "none"));
     }),
     list: log("runs.list", () => result(runs)),
-    attach: log("attach", () =>
-      options.attach === undefined ? result(true) : failure(options.attach),
-    ),
   };
 
   const chats = {
@@ -261,6 +259,9 @@ function setup(options: Setup = {}) {
     streams,
     streamTtl: 60,
     ...(options.context === undefined ? {} : { context: options.context }),
+    ...(options.promptCache === undefined
+      ? {}
+      : { promptCache: options.promptCache }),
     ...(options.onStoreError === undefined
       ? {}
       : { onStoreError: options.onStoreError }),
@@ -334,10 +335,9 @@ describe("durableChat respond", () => {
         },
       },
     );
-    expect(s.calls.find((call) => call.name === "attach")?.args[0]).toEqual({
-      runId: "run2",
-      externalRunId: "wrun",
-    });
+    // The run links itself to the chat in its first step (`claimTurn`).
+    expect(names(s.calls)).not.toContain("attach");
+    expect(names(s.calls)).not.toContain("claim");
     expect(api.getRun).toHaveBeenCalledWith("wrun");
 
     const status = await s.streams.status("id1").orThrow();
@@ -495,27 +495,6 @@ describe("durableChat respond", () => {
       streamId: "id1",
       status: "failed",
       error: "Error: no world",
-    });
-  });
-
-  it("cancels the run and releases the claim when the run can't be attached", async () => {
-    api.start.mockResolvedValue({ runId: "wrun" });
-
-    const cancel = vi.fn(async () => {
-      throw new Error("gone");
-    });
-
-    api.getRun.mockReturnValue({ cancel });
-    const s = setup({ attach: dbError("network", "offline") });
-    const response = await s.durable.respond(post({ id: "c1" }), s.context);
-
-    expect(response.status).toBe(503);
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
-      chatId: "c1",
-      streamId: "id1",
-      status: "failed",
-      error: "offline",
     });
   });
 
@@ -841,9 +820,116 @@ describe("durableChat respond", () => {
   });
 });
 
+describe("durableChat prompt cache", () => {
+  it("gives the turn the gateway session of the chat and the pinned tool order", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+
+    const s = setup({
+      promptCache: { toolOrder: ["search", "read"] },
+      turn: { providerOptions: { gateway: { user: "user" } } },
+    });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.start.mock.calls[0]?.[1]).toMatchObject([
+      {
+        providerOptions: {
+          gateway: { user: "user", caching: "auto", sessionId: "chat:c1" },
+        },
+        toolOrder: ["search", "read"],
+      },
+    ]);
+  });
+
+  it("keeps the assistant's tool order when the route pins none", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+
+    const s = setup({ turn: { toolOrder: ["read"] } });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.start.mock.calls[0]?.[1]).toMatchObject([
+      { providerOptions: { gateway: {} }, toolOrder: ["read"] },
+    ]);
+  });
+});
+
+describe("durableChat steer", () => {
+  it("hands the text to the running turn", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "workflow", externalRunId: "wrun" })],
+    });
+
+    const response = await s.durable.steer("c1", "Use staging.", s.context);
+
+    expect(response.status).toBe(204);
+    expect(api.resumeHook).toHaveBeenCalledWith(
+      "ai-chat-steer:wrun",
+      "Use staging.",
+    );
+  });
+
+  it("refuses an empty text", async () => {
+    const s = setup();
+    const response = await s.durable.steer("c1", "  ", s.context);
+
+    expect(response.status).toBe(400);
+    expect(api.resumeHook).not.toHaveBeenCalled();
+  });
+
+  it("answers not running for a chat without a run", async () => {
+    const s = setup();
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_NOT_RUNNING",
+    });
+  });
+
+  it("answers not running for a run that is not a workflow", async () => {
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "stream", externalRunId: undefined })],
+    });
+
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+  });
+
+  it("answers not running once the turn has ended", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "workflow", externalRunId: "wrun" })],
+    });
+
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+  });
+
+  it("answers the database's error when the chat can't be read", async () => {
+    const s = setup({ chat: dbError("not_found", "none") });
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(404);
+  });
+});
+
 describe("durableChat resume", () => {
   it("reads the running segment from the World", async () => {
-    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    api.getRun.mockReturnValue({
+      getReadable: () =>
+        Object.assign(readable(), { getTailIndex: async () => 4 }),
+    });
     const s = setup({ chat: record("c1", { activeRunId: "run1" }) });
 
     const response = await s.durable.resume("c1", s.context, {
@@ -986,14 +1072,17 @@ describe("durableChat resume", () => {
     let cancelled: unknown;
     api.getRun.mockReturnValue({
       getReadable: () =>
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(CHUNKS[0]);
-          },
-          cancel(reason) {
-            cancelled = reason;
-          },
-        }),
+        Object.assign(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(CHUNKS[0]);
+            },
+            cancel(reason) {
+              cancelled = reason;
+            },
+          }),
+          { getTailIndex: async () => -1 },
+        ),
     });
     const s = setup({ chat: record("c1", { activeRunId: "run1" }) });
     const abort = new AbortController();

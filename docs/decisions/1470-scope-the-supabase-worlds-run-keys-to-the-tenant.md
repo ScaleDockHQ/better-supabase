@@ -1,4 +1,4 @@
-# 1468: Scope the Supabase World's run keys to the tenant
+# 1470: Scope the Supabase World's run keys to the tenant
 
 - Status: accepted
 - Date: 2026-12-28

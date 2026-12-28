@@ -49,7 +49,7 @@ function messageJson(
   parent: string,
 ): string {
   const nativeJson = ctx.has("messages", "native")
-    ? `case when ${native} then ${columnOr(ctx, "messages", row, "native")} end`
+    ? `case when ${native} then (${columnOr(ctx, "messages", row, "native")})::text end`
     : "null";
 
   return rowJson(
@@ -229,7 +229,9 @@ ${appendUserMessage(ctx, names, parts)}
 -- the server saves once at the end and again after a resumed stream. Copies
 -- source parts to ${t.sources}, leaving out a source whose URL is not http or
 -- https, and moves the leaf to the reply.
-create or replace function ${fn("upsert_ai_assistant_message")}(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
+-- native is json: it is stored as sent, in the key order of the model's output.
+drop function if exists ${fn("upsert_ai_assistant_message")}(uuid, jsonb, text, text, text, text, jsonb, uuid);
+create or replace function ${fn("upsert_ai_assistant_message")}(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native json default null, run uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -290,15 +292,19 @@ begin
   return jsonb_build_object('message_id', v_id, 'parent_id', upsert_ai_assistant_message.parent_id, 'created', v_created);
 end;
 $$;
-${serviceGrant(`${fn("upsert_ai_assistant_message")}(uuid, jsonb, text, text, text, text, jsonb, uuid)`)}
+${serviceGrant(`${fn("upsert_ai_assistant_message")}(uuid, jsonb, text, text, text, text, json, uuid)`)}
 
 -- Claims the reply stream of a chat: an atomic compare-and-set on the chat
 -- row. claim_ai_chat_stream and the approval continuation call it after their
 -- own checks. A live claim of another stream is refused; one whose run ended,
 -- whose stream closed or that is older than ${names.staleAfter} is taken over.
--- A takeover of a run that had not ended cancels that run's stream and
--- returns the run as displaced, so the server can end its writer. It runs as
--- its caller, which is one of this block's definer functions.
+-- A second claim of the stream that holds the chat answers the first and
+-- records external_run_id when the run has none, so a durable engine can
+-- claim from inside its run; stop_requested says a stop was asked for before
+-- that claim. A takeover of a run that had not ended cancels
+-- that run's stream and returns the run as displaced, so the server can end
+-- its writer. It runs as its caller, which is one of this block's definer
+-- functions.
 create or replace function ${fn("ai_chat_claim_stream")}(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
 returns jsonb
 language plpgsql
@@ -316,7 +322,12 @@ begin
   if v_chat.${ch.activeStream} is not null then
     select * into v_run from ${t.runs} x where x.${r.id} = v_chat.${ch.activeRun};
     if v_chat.${ch.activeStream} = ai_chat_claim_stream.stream then
-      return jsonb_build_object('claimed', true, 'stream_id', v_chat.${ch.activeStream}, 'run_id', v_chat.${ch.activeRun});
+      if ai_chat_claim_stream.external_run_id is not null then
+        update ${t.runs} x set ${r.externalRun} = ai_chat_claim_stream.external_run_id
+        where x.${r.id} = v_chat.${ch.activeRun} and x.${r.externalRun} is null;
+      end if;
+      return jsonb_build_object('claimed', true, 'stream_id', v_chat.${ch.activeStream}, 'run_id', v_chat.${ch.activeRun})
+        || case when ${runStatus("v_run")} = 'cancel_requested' then jsonb_build_object('stop_requested', true) else '{}'::jsonb end;
     end if;
     if v_run.${r.id} is not null
       and ${runStatus("v_run")} in ('queued', 'running', 'cancel_requested')

@@ -5,7 +5,7 @@ import { getRun, start } from "workflow/api";
 import { HookConflictError, WorkflowStartError } from "workflow/errors";
 import { getWorld } from "workflow/runtime";
 
-import type { WorkflowSubject } from "../blocks/workflows/workflows.ts";
+import type { WorkflowSubject } from "../blocks/workflows/contract.ts";
 import type { RequestContext } from "../core/plugin.ts";
 import type { StartOnceRegistry } from "./keyed-start.ts";
 import type { WorkflowRunMirror } from "./mirror.ts";
@@ -320,6 +320,34 @@ export async function startRun<TArgs extends unknown[], TResult>(
   trusted: Readonly<Record<string, string | undefined>>,
   leased?: { readonly registry: StartOnceRegistry; readonly lease: number },
 ): Promise<Run<TResult>> {
+  const started = await startRunOutcome(
+    context,
+    workflow,
+    args,
+    options,
+    trusted,
+    leased,
+  );
+
+  return started.run;
+}
+
+/** A start, and whether it created the run or resolved to an earlier one. */
+export interface RunStart<TResult> {
+  readonly run: Run<TResult>;
+  /** `false` when the start resolved to a run an earlier start created. */
+  readonly created: boolean;
+}
+
+/** `startRun`, with whether this start created the run. */
+export async function startRunOutcome<TArgs extends unknown[], TResult>(
+  context: RequestContext,
+  workflow: WorkflowFn<TArgs, TResult>,
+  args: TArgs,
+  options: StartForOptions,
+  trusted: Readonly<Record<string, string | undefined>>,
+  leased?: { readonly registry: StartOnceRegistry; readonly lease: number },
+): Promise<RunStart<TResult>> {
   const key = options.idempotencyKey;
   const attributes: Record<string, string> = {};
 
@@ -349,8 +377,15 @@ export async function startRun<TArgs extends unknown[], TResult>(
     }
   }
 
-  const launch = (): Promise<Run<TResult>> =>
-    launchRun(workflow, args, { attributes, options });
+  let created = false;
+
+  const launch = async (): Promise<Run<TResult>> => {
+    const launched = await launchRun(workflow, args, { attributes, options });
+
+    ({ created } = launched);
+
+    return launched.run;
+  };
 
   const run =
     key !== undefined && leased !== undefined
@@ -378,7 +413,7 @@ export async function startRun<TArgs extends unknown[], TResult>(
     );
   }
 
-  return run;
+  return { run, created };
 }
 
 interface Launch {
@@ -400,7 +435,7 @@ async function launchRun<TArgs extends unknown[], TResult>(
   workflow: WorkflowFn<TArgs, TResult>,
   args: TArgs,
   { attributes, options }: Launch,
-): Promise<Run<TResult>> {
+): Promise<RunStart<TResult>> {
   const { hook, retention, deploymentId, world } = options;
 
   if (hook?.token === "") {
@@ -427,21 +462,23 @@ async function launchRun<TArgs extends unknown[], TResult>(
   for (let attempt = 1; ; attempt += 1) {
     try {
       if (deploymentId === undefined) {
-        return await start(workflow, args, base);
+        return { run: await start(workflow, args, base), created: true };
       }
 
       // SAFETY: a cross-deployment start types its result as unknown; the
       // caller chose the deployment and owns the workflow's argument and result
       // types.
-      return (await start(workflow, args, {
+      const run = (await start(workflow, args, {
         ...base,
         deploymentId,
       })) as Run<TResult>;
+
+      return { run, created: true };
     } catch (cause) {
       const owner = conflictingRun(cause);
 
       if (owner !== undefined) {
-        return getRun<TResult>(owner);
+        return { run: getRun<TResult>(owner), created: false };
       }
 
       // A start with a hook whose outcome is unknown is safe to repeat with

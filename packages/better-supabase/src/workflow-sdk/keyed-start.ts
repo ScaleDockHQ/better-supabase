@@ -4,7 +4,7 @@ import type { Run } from "workflow/api";
 import { getRun } from "workflow/api";
 import { getWorld } from "workflow/runtime";
 
-import type { Workflows } from "../blocks/workflows/workflows.ts";
+import type { Workflows } from "../blocks/workflows/contract.ts";
 import type { RequestContext } from "../core/plugin.ts";
 
 import { sleep } from "../blocks/shared.ts";

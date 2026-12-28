@@ -21,6 +21,7 @@ export {
   type AiChatShare,
   type AiChatShareSummary,
   type AiChatSubject,
+  type AiChatSummary,
   type AiChatVisibility,
   type AiDisplacedRun,
   type AiFeedback,

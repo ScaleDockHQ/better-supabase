@@ -1383,3 +1383,149 @@ describe("createAssistant", () => {
     });
   });
 });
+
+describe("createAssistant prompt cache", () => {
+  it("adds the gateway session of the chat and hands the run the tool order", async () => {
+    const { assistant, context, pending, run } = setup({
+      promptCache: { toolOrder: ["search", "read"] },
+    });
+
+    const response = await assistant.respond(
+      post({ id: "c1", message: userMessage() }),
+      context,
+    );
+
+    await response.text();
+    await Promise.all(pending);
+
+    expect(run.mock.calls[0]?.[0]).toMatchObject({
+      providerOptions: { gateway: { caching: "auto", sessionId: "chat:c1" } },
+      toolOrder: ["search", "read"],
+    });
+  });
+
+  it("leaves the gateway options as they were without promptCache", async () => {
+    const { assistant, context } = setup();
+
+    const turn = await assistant.prepare(
+      { id: "c1", message: userMessage() },
+      context,
+    );
+
+    if (turn instanceof Response) {
+      throw new TypeError("expected a turn");
+    }
+
+    expect(turn.providerOptions.gateway).not.toHaveProperty("caching");
+    expect(turn.providerOptions.gateway).not.toHaveProperty("sessionId");
+    expect(turn).not.toHaveProperty("toolOrder");
+  });
+});
+
+describe("createAssistant summary", () => {
+  const summary = {
+    afterMessages: 4,
+    keep: 2,
+    summarize: vi.fn(
+      async (input: { messages: UIMessage[]; previous: string | undefined }) =>
+        `${input.previous ?? "start"}+${input.messages.length}`,
+    ),
+  };
+
+  /** A chat with `exchanges` stored question and answer pairs. */
+  function seeded(exchanges: number, options = {}) {
+    const fake = fakeChats(options);
+    let parentId: string | undefined;
+
+    for (let index = 0; index < exchanges; index += 1) {
+      fake.seed(
+        fromUIMessage(userMessage(`q${index}`, `Question ${index}`)),
+        parentId,
+      );
+      fake.seed(
+        {
+          id: `a${index}`,
+          role: "assistant",
+          parts: [{ type: "text", text: `Answer ${index}` }],
+        },
+        `q${index}`,
+      );
+      parentId = `a${index}`;
+    }
+
+    fake.raw.set("c1", record("c1", { leafId: parentId }));
+
+    return fake;
+  }
+
+  async function prepared(
+    s: ReturnType<typeof setup>,
+    id: string,
+  ): Promise<{ messages: unknown[]; uiMessages: UIMessage[] }> {
+    const turn = await s.assistant.prepare(
+      { id: "c1", message: userMessage(id, `Question ${id}`) },
+      s.context,
+    );
+
+    if (turn instanceof Response) {
+      throw new TypeError(`expected a turn, got ${turn.status}`);
+    }
+
+    await s.fake.chats.runs.release({
+      chatId: "c1",
+      streamId: turn.streamId,
+      status: "cancelled",
+    });
+
+    return turn;
+  }
+
+  it("summarizes the older messages once and stores the summary on the chat", async () => {
+    const s = setup({ summary }, seeded(2));
+    const turn = await prepared(s, "q2");
+
+    // Five stored messages pass the threshold of four.
+    expect(s.fake.summaries).toEqual([
+      { chatId: "c1", summary: "start+2", throughMessageId: "a0" },
+    ]);
+    expect(turn.uiMessages.map((message) => message.id)).toEqual([
+      "q1",
+      "a1",
+      "q2",
+    ]);
+    expect(JSON.stringify(turn.messages[0])).toContain(
+      "<conversation-summary>\\nstart+2\\n</conversation-summary>",
+    );
+  });
+
+  it("keeps the start of the prompt the same on the turns that follow", async () => {
+    const s = setup({ summary }, seeded(2));
+    const first = await prepared(s, "q2");
+    const second = await prepared(s, "q3");
+
+    // The stored summary is sent again as it is; nothing is summarized anew.
+    expect(s.fake.summaries).toHaveLength(1);
+    expect(
+      JSON.stringify(second.messages.slice(0, first.messages.length)),
+    ).toBe(JSON.stringify(first.messages));
+  });
+
+  it("answers from the whole history when the summary can't be stored", async () => {
+    const onStoreError = vi.fn();
+
+    const s = setup(
+      { summary, onStoreError },
+      seeded(2, {
+        failAt: { call: "setSummary", error: dbError("network", "offline") },
+      }),
+    );
+
+    const turn = await prepared(s, "q2");
+
+    expect(turn.uiMessages).toHaveLength(5);
+    expect(onStoreError).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "network" }),
+      "summary",
+    );
+  });
+});

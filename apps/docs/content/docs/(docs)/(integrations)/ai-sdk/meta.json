@@ -15,6 +15,7 @@
     "providers",
     "telemetry",
     "gateway",
+    "prompt-cache",
     "cache",
     "batches"
   ]

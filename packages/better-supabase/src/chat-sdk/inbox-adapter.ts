@@ -50,11 +50,9 @@ import {
   outgoingFilesOf,
 } from "./inbox-adapter-parts.ts";
 import { streamReply } from "./inbox-adapter-stream.ts";
+import { INBOX_STOP_ACTION } from "./stop.ts";
 
 const KNOWN_THREADS = 1000;
-
-/** The action id `inboxAdapter` treats as "stop the bot" by default. */
-export const INBOX_STOP_ACTION = "chat:stop";
 
 /**
  * The `IdentityRef` of an inbox contact: `kind: "chat"`, `provider: "inbox"`
@@ -291,6 +289,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
     threadFor: threadIdFor,
     remember,
     stopActionId: options.stopActionId ?? INBOX_STOP_ACTION,
+    onStop: options.onStop,
   });
 
   const summaryOf = async (

@@ -30,7 +30,6 @@ export {
   type DeliverFile,
   type DeliverOptions,
   type InboxOutboundJob,
-  whatsappWindowOpen,
 } from "./outbound.ts";
 
 export {
@@ -64,11 +63,25 @@ export type {
   InboxThread,
 } from "./inbox-adapter-types.ts";
 
+export { inboxAdapter, inboxIdentityOf } from "./inbox-adapter.ts";
+
+export {
+  acquireThreadLease,
+  type HeldThreadLease,
+  type ThreadLease,
+  ThreadLeaseBusyError,
+  ThreadLeaseLostError,
+  type ThreadLeaseOptions,
+  type ThreadLeaseState,
+  withThreadLease,
+} from "./lease.ts";
+
 export {
   INBOX_STOP_ACTION,
-  inboxAdapter,
-  inboxIdentityOf,
-} from "./inbox-adapter.ts";
+  type StopActionChat,
+  stopOnAction,
+  type StopOnActionOptions,
+} from "./stop.ts";
 
 export {
   approvalLink,
@@ -125,8 +138,12 @@ export {
   ChatWindowClosedError,
   sendWithinWindowOrTemplate,
   type SendWithinWindowOptions,
+  WHATSAPP_WINDOW_MS,
+  whatsappReplyState,
+  type WhatsappReplyState,
   type WhatsappTemplate,
   type WhatsappTemplateAdapter,
+  whatsappWindowOpen,
   type WindowedThread,
 } from "./whatsapp.ts";
 
@@ -147,6 +164,24 @@ export {
   type SupabaseState,
   type SupabaseStateOptions,
 } from "./state.ts";
+
+export {
+  type InboxTurnApprovals,
+  InboxTurnApprovalsError,
+  type InboxTurnMessage,
+  inboxTurnStore,
+  type InboxTurnStoreOptions,
+} from "./turn-store.ts";
+
+export {
+  inboxTurnStop,
+  type InboxTurnStopOptions,
+  type InboxTurnStopResult,
+  TURN_STOP_TTL_MS,
+  type TurnStopRequest,
+  type TurnStopResume,
+  type TurnStopState,
+} from "./turn-stop.ts";
 
 export {
   dbTransport,

@@ -26,11 +26,15 @@ export const cachedModel = (organizationId: string) =>
 
 The key is a SHA-256 of the call type (`generate` or `stream`), the tenant,
 the provider, the model id and the call options without the abort signal,
-the headers and `providerOptions.gateway`. The gateway options carry the
-user, the chat and the tags of one request, so with them in the key no two
-users would share an entry. They also carry routing (`order`, `only`,
-`models`): pass your own `key` when an answer depends on which provider
-served it. Pass `organizationId` so two tenants never share an entry
+the headers and six gateway options: `user`, `tags`, `quotaEntityId`,
+`sessionId`, `sessionAffinity` and `caching`. Those name who asked and how
+the prompt is cached, so with them in the key no two users would share an
+entry. Every other gateway option stays in the key, because it chooses what
+may answer: two calls share an entry only with the same `models` fallback
+list, the same `only` and `order` providers and the same `inferenceRegion`.
+An organization pinned to the EU reads only answers an EU call wrote, and
+its answers are read only by calls with the same pin, in a shared cache too.
+Pass `organizationId` so two tenants never share an entry
 and the tenant's deletion removes its entries. The middleware needs it: only
 `shared: true` gives one cache across every tenant, for calls whose input
 holds no tenant data, and options with neither throw a `TypeError`.

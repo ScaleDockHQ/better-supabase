@@ -1,0 +1,181 @@
+---
+title: Prompt caching
+description: Keep the start of a prompt byte for byte the same between turns with one promptCache option, a pinned tool order, system messages, stored chat summaries, threshold compaction and a context message, and assert in a test that the second call reads what the first one wrote.
+---
+
+A provider reads a cached prompt only when the new prompt starts with the
+same bytes as an earlier one. Anthropic builds that prefix in the order
+tools, system, messages, so one tool that moves, one date in the system
+prompt or one pruned message makes every later token full price. The helpers
+on this page keep the prefix the same and say where it changed when it
+didn't.
+
+| Part of the prompt | What keeps it stable                                                        |
+| ------------------ | --------------------------------------------------------------------------- |
+| Tools              | `promptCache.toolOrder` pins the core tools; new tools follow them by name  |
+| System             | `instructions` as system messages, static text first, memory in its own one |
+| Messages           | Stored summaries, `createCompactor`, `appendContextMessage`, `native` JSON  |
+
+## The option
+
+`promptCache` is the same option on
+[`gatewayOptions`](/docs/ai-sdk/gateway#typed-gateway-options),
+[`createAssistant`](/docs/ai-sdk/chat),
+[`durableChat`](/docs/ai-sdk/workflow),
+[`createAgentRuntime`](/docs/ai-sdk/agents) and
+`createWorkflowAgentRuntime`. `true` turns the defaults on.
+
+```ts
+import { createAssistant } from "better-supabase/ai-sdk/chat";
+
+export const assistant = createAssistant({
+  streams,
+  promptCache: { toolOrder: ["searchKnowledge", "memory"] },
+  run: ({ model, messages, providerOptions, toolOrder }) =>
+    streamText({ model, messages, providerOptions, tools, toolOrder }),
+});
+```
+
+| Field       | Default                                  | What it does                                                                                                                  |
+| ----------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `caching`   | `"auto"`                                 | Sets `providerOptions.gateway.caching`, so the AI Gateway marks the messages for the provider. `false` leaves it out.         |
+| `sessionId` | `chat:<chat id>` where the chat is known | Sets `providerOptions.gateway.sessionId`. Calls of one session go to the provider that served the last one.                   |
+| `toolOrder` | none                                     | The tools every call of the conversation shares, in the order they are sent. Tools left out follow in alphabetical order.     |
+| `markers`   | `true`                                   | Marks the last tool of `toolOrder` and the first system message with `cacheControl`. `{ tools, system, ttl }` sets each part. |
+
+The marker is `providerOptions.anthropic.cacheControl = { type: "ephemeral",
+ttl }` with a `ttl` of `"1h"` or `"5m"`; the default is one hour. The agent
+runtimes place the markers themselves. For your own `streamText` call, use
+`markTools(tools, cache)` and `systemMessages(instructions, cache)` with
+`resolvePromptCache(promptCache, { chatId })`, or `cacheMarker(ttl)` for a
+marker of your own.
+
+Every field is checked against the installed `@ai-sdk/gateway` 4.0.181 and
+`ai` 7.1.21 types. `cacheAnchorMessageIndex` is in neither, so the option
+does not have it.
+
+### Tools
+
+Pin the tools every turn has and never remove one during a conversation. A
+tool a later turn adds, such as one from an MCP server, is sent after the
+pinned ones, so it leaves the cached part as it is. The marker goes on the
+last pinned tool that the call has.
+
+### Instructions
+
+`instructions` can be a string, a system message or a list of them. Put the
+text that never changes first: it gets the marker. What differs per tenant
+or per user follows in its own message.
+[`withMemory`](/docs/ai-sdk/memory) returns the caller's memory as system
+messages for that reason:
+
+```ts
+import { systemMessages } from "better-supabase/ai-sdk";
+import { withMemory } from "better-supabase/ai-sdk/memory";
+
+const instructions = [
+  ...systemMessages(INSTRUCTIONS),
+  ...(await withMemory(memory, organizationId)),
+];
+```
+
+`createAgentRuntime` sends the app's `instructions` and the agent row's
+instructions as two system messages in that order.
+
+### Messages
+
+Three things change the messages of an earlier turn, and each has a fix.
+
+A history that is pruned on every turn starts with other bytes every turn.
+`summary` on `createAssistant` summarizes once more than `afterMessages`
+messages follow the stored summary, keeps the `keep` newest ones and stores
+the text on the chat (`chats.setSummary`). Every turn until the next
+threshold sends the same summary, followed by the same messages:
+
+```ts
+createAssistant({
+  summary: {
+    afterMessages: 40,
+    keep: 10,
+    summarize: ({ messages, previous }) =>
+      summarizeWithModel(messages, previous),
+  },
+});
+```
+
+The cut lands on a user message. `onStoreError(error, "summary")` reports a
+summary that could not be made or stored, and the turn then sends the whole
+history.
+
+Inside one agent run, `compact` on `createAgentRuntime` needs
+`afterInputTokens`. Below it the messages pass through. At the threshold the
+messages are pruned once and that result is reused until the input reaches
+the threshold again. `createCompactor(options)` from
+`better-supabase/ai-sdk/agents` is the same as a `prepareStep` helper.
+
+Context that changes per turn, such as the date or the open page, belongs at
+the end of the conversation and not in the system prompt.
+`appendContextMessage` adds it as a user message only when it differs from
+what the conversation already carries:
+
+```ts
+import { appendContextMessage } from "better-supabase/ai-sdk";
+
+const { messages, digest } = await appendContextMessage({
+  messages: history,
+  context: `Today is ${today}. The user has ${page} open.`,
+  lastDigest: chat.contextDigest,
+});
+// Store `digest` with the chat and pass it as `lastDigest` next turn.
+```
+
+The [AI chat block](/docs/blocks/ai-chat) stores a message's `native` form
+as `json`, not `jsonb`, from SQL module version 11. `jsonb` reorders the
+keys of an object, so a tool call read back from it had other bytes than the
+one the model wrote.
+
+## Regions
+
+The AI Gateway serves an organization with EU data residency through Vertex
+only. In measurements on a production app those calls miss the cache at
+random, with the same prompt bytes and the same `sessionId`. Budget for that: the helpers
+here make a hit possible and cannot make the provider take it.
+
+## Test it
+
+`better-supabase/testing` has two assertions. `expectStablePromptPrefix`
+compares two prompts, as the entries of `tools`, `system` and `messages`,
+and fails with the first entry that changed:
+
+```ts
+import { expectStablePromptPrefix } from "better-supabase/testing";
+
+const first = promptOf(turns[0]);
+const second = promptOf(turns[1]);
+
+expectStablePromptPrefix(first, second);
+```
+
+`promptPrefixDifference(before, after)` returns that entry (`index`,
+`before`, `after`) instead of throwing.
+
+`expectCacheReuse(steps, { ratio })` reads the usage of real model calls:
+each call has to read from the cache at least what the call before it wrote
+plus what that call read, times `ratio` (default `1`). Pass the steps of one
+result or the results of two turns of one chat. It also fails when the first
+call neither wrote nor read the cache, which means no marker applied or the
+prefix is under the provider's minimum. Run it against the provider in an
+integration test, since a mock model reports no cache tokens.
+
+```ts
+import { expectCacheReuse } from "better-supabase/testing";
+
+const first = await generateText({ model, messages, providerOptions });
+const second = await generateText({
+  model,
+  messages: [...messages, ...first.response.messages, followUp],
+  providerOptions,
+});
+
+expectCacheReuse([first, second]);
+```

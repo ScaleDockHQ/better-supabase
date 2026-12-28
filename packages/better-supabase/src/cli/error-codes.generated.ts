@@ -1943,7 +1943,7 @@ export const ERROR_CODES = [
   {"code":"WEBHOOK_TYPE_REQUIRED","message":"An event type is required"},
   {"code":"WORKFLOW_COMPILED_FORBIDDEN","message":"Only the service role may store a compiled form"},
   {"code":"WORKFLOW_DELIVERY_UNCONFIGURED"},
-  {"code":"WORKFLOW_FORBIDDEN","message":"You may not cancel this run"},
+  {"code":"WORKFLOW_FORBIDDEN","message":"You may not schedule workflows here"},
   {"code":"WORKFLOW_FORK_UNSUPPORTED","message":"this workflow definitions table has no fork columns"},
   {"code":"WORKFLOW_GRANT_INVALID","message":"principal_kind is user, team or role"},
   {"code":"WORKFLOW_GRAPHILE_UNSUPPORTED"},

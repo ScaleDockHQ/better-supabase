@@ -80,7 +80,8 @@ interface FakeOptions {
       | "path"
       | "claim"
       | "release"
-      | "record";
+      | "record"
+      | "setSummary";
     readonly error: DbError;
   };
 }
@@ -105,6 +106,8 @@ export interface FakeChats {
   readonly order: string[];
   /** What each `runs.claim` was called with. */
   readonly claims: unknown[];
+  /** What each `chats.setSummary` was called with. */
+  readonly summaries: unknown[];
 }
 
 export function fakeChats(options: FakeOptions = {}): FakeChats {
@@ -146,6 +149,7 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
   const runs = new Map<string, FakeRun>();
   const order: string[] = [];
   const claims: unknown[] = [];
+  const summaries: unknown[] = [];
 
   const api = {
     chats: {
@@ -180,6 +184,31 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
         chats.set(chat.id, chat);
 
         return result(chat);
+      },
+      setSummary: (input: {
+        chatId: string;
+        summary: string;
+        throughMessageId: string;
+      }) => {
+        summaries.push(input);
+
+        if (options.failAt?.call === "setSummary") {
+          return failure(options.failAt.error);
+        }
+
+        const chat = chats.get(input.chatId);
+
+        if (chat) {
+          chats.set(input.chatId, {
+            ...chat,
+            summary: {
+              text: input.summary,
+              throughMessageId: input.throughMessageId,
+            },
+          });
+        }
+
+        return result(true);
       },
     },
     models: {
@@ -378,6 +407,7 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
     runs,
     order,
     claims,
+    summaries,
   };
 }
 

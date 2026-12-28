@@ -1,7 +1,7 @@
 import type {
   WorkflowRunRecord,
   Workflows,
-} from "../blocks/workflows/workflows.ts";
+} from "../blocks/workflows/contract.ts";
 import type { Logger } from "../core/logger.ts";
 
 import { consoleLogger } from "../core/logger.ts";

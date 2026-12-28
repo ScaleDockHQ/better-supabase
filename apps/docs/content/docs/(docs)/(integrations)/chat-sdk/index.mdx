@@ -13,16 +13,17 @@ pnpm add chat
 pnpm better-supabase add chat-sdk-state inbox
 ```
 
-`chat` is an optional peer (`>=4.45.0 <5`), so apps that don't run a bot
+`chat` is an optional peer (`>=4.49.0 <5`), so apps that don't run a bot
 never install it. Every platform adapter, such as `@chat-adapter/slack`, is
 the app's own dependency.
 
-| Page                                          | Covers                                                               |
-| --------------------------------------------- | -------------------------------------------------------------------- |
-| [State](/docs/chat-sdk/state)                 | `createSupabaseState`, the `StateAdapter` on Postgres                |
-| [Inbox adapter](/docs/chat-sdk/inbox-adapter) | `inboxAdapter`, a bot that answers in the in-app widget              |
-| [Channels](/docs/chat-sdk/channels)           | `webhook`, `inboundHandler`, `deliver`, `maintain` and installations |
-| [Identities](/docs/chat-sdk/identities)       | `botJobs`, `chatActions` and approval prompts for linked chat users  |
+| Page                                          | Covers                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| [State](/docs/chat-sdk/state)                 | `createSupabaseState`, the `StateAdapter` on Postgres                    |
+| [Inbox adapter](/docs/chat-sdk/inbox-adapter) | `inboxAdapter`, a bot that answers in the in-app widget                  |
+| [Channels](/docs/chat-sdk/channels)           | `webhook`, `inboundHandler`, `deliver`, `maintain` and installations     |
+| [Identities](/docs/chat-sdk/identities)       | `botJobs`, `chatActions` and approval prompts for linked chat users      |
+| [Turns](/docs/chat-sdk/turns)                 | `withThreadLease`, `stopOnAction` and `inboxTurnStore` for durable turns |
 
 ## How a message flows
 
@@ -95,7 +96,7 @@ optional peer `@chat-adapter/catalog` and returns a `CHAT_CATALOG_MISSING`
 error when it is not installed.
 
 `inboxAdapter` handles actions, reactions and stop actions (through
-`abortTurn`), uploads outgoing files, and marks bot messages with
+`abortTurn` and the `onStop` option), uploads outgoing files, and marks bot messages with
 `ai_generated` metadata. An empty stream returns an empty message instead of
 posting twice. `deliver` takes a `download` function for platform files.
 `maxConcurrent` limits turns per process, not across instances.

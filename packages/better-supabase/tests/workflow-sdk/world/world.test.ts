@@ -66,16 +66,18 @@ vi.mock(
 const {
   createSupabaseWorld,
   createWorld,
-  usesTransactionPooler,
-  deriveRunKey,
-  isServerless,
-  parseMasterKey,
-  resolveFlowUrl,
-  signDelivery,
-  verifyDelivery,
   WORKFLOW_WORLD_PROTOCOL,
   worldOptionsFromEnv,
 } = await import("../../../src/workflow-sdk/world/index.ts");
+
+const { usesTransactionPooler } =
+  await import("../../../src/postgres/pooler.ts");
+
+const { deriveRunKey, parseMasterKey, signDelivery, verifyDelivery } =
+  await import("../../../src/workflow-sdk/world/crypto.ts");
+
+const { isServerless, resolveFlowUrl } =
+  await import("../../../src/workflow-sdk/world/env.ts");
 
 interface Query {
   readonly fn: string;

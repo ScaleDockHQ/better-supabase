@@ -1,6 +1,6 @@
 import type { Adapter, Message, WebhookOptions } from "chat";
 
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type { InboxMessage, InboxUpload } from "../blocks/inbox/types.ts";
 import type { MessageFile } from "../blocks/messaging/messaging.ts";
 import type { StreamStore } from "../streams/store.ts";
@@ -92,6 +92,13 @@ export interface InboxAdapterOptions {
    * for the thread instead of the bot's handlers. Defaults to `chat:stop`.
    */
   readonly stopActionId?: string;
+  /**
+   * Called after `abortTurn` when the stop action arrives, with the thread id.
+   * `abortTurn` only reaches a handler Chat SDK runs; stop a turn that runs
+   * elsewhere here, such as a durable workflow run through its stop hook
+   * (`resumeThreadHook` of `better-supabase/workflow-sdk`).
+   */
+  readonly onStop?: (threadId: string, event: InboxActionEvent) => unknown;
 }
 
 /** The parts of an inbox thread id, `inbox:<inbox id>:<conversation id>`. */

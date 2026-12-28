@@ -88,10 +88,7 @@ const result = streamText({
   model: "openai/gpt-5-mini",
   messages,
   providerOptions: gatewayOptions({
-    userId,
-    organizationId,
-    chatId,
-    feature: "chat",
+    context: { userId, organizationId, chatId, feature: "chat" },
   }),
 });
 
@@ -106,9 +103,11 @@ token counts are added up, which is all a generation that failed half way
 has.
 
 `user` is always `userId`, the caller from the verified session: a `user`
-in the second argument (gateway options such as `order`) is dropped, so a
-request body or a model can't change whom the spend is billed to. `tags`
-in the context adds the app's tags after `org:`, `chat:` and `feature:`.
+in `options` (gateway options such as `order`) is dropped, so a request body
+or a model can't change whom the spend is billed to. `tags` in the context
+adds the app's tags after `org:`, `chat:` and `feature:`. The same builder
+takes a tenant's `keys`, `promptCache`, a budget `downgrade` and the
+organization's `policy`; see [Gateway](/docs/ai-sdk/gateway#typed-gateway-options).
 The [agent runtime](/docs/ai-sdk/agents#ai-gateway-attribution) sets both
 for every model call.
 
@@ -118,7 +117,8 @@ turns it into entries for the [usage block](/docs/blocks/usage): input,
 output, cache read, cache write and reasoning tokens on the
 `TOKEN_USAGE_METERS` (`ai.input_tokens`, `ai.output_tokens`,
 `ai.cache_read_tokens`, `ai.cache_write_tokens` and `ai.reasoning_tokens`),
-and the cost when `meters.cost` names a meter. A meter with a zero quantity
+and the cost and market cost on `COST_METERS` (`ai.cost` and
+`ai.market_cost`). A meter with a zero quantity
 is left out. Then
 `usageQuota(usage, meter)` is the quota check `createAssistant` takes: it
 returns a `quota_exceeded` error with `retryAfter` when the meter is used up.
@@ -162,7 +162,7 @@ const summary = await messaging
 ```
 
 With `providers`, the [AI providers block](/docs/blocks/ai-keys), each
-summary goes through [`tenantGatewayOptions`](/docs/ai-sdk/providers), so a
+summary sends the tenant's keys as [`byok`](/docs/ai-sdk/providers), so a
 tenant with a saved key pays for its own summaries. `instructions` replaces
 the default prompt and `gateway` adds AI Gateway options such as `order`.
 

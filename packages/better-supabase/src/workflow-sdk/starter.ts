@@ -5,7 +5,7 @@ import type {
   WorkflowPrincipalKind,
   WorkflowStartCall,
   WorkflowStarter,
-} from "../blocks/workflows/workflows.ts";
+} from "../blocks/workflows/contract.ts";
 import type { Actor, RequestContext } from "../core/plugin.ts";
 import type { StartForOptions, WorkflowFn } from "./workflow-sdk.ts";
 

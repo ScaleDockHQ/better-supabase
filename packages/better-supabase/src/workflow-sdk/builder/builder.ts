@@ -28,12 +28,14 @@ import {
 } from "../../blocks/workflow-editor/executor.ts";
 import {
   branchesOn,
+  validateGraph,
+  waitsOn,
+} from "../../blocks/workflow-editor/graph-validate.ts";
+import {
   durationMs,
   isBuiltinNodeKind,
   isGraphRecord,
   topologicalOrder,
-  validateGraph,
-  waitsOn,
 } from "../../blocks/workflow-editor/graph.ts";
 import { subjectAttribute, WORKFLOW_ATTRIBUTES } from "../attributes.ts";
 import { runForKey } from "../keyed-start.ts";

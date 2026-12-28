@@ -1,4 +1,4 @@
-import type { WorkflowPrincipalKind } from "../blocks/workflows/workflows.ts";
+import type { WorkflowPrincipalKind } from "../blocks/workflows/contract.ts";
 
 /** The engine name the Supabase World's trigger records runs under. */
 export const WORKFLOW_SDK_ENGINE = "workflow-sdk";

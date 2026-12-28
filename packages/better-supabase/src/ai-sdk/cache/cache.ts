@@ -51,8 +51,10 @@ export type CacheMiddlewareOptions = CacheScope & {
   readonly ttl: number;
   /**
    * What the key covers. Defaults to the provider, the model id and the call
-   * options without the abort signal, the headers and the gateway's provider
-   * options (`providerOptions.gateway`), which name the caller.
+   * options without the abort signal, the headers and the gateway options that
+   * name the caller (`user`, `tags`, `quotaEntityId`, `sessionId`,
+   * `sessionAffinity`, `caching`). The gateway options that choose the model,
+   * the provider or the region stay in the key.
    */
   readonly key?: (call: CacheCall) => unknown;
   /**
@@ -156,21 +158,47 @@ function decode(value: unknown): unknown {
   return out;
 }
 
+/**
+ * The gateway options that name who asked or how the prompt is cached, not what
+ * may answer. Every other option stays in the key, one the gateway adds later
+ * too: `models`, `only`, `order` and `inferenceRegion` choose the model, the
+ * provider and the region, and an answer is shared only under the same choice.
+ */
+const ATTRIBUTION_OPTIONS: ReadonlySet<string> = new Set([
+  "caching",
+  "quotaEntityId",
+  "sessionAffinity",
+  "sessionId",
+  "tags",
+  "user",
+]);
+
 const defaultKey = (call: CacheCall): unknown => {
   const { abortSignal: _signal, headers: _headers, ...params } = call.params;
+  const gateway = params.providerOptions?.["gateway"];
 
-  if (params.providerOptions?.["gateway"] === undefined) {
+  if (params.providerOptions === undefined || gateway === undefined) {
     return { provider: call.model.provider, model: call.model.modelId, params };
   }
 
-  // The gateway options name who asked (`user`, `tags`), not what was asked,
-  // and with them in the key no two users would share an entry.
   const { gateway: _gateway, ...providerOptions } = params.providerOptions;
+
+  const routing = Object.fromEntries(
+    Object.entries(gateway).filter(([name]) => !ATTRIBUTION_OPTIONS.has(name)),
+  );
 
   return {
     provider: call.model.provider,
     model: call.model.modelId,
-    params: { ...params, providerOptions },
+    params: {
+      ...params,
+      // Without a routing option the key is the one of a call with no gateway
+      // options at all.
+      providerOptions:
+        Object.keys(routing).length === 0
+          ? providerOptions
+          : { ...providerOptions, gateway: routing },
+    },
   };
 };
 

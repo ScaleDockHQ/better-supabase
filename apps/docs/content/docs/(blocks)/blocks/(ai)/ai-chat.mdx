@@ -337,7 +337,10 @@ With `tree: false` an edit replaces the message and drops the ones after it,
 and `switchBranch` fails with `AI_CHAT_LINEAR`. With `parts: "native"` the
 row keeps the SDK's message as it was sent (`format` is `native`), and the AI
 SDK adapter reads it back without a conversion. Pass the SDK's message as
-`native` to `appendUser` and `saveAssistant`; the AI SDK adapter does.
+`native` to `appendUser` and `saveAssistant`; the AI SDK adapter does. The
+`native` column is `json`, not `jsonb`, from module version 11: `json` keeps
+the key order the SDK wrote, so a message read back has the same bytes and a
+[prompt cache](/docs/ai-sdk/prompt-cache) for it is still read.
 
 The key and the storage can't change on an existing install: choose them
 before the first `better-supabase add ai-chat`, or move the rows yourself.
@@ -356,6 +359,20 @@ run's stream, closes its `ai_runs` row and returns it as `displaced`
 (`{ runId, streamId, engine, externalRunId }`). The database can't reach the
 writer behind that run, so the caller ends it: `durableChat` cancels the
 displaced workflow run.
+
+A claim with `engine` and `externalRunId` repeats the claim of the run that
+holds the stream and records the engine's run id on it. A workflow calls it
+in its first step, and the answer has `stopRequested: true` when the user
+asked to stop between the route's claim and that step.
+
+### A summary of the older messages
+
+`chats.setSummary({ chatId, summary, throughMessageId })` keeps a summary of
+the messages up to `throughMessageId` on the chat (service role), and
+`chats.get` returns it as `summary: { text, throughMessageId }`. A `null`
+summary clears it. [`createAssistant`](/docs/ai-sdk/chat#prompt-caching-and-long-chats)
+writes and reads it with its `summary` option. The columns are `summary`
+and `summary_through_id` of `ai_chats`, added in module version 11.
 
 With the [usage block](/docs/blocks/usage) installed, `runs.release`
 records the run's tokens on two meters: `ai.input_tokens` and
@@ -557,8 +574,8 @@ and a run without a cost counts as 0 micro-dollars.
 A run keeps its tokens in typed columns named after the OpenTelemetry
 `gen_ai.usage.*` attributes, and `runs.get` and `runs.list` return them as
 `tokens`. `release_ai_chat_stream` and `set_ai_run_cost` copy them from the
-keys of the same names in the run's `usage` object, which `runRelease`,
-`gatewayRunRelease` and `costUsage` from `better-supabase/ai-sdk` write.
+keys of the same names in the run's `usage` object, which `runRelease` and
+`costBackfill` from `better-supabase/ai-sdk` write.
 
 | Column               | Usage key          | Attribute                               |
 | -------------------- | ------------------ | --------------------------------------- |

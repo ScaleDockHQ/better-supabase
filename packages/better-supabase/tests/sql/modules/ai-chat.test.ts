@@ -66,7 +66,7 @@ describe("ai-chat module", () => {
     const sql = body();
 
     for (const signature of [
-      '"upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, jsonb, uuid)',
+      '"upsert_ai_assistant_message"(uuid, jsonb, text, text, text, text, json, uuid)',
       '"claim_ai_chat_stream"(uuid, text, text, text, text, text)',
       '"release_ai_chat_stream"(uuid, text, text, jsonb, text, text, bigint)',
       '"upsert_ai_models"(jsonb, boolean)',

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AiChat } from "../../../src/blocks/ai-chat/index.ts";
 
-import { durableSteps } from "../../../src/ai-sdk/workflow/index.ts";
+import { aiChatTurnStore } from "../../../src/ai-sdk/workflow/index.ts";
 import { AsyncResult, ok } from "../../../src/core/result.ts";
 
 const api = vi.hoisted(() => ({ getRun: vi.fn() }));
@@ -66,7 +66,7 @@ function saved() {
 }
 
 const input = {
-  chatId: "c1",
+  threadId: "c1",
   message: {
     id: "m1",
     role: "assistant" as const,
@@ -93,7 +93,7 @@ describe("save step with the UI stream", () => {
     api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save(input);
+    await aiChatTurnStore(chats).save(input);
 
     expect(calls[0]?.message.parts).toEqual([
       ...input.message.parts,
@@ -124,7 +124,7 @@ describe("save step with the UI stream", () => {
     api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save({
+    await aiChatTurnStore(chats).save({
       ...input,
       status: "error",
       partial: { streamId: "s1" },
@@ -155,7 +155,7 @@ describe("save step with the UI stream", () => {
     api.getRun.mockReturnValue({ getReadable: () => readable(chunks) });
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save({
+    await aiChatTurnStore(chats).save({
       ...input,
       status: "error",
       partial: { streamId: "s1" },
@@ -184,7 +184,7 @@ describe("save step with the UI stream", () => {
     });
     const { chats, calls } = saved();
 
-    await durableSteps(chats).save({
+    await aiChatTurnStore(chats).save({
       ...input,
       status: "error",
       streams: { workflowRunId: "wrun", streamIds: ["s1", "s2"] },
@@ -204,7 +204,7 @@ describe("save step with the UI stream", () => {
 
     const { chats, calls } = saved();
 
-    await expect(durableSteps(chats).save(input)).rejects.toThrow("no run");
+    await expect(aiChatTurnStore(chats).save(input)).rejects.toThrow("no run");
     expect(calls).toHaveLength(0);
   });
 });

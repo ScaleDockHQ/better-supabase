@@ -4,22 +4,32 @@ import type { ModelMessage } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
+  TurnClaim,
+  TurnSaveInput,
+} from "../../../src/ai-sdk/turn-store.ts";
+import type {
   DurableTurnAgentOptions,
-  DurableTurnAgentResult,
-  DurableHook,
-  DurableSaveInput,
-  DurableStep,
   DurableTurnInput,
+  DurableTurnStep,
+  TurnHook,
+  TurnPassResult,
+  TurnStep,
 } from "../../../src/ai-sdk/workflow/index.ts";
+import type { AiMessage } from "../../../src/blocks/ai-chat/message.ts";
 
 import {
+  durableSteerToken,
   durableStopToken,
   durableTurn,
   durableTurnToken,
 } from "../../../src/ai-sdk/workflow/index.ts";
 
+type DurableTurnAgentResult = TurnPassResult<DurableTurnStep>;
+
+type DurableSaveInput = TurnSaveInput<AiMessage>;
+
 interface Controlled<T> {
-  readonly hook: DurableHook<T>;
+  readonly hook: TurnHook<T>;
   push(value: T): void;
 }
 
@@ -42,7 +52,7 @@ function controlled<T>(): Controlled<T> {
     return { done: false, value: queue.shift()! };
   };
 
-  const hook: DurableHook<T> = Object.assign(first, {
+  const hook: TurnHook<T> = Object.assign(first, {
     [Symbol.asyncIterator]: () => ({ next }),
   });
 
@@ -137,7 +147,10 @@ interface Harness {
   readonly deadline: () => void;
   readonly stop: Controlled<object>;
   readonly turn: Controlled<{ streamId: string; runId: string }>;
+  /** Every step but the claim, which `claims` keeps. */
   readonly calls: { name: string; input: unknown }[];
+  readonly claims: unknown[];
+  readonly steer: Controlled<string>;
   readonly agentArgs: DurableTurnAgentOptions[];
   readonly namespaces: string[];
   phases: (string | undefined)[];
@@ -147,16 +160,25 @@ interface Harness {
 function harness(
   agent: (args: DurableTurnAgentOptions) => Promise<DurableTurnAgentResult>,
   decisions: (input: StepInputs) => unknown[] = () => [],
-  options: { readonly approvalTimeoutMs?: number } = {},
+  options: {
+    readonly approvalTimeoutMs?: number;
+    readonly persistSteps?: boolean;
+    readonly claim?: TurnClaim;
+  } = {},
 ): Harness {
+  const claims: unknown[] = [];
+  const { claim: _claim, ...deps } = options;
   const sleeps: number[] = [];
   let wake: () => void = () => undefined;
   const stop = controlled<object>();
   const turn = controlled<{ streamId: string; runId: string }>();
 
-  const tokens = new Map<string, DurableHook<unknown>>([
+  const steer = controlled<string>();
+
+  const tokens = new Map<string, TurnHook<unknown>>([
     [durableStopToken("wrun"), stop.hook],
     [durableTurnToken("wrun"), turn.hook],
+    [durableSteerToken("wrun"), steer.hook],
   ]);
 
   const calls: { name: string; input: unknown }[] = [];
@@ -165,6 +187,12 @@ function harness(
   const phases: (string | undefined)[] = [];
 
   const step = vi.fn(async (name: string, stepInput: unknown) => {
+    if (name === "claim") {
+      claims.push(stepInput);
+
+      return options.claim ?? { claimed: true, streamId: "s1", runId: "run1" };
+    }
+
     calls.push({ name, input: stepInput });
 
     // SAFETY: the turn passes the step's own input.
@@ -191,6 +219,8 @@ function harness(
     stop,
     turn,
     calls,
+    claims,
+    steer,
     agentArgs,
     namespaces,
     phases,
@@ -199,7 +229,7 @@ function harness(
         runId: "wrun",
         // SAFETY: the map holds a hook for each token the turn asks for.
         createHook: <T>({ token }: { token: string }) =>
-          tokens.get(token) as DurableHook<T>,
+          tokens.get(token) as TurnHook<T>,
         setAttributes: async (attributes) => {
           phases.push(attributes["bsb.phase"]);
         },
@@ -220,9 +250,9 @@ function harness(
             wake = resolve;
           });
         },
-        ...options,
+        ...deps,
         // SAFETY: the fake answers `decisions` and `expire` with decisions and the rest with nothing.
-        step: step as unknown as DurableStep,
+        step: step as unknown as TurnStep<AiMessage>,
       }),
   };
 }
@@ -246,6 +276,7 @@ describe("durableTurn", () => {
       status: "completed",
       messageId: "m1",
       segments: 1,
+      owned: true,
     });
     expect(h.namespaces).toEqual(["s1"]);
     expect(h.phases).toEqual(["streaming"]);
@@ -261,7 +292,7 @@ describe("durableTurn", () => {
     const save = h.calls[0]?.input as DurableSaveInput;
 
     expect(save).toMatchObject({
-      chatId: "c1",
+      threadId: "c1",
       parentId: "u1",
       runId: "run1",
       status: "complete",
@@ -362,7 +393,7 @@ describe("durableTurn", () => {
       "release",
     ]);
     expect(h.calls[1]?.input).toEqual({
-      chatId: "c1",
+      threadId: "c1",
       runId: "run1",
       messageId: "m1",
       requests: [
@@ -392,6 +423,7 @@ describe("durableTurn", () => {
       status: "completed",
       messageId: "m1",
       segments: 2,
+      owned: true,
     });
     expect(h.namespaces).toEqual(["s1", "s2"]);
     expect(h.phases).toEqual(["streaming", "waiting", "streaming"]);
@@ -461,8 +493,9 @@ describe("durableTurn", () => {
     expect(h.calls.findLast((call) => call.name === "release")).toEqual({
       name: "release",
       input: {
-        chatId: "c1",
+        threadId: "c1",
         streamId: "s2",
+        runId: "run2",
         organizationId: "org",
         status: "cancelled",
       },
@@ -540,6 +573,7 @@ describe("durableTurn", () => {
       status: "cancelled",
       messageId: "m1",
       segments: 1,
+      owned: true,
     });
     expect(h.calls.map((call) => call.name)).toEqual([
       "save",
@@ -549,7 +583,7 @@ describe("durableTurn", () => {
       "save",
     ]);
     expect(h.calls[3]?.input).toEqual({
-      chatId: "c1",
+      threadId: "c1",
       approvalIds: ["approval-t1"],
       reason: "expired",
     });
@@ -637,6 +671,13 @@ describe("durableTurn", () => {
       .map((call) => (call.input as { streamId: string }).streamId);
 
     expect(released).toEqual(["s1", "s2", "s3"]);
+    expect(
+      h.calls.find(
+        (call) =>
+          call.name === "release" &&
+          (call.input as { streamId: string }).streamId === "s2",
+      )?.input,
+    ).toMatchObject({ status: "cancelled", runId: "run2" });
   });
 
   it("stops while it waits on approvals", async () => {
@@ -655,6 +696,7 @@ describe("durableTurn", () => {
       status: "cancelled",
       messageId: "m1",
       segments: 1,
+      owned: true,
     });
     // The approval it waited on is denied, so nothing of the answer stays
     // pending in the database or in the stored message.
@@ -666,7 +708,7 @@ describe("durableTurn", () => {
       "save",
     ]);
     expect(h.calls[3]?.input).toEqual({
-      chatId: "c1",
+      threadId: "c1",
       approvalIds: ["approval-t1"],
       reason: "stopped",
     });
@@ -714,7 +756,7 @@ describe("durableTurn", () => {
 
   it("keeps the steps a failed pass finished", async () => {
     const h = harness(async (args) => {
-      args.onStepEnd({
+      await args.onStepEnd({
         usage,
         finishReason: "tool-calls",
         providerMetadata: { gateway: { cost: "0.001", generationId: "g1" } },
@@ -791,11 +833,11 @@ describe("durableTurn", () => {
 
   it("adds the usage of every step a failed pass finished", async () => {
     const h = harness(async (args) => {
-      args.onStepEnd({
+      await args.onStepEnd({
         usage,
         providerMetadata: { gateway: { cost: "0.001", generationId: "g1" } },
       });
-      args.onStepEnd({
+      await args.onStepEnd({
         usage,
         providerMetadata: { gateway: { cost: "0.002", generationId: "g2" } },
       });
@@ -829,7 +871,7 @@ describe("durableTurn", () => {
 
   it("reads the steps of a pass that ended from its result", async () => {
     const h = harness(async (args) => {
-      args.onStepEnd({
+      await args.onStepEnd({
         usage,
         providerMetadata: { gateway: { cost: "0.001", generationId: "g1" } },
       });
@@ -891,11 +933,13 @@ describe("durableTurn", () => {
 
     await durableTurn(contextual, {
       runId: "wrun",
-      // SAFETY: only the stop and turn hooks are asked for, and neither fires here.
+      // SAFETY: the turn asks for its stop, turn and steer hooks, and none fires here.
       createHook: <T>({ token }: { token: string }) =>
         (token.startsWith("ai-chat-stop")
           ? h.stop.hook
-          : h.turn.hook) as DurableHook<T>,
+          : token.startsWith("ai-chat-steer")
+            ? h.steer.hook
+            : h.turn.hook) as TurnHook<T>,
       getWritable: () => new WritableStream<ModelCallStreamPart>(),
       sleep: () => Promise.withResolvers<void>().promise,
       agent: async (args) => {
@@ -903,8 +947,11 @@ describe("durableTurn", () => {
 
         return { messages: [...args.messages, answer("Done.")], steps: [] };
       },
-      // SAFETY: the fake step answers nothing, and this turn reads no output.
-      step: async () => undefined as never,
+      // SAFETY: the fake step answers the claim, and this turn reads no other output.
+      step: (async (name: string) =>
+        name === "claim"
+          ? { claimed: true, streamId: "s1" }
+          : undefined) as unknown as TurnStep<AiMessage>,
     });
 
     expect(seen[0]).toMatchObject({
@@ -925,5 +972,217 @@ describe("durableTurn", () => {
     expect(h.calls.find((call) => call.name === "save")?.input).toMatchObject({
       streams: { workflowRunId: "wrun", streamIds: ["s1"] },
     });
+  });
+
+  it("claims the chat for the workflow run before its first pass", async () => {
+    const h = harness(async (args) => ({
+      messages: [...args.messages, answer("Done.")],
+      steps: [],
+    }));
+
+    await h.run();
+
+    expect(h.claims).toEqual([
+      {
+        engine: "workflow",
+        threadId: "c1",
+        streamId: "s1",
+        model: "openai/gpt-5",
+        messageId: "m1",
+        externalRunId: "wrun",
+      },
+    ]);
+  });
+
+  it("writes nothing when another turn holds the chat", async () => {
+    const agent = vi.fn();
+
+    const h = harness(agent, () => [], {
+      claim: { claimed: false, streamId: "other" },
+    });
+
+    await expect(h.run()).resolves.toEqual({
+      status: "cancelled",
+      messageId: "m1",
+      segments: 0,
+      owned: false,
+    });
+    expect(agent).not.toHaveBeenCalled();
+    expect(h.calls).toEqual([]);
+  });
+
+  it("ends without a pass when the stop arrived before the run claimed the chat", async () => {
+    const agent = vi.fn();
+
+    const h = harness(agent, () => [], {
+      claim: {
+        claimed: true,
+        streamId: "s1",
+        runId: "run1",
+        stopRequested: true,
+      },
+    });
+
+    await expect(h.run()).resolves.toEqual({
+      status: "cancelled",
+      messageId: "m1",
+      segments: 0,
+      owned: true,
+    });
+    expect(agent).not.toHaveBeenCalled();
+    expect(h.calls.map((call) => call.name)).toEqual(["save", "release"]);
+    expect(h.calls[0]?.input).toMatchObject({ status: "aborted" });
+    expect(h.calls[1]?.input).toMatchObject({
+      streamId: "s1",
+      status: "cancelled",
+    });
+  });
+
+  it("records the cost of each pass on its own run", async () => {
+    const passes = [
+      {
+        message: asking,
+        steps: [
+          {
+            providerMetadata: {
+              gateway: { cost: "0.001", generationId: "g1" },
+            },
+          },
+          {
+            providerMetadata: {
+              gateway: { cost: "0.002", generationId: "g2" },
+            },
+          },
+        ],
+      },
+      {
+        message: answer("Removed."),
+        steps: [
+          {
+            providerMetadata: {
+              gateway: { cost: "0.004", generationId: "g3" },
+            },
+          },
+        ],
+      },
+    ];
+
+    const h = harness(
+      async (args) => {
+        const pass = passes[h.agentArgs.length - 1];
+
+        return {
+          messages: [...args.messages, ...(pass ? [pass.message] : [])],
+          steps: pass?.steps ?? [],
+          totalUsage: usage,
+        };
+      },
+      () => [{ approvalId: "approval-t1", approved: true }],
+    );
+
+    const running = h.run();
+
+    await vi.waitFor(() => {
+      expect(h.calls).toHaveLength(3);
+    });
+    h.turn.push({ streamId: "s2", runId: "run2" });
+    await running;
+
+    const releases = h.calls
+      .filter((call) => call.name === "release")
+      .map((call) => call.input);
+
+    expect(releases).toMatchObject([
+      {
+        streamId: "s1",
+        runId: "run1",
+        usage: { costMicroUsd: 3000, generationIds: ["g1", "g2"] },
+      },
+      {
+        streamId: "s2",
+        runId: "run2",
+        usage: { costMicroUsd: 4000, generationIds: ["g3"] },
+      },
+    ]);
+  });
+
+  it("saves the answer so far after each step with persistSteps", async () => {
+    const h = harness(
+      async (args) => {
+        await args.onStepEnd({ response: { messages: [answer("One.")] } });
+        await args.onStepEnd({ response: { messages: [answer("Two.")] } });
+
+        return {
+          messages: [...args.messages, answer("One."), answer("Two.")],
+          steps: [],
+        };
+      },
+      () => [],
+      { persistSteps: true },
+    );
+
+    await h.run();
+
+    expect(h.calls.map((call) => call.name)).toEqual([
+      "save",
+      "save",
+      "save",
+      "release",
+    ]);
+    expect(h.calls.slice(0, 3).map((call) => call.input)).toMatchObject([
+      { status: "aborted", runId: "run1" },
+      { status: "aborted", runId: "run1" },
+      { status: "complete", runId: "run1" },
+    ]);
+  });
+
+  it("hands the agent what the user sent while the turn runs", async () => {
+    const h = harness(async (args) => {
+      h.steer.push("Use the staging project.");
+
+      await vi.waitFor(() => {
+        expect(args.inbox.size).toBe(1);
+      });
+
+      return {
+        messages: [...args.messages, answer(args.inbox.take().join(" "))],
+        steps: [],
+      };
+    });
+
+    await h.run();
+
+    const save = h.calls[0]?.input as DurableSaveInput;
+
+    expect(save.message.parts).toContainEqual(
+      expect.objectContaining({ text: "Use the staging project." }),
+    );
+  });
+
+  it("passes the pinned tool order to the agent", async () => {
+    const seen: DurableTurnAgentOptions[] = [];
+
+    await durableTurn(
+      { ...input, toolOrder: ["search", "read"] },
+      {
+        runId: "wrun",
+        // SAFETY: no hook fires in this turn.
+        createHook: <T>() => controlled<T>().hook,
+        getWritable: () => new WritableStream<ModelCallStreamPart>(),
+        sleep: () => Promise.withResolvers<void>().promise,
+        agent: async (args) => {
+          seen.push(args);
+
+          return { messages: [...args.messages, answer("Done.")], steps: [] };
+        },
+        // SAFETY: the fake step answers the claim, and this turn reads no other output.
+        step: (async (name: string) =>
+          name === "claim"
+            ? { claimed: true, streamId: "s1" }
+            : undefined) as unknown as TurnStep<AiMessage>,
+      },
+    );
+
+    expect(seen[0]?.pinnedTools).toEqual(["search", "read"]);
   });
 });

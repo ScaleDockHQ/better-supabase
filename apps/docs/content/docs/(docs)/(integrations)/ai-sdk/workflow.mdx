@@ -1,6 +1,6 @@
 ---
 title: Durable chat
-description: Answers that run as Workflow SDK workflows with durableChat and durableTurn, tool approvals that wait for days with a deadline, stop through a hook, reconnects by chunk index and progress in ai_run_steps.
+description: Answers that run as Workflow SDK workflows with durableChat and durableTurn, the turn blocks they are made of, tool approvals that wait for days with a deadline, stop and steer through hooks, reconnects by chunk index and progress in ai_run_steps.
 ---
 
 `better-supabase/ai-sdk/workflow` runs an answer as a
@@ -35,13 +35,14 @@ database work. Steps run outside any request, so they use the service role.
 ```ts title="lib/assistant/turn.ts"
 import { WorkflowAgent } from "@ai-sdk/workflow";
 import {
-  type DurableStepInput,
-  type DurableStepName,
-  type DurableStepOutput,
   type DurableTurnInput,
   durableTurn,
   runDurableStep,
+  type TurnStepInput,
+  type TurnStepName,
+  type TurnStepOutput,
 } from "better-supabase/ai-sdk/workflow";
+import type { AiMessage } from "better-supabase/blocks/ai-chat";
 import {
   createHook,
   getWorkflowMetadata,
@@ -50,10 +51,10 @@ import {
   sleep,
 } from "workflow";
 
-export async function chatStep<K extends DurableStepName>(
+export async function chatStep<K extends TurnStepName>(
   name: K,
-  input: DurableStepInput<K>,
-): Promise<DurableStepOutput<K>> {
+  input: TurnStepInput<K, AiMessage>,
+): Promise<TurnStepOutput<K>> {
   "use step";
   return runDurableStep(serviceAiChat(), name, input);
 }
@@ -117,7 +118,14 @@ persistent `data-*` parts and its message metadata. The data parts follow the
 text and tool parts in the saved message. If the stream can't be read, the
 answer is saved from the model messages alone.
 
-`durableTurn` runs the agent and saves the answer after each pass, always
+`durableTurn` first claims the chat's run for the workflow run
+(`claimTurn`). The route made the same claim in the assistant's `prepare`;
+the workflow's claim records the workflow run id on the run, and its answer
+says whether the user already asked to stop. A turn that lost the claim ends
+with `owned: false` and writes nothing. A turn that was stopped before it
+started saves the empty answer as `aborted` and never calls the model.
+
+It then runs the agent and saves the answer after each pass, always
 under the same message id, so a retried step updates the message instead
 of adding one. When the agent asks for approvals it stores them in
 `ai_tool_approvals`, releases the run and waits on a hook until the decisions
@@ -132,12 +140,19 @@ turn records the usage of the steps that finished, saves their text and tool
 calls as the partial answer the user saw, and ends `failed`. The input of a
 tool call that was still streaming is not saved.
 
-The five steps are `save`, `approvals`, `decisions`, `expire` and `release`.
-`expire` denies the approvals that are still pending when a wait ends without
-its decisions, and skips one that was decided in the meantime.
-`runDurableStep(chats, name, input, options)` runs one of them;
-`durableSteps(chats)` returns them as an object, and `saveMessagesStep` is
-the save on its own. Pass `enqueueCostBackfill` in `options` to queue the
+Each pass releases its own `ai_runs` row with the usage and the cost of that
+pass, so a turn with three passes has three cost rows that add up to the
+turn. With `persistSteps: true` the turn also saves the answer after every
+step of a pass, so a reload during a long pass shows what the agent did so
+far.
+
+The six steps are `claim`, `save`, `requestApprovals`, `decisions`,
+`expireApprovals` and `release`: the methods of a
+[`TurnStore`](#the-turn-store). `expireApprovals` denies the approvals that
+are still pending when a wait ends without its decisions, and skips one that
+was decided in the meantime. `runDurableStep(chats, name, input, options)`
+runs one of them on the AI chat block, and `aiChatTurnStore(chats, options)`
+returns that store. Pass `enqueueCostBackfill` in `options` to queue the
 [cost backfill](/docs/ai-sdk#jobs) when the gateway hasn't reported the cost
 yet.
 
@@ -178,6 +193,7 @@ const context = await assistantContext();
 | `POST /api/chat`                  | `respond(request, context)`           | Starts the turn, or continues it after approvals                         |
 | `GET /api/chat/[id]/stream`       | `resume(id, context, { startIndex })` | Streams the running segment from UI chunk `startIndex`, or answers 204   |
 | `POST /api/chat/[id]/stop`        | `stop(id, context)`                   | Stops the turn through its stop hook, or cancels the run when it is gone |
+| `POST /api/chat/[id]/steer`       | `steer(id, text, context)`            | Hands a message to the running turn; answers 204                         |
 | An approval inbox (server action) | `decide(id, decisions, context)`      | Decides approvals and continues the turn; answers `{ continued }` JSON   |
 
 `respond` continues a turn for two bodies: `{ id, approvals }`, which
@@ -196,6 +212,16 @@ again answers with the segment already claimed.
 `stop` also ends a turn that waits on approvals: the turn denies what is
 still pending, saves the answer and ends `cancelled`.
 
+`steer` sends text to a turn that is running. The turn reads it before its
+next model call when the agent uses `steerStep(args.inbox)` as its
+`prepareStep`, so the user can correct a long run without stopping it. It
+answers `409 AI_CHAT_NOT_RUNNING` when the chat has no workflow run.
+
+`promptCache` on `durableChat` sets the gateway's `caching` and a
+`sessionId` from the chat id on the turn's `providerOptions`, and its
+`toolOrder` reaches the agent as `args.pinnedTools`; see
+[prompt caching](/docs/ai-sdk/prompt-cache).
+
 A claim that takes over a stale stream returns the run it displaced. `respond`
 cancels that workflow run, or stops it through its hook when the World
 refuses the cancel, so two runs never write to one chat.
@@ -204,8 +230,10 @@ Every streaming response has the `x-workflow-run-id` header
 (`WORKFLOW_RUN_ID_HEADER`). The stream is the World's stream for the
 segment, converted with `normalizeUIMessageStreamParts`; a copy goes to the
 [stream store](/docs/blocks/streams), which answers a reconnect when the
-World's stream can't be read. `startIndex` counts UI chunks from the start
-of the segment. A negative index counts back from the newest chunk, so `-5`
+World's stream can't be read. `resume` has one path: it calls
+[`resumeUIStreamResponse`](#resuming-a-run-without-durablechat) and falls
+back to the stream store when the World has no stream for the segment.
+`startIndex` counts UI chunks from the start of the segment. A negative index counts back from the newest chunk, so `-5`
 replays the last five. Every stream response also has the
 `x-workflow-stream-tail-index` header, the index of the newest UI chunk
 written when the response opened. It counts the chunks a client has read at
@@ -325,9 +353,145 @@ Errors are RFC 9457 problem details with a `code`:
 | `AI_CHAT_RUN_FAILED`    | The workflow could not start; the run is released as failed |
 | `AI_CHAT_RESUME_FAILED` | The decisions are stored but the workflow was not resumed   |
 | `AI_CHAT_STOP_FAILED`   | Neither the stop hook nor the cancel reached the run        |
+| `AI_CHAT_NOT_RUNNING`   | `steer` was called for a chat without a running workflow    |
 
 After `AI_CHAT_RESUME_FAILED`, send the same decisions again: the database
 answers with the segment it already claimed and the turn resumes.
+
+## Turn blocks
+
+`durableTurn` and `durableChat` are compositions of smaller functions. Use
+them directly when the turn is your own workflow, for example a specialist
+agent with its own tools or an agent node in a larger workflow. Each takes a
+`TurnRuntime`: the workflow run id, `createHook`, `sleep` and the store step.
+
+| Block                                 | What it does                                                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startTurn(runtime, { token })`       | Creates the stop hook. A second run for the same token gets `{ started: false, runId }` of the first one.                                                 |
+| `claimTurn(runtime, input)`           | Claims the thread for this workflow run; answers `claimed`, `runId` and `stopRequested`.                                                                  |
+| `stopSignal(hook)`                    | A stop as an `AbortSignal`, a promise and `race(work)`, which answers `{ stopped }` without a rejection. It also takes an `AbortSignal` you already have. |
+| `streamTurn({ messages, run, stop })` | Runs one pass. Answers `status`, `messages`, `steps` and the `usage` of the steps that finished.                                                          |
+| `persistStep(runtime, input)`         | Saves the answer so far, during a pass.                                                                                                                   |
+| `settleTurn(runtime, input)`          | Saves the answer, stores approval requests and releases the run with its usage, in that order.                                                            |
+| `awaitApprovals(runtime, options)`    | Waits for decisions: `decided`, `stopped`, `expired` or `closed`. A stop or a deadline denies what is left.                                               |
+| `turnInbox(runtime, { token })`       | Collects what a hook receives while the turn runs; `steerStep(inbox)` is the `prepareStep` that reads it.                                                 |
+
+`approvalRequests(messages, known)` reads the approval requests of a pass and
+`approvalResponses(decisions)` is the tool message that answers them.
+
+```ts title="workflows/specialist.ts"
+export async function specialistTurn(input: SpecialistInput) {
+  "use workflow";
+  const runtime = {
+    runId: getWorkflowMetadata().workflowRunId,
+    createHook,
+    sleep,
+    step: chatStep,
+  };
+
+  // One run per thread: a second start answers the run that holds the token.
+  const turn = await startTurn(runtime, { token: `stop:${input.threadId}` });
+
+  if (!turn.started) {
+    return { runId: turn.runId };
+  }
+
+  const claim = await claimTurn(runtime, {
+    threadId: input.threadId,
+    streamId: input.streamId,
+  });
+
+  if (!claim.claimed || claim.stopRequested === true) {
+    return { runId: runtime.runId };
+  }
+
+  const pass = await streamTurn({
+    messages: input.messages,
+    stop: turn.stop,
+    run: ({ abortSignal, onStepEnd }) =>
+      agent.stream({ messages: input.messages, abortSignal, onStepEnd }),
+  });
+
+  await settleTurn(runtime, {
+    threadId: input.threadId,
+    streamId: input.streamId,
+    message: answerOf(pass.messages),
+    parentId: input.parentId,
+    status: pass.status,
+    runId: claim.runId,
+    usage: pass.usage,
+  });
+}
+```
+
+These modules import no Node built-in and no schema library, so they are
+safe to import from a `"use workflow"` function.
+
+### The turn store
+
+`TurnStore<MESSAGE>` from `better-supabase/ai-sdk` is the contract the blocks
+write through: `claim`, `save`, `requestApprovals`, `decisions`,
+`expireApprovals` and `release`, each returning a `Result`. It carries
+`apiVersion: 1`. `aiChatTurnStore(chats)` implements it on the AI chat
+block, and an inbox or your own run table can implement it too.
+`runTurnStep(store, name, input)` runs one method by name, which is what a
+`"use step"` function does.
+
+### Tools across the step boundary
+
+A workflow can't carry a tool's `execute` function or its schema object
+through the event log. `toolManifest(tools, { toolOrder, toolsContext,
+toolApproval })` turns a tool set into plain JSON: name, description (a
+description function is called with `toolsContext`), the input and output
+JSON Schema, `strict`, `replay`, `metadata`, `providerOptions` and a fixed
+approval status. `rebuildTools(manifest, { execute, extend })` builds the
+set back in the workflow and returns `tools`, `toolOrder` and
+`toolApproval` for the agent. `execute(entry)` returns the function that
+runs the tool in a step, where the real tool validates the input.
+
+```ts
+// In the route:
+const manifest = await toolManifest(tools, {
+  toolOrder: ["search", "read"],
+  toolApproval: { sendEmail: "user-approval" },
+});
+
+// In the workflow:
+const rebuilt = rebuildTools(manifest, {
+  execute: (entry) => (input, call) => runToolStep(entry.name, input, call),
+});
+```
+
+Two manifests of the same tools are the same JSON, whatever order the tools
+were built in, so the tool part of the prompt stays cached.
+
+### A metered model step
+
+`meteredStep({ run, usage, organizationId, idempotencyKey })` runs one model
+call inside a `"use step"` function, records its tokens and cost on the
+[usage block](/docs/blocks/usage) under the idempotency key, and returns
+`{ result, usage }`. A retried step records the cost once. An error a retry
+can't fix (a non-retryable API error, an unknown model, a missing key) is
+thrown as a `FatalError`; pass `permanent` to decide that yourself.
+
+An agent that runs in the workflow itself, such as a workflow node, has no
+chat to release its usage on. Pass the `usage` that `streamTurn` returns to
+`meterUsage(usage, { usage, organizationId, idempotencyKey })` in a step. It
+writes the same entries as `meteredStep`, and a pass that failed still records
+the steps it finished.
+
+### The agent runtime in a workflow
+
+`createWorkflowAgentRuntime` builds a `WorkflowAgent` with the checks of
+[`createAgentRuntime`](/docs/ai-sdk/agents) behind one `check` step. It also
+takes your `prepareCall`, `prepareStep`, `telemetry`, `promptCache`, and
+`settings` for the other `WorkflowAgent` options. `prepareCall` runs first,
+and the runtime then writes the caller's context and the gateway attribution
+over what it returned. `prepareStep` runs after the model check, and a model
+it returns is checked before the step runs, so it can add steering messages
+(`steerStep`) or `activeTools` and cannot reach a model the agent may not
+use. Pass the `tools` of `rebuildTools` as they are; the `check` step decides
+their approvals.
 
 ## Client
 

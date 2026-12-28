@@ -14,7 +14,7 @@ import type {
 
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult as Async, ok } from "../../core/result.ts";
-import { validateGraph } from "./graph.ts";
+import { validateGraph } from "./graph-validate.ts";
 
 /** The group a starter shows under in a gallery. */
 export type StarterWorkflowCategory =

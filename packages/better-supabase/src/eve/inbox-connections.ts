@@ -1,4 +1,4 @@
-import type { Inbox, InboundInput } from "../blocks/inbox/inbox.ts";
+import type { Inbox, InboundInput } from "../blocks/inbox/contract.ts";
 import type {
   Conversation,
   StoredInboundEvent,

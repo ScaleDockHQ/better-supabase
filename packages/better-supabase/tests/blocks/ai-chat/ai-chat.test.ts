@@ -665,6 +665,79 @@ describe("createAiChat", () => {
     ).toEqual({ claimed: true, streamId: "s1", runId: "r1" });
   });
 
+  it("reports a stop the user asked for while the run started", async () => {
+    const { server, chat } = fake({
+      claim_ai_chat_stream: {
+        claimed: true,
+        stream_id: "s1",
+        run_id: "r1",
+        stop_requested: true,
+      },
+    });
+
+    expect(
+      await chat.runs
+        .claim({
+          chatId: "c1",
+          streamId: "s1",
+          engine: "workflow",
+          externalRunId: "wrun_1",
+        })
+        .orThrow(),
+    ).toEqual({
+      claimed: true,
+      streamId: "s1",
+      runId: "r1",
+      stopRequested: true,
+    });
+    expect(lastArgs(server)).toMatchObject({ external_run_id: "wrun_1" });
+  });
+
+  it("keeps a chat's summary through the service role", async () => {
+    const { user, server, chat } = fake({
+      set_ai_chat_summary: true,
+      get_ai_chat: {
+        ...chatRow,
+        summary: "They talked about invoices.",
+        summary_through_id: "m2",
+      },
+    });
+
+    expect(
+      await chat.chats
+        .setSummary({
+          chatId: "c1",
+          summary: "They talked about invoices.",
+          throughMessageId: "m2",
+        })
+        .orThrow(),
+    ).toBe(true);
+    expect(user).not.toHaveBeenCalled();
+    expect(lastArgs(server)).toEqual({
+      chat: "c1",
+      summary: "They talked about invoices.",
+      through_message_id: "m2",
+    });
+
+    await chat.chats.setSummary({ chatId: "c1", summary: null }).orThrow();
+
+    expect(lastArgs(server)).toEqual({
+      chat: "c1",
+      summary: null,
+      through_message_id: null,
+    });
+
+    expect((await chat.chats.get("c1").orThrow()).summary).toEqual({
+      text: "They talked about invoices.",
+      throughMessageId: "m2",
+    });
+
+    // A summary without the message it covers can't replace any message.
+    const half = fake({ get_ai_chat: { ...chatRow, summary: "Only text." } });
+
+    expect((await half.chat.chats.get("c1").orThrow()).summary).toBeUndefined();
+  });
+
   it("decides approvals together and claims the turn they settle", async () => {
     const { user, server, chat } = fake({
       decide_ai_tool_approvals: {

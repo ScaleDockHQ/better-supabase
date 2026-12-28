@@ -81,6 +81,18 @@ export {
 } from "./starter.ts";
 
 export {
+  resumeThreadHook,
+  startForThread,
+  threadRun,
+  threadRunToken,
+  type ResumeThreadHookOptions,
+  type StartForThreadOptions,
+  type ThreadHookResume,
+  type ThreadRunOptions,
+  type ThreadRunStart,
+} from "./thread-runs.ts";
+
+export {
   contextAttributes,
   startChild,
   startFor,

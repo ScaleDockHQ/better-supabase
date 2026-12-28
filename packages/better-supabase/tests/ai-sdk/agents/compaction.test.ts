@@ -10,7 +10,12 @@ import { lastInputTokens } from "../../../src/ai-sdk/agents/compaction.ts";
 import {
   compactMessages,
   createAgentRuntime,
+  createCompactor,
 } from "../../../src/ai-sdk/agents/index.ts";
+import {
+  expectStablePromptPrefix,
+  promptPrefixDifference,
+} from "../../../src/testing/index.ts";
 
 const AT = Temporal.Instant.from("2026-01-01T00:00:00Z");
 
@@ -178,6 +183,7 @@ describe("createAgentRuntime compact.summarize", () => {
       tools: { look },
       policies: { look: "auto" },
       compact: {
+        afterInputTokens: maxInputTokens,
         summarize: { maxInputTokens, keepRecentExchanges: 1, summarize },
       },
     });
@@ -220,6 +226,7 @@ describe("createAgentRuntime compact.summarize", () => {
       tools: { look },
       policies: { look: "auto" },
       compact: {
+        afterInputTokens: 1000,
         summarize: {
           maxInputTokens: 1000,
           keepRecentExchanges: 1,
@@ -247,7 +254,10 @@ describe("createAgentRuntime compact.summarize", () => {
       model: () => mock,
       tools: { look },
       policies: { look: "auto" },
-      compact: { summarize: { maxInputTokens: 1000, summarize } },
+      compact: {
+        afterInputTokens: 1000,
+        summarize: { maxInputTokens: 1000, summarize },
+      },
     });
 
     // Four exchanges stay by default, so the first of five is older.
@@ -263,5 +273,154 @@ describe("createAgentRuntime compact.summarize", () => {
 
     expect(result.text).toBe("Done");
     expect(summarize).toHaveBeenCalledOnce();
+  });
+});
+
+describe("createCompactor", () => {
+  const stepWith = (input: number) => ({
+    usage: {
+      inputTokens: input,
+      inputTokenDetails: {
+        noCacheTokens: input,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+      outputTokens: 1,
+      outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
+      totalTokens: input + 1,
+    },
+  });
+
+  const toolCall = (id: string): ModelMessage[] => [
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: id, toolName: "look", input: {} },
+      ],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName: "look",
+          output: { type: "text", value: `seen ${id}` },
+        },
+      ],
+    },
+  ];
+
+  const start: ModelMessage[] = [user("one"), ...toolCall("c1")];
+
+  it("passes the messages through below the threshold", async () => {
+    const compact = createCompactor({
+      afterInputTokens: 1000,
+      toolCalls: "before-last-message",
+    });
+
+    await expect(
+      compact({ steps: [stepWith(999)], messages: start }),
+    ).resolves.toEqual(start);
+    await expect(compact({ steps: [], messages: start })).resolves.toEqual(
+      start,
+    );
+  });
+
+  it("compacts once at the threshold and sends the same head after it", async () => {
+    const summarize = vi.fn(async () => "They looked once.");
+
+    const compact = createCompactor({
+      afterInputTokens: 1000,
+      summarize: { maxInputTokens: 1000, keepRecentExchanges: 1, summarize },
+    });
+
+    const grown = [...start, assistant("1"), user("two")];
+
+    const compacted = await compact({
+      steps: [stepWith(1200)],
+      messages: grown,
+    });
+
+    expect(JSON.stringify(compacted)).toContain("They looked once.");
+    expect(compacted.length).toBeLessThan(grown.length);
+
+    // The next steps are below the threshold again: the head stays as it is.
+    const next = await compact({
+      steps: [stepWith(1200), stepWith(300)],
+      messages: [...grown, ...toolCall("c2")],
+    });
+
+    const later = await compact({
+      steps: [stepWith(1200), stepWith(300), stepWith(400)],
+      messages: [...grown, ...toolCall("c2"), ...toolCall("c3")],
+    });
+
+    expect(summarize).toHaveBeenCalledOnce();
+
+    expectStablePromptPrefix(compacted, next);
+    expectStablePromptPrefix(next, later);
+
+    expect(later.slice(-2)).toEqual(toolCall("c3"));
+  });
+
+  it("would change the prompt's start on every step without the threshold", async () => {
+    const everyStep = createCompactor({
+      afterInputTokens: 0,
+      toolCalls: "before-last-message",
+    });
+
+    const first = await everyStep({
+      steps: [stepWith(10)],
+      messages: [...start, ...toolCall("c2")],
+    });
+
+    const second = await everyStep({
+      steps: [stepWith(10), stepWith(10)],
+      messages: [...start, ...toolCall("c2"), ...toolCall("c3")],
+    });
+
+    expect(promptPrefixDifference(first, second)).toBeDefined();
+  });
+
+  it("compacts again when the input reaches the threshold again", async () => {
+    const summarize = vi.fn(async () => "Summary.");
+
+    const compact = createCompactor({
+      afterInputTokens: 1000,
+      summarize: { maxInputTokens: 1000, keepRecentExchanges: 1, summarize },
+    });
+
+    const grown = [...start, assistant("1"), user("two")];
+
+    await compact({ steps: [stepWith(1200)], messages: grown });
+    await compact({
+      steps: [stepWith(1200), stepWith(1500)],
+      messages: [...grown, assistant("2"), user("three")],
+    });
+
+    expect(summarize).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a head only for the messages it was made from", async () => {
+    const compact = createCompactor({
+      afterInputTokens: 1000,
+      summarize: {
+        maxInputTokens: 1000,
+        keepRecentExchanges: 1,
+        summarize: async () => "Summary.",
+      },
+    });
+
+    await compact({
+      steps: [stepWith(1200)],
+      messages: [...start, assistant("1"), user("two")],
+    });
+
+    const other = [user("another run"), assistant("a"), user("b")];
+
+    await expect(
+      compact({ steps: [stepWith(10)], messages: other }),
+    ).resolves.toEqual(other);
   });
 });

@@ -23,17 +23,16 @@ import type { AiDisplacedRun } from "../../blocks/ai-chat/records.ts";
 import type { AiRunActorKind } from "../../blocks/ai-chat/run-evidence.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { StreamStore } from "../../streams/store.ts";
+import type { CostBackfillPayload } from "../cost-backfill.ts";
 import type {
   GatewayBudget,
   GatewayModelDowngrade,
 } from "../gateway-budget.ts";
-import type {
-  AiUsage,
-  CostBackfillPayload,
-  GatewayOptions,
-  UsageStep,
-} from "../gateway.ts";
+import type { GatewayOptions } from "../gateway-options.ts";
+import type { PromptCache } from "../prompt-cache.ts";
+import type { AiUsage, UsageStep } from "../usage.ts";
 import type { AssistantContinuation } from "./continuation.ts";
+import type { AssistantSummaryOptions } from "./history.ts";
 
 /** Who makes a request when it is not the user alone. */
 export interface AssistantActor {
@@ -113,6 +112,11 @@ export interface AssistantRunOptions<UI_MESSAGE extends UIMessage = UIMessage> {
   /** Spend attribution for the AI Gateway (`gatewayOptions`). */
   readonly providerOptions: { readonly gateway: GatewayOptions };
   /**
+   * The pinned tool order of the assistant's `promptCache`. Pass it to
+   * `streamText` or the agent as `toolOrder`.
+   */
+  readonly toolOrder?: readonly string[];
+  /**
    * The app's `toolApprovalSecret`, for `experimental_toolApprovalSecret` of
    * `streamText` or the agent, so a replayed approval is verified.
    */
@@ -172,8 +176,11 @@ export interface AssistantModeration {
   readonly score?: number;
 }
 
-/** A write `onStoreError` reports: the run's release or a moderation record. */
-export type AssistantStoreWrite = "release" | "moderation";
+/**
+ * A write `onStoreError` reports: the run's release, a moderation record or the
+ * chat's summary.
+ */
+export type AssistantStoreWrite = "release" | "moderation" | "summary";
 
 /** What `onFinish` gets once the answer is stored. */
 export interface AssistantFinish<UI_MESSAGE extends UIMessage = UIMessage> {
@@ -289,6 +296,21 @@ export interface AssistantOptions<UI_MESSAGE extends UIMessage = UIMessage> {
   /** The `feature` tag of the gateway options. Defaults to `chat`. */
   readonly feature?: string;
   /**
+   * Prompt caching for the answers: the gateway's `caching` and a `sessionId`
+   * made from the chat id go into `providerOptions`, and `toolOrder` reaches
+   * `run` as `args.toolOrder`. The markers on the tools and the system messages
+   * are set where those are built: `createAgentRuntime({ promptCache })`, or
+   * `markTools` and `systemMessages`.
+   */
+  readonly promptCache?: PromptCache;
+  /**
+   * Summarizes a long history once it passes a threshold and keeps the summary
+   * on the chat, so the prompt's first bytes stay the same between summaries.
+   * The chat block needs a service transport and the chats table its `summary`
+   * columns.
+   */
+  readonly summary?: AssistantSummaryOptions<UI_MESSAGE>;
+  /**
    * Turns a stream error into the message the client sees. Defaults to
    * `aiErrorMessage`, a fixed message per error kind.
    */
@@ -379,9 +401,15 @@ export interface AssistantTurn<UI_MESSAGE extends UIMessage = UIMessage> {
   readonly continuationOf?: string;
   /** The history the model sees, as UI messages. */
   readonly uiMessages: UI_MESSAGE[];
+  /**
+   * The history as model messages. With a stored summary (`summary`) the first
+   * one is the summary and the messages it covers are left out.
+   */
   readonly messages: ModelMessage[];
   /** Spend attribution for the AI Gateway (`gatewayOptions`). */
   readonly providerOptions: { readonly gateway: GatewayOptions };
+  /** The pinned tool order of the assistant's `promptCache`. */
+  readonly toolOrder?: readonly string[];
 }
 
 /** What one `start` call adds to the request body. */

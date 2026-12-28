@@ -22,6 +22,14 @@ export type {
 export { assistantMetadata, createAssistant } from "./assistant.ts";
 
 export {
+  afterSummary,
+  type AssistantSummaryOptions,
+  type SummarizedHistory,
+  summarizedHistory,
+  withSummary,
+} from "./history.ts";
+
+export {
   type AssistantContinuation,
   type AssistantDecision,
   type AssistantToolOutput,

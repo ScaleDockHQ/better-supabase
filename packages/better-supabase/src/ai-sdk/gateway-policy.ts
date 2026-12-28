@@ -1,15 +1,12 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { AsyncResult, Result } from "../core/result.ts";
-import type { GatewayBudgetDecision } from "./gateway-budget.ts";
-import type { GatewayContext, GatewayOptions } from "./gateway-options.ts";
+import type { GatewayOptions } from "./gateway-options.ts";
 import type { GatewayGeoRegion } from "./gateway-provider-options.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
 import { dbError } from "../core/errors.ts";
 import { err, ok } from "../core/result.ts";
-import { downgradedGatewayOptions } from "./gateway-budget.ts";
-import { gatewayOptions } from "./gateway-options.ts";
 
 /** The regions a policy can pin inference to. */
 export const GATEWAY_REGIONS: readonly GatewayGeoRegion[] = [
@@ -22,8 +19,8 @@ export const GATEWAY_REGIONS: readonly GatewayGeoRegion[] = [
 /**
  * What an organization lets its AI calls do. The AI Gateway has no tenant scope
  * of its own (a team, project, key or member is its smallest unit), so the
- * policy lives in the organization's settings and `governedGatewayOptions`
- * turns it into request options before each call.
+ * policy lives in the organization's settings and `gatewayOptions` turns it
+ * into request options before each call.
  */
 export interface GatewayPolicy {
   /** Only route to providers with a zero data retention agreement. */
@@ -409,27 +406,4 @@ export function applyGatewayPolicy(
   }
 
   return ok(next);
-}
-
-/**
- * `providerOptions` for a governed call: `gatewayOptions(context, extra)` with
- * the organization's policy applied. Pass the policy `gatewayPolicyReader`
- * loaded. The user and tags still come from `context`. With the decision of
- * `budget.check`, a downgraded call is tagged `downgraded-from:<model>` and
- * loses its fallbacks to other models; pass `decision.model` as the model.
- */
-export function governedGatewayOptions(
-  context: GatewayContext,
-  policy: GatewayPolicy,
-  extra: GatewayOptions = {},
-  decision?: Pick<GatewayBudgetDecision, "downgrade">,
-): Result<{ readonly gateway: GatewayOptions }> {
-  const { gateway } = gatewayOptions(context, extra);
-
-  const applied = applyGatewayPolicy(
-    policy,
-    downgradedGatewayOptions(gateway, decision?.downgrade),
-  );
-
-  return applied.ok ? ok({ gateway: applied.data }) : applied;
 }

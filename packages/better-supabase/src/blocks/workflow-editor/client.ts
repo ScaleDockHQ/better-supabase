@@ -2,7 +2,7 @@ import type { DbError } from "../../core/errors.ts";
 import type { SubscriptionStatus } from "../../realtime/index.ts";
 import type { TopicPort } from "../../realtime/watch-topic.ts";
 import type { AuthPort, Controller } from "../controller.ts";
-import type { WorkflowRun, Workflows } from "../workflows/workflows.ts";
+import type { WorkflowRun, Workflows } from "../workflows/contract.ts";
 import type {
   WorkflowEditor,
   WorkflowDefinition,

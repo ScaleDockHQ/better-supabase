@@ -24,7 +24,7 @@ export type {
   ScheduledMessageInput,
   StartConversationInput,
   TemplateInput,
-} from "./inbox.ts";
+} from "./contract.ts";
 
 export { INBOX_CHANNELS } from "./rows.ts";
 

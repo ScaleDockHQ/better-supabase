@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlUpgrade } from "../module-types.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 
 /**
@@ -40,8 +41,62 @@ export function aiChatUpgradeFrom7(ctx: BlockSqlContext): string {
   return statements.join("\n");
 }
 
+/**
+ * The upgrade from ai-chat 10: the summary columns of the chats table, `native`
+ * as `json`, and the old `upsert_ai_assistant_message` signature dropped. Over
+ * the app's own tables it leaves the columns to the app's schema files.
+ */
+export function aiChatUpgradeFrom10(ctx: BlockSqlContext): string {
+  const statements: string[] = [];
+
+  if (ctx.owns("chats")) {
+    if (ctx.has("chats", "summary")) {
+      statements.push(
+        `alter table ${ctx.table("chats")} add column if not exists ${ctx.col("chats", "summary")} text;`,
+      );
+    }
+
+    if (ctx.has("chats", "summaryThrough")) {
+      const chats = ctx.table("chats");
+
+      // The column takes the type of the leaf column, which holds a message
+      // id too (text or uuid, by the messages option).
+      statements.push(`do $$
+begin
+  execute format(
+    'alter table ${chats.replaceAll("%", "%%")} add column if not exists %I %s',
+    ${sqlString(ctx.colName("chats", "summaryThrough"))},
+    (select format_type(a.atttypid, a.atttypmod) from pg_attribute a
+      where a.attrelid = '${chats}'::regclass and a.attname = ${sqlString(ctx.colName("chats", "leaf"))})
+  );
+end;
+$$;`);
+    }
+  }
+
+  if (ctx.owns("messages") && ctx.has("messages", "native")) {
+    const native = ctx.col("messages", "native");
+
+    statements.push(
+      `alter table ${ctx.table("messages")} alter column ${native} type json using ${native}::json;`,
+    );
+  }
+
+  statements.push(
+    `drop function if exists ${ctx.fn("upsert_ai_assistant_message")}(uuid, jsonb, text, text, text, text, jsonb, uuid);`,
+  );
+
+  return statements.join("\n");
+}
+
 /** The version changes of the `ai-chat` module, newest first. */
 export const AI_CHAT_UPGRADES: readonly BlockSqlUpgrade[] = [
+  {
+    from: 10,
+    description:
+      "ai_messages.native is json instead of jsonb, so a stored answer keeps the key order of the model's output and the next turn sends the same bytes to the prompt cache; rows written before the upgrade keep the order jsonb gave them. upsert_ai_assistant_message takes native as json (the upgrade drops the jsonb signature), and ai_message_path returns native as JSON text. ai_chats gains summary and summary_through_id: set_ai_chat_summary(chat, summary, through_message_id) keeps the summary of the older messages on the chat for the service role. A second claim_ai_chat_stream of the stream that holds the chat records external_run_id on the run when it has none.",
+    sql: (ctx) => aiChatUpgradeFrom10(ctx),
+  },
   {
     from: 9,
     description:

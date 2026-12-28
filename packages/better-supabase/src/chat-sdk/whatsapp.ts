@@ -1,7 +1,56 @@
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type { ChatInboundStore } from "./store.ts";
 
-import { whatsappWindowOpen } from "./outbound.ts";
+import { nowInstant } from "../core/temporal.ts";
+import { storeOf } from "./store.ts";
+
+/** WhatsApp's customer service window: 24 hours after the contact wrote. */
+export const WHATSAPP_WINDOW_MS = 86_400_000;
+
+/**
+ * What a reply on WhatsApp can be: the `message` itself while the window is
+ * `open`, an approved `template` once it has closed, or nothing (`closed`).
+ */
+export type WhatsappReplyState = "open" | "template" | "closed";
+
+/**
+ * The reply state of a conversation from the time its contact last wrote
+ * (`conversation.lastInboundAt`), without a read. `template` says whether an
+ * approved template exists to send once the window has closed.
+ */
+export function whatsappReplyState(
+  lastInboundAt: Temporal.Instant | null,
+  options: {
+    readonly template?: boolean;
+    readonly now?: Temporal.Instant;
+  } = {},
+): WhatsappReplyState {
+  const now = options.now ?? nowInstant();
+
+  if (
+    lastInboundAt !== null &&
+    lastInboundAt.epochMilliseconds + WHATSAPP_WINDOW_MS > now.epochMilliseconds
+  ) {
+    return "open";
+  }
+
+  return options.template === true ? "template" : "closed";
+}
+
+/**
+ * True while WhatsApp's customer service window is open: within 24 hours of the
+ * contact's last message. It reads the conversation; with the conversation at
+ * hand, `whatsappReplyState(conversation.lastInboundAt)` needs no read.
+ */
+export async function whatsappWindowOpen(
+  inbox: Inbox | ChatInboundStore,
+  conversationId: string,
+  now: Temporal.Instant = nowInstant(),
+): Promise<boolean> {
+  const last = await storeOf(inbox).lastInboundAt(conversationId);
+
+  return whatsappReplyState(last, { now }) === "open";
+}
 
 /** An approved WhatsApp message template, as `@chat-adapter/whatsapp` sends it. */
 export interface WhatsappTemplate {
@@ -70,17 +119,19 @@ export async function sendWithinWindowOrTemplate<M>(
   message: M,
   options: SendWithinWindowOptions,
 ): Promise<{ readonly sent: "message" | "template"; readonly raw: unknown }> {
-  const open = await whatsappWindowOpen(
-    options.inbox,
-    options.conversationId,
-    options.now,
+  const state = whatsappReplyState(
+    await storeOf(options.inbox).lastInboundAt(options.conversationId),
+    {
+      template: options.template !== undefined,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    },
   );
 
-  if (open) {
+  if (state === "open") {
     return { sent: "message", raw: await thread.post(message) };
   }
 
-  if (options.template === undefined) {
+  if (state === "closed" || options.template === undefined) {
     throw new ChatWindowClosedError(
       options.conversationId,
       "send an approved template",

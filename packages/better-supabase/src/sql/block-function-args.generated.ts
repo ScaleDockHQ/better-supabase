@@ -2356,6 +2356,7 @@ export interface BlockFunctionArguments {
   readonly set_accounting_rgs_mappings: { readonly tenant: string | null; readonly mappings: BlockJson };
   readonly set_active_stream: { readonly conversation: string | null; readonly stream_id?: string | null };
   readonly set_agent_skills: { readonly agent_id: string | null; readonly skills: BlockJson };
+  readonly set_ai_chat_summary: { readonly chat: string | null; readonly summary: string | null; readonly through_message_id: string | null };
   readonly set_ai_file_provenance: { readonly file_id: string | null; readonly ai_generated: boolean | null; readonly digital_source_type?: string | null; readonly c2pa_status?: string | null };
   readonly set_ai_message_embedding: { readonly chat_id: string | null; readonly message_id: string | null; readonly user_id: string | null; readonly tenant: string | null; readonly embedding: BlockJson; readonly model?: string | null };
   readonly set_ai_provider_file: { readonly file_id: string | null; readonly provider: string | null; readonly reference: string | null; readonly expires_at?: string | null };

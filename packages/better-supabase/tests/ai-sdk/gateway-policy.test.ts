@@ -4,7 +4,6 @@ import {
   applyGatewayPolicy,
   gatewayPolicyReader,
   gatewayPolicySchema,
-  governedGatewayOptions,
   mergeGatewayPolicies,
   parseGatewayPolicy,
 } from "../../src/ai-sdk/index.ts";
@@ -213,43 +212,6 @@ describe("gatewayPolicyReader", () => {
   });
 });
 
-describe("governedGatewayOptions", () => {
-  it("keeps the tenant tags and applies the policy", () => {
-    const options = governedGatewayOptions(
-      { userId: "u1", organizationId: "o1" },
-      { zeroDataRetention: true },
-    );
-
-    expect(options.ok && options.data.gateway).toMatchObject({
-      user: "u1",
-      tags: expect.arrayContaining(["org:o1"]),
-      zeroDataRetention: true,
-    });
-  });
-
-  it("marks a downgraded call and keeps the policy on it", () => {
-    const options = governedGatewayOptions(
-      { organizationId: "o1" },
-      { allowedProviders: ["openai"] },
-      { models: ["openai/gpt-5"] },
-      {
-        downgrade: {
-          from: "openai/gpt-5",
-          to: "openai/gpt-5-mini",
-          atBps: 8000,
-          usedBps: 8100,
-          fallbacks: [],
-        },
-      },
-    );
-
-    expect(options.data?.gateway).toEqual({
-      tags: ["org:o1", "downgraded-from:openai/gpt-5"],
-      only: ["openai"],
-    });
-  });
-});
-
 describe("gateway policy edges", () => {
   it.each([
     "eu",
@@ -301,15 +263,5 @@ describe("gateway policy edges", () => {
         { headquarters: ["US"] },
       ),
     ).toEqual(ok({ headquarters: ["DE"], only: ["openai"] }));
-  });
-
-  it("fails a governed call whose providers the policy refuses", () => {
-    const options = governedGatewayOptions(
-      { userId: "u1", organizationId: "o1" },
-      { allowedProviders: ["anthropic"] },
-      { only: ["google"] },
-    );
-
-    expect(options.ok).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import type { AiChat } from "../../../src/blocks/ai-chat/index.ts";
 import { AI_SDK_UI_FORMAT } from "../../../src/ai-sdk/index.ts";
 import {
   durableStepError,
-  durableSteps,
+  aiChatTurnStore,
   runDurableStep,
 } from "../../../src/ai-sdk/workflow/index.ts";
 import { DbException } from "../../../src/core/db-exception.ts";
@@ -61,7 +61,7 @@ describe("durable steps", () => {
   it("saves the answer with its AI SDK form", async () => {
     const { chats, calls } = fakeChats();
     await runDurableStep(chats, "save", {
-      chatId: "c1",
+      threadId: "c1",
       message,
       parentId: "u1",
       model: "openai/gpt-5",
@@ -97,7 +97,7 @@ describe("durable steps", () => {
 
     await expect(
       runDurableStep(chats, "save", {
-        chatId: "c1",
+        threadId: "c1",
         message,
         parentId: "u1",
         model: "openai/gpt-5",
@@ -109,8 +109,8 @@ describe("durable steps", () => {
 
   it("records each approval request", async () => {
     const { chats, calls } = fakeChats();
-    await durableSteps(chats).approvals({
-      chatId: "c1",
+    await aiChatTurnStore(chats).requestApprovals({
+      threadId: "c1",
       runId: "run1",
       messageId: "m1",
       requests: [
@@ -161,7 +161,7 @@ describe("durable steps", () => {
 
     await expect(
       runDurableStep(chats, "decisions", {
-        chatId: "c1",
+        threadId: "c1",
         approvalIds: ["a1", "a2", "a3"],
       }),
     ).resolves.toEqual([
@@ -233,7 +233,7 @@ describe("durable steps", () => {
       // SAFETY: the fake implements the calls the step makes.
       chats as unknown as AiChat,
       "expire",
-      { chatId: "c1", approvalIds: ["a1", "a2", "a3"], reason: "expired" },
+      { threadId: "c1", approvalIds: ["a1", "a2", "a3"], reason: "expired" },
     );
 
     expect(decided).toEqual([
@@ -266,7 +266,7 @@ describe("durable steps", () => {
         // SAFETY: the fake implements the calls the step makes.
         chats as unknown as AiChat,
         "expire",
-        { chatId: "c1", approvalIds: ["a1"], reason: "stopped" },
+        { threadId: "c1", approvalIds: ["a1"], reason: "stopped" },
       ),
     ).rejects.toThrow("offline");
   });
@@ -278,7 +278,7 @@ describe("durable steps", () => {
       chats,
       "release",
       {
-        chatId: "c1",
+        threadId: "c1",
         streamId: "s1",
         runId: "run1",
         organizationId: "org",
@@ -328,8 +328,8 @@ describe("durable steps", () => {
   it("releases with an error and no backfill without a generation", async () => {
     const { chats, calls } = fakeChats();
     const enqueueCostBackfill = vi.fn(async () => undefined);
-    await durableSteps(chats, { enqueueCostBackfill }).release({
-      chatId: "c1",
+    await aiChatTurnStore(chats, { enqueueCostBackfill }).release({
+      threadId: "c1",
       streamId: "s1",
       organizationId: "org",
       status: "failed",

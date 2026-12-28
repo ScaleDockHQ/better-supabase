@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EntityConflictError, WorkflowRunNotFoundError } from "workflow/errors";
 
-import type { WorkflowRunRecord } from "../../src/blocks/workflows/workflows.ts";
+import type { WorkflowRunRecord } from "../../src/blocks/workflows/contract.ts";
 
 import { silentLogger } from "../../src/core/logger.ts";
 import { AsyncResult } from "../../src/core/result.ts";

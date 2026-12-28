@@ -1,10 +1,11 @@
 export {
   createWorkflowAgentRuntime,
   type WorkflowAgentCheck,
-  workflowAgentCheck,
   type WorkflowAgentCheckOptions,
+  type WorkflowAgentPassthroughOptions,
   type WorkflowAgentRuntimeOptions,
   type WorkflowAgentVerdict,
+  workflowAgentCheck,
   type WorkflowCheckOptions,
   type WorkflowOmittedOptions,
   type WorkflowToolCall,
@@ -12,13 +13,87 @@ export {
 
 export {
   continueDurableTurn,
-  type DurableApprovalDecision,
+  type DurableTurnContinued,
+  WORKFLOW_ENGINE,
+} from "./continue.ts";
+
+export type { DurableApprovalDecision } from "./decisions.ts";
+
+export {
+  type MeteredStepOptions,
+  type MeteredStepResult,
+  type MeterUsageOptions,
+  meteredStep,
+  meterUsage,
+} from "./metered-step.ts";
+
+export {
   type DurableChat,
+  durableChat,
   type DurableChatContext,
   type DurableChatOptions,
-  type DurableTurnContinued,
-  durableChat,
 } from "./server.ts";
+
+export {
+  aiChatTurnStore,
+  type AiChatTurnStoreOptions,
+  durableStepError,
+  runDurableStep,
+} from "./steps.ts";
+
+export {
+  rebuildTools,
+  type RebuildToolsOptions,
+  type RebuiltTools,
+  toolManifest,
+  type ToolManifest,
+  type ToolManifestEntry,
+  type ToolManifestOptions,
+} from "./tool-manifest.ts";
+
+export {
+  approvalRequests,
+  approvalResponses,
+  awaitApprovals,
+  type AwaitApprovalsOptions,
+  type AwaitedApprovals,
+  claimTurn,
+  messageStatusOf,
+  persistStep,
+  type PersistStepInput,
+  settleTurn,
+  type SettleTurnInput,
+  type StartedTurn,
+  startTurn,
+  type SteeringMessage,
+  steerStep,
+  type StopRace,
+  stopSignal,
+  type StopSignal,
+  type StreamedTurn,
+  streamTurn,
+  type StreamTurnOptions,
+  type TurnHook,
+  turnInbox,
+  type TurnInbox,
+  type TurnPassResult,
+  type TurnPassStep,
+  type TurnResume,
+  type TurnRuntime,
+  type TurnStop,
+} from "./turn-blocks.ts";
+
+export {
+  durableSteerToken,
+  durableStopToken,
+  durableTurn,
+  type DurableTurnAgentOptions,
+  type DurableTurnDeps,
+  type DurableTurnInput,
+  type DurableTurnResult,
+  type DurableTurnStep,
+  durableTurnToken,
+} from "./turn.ts";
 
 export {
   preFlushUIChunkCount,
@@ -30,36 +105,14 @@ export {
 } from "./ui-stream.ts";
 
 export {
-  type DurableStepOptions,
-  durableStepError,
-  durableSteps,
-  runDurableStep,
-  saveMessagesStep,
-} from "./steps.ts";
-
-export {
-  type DurableTurnAgentOptions,
-  type DurableTurnAgentResult,
-  type DurableApprovalRequest,
-  type DurableApprovalsInput,
-  type DurableDecision,
-  type DurableDecisionsInput,
-  type DurableExpireInput,
-  type DurableHook,
-  type DurableReleaseInput,
-  type DurableResume,
-  type DurableSaveInput,
-  type DurableStep,
-  type DurableStepCalls,
-  type DurableStepInput,
-  type DurableStepName,
-  type DurableStepOutput,
-  type DurableStop,
-  durableStopToken,
-  durableTurn,
-  type DurableTurnDeps,
-  type DurableTurnInput,
-  type DurableTurnResult,
-  type DurableTurnStep,
-  durableTurnToken,
-} from "./turn.ts";
+  runTurnStep,
+  type TurnApprovalRequest,
+  type TurnClaim,
+  type TurnClaimInput,
+  type TurnDecision,
+  type TurnStep,
+  type TurnStepInput,
+  type TurnStepName,
+  type TurnStepOutput,
+  type TurnStore,
+} from "../turn-store.ts";

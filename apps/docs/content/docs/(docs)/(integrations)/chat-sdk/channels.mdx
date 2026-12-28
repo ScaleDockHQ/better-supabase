@@ -119,7 +119,12 @@ bot.onNewMessage(/.*/, async (thread, message) => {
 `drain({ limit, maxAttempts })` processes pending events oldest first and
 returns `{ processed, failed }`. Delivery status callbacks from WhatsApp,
 Messenger, Instagram and Twilio update the matching delivery instead of
-reaching Chat SDK; pass `parsers` to add more. `mirror` finds or opens the
+reaching Chat SDK. `DELIVERY_PARSERS` holds the parser of each adapter
+(`whatsappDeliveries`, `messengerDeliveries` and `twilioDeliveries`); pass
+`parsers: { ...DELIVERY_PARSERS, telegram: myParser }` to add one, where a
+parser reads a stored body and returns `{ updates, only }` or `null`.
+`@chat-adapter/whatsapp` also takes an `onStatus` option; you do not need it
+here, because the handler reads the statuses from the stored body. `mirror` finds or opens the
 conversation for the thread, upserts the contact from the message's author
 and skips the bot's own messages (`author.isMe`) and the echoes of replies
 `deliver` posted. Other bots' messages, such as a CI integration posting in
@@ -172,9 +177,11 @@ only a `path`, such as the files the upgrade moved from `inbox-files`.
 bot never makes the platform retry the delivery. `receive` is the route
 handler: a handler-less Chat instance on its own state prefix verifies the
 request, the sink stores it, and the platform gets its answer. `process`
-replays a stored event from a queue job with `deduplicate: false` and
-`propagateHandlerErrors: true`, so a handler error fails the job and the
-queue retries it.
+replays a stored event from a queue job with Chat SDK's duplicate check off
+and handler errors propagated, so a handler error fails the job and the queue
+retries it. One request can carry several messages, and a retry replays all
+of them: `handler.mirror` returns `duplicate: true` for a message the inbox
+already holds, so skip the reply for those.
 
 ```ts title="lib/chat.ts"
 import { chatWebhookPipeline } from "better-supabase/chat-sdk";
@@ -226,8 +233,25 @@ has no `sendTemplate`, it throws a `ChatWindowClosedError` with the code
 `CHAT_WINDOW_CLOSED`. The window reads `last_inbound_at` on the
 conversation, which each recorded inbound message sets.
 
+`whatsappWindowOpen(inbox, conversationId)` reads the conversation and
+answers whether the window is open. With the conversation at hand,
+`whatsappReplyState(conversation.lastInboundAt, { template: true })` needs no
+read: it returns `open`, `template` (the window has closed and you have a
+template) or `closed`. `WHATSAPP_WINDOW_MS` is the 24 hours in milliseconds,
+for a countdown in the composer.
+
+```ts
+import { whatsappReplyState } from "better-supabase/chat-sdk";
+
+const state = whatsappReplyState(conversation.lastInboundAt, {
+  template: templates.length > 0,
+});
+```
+
 `whatsappInteractiveOf(payload)` lists the button replies, list replies and
-template quick replies in a WhatsApp webhook body. Pass `onAction` (and
+template quick replies in a WhatsApp webhook body. `whatsappInteractive` is
+the same as a parser, and `INTERACTIVE_PARSERS` is the default `interactive`
+option of `inboundHandler`, keyed by adapter name. Pass `onAction` (and
 `actions: chatActions(...)`) to `inboundHandler` and each reply runs through
 the same authorization as a Chat SDK action; a body that holds nothing but
 replies is not replayed. Deliveries record `delivered_at`, `read_at` and
@@ -268,7 +292,11 @@ defaults to the inbox's channel (`sms` posts with `twilio`); `adapterFor`
 picks another.
 
 `deliver` posts a reply once, also when the job runs again. A reply whose
-delivery is already `sent`, `delivered` or `read` is skipped. When the
+delivery is already `sent`, `delivered` or `read` is skipped. Two workers
+that run the same job take turns under a lock in the Chat state: the second
+waits up to `lockWaitMs` (5 seconds by default) and then finds the first
+one's record, or fails with a `ThreadLeaseBusyError` so the queue retries it.
+When the
 platform accepted the post and recording the delivery fails, `deliver` keeps
 the platform's message id in the Chat state and throws; the retry finds it,
 records the delivery and posts nothing. When the Chat state can't be written

@@ -1,10 +1,4 @@
-import type { WorkflowEditorEvents } from "../../blocks/workflow-editor/events.ts";
-import type {
-  BlockSqlContext,
-  BlockSqlContractFunction,
-  BlockSqlEvents,
-  BlockSqlNames,
-} from "../context.ts";
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -22,6 +16,7 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { appUniqueIndex, asText, lockModuleTable } from "./over-app.ts";
+import { WORKFLOW_EDITOR_NAMES } from "./workflow-editor-names.ts";
 import {
   definitionPurposeSql,
   nodeKindsDdl,
@@ -29,230 +24,14 @@ import {
 } from "./workflow-editor-nodes.ts";
 import { definitionPageSql } from "./workflow-editor-pages.ts";
 import { builderPublisherSql } from "./workflow-editor-publisher.ts";
-import {
-  builderRuntimeSql,
-  builderSql,
-  definitionColumnsSql,
-} from "./workflow-editor-sql.ts";
+import { builderRuntimeSql } from "./workflow-editor-runtime-sql.ts";
+import { builderSql, definitionColumnsSql } from "./workflow-editor-sql.ts";
 import {
   builderStartsSql,
   GRANT_ACTIONS,
   GRANT_PRINCIPALS,
   sqlList as list,
 } from "./workflow-editor-starts.ts";
-
-const EVENTS: BlockSqlEvents<WorkflowEditorEvents> = {
-  "workflow_definition.published": {
-    subject: "workflows",
-    payload: ["organizationId", "definitionId", "versionId", "version"],
-  },
-  "workflow_alert.triggered": {
-    subject: "workflow-runs",
-    payload: [
-      "alertId",
-      "organizationId",
-      "definition",
-      "onEvent",
-      "channel",
-      "runId",
-      "status",
-      "error",
-    ],
-    retries: true,
-  },
-};
-
-const NAMES: BlockSqlNames = {
-  entities: {
-    workflow_definition: {
-      table: "definitions",
-      singular: "workflow_definition",
-      primary: true,
-    },
-  },
-  events: EVENTS,
-  options: [],
-  tables: {
-    definitions: {
-      name: "workflow_definitions",
-      app: {},
-      lifecycle: { user: "createdBy", tenant: "tenant" },
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        slug: "slug",
-        name: "name",
-        description: "description",
-        subjectTypes: "subject_types",
-        scope: "scope",
-        forkedFrom: "forked_from",
-        forkedFromVersion: "forked_from_version",
-        restricted: "restricted",
-        purpose: "purpose",
-        isDefault: "is_default",
-        createdBy: "created_by",
-        createdAt: "created_at",
-        updatedAt: "updated_at",
-      },
-      optional: [
-        "subjectTypes",
-        "scope",
-        "forkedFrom",
-        "forkedFromVersion",
-        "purpose",
-        "isDefault",
-      ],
-      typed: ["scope"],
-    },
-    optOuts: {
-      name: "workflow_opt_outs",
-      optionalTable: true,
-      app: {},
-      lifecycle: { user: "createdBy", tenant: "tenant" },
-      columns: {
-        tenant: "tenant_id",
-        definition: "definition_id",
-        createdBy: "created_by",
-        createdAt: "created_at",
-      },
-    },
-    grants: {
-      name: "workflow_definition_grants",
-      app: {},
-      lifecycle: { user: "createdBy" },
-      columns: {
-        id: "id",
-        definition: "definition_id",
-        principalKind: "principal_kind",
-        principalId: "principal_id",
-        action: "action",
-        createdBy: "created_by",
-        createdAt: "created_at",
-      },
-      typed: ["principalKind", "action"],
-    },
-    versions: {
-      name: "workflow_versions",
-      app: {},
-      columns: {
-        id: "id",
-        definition: "definition_id",
-        version: "version",
-        graph: "graph",
-        compiled: "compiled",
-        status: "status",
-        createdBy: "created_by",
-        createdAt: "created_at",
-        publishedAt: "published_at",
-        publishedBy: "published_by",
-        owner: "owner_kind",
-        permissions: "permissions",
-        inputSchema: "input_schema",
-      },
-      typed: ["status", "owner"],
-    },
-    triggers: {
-      name: "workflow_triggers",
-      app: {},
-      columns: {
-        id: "id",
-        definition: "definition_id",
-        kind: "kind",
-        config: "config",
-        enabled: "enabled",
-        createdAt: "created_at",
-        updatedAt: "updated_at",
-      },
-      typed: ["kind"],
-    },
-    webhookTokens: {
-      name: "workflow_webhook_tokens",
-      app: {},
-      columns: {
-        tokenHash: "token_hash",
-        trigger: "trigger_id",
-        createdAt: "created_at",
-      },
-    },
-    credentials: {
-      name: "workflow_credentials",
-      app: {},
-      lifecycle: { tenant: "tenant", credentials: ["ref"] },
-      columns: {
-        id: "id",
-        tenant: "tenant_id",
-        kind: "kind",
-        name: "name",
-        ref: "credential_ref",
-        scopes: "scopes",
-        createdBy: "created_by",
-        createdAt: "created_at",
-      },
-    },
-    steps: {
-      name: "workflow_step_templates",
-      app: {},
-      columns: {
-        name: "name",
-        title: "title",
-        description: "description",
-        inputSchema: "input_schema",
-        outputSchema: "output_schema",
-        credentialKind: "credential_kind",
-        operation: "operation",
-        updatedAt: "updated_at",
-      },
-      optional: ["description"],
-    },
-    nodeKinds: {
-      name: "workflow_node_kinds",
-      app: {},
-      columns: {
-        kind: "kind",
-        title: "title",
-        description: "description",
-        branches: "branches",
-        configSchema: "config_schema",
-        updatedAt: "updated_at",
-      },
-    },
-    nodeRuns: {
-      name: "workflow_node_runs",
-      app: {},
-      columns: {
-        run: "run_id",
-        node: "node_id",
-        status: "status",
-        attempts: "attempts",
-        input: "input",
-        output: "output",
-        error: "error",
-        startedAt: "started_at",
-        endedAt: "ended_at",
-      },
-      typed: ["status"],
-    },
-    alerts: {
-      name: "workflow_alerts",
-      app: {},
-      columns: {
-        id: "id",
-        definition: "definition_id",
-        onEvent: "on_event",
-        threshold: "threshold",
-        channel: "channel",
-        createdBy: "created_by",
-        createdAt: "created_at",
-      },
-      typed: ["onEvent"],
-    },
-    alertFires: {
-      name: "workflow_alert_fires",
-      app: {},
-      columns: { alert: "alert_id", run: "run_id", firedAt: "fired_at" },
-    },
-  },
-};
 
 const WORKFLOW_TRIGGER_KINDS = [
   "manual",
@@ -1006,7 +785,7 @@ export const WORKFLOW_BUILDER: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  names: NAMES,
+  names: WORKFLOW_EDITOR_NAMES,
   contract,
   build,
 };

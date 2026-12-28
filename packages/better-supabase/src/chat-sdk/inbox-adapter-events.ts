@@ -20,6 +20,9 @@ export interface EventDispatcherDeps {
   ) => Promise<string | undefined>;
   readonly remember: (threadId: string) => unknown;
   readonly stopActionId: string;
+  readonly onStop:
+    | ((threadId: string, event: InboxActionEvent) => unknown)
+    | undefined;
 }
 
 /** The actions and reactions `inboxAdapter` hands to the Chat SDK. */
@@ -99,7 +102,11 @@ export function eventDispatchers(deps: EventDispatcherDeps): {
       remember(threadId);
 
       if (event.action_id === stopActionId) {
-        await instance.abortTurn(threadId);
+        try {
+          await instance.abortTurn(threadId);
+        } finally {
+          await deps.onStop?.(threadId, event);
+        }
 
         return;
       }

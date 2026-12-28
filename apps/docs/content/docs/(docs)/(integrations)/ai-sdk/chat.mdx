@@ -256,6 +256,17 @@ the claim took the chat over from, when that run had not ended; the database
 cancelled its stream. [`durableChat`](/docs/ai-sdk/workflow) is built on
 `prepare` and ends a displaced workflow run itself.
 
+## Prompt caching and long chats
+
+`promptCache` sets the gateway's `caching` and a `sessionId` made from the
+chat id on the `providerOptions` that `run` receives, and its `toolOrder`
+reaches `run` as `args.toolOrder`. Pass both on to `streamText` or the
+agent. `summary` keeps a summary of the older messages on the chat once the
+history passes a threshold, so a long chat costs less and still starts with
+the same bytes between summaries. With it, `args.messages` starts with the
+summary and `args.uiMessages` holds the messages after it. Both are
+described on the [prompt caching](/docs/ai-sdk/prompt-cache) page.
+
 ## Stream options
 
 `stream` sets the `toUIMessageStream` options that decide what the client

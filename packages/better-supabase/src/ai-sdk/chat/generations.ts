@@ -5,14 +5,16 @@ import { createTextStreamResponse } from "ai";
 import type { DbError } from "../../core/errors.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { GatewayOptions } from "../gateway-options.ts";
-import type { AiUsage, UsageStep } from "../gateway.ts";
+import type { AiUsage, UsageStep } from "../usage.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { validate } from "../../core/standard.ts";
 import { aiErrorToDbError } from "../errors.ts";
-import { gatewayOptions, problem429, usageOf } from "../gateway.ts";
+import { gatewayOptions } from "../gateway-options.ts";
+import { problem429 } from "../gateway.ts";
 import { afterResponse, badRequest, getJson } from "../http.ts";
+import { usageOf } from "../usage.ts";
 
 /** Who asks, for one generation request. */
 export interface GenerationContext {
@@ -141,9 +143,11 @@ function generationRoute<INPUT>(
           model: options.model,
           abortSignal: abort.signal,
           providerOptions: gatewayOptions({
-            userId: context.userId,
-            organizationId: context.organizationId,
-            feature: options.feature ?? defaultFeature,
+            context: {
+              userId: context.userId,
+              organizationId: context.organizationId,
+              feature: options.feature ?? defaultFeature,
+            },
           }),
           context,
         });

@@ -1,13 +1,16 @@
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it, vi } from "vitest";
 
-import type { GatewayBudgetTier } from "../../src/ai-sdk/index.ts";
+import type {
+  GatewayBudgetTier,
+  GatewayOptions,
+} from "../../src/ai-sdk/index.ts";
 import type { Usage, UsageStatus } from "../../src/blocks/usage/index.ts";
 
 import {
   createGatewayBudget,
-  downgradedGatewayOptions,
-  gatewayCostOf,
+  gatewayOptions,
+  usageOf,
 } from "../../src/ai-sdk/index.ts";
 import { AsyncResult, ok } from "../../src/core/result.ts";
 import { provideTemporal } from "../../src/core/temporal.ts";
@@ -49,7 +52,7 @@ const setup = (current: UsageStatus, tiers?: readonly GatewayBudgetTier[]) => {
 };
 
 const cost = (byok = false) => ({
-  ...gatewayCostOf({
+  ...usageOf({
     usage: { inputTokens: 10, outputTokens: 5 },
     steps: [
       {
@@ -276,16 +279,30 @@ describe("a budget with tiers", () => {
   });
 
   it("tags the call and drops the fallbacks to other models", async () => {
-    const options = { tags: ["org:o"], models: [LARGE], sort: "cost" } as const;
-    const copy = { ...options, tags: ["org:o"], models: [LARGE] };
+    const options: GatewayOptions = { models: [LARGE], sort: "cost" };
+    const context = { organizationId: "o" };
     const tagged = ["org:o", `downgraded-from:${LARGE}`];
 
-    expect(downgradedGatewayOptions(copy, undefined)).toBe(copy);
-    expect(
-      downgradedGatewayOptions(copy, (await check(800))?.downgrade),
-    ).toEqual({ sort: "cost", tags: tagged, models: ["google/gemini-flash"] });
-    expect(
-      downgradedGatewayOptions(copy, (await check(950))?.downgrade),
-    ).toEqual({ sort: "cost", tags: tagged });
+    const built = async (used: number) => {
+      const downgrade = (await check(used))?.downgrade;
+
+      return gatewayOptions({
+        context,
+        options,
+        ...(downgrade === undefined ? {} : { downgrade }),
+      }).gateway;
+    };
+
+    expect(gatewayOptions({ context, options }).gateway).toEqual({
+      sort: "cost",
+      models: [LARGE],
+      tags: ["org:o"],
+    });
+    expect(await built(800)).toEqual({
+      sort: "cost",
+      tags: tagged,
+      models: ["google/gemini-flash"],
+    });
+    expect(await built(950)).toEqual({ sort: "cost", tags: tagged });
   });
 });

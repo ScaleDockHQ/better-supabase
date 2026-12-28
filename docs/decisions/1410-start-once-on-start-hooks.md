@@ -41,9 +41,9 @@ run, its key can start a new one; a key that has to last longer needs the
 registry. The Supabase World's run keys stay global, so its callers put the
 tenant in the key. Revisit this record when the World keeps keys itself.
 
-## Amendment (1468)
+## Amendment (1470)
 
 The Supabase World's run keys are no longer global. `workflow_run_keys` is
 keyed on the tenant and the key, and `WorkflowRunKeys` takes the tenant in
 `claim`, `set` and `release`, so callers stop putting the tenant in the key.
-See [1468](1468-scope-the-supabase-worlds-run-keys-to-the-tenant.md).
+See [1470](1470-scope-the-supabase-worlds-run-keys-to-the-tenant.md).

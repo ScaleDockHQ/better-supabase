@@ -5,7 +5,7 @@ import type {
   WorkflowNodeRun,
   WorkflowStepInfo,
 } from "../../../src/blocks/workflow-editor/workflow-editor.ts";
-import type { WorkflowRun } from "../../../src/blocks/workflows/workflows.ts";
+import type { WorkflowRun } from "../../../src/blocks/workflows/contract.ts";
 
 import {
   createWorkflowEditorController,

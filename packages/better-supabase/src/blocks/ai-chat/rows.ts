@@ -7,6 +7,7 @@ import type {
   AiChatPatch,
   AiChatRecord,
   AiChatSubject,
+  AiChatSummary,
   AiChatShare,
   AiChatShareSummary,
   AiDisplacedRun,
@@ -54,6 +55,15 @@ function subjectOf(type: unknown, id: unknown): AiChatSubject | undefined {
     : { type: subjectType, id: subjectId };
 }
 
+function summaryOf(text: unknown, through: unknown): AiChatSummary | undefined {
+  const summary = optionalText(text);
+  const throughMessageId = optionalText(through);
+
+  return summary === undefined || throughMessageId === undefined
+    ? undefined
+    : { text: summary, throughMessageId };
+}
+
 export function chatOf(value: unknown): AiChatRecord {
   const row = recordOf(value, "ai_chat");
 
@@ -80,6 +90,7 @@ export function chatOf(value: unknown): AiChatRecord {
     activeStreamId: optionalText(row["active_stream_id"]),
     activeRunId: optionalText(row["active_run_id"]),
     lastMessageAt: instantOf(row["last_message_at"]),
+    summary: summaryOf(row["summary"], row["summary_through_id"]),
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
   };
@@ -119,6 +130,24 @@ export const ROLES: readonly AiMessageRole[] = [
   "tool",
 ];
 
+/**
+ * The `native` column as the path functions return it: JSON text, so the key
+ * order of the stored value survives the `jsonb` the row travels in.
+ */
+function nativeOf(value: unknown): unknown {
+  if (typeof value !== "string") {
+    return value ?? undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+
+    return parsed ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function storedOf(value: unknown): AiStoredMessage {
   const row = recordOf(value, "ai_message_path");
   const metadata = row["metadata"];
@@ -144,7 +173,7 @@ export function storedOf(value: unknown): AiStoredMessage {
     native:
       format === "native"
         ? { id, role, parts: raw, ...(hasMetadata ? { metadata } : {}) }
-        : (row["native"] ?? undefined),
+        : nativeOf(row["native"]),
     model: optionalText(row["model"]),
     status: oneOf(row["status"], ["complete", "aborted", "error"], "complete"),
     createdAt: instantOf(row["created_at"]),
@@ -214,6 +243,7 @@ export function claimOf(value: unknown): AiStreamClaim {
     streamId: optionalText(row["stream_id"]),
     runId: optionalText(row["run_id"]),
     ...(displaced && { displaced }),
+    ...(row["stop_requested"] === true ? { stopRequested: true } : {}),
   };
 }
 

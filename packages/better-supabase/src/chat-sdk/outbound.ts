@@ -1,14 +1,14 @@
 import type { Adapter, AdapterPostableMessage, RawMessage } from "chat";
 
-import type { Inbox } from "../blocks/inbox/inbox.ts";
+import type { Inbox } from "../blocks/inbox/contract.ts";
 import type { Conversation, InboxMessage } from "../blocks/inbox/types.ts";
 import type { MessageFile } from "../blocks/messaging/messaging.ts";
 import type { ChatLike } from "./channels.ts";
 import type { ChatInboundStore } from "./store.ts";
 
 import { errorText, sleep } from "../core/block-helpers.ts";
-import { nowInstant } from "../core/temporal.ts";
 import { ECHO_TTL_MS, echoKey } from "./echo.ts";
+import { ThreadLeaseBusyError, withThreadLease } from "./lease.ts";
 import { storeOf } from "./store.ts";
 
 const postedKey = (messageId: string): string =>
@@ -19,6 +19,9 @@ interface PostedMessage {
   readonly id: string;
   readonly threadId: string;
 }
+
+/** The lease scope of one reply, so it never meets a thread's own lease. */
+const DELIVER_SCOPE = "better-supabase:inbox:deliver";
 
 const POSTED: ReadonlySet<string> = new Set(["sent", "delivered", "read"]);
 
@@ -75,6 +78,12 @@ export interface DeliverOptions {
    */
   readonly maxRetryWaitMs?: number;
   /**
+   * How long a job waits, in milliseconds, for another worker that delivers the
+   * same reply. Past it the job fails with a `ThreadLeaseBusyError` and posts
+   * nothing, so the queue retries it. Defaults to 5 seconds.
+   */
+  readonly lockWaitMs?: number;
+  /**
    * Called when the platform accepted a post and neither the delivery nor the
    * Chat state could record it. The job then ends without an error, because a
    * retry would post the reply a second time; the delivery keeps its earlier
@@ -116,23 +125,6 @@ function rateLimitWaitMs(error: unknown): number | undefined {
 }
 
 /**
- * True while WhatsApp's customer service window is open: within 24 hours of the
- * contact's last message.
- */
-export async function whatsappWindowOpen(
-  inbox: Inbox | ChatInboundStore,
-  conversationId: string,
-  now: Temporal.Instant = nowInstant(),
-): Promise<boolean> {
-  const last = await storeOf(inbox).lastInboundAt(conversationId);
-
-  return (
-    last !== null &&
-    last.add({ hours: 24 }).epochMilliseconds > now.epochMilliseconds
-  );
-}
-
-/**
  * Posts a staff reply the `inbox` module queued on its channel, records the
  * delivery with the platform's message id, and remembers the id so `mirror`
  * skips the platform's echo. A rate-limited post waits and retries in place
@@ -140,10 +132,16 @@ export async function whatsappWindowOpen(
  * retries.
  *
  * A reply is posted once. A reply whose delivery is `sent`, `delivered` or
- * `read` is skipped. When the delivery can't be recorded after the platform
- * accepted the post, the job fails and its retry records the delivery without
- * posting, from a marker in the Chat state. When the marker can't be written
- * either, the job ends and `onUnrecorded` is called.
+ * `read` is skipped. Two workers on one job take turns under a lock in the Chat
+ * state (`lockWaitMs`), so the second finds the first one's record. When the
+ * delivery can't be recorded after the platform accepted the post, the job
+ * fails and its retry records the delivery without posting, from a marker in
+ * the Chat state. When the marker can't be written either, the job ends and
+ * `onUnrecorded` is called.
+ *
+ * One case posts twice: the platform accepted a post and the worker never
+ * learned it, because the response was lost or the process died before the
+ * marker was written. The retry cannot tell that from a post that failed.
  */
 export function deliver(
   options: DeliverOptions,
@@ -171,7 +169,7 @@ export function deliver(
     }
   };
 
-  return async (job) => {
+  const run = async (job: InboxOutboundJob): Promise<RawMessage | null> => {
     const found = await store.outbound(job.message_id);
 
     if (!found) {
@@ -289,6 +287,41 @@ export function deliver(
     await written(state.delete(postedKey(message.id)));
 
     return posted;
+  };
+
+  return async (job) => {
+    let outcome: PromiseSettledResult<RawMessage | null>;
+
+    try {
+      outcome = await withThreadLease(
+        job.message_id,
+        {
+          state: chat.getState(),
+          scope: DELIVER_SCOPE,
+          waitMs: options.lockWaitMs ?? 5000,
+        },
+        async () => {
+          const [settled] = await Promise.allSettled([run(job)]);
+
+          return settled;
+        },
+      );
+    } catch (error) {
+      if (error instanceof ThreadLeaseBusyError) {
+        throw error;
+      }
+
+      // Only taking the lease rejects here. A state that cannot lock still
+      // delivers, as one that cannot remember a post does: the delivery
+      // record alone then guards the reply.
+      return run(job);
+    }
+
+    if (outcome.status === "rejected") {
+      throw outcome.reason;
+    }
+
+    return outcome.value;
   };
 }
 

@@ -10,7 +10,6 @@ import type {
 import type { GatewayOptions } from "./gateway-options.ts";
 
 import { gatewayOptions } from "./gateway-options.ts";
-import { tenantGatewayOptions } from "./providers.ts";
 
 export interface SummarizeWithOptions {
   /** Replaces the default summary prompt. */
@@ -59,15 +58,21 @@ export function summarizeWith(
         feature: "summary",
       };
 
-      const providerOptions =
+      const keys =
         options.providers === undefined
-          ? gatewayOptions(context, options.gateway)
-          : await tenantGatewayOptions(
-              options.providers,
-              context,
-              options.gateway,
-              input.signal === undefined ? {} : { signal: input.signal },
-            ).orThrow();
+          ? undefined
+          : await options.providers.keys
+              .resolve({
+                organizationId: input.organizationId,
+                ...(input.signal === undefined ? {} : { signal: input.signal }),
+              })
+              .orThrow();
+
+      const providerOptions = gatewayOptions({
+        context,
+        ...(options.gateway === undefined ? {} : { options: options.gateway }),
+        ...(keys === undefined ? {} : { keys }),
+      });
 
       const { text } = await generateText({
         model,

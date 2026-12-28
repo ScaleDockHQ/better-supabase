@@ -1,3 +1,5 @@
+import type { JSONValue } from "ai";
+
 import { generateText, streamText, wrapLanguageModel } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
@@ -9,7 +11,7 @@ import {
   cacheMiddleware,
   deterministicCall,
 } from "../../../src/ai-sdk/cache/index.ts";
-import { usageOf } from "../../../src/ai-sdk/gateway.ts";
+import { usageOf } from "../../../src/ai-sdk/usage.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 
@@ -440,6 +442,56 @@ describe("cacheMiddleware", () => {
 
     expect(inner.doGenerateCalls).toHaveLength(2);
     expect(new Set(sets.map((set) => set.key)).size).toBe(2);
+  });
+
+  it("keys a call by the gateway options that choose who may answer", async () => {
+    const { cache, sets } = memoryCache();
+    const inner = generateModel();
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, shared: true }),
+    });
+
+    const ask = (gateway: Record<string, JSONValue>) =>
+      generateText({ model, prompt: "Hi", providerOptions: { gateway } });
+
+    await ask({ user: "u1" });
+    await ask({ user: "u2", models: ["openai/gpt-5.4-mini"] });
+    await ask({ user: "u3", models: ["anthropic/claude-haiku-4.5"] });
+    await ask({ user: "u4", order: ["bedrock"] });
+    await ask({ user: "u5", only: ["vertex"] });
+    await ask({
+      user: "u6",
+      only: ["vertex"],
+      inferenceRegion: { scope: "zone", geoRegion: "eu" },
+    });
+    await ask({ user: "u7", zeroDataRetention: true });
+
+    expect(inner.doGenerateCalls).toHaveLength(7);
+    expect(new Set(sets.map((set) => set.key)).size).toBe(7);
+
+    // An organization pinned to the EU reads only what an EU call wrote.
+    await ask({
+      user: "u8",
+      tags: ["tenant:o2"],
+      sessionId: "chat:c9",
+      sessionAffinity: false,
+      caching: "auto",
+      quotaEntityId: "o2",
+      inferenceRegion: { geoRegion: "eu", scope: "zone" },
+      only: ["vertex"],
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(7);
+
+    // The same pin on another region is another entry.
+    await ask({
+      only: ["vertex"],
+      inferenceRegion: { scope: "zone", geoRegion: "us" },
+    });
+
+    expect(inner.doGenerateCalls).toHaveLength(8);
   });
 
   it("needs a tenant or shared: true", () => {

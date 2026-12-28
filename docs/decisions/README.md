@@ -809,7 +809,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1465](1465-one-error-format-for-the-runtime-and-the-cli.md) | `SerializedError` in core is the one shape that explains a failure (dotted code, severity, cause, fix, next steps, docs URL, retry and action flags). `better-supabase/errors` builds it from a `DbError`, `cli-result.json` carries it, and every CLI command has a generated JSON Schema for its `data`. | accepted | 2026-12-26 |
 | [1466](1466-versioned-skills-with-an-upgrade-chain.md) | Skills carry the release they describe, `skills install` syncs them from a manifest, doctor BS653 reports stale copies, and each breaking release ships an upgrade step that a repo check requires | accepted | 2026-12-26 |
 | [1467](1467-write-invoices-whose-totals-round-per-vat-group.md) | `toUbl` takes `rounding: { per: "vat-group" }` and puts the cents the rounded lines miss on the largest line of each VAT group | accepted | 2026-12-27 |
-| [1468](1468-scope-the-supabase-worlds-run-keys-to-the-tenant.md) | A start key on the Supabase World belongs to the tenant of the start; `workflow_run_keys` is keyed on the tenant and the key | accepted | 2026-12-28 |
+| [1469](1469-one-prompt-cache-option-and-composable-turn-blocks.md) | `promptCache` is one option on the gateway builder, the assistant, the durable chat and the agent runtimes, backed by byte-stable history; `durableTurn` and `durableChat` are compositions of turn blocks that write through a `TurnStore` contract | accepted | 2026-12-28 |
+| [1470](1470-scope-the-supabase-worlds-run-keys-to-the-tenant.md) | A start key on the Supabase World belongs to the tenant of the start; `workflow_run_keys` is keyed on the tenant and the key | accepted | 2026-12-28 |
 
 ## Archive
 

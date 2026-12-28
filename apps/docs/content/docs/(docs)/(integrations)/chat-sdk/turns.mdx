@@ -1,0 +1,276 @@
+---
+title: Turns
+description: Answer one message at a time per thread with a lease, stop a running answer from a Chat SDK action, and let a durable turn write its answer into an inbox conversation.
+---
+
+A turn is one answer of a bot on one thread. Chat SDK runs a turn inside a
+handler. An agent that calls tools or waits for an approval outlives the
+request, so the turn runs as a
+[workflow](/docs/blocks/workflow-sdk#one-run-per-thread) instead. This page
+covers the three pieces that connect the two: a lease that keeps answers on a
+thread in order, a stop action that reaches a run, and a `TurnStore` on the
+inbox.
+
+## One answer at a time
+
+`withThreadLease` holds a lease on a thread while the work runs. A second
+caller waits up to `waitMs` for the first to finish and then rejects with a
+`ThreadLeaseBusyError` (`code: "CHAT_THREAD_LEASE_BUSY"`, with `threadId` and
+`waitedMs`).
+
+```ts title="lib/bot.ts"
+import {
+  ThreadLeaseBusyError,
+  withThreadLease,
+} from "better-supabase/chat-sdk";
+
+bot.onSubscribedMessage(async (thread, message) => {
+  try {
+    await withThreadLease(
+      thread.id,
+      { state: bot.getState(), ttlMs: 60_000, waitMs: 240_000 },
+      async (lease) => {
+        const answer = await agent.generate({
+          prompt: message.text,
+          abortSignal: lease.signal,
+        });
+
+        await thread.post(answer.text);
+      },
+    );
+  } catch (error) {
+    if (error instanceof ThreadLeaseBusyError) {
+      await thread.post("I am still answering your last message.");
+
+      return;
+    }
+
+    throw error;
+  }
+});
+```
+
+The lease is a lock in the bot's state under `lease:<thread id>`, so it works
+with `createSupabaseState` and any other `StateAdapter`, across processes, and
+it never collides with the lock Chat SDK takes on the thread id while a
+handler runs. Use it with `concurrency: "concurrent"`: the lease then orders
+the replies, and no message waits in a queue that nothing drains.
+
+| Option   | Default | Purpose                                                                       |
+| -------- | ------- | ----------------------------------------------------------------------------- |
+| `state`  | none    | The state that holds the lock: `bot.getState()` or `createSupabaseState()`    |
+| `ttlMs`  | 60 000  | How long the lease holds without a renewal, so a dead holder frees the thread |
+| `waitMs` | 0       | How long to wait for another holder; 0 fails at once                          |
+| `pollMs` | 250     | The pause between two tries while it waits                                    |
+| `signal` | none    | Ends the wait early; the call rejects with the signal's reason                |
+| `scope`  | `lease` | Names the work, so two kinds of work on one thread do not wait for each other |
+
+`withThreadLease` renews the lease every third of `ttlMs` and releases it when
+the work ends or throws. When a renewal finds that the lease ran out and
+another caller took the thread, `lease.signal` aborts with a
+`ThreadLeaseLostError` (`code: "CHAT_THREAD_LEASE_LOST"`), so pass the signal
+to the model call.
+
+`acquireThreadLease(threadId, options)` returns the lease for work that does
+not fit in one function. Call `lease.renew()` before `lease.expiresAt` and
+`lease.release()` when you are done; `renew` rejects with a
+`ThreadLeaseLostError` once the lease is gone.
+
+The lease orders work. It does not remember that a message was answered: a
+job that runs twice for one message answers twice unless the work is
+idempotent. Start the answer as a run with a key
+(`startFor(context, workflow, args, { idempotencyKey: message.id })`), or
+check the inbox for the reply first.
+
+## Stopping a turn
+
+`stopOnAction` registers a handler for the stop button. It calls
+`chat.abortTurn(threadId)`, which aborts a turn Chat SDK runs in any process
+on the same state, and then your `stop` function, which reaches a turn that
+runs elsewhere.
+
+```ts title="lib/bot.ts"
+import { durableStopToken } from "better-supabase/ai-sdk/workflow";
+import { stopOnAction } from "better-supabase/chat-sdk";
+import { resumeThreadHook } from "better-supabase/workflow-sdk";
+
+stopOnAction(bot, {
+  stop: (threadId) =>
+    resumeThreadHook(
+      threadId,
+      { reason: "stopped by the user" },
+      { token: durableStopToken, tenant: tenantOf(threadId) },
+    ),
+});
+```
+
+The action id is `INBOX_STOP_ACTION` (`chat:stop`) unless you pass `actionId`,
+so put that id on the button of a card. `stop` runs also when `abortTurn`
+throws. `resumeThreadHook` resolves to `{ runId, resumed }`, or to `undefined`
+when the thread has no running run. `resumed` is `false` while the run has not
+created its stop hook yet, and such a stop is lost unless something keeps it.
+
+### Stopping a turn in an inbox conversation
+
+`inboxTurnStop` keeps it. It resumes the stop hook, and when no hook took the
+stop it writes a stop request to the Chat state, bound to the run and to the
+stream that holds the conversation. `inboxTurnStore` reads that request when
+the turn claims the conversation and answers `stopRequested`, so the turn
+ends as `cancelled` without a model call. The
+[inbox adapter](/docs/chat-sdk/inbox-adapter) receives the stop action
+itself, so it takes the same function as its `onStop` option:
+
+```ts title="lib/bot.ts"
+import { durableStopToken } from "better-supabase/ai-sdk/workflow";
+import {
+  inboxAdapter,
+  inboxTurnStop,
+  inboxTurnStore,
+  stopOnAction,
+} from "better-supabase/chat-sdk";
+import { resumeThreadHook } from "better-supabase/workflow-sdk";
+
+const stop = inboxTurnStop({
+  inbox: serviceInbox,
+  state,
+  resume: (threadId, payload) =>
+    resumeThreadHook(threadId, payload, {
+      token: durableStopToken,
+      tenant: tenantOf(threadId),
+    }),
+});
+
+stopOnAction(bot, { stop });
+inboxAdapter({ inbox, onStop: stop });
+
+// The store of the turn reads the same state.
+const store = inboxTurnStore({ inbox: serviceInbox, stops: state });
+```
+
+`stop(threadId)` resolves to one of three outcomes.
+
+| Outcome     | What happened                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `stopped`   | The run's stop hook took the stop. A stream aborts, and a turn that waits for an approval expires it with the reason `stopped`.   |
+| `requested` | A run or a stream holds the conversation and has no stop hook yet. The request waits in the Chat state for the turn's next claim. |
+| `idle`      | The thread has no running run and no active stream, so nothing was written.                                                       |
+
+A request names the run, the stream or both, so it never stops a later turn of
+the same conversation. The release of the stopped turn deletes it, and a
+request nobody reads expires after `ttlMs` (10 minutes by default). Without
+`stops` on the store, a stop that arrives before the hook exists is lost.
+
+A turn stopped while it streams saves what it has with
+`metadata.turn_status: "aborted"`. A turn stopped while it waits for an
+approval has already posted its answer, and the inbox stores a message once
+per id, so that message keeps its metadata.
+
+## A durable turn in an inbox conversation
+
+The turn blocks of [`better-supabase/ai-sdk/workflow`](/docs/ai-sdk/workflow)
+write through a `TurnStore`. `inboxTurnStore` implements it on the
+[inbox](/docs/blocks/inbox), so the same workflow that answers in the AI chat
+answers a contact in a conversation.
+
+```ts title="workflows/turn-steps.ts"
+import { runTurnStep, type TurnStep } from "better-supabase/ai-sdk/workflow";
+import { inboxTurnStore } from "better-supabase/chat-sdk";
+
+import { serviceInbox } from "@/lib/inbox";
+
+const store = inboxTurnStore({ inbox: serviceInbox, userName: "Assistant" });
+
+export const turnStep: TurnStep = async (name, input) => {
+  "use step";
+
+  return runTurnStep(store, name, input);
+};
+```
+
+| Store call                                         | What the inbox does                                                                                                                                                                                                                           |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim`                                            | Sets the conversation's active stream with `conversations.setActiveStream`. One turn holds a conversation at a time; a second claim returns `claimed: false` and the stream that holds it. Staff and the contact see that the bot is writing. |
+| `save`                                             | Posts the answer as a bot message with `externalId: "turn:<answer id>"`, so a step that runs twice posts once. A later save under the same id edits that message.                                                                             |
+| `release`                                          | Clears the active stream when the releasing stream still holds it, then calls `onRelease` with the end state and the usage.                                                                                                                   |
+| `requestApprovals`, `decisions`, `expireApprovals` | Go to the store you pass as `approvals`. Without one, a turn that asks for an approval fails with an `InboxTurnApprovalsError` (`code: "INBOX_TURN_APPROVALS_UNSUPPORTED"`).                                                                  |
+
+`threadId` is a conversation id or an inbox thread id
+(`inbox:<inbox id>:<conversation id>`). The default `message` option reads an
+AI SDK message: it joins the text parts and posts nothing while the answer has
+no text. Pass `message` to map another shape, or to return `undefined` until
+the answer is final on a channel that cannot edit a sent message, such as
+WhatsApp. `edit: false` does the same for every save after the first: the
+first post of an answer stays as it is. An answer that was stopped or failed
+carries `metadata.turn_status` (`aborted` or `error`).
+
+### A delivery that is replayed
+
+A WhatsApp delivery can reach the bot more than once: Meta repeats a webhook,
+and a queue runs a job at least once. With
+[`chatWebhookPipeline`](/docs/chat-sdk/channels), `withThreadLease`,
+`inboxTurnStore` and `deliver`, a replay stores one message and sends one
+reply when the answer's id comes from the stored message:
+
+```ts
+bot.onNewMessage(/.*/, (thread, message) =>
+  withThreadLease(thread.id, { state, waitMs: 30_000 }, async () => {
+    const stored = await pipeline.handler.mirror(thread, message);
+
+    if (stored === null) {
+      return;
+    }
+
+    const id = `reply:${stored.messageId}`;
+    const turn = { threadId: stored.conversationId, streamId: id };
+
+    if (!(await store.claim(turn)).claimed) {
+      return;
+    }
+
+    try {
+      await store.save({
+        threadId: stored.conversationId,
+        message: await answer(id, message),
+        parentId: stored.messageId,
+        status: "complete",
+      });
+    } finally {
+      await store.release({ ...turn, status: "completed" });
+    }
+  }),
+);
+```
+
+| Step                  | What a replay does                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pipeline.receive`    | Stores the delivery once per `externalId`, or per hash of the body.                                                        |
+| `handler.mirror`      | Stores the contact's message once per platform message id and returns the stored message with `duplicate: true`.           |
+| `inboxTurnStore.save` | Stores the answer once per answer id and queues one outbound job. With `edit: false` the first answer stays.               |
+| `deliver`             | Posts a reply once: it skips a reply that is `sent`, and two workers on one job take turns under a lock in the Chat state. |
+
+Do not return early on `duplicate: true`. The attempt before it may have died
+after it stored the message and before it saved the answer, and the replay is
+what answers then.
+
+Three things are not covered.
+
+- The model runs again on a replay, because nothing above checks for the
+  answer. The inbox keeps the first answer, so the second call only costs
+  tokens.
+  Read the reply first (`inbox.messages.list`) or start the answer as a run
+  with a key to skip it.
+- A post can go out twice when the platform accepted it and the worker never
+  learned that: the response was lost, or the process died after the platform
+  answered and before `deliver` wrote its marker to the Chat state. The retry
+  sees a post that failed and posts again, because WhatsApp takes no
+  idempotency key for a send. The inbox still holds one reply, and its
+  delivery carries the id of the second post.
+- When the process dies after the marker and before the delivery is recorded,
+  the retry records the delivery from the marker and posts nothing. The marker
+  lives for 24 hours, so a retry later than that posts again.
+
+`createInbox` needs a service transport here, because the turn writes as the
+bot. Use `onRelease` to meter the turn; a step can run twice, so key what it
+writes on `input.streamId`. The inbox has no approval records of its own:
+pass the AI chat block's store as `approvals` when the agent has a tool that
+needs one.
