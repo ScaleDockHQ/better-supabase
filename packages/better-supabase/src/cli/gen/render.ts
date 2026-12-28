@@ -273,7 +273,7 @@ export async function render(
     ...runtime,
   };
 
-  const storage = storageOf(snapshot, contractScope(config));
+  const storage = storageOf(snapshot, contractScope(config), model.catalog);
 
   const mapper = config.gen.contentMapper === true;
 
