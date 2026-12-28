@@ -1393,7 +1393,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_070_search.sql",
-      "hash": "sha256:c3811549232eb49502dc031300436b376bcc64dbec38763e75acf0bbb4230189",
+      "hash": "sha256:8c1423d7e46a3d7d2ca158f8c507a963a6d7f19bd3030a92161c3b51375f4495",
       "task": "sql"
     },
     {

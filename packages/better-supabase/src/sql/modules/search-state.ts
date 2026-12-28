@@ -81,7 +81,7 @@ as $$
     where s.${at} is not null
       and (${name}.types is null or s.subject_type = any (${name}.types))
   ),
-  ok as (
+  ok as materialized (
     select t.subject_type, r.id
     from (select distinct s.subject_type from s) t
     cross join lateral ${canSubjects}(t.subject_type, array(select y.subject_id from s y where y.subject_type = t.subject_type), 'read') r(id)

@@ -154,7 +154,7 @@ begin
         order by d.${c("sortKey")}, d.${c("subjectId")}, d.${c("subjectType")}
         limit v_batch
       ),
-      ok as (
+      ok as materialized (
         ${readable("cand")}
       )
       select
@@ -192,7 +192,7 @@ begin
       order by score desc, d.${c("subjectType")}, d.${c("subjectId")}
       limit 500
     ),
-    ok as (
+    ok as materialized (
       ${readable("pool")}
     ),
     lim as (

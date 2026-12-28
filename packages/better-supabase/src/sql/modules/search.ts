@@ -566,7 +566,8 @@ function searchFunction(
 -- Full-text and trigram matches (plus nearest embeddings when the query
 -- carries one, fused by reciprocal rank), as the caller: the policy keeps
 -- the caller's tenants and can_subject drops what they can't read, trashed
--- rows included.
+-- rows included. The permission check is materialized: inlined, a nested loop
+-- repeats it for every match.
 create or replace function ${ctx.fn("search")}(q text, types text[] default null, tenant ${ctx.idType} default null, max_results integer default 20${embeddingArg})
 returns jsonb
 language plpgsql
@@ -614,7 +615,7 @@ begin
       ) h
     ),
     ${fused},
-    ok as (
+    ok as materialized (
       select t.subject_type, r.id as subject_id
       from (select distinct x.subject_type from fused x) t
       cross join lateral ${canSubjects}(t.subject_type, array(select y.subject_id from fused y where y.subject_type = t.subject_type), 'read') r(id)
