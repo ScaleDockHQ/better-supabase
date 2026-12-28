@@ -44,10 +44,12 @@ export type TableModule<K extends string = string> = TableMeta & {
 };
 
 function validateMeta(meta: SchemaMeta): SchemaMeta {
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- generated files from another release can carry another version.
-  if (meta.version !== 1) {
+  // Generated files from another release can carry another version.
+  const { version }: { readonly version: number } = meta;
+
+  if (version !== 1) {
     throw new TypeError(
-      `better-supabase: unsupported schema metadata version ${String(meta.version)}. Run \`better-supabase gen\` again.`,
+      `better-supabase: unsupported schema metadata version ${String(version)}. Run \`better-supabase gen\` again.`,
     );
   }
 
