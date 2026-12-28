@@ -274,10 +274,11 @@ export async function render(
     ...runtime,
   };
 
-  const storage = storageOf(snapshot, {
-    ...contractScope(config),
-    owners: await getBlockOwners(declared),
-  });
+  const storage = storageOf(
+    snapshot,
+    { ...contractScope(config), owners: await getBlockOwners(declared) },
+    model.catalog,
+  );
 
   const mapper = config.gen.contentMapper === true;
 
