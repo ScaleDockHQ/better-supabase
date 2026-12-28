@@ -14,11 +14,7 @@ const RECORDED_BY = {
  * the source row's origin columns, but `documentLinks.trace` finds nothing.
  */
 export function linksWithoutStore(context: DoctorContext): FindingInput[] {
-  const installed = new Set(
-    Object.entries(context.config.blocks).map(([instance, entry]) =>
-      typeof entry?.block === "string" ? entry.block : instance,
-    ),
-  );
+  const installed = new Set(context.config.blockNames);
 
   return PRESET_CATALOG.blocks
     .filter((block) => installed.has(block.name))
