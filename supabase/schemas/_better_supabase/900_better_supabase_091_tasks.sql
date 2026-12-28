@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:8f82f91fa216cbeb0616870bdd8bb0d64c9c5a6c7643b81dde20828fcfac4898
+-- @bsb-hash sha256:2c4b7dfc02b9278b4b7a75d6901bd694be7188fda8c06c04f54a992922c21dfb
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -760,6 +760,8 @@ create table "better_supabase"."work_item_blockers" (
 alter table "better_supabase"."work_item_blockers"
   enable row level security;
 
+grant select, delete on "better_supabase"."work_item_blockers" to service_role;
+
 create index bsb_work_item_blockers_tenant_idx on "better_supabase"."work_item_blockers" (tenant_id);
 
 create unique index bsb_work_item_blockers_one_open_idx
@@ -784,6 +786,8 @@ create table "better_supabase"."work_item_holds" (
 
 alter table "better_supabase"."work_item_holds"
   enable row level security;
+
+grant select, delete on "better_supabase"."work_item_holds" to service_role;
 
 create index bsb_work_item_holds_tenant_idx on "better_supabase"."work_item_holds" (tenant_id);
 
@@ -4030,6 +4034,8 @@ revoke execute
   on function "better_supabase"."recount_work_item_needs"(uuid[])
   from public, anon, authenticated;
 
+grant execute on function "better_supabase"."recount_work_item_needs"(uuid[]) to service_role;
+
 create or replace function "better_supabase"."work_item_needs_changed"()
   returns trigger
   language plpgsql
@@ -4073,9 +4079,10 @@ create trigger "bsb_work_item_needs_relation"
   execute function "better_supabase"."work_item_needs_changed"();
 
 -- Recounts the tasks whose external blockers a statement added, released or
--- removed, so a blocker written straight to the table counts too. No role is
--- granted the table, so only the owner and the block's functions write it, and
--- the trigger runs as invoker.
+-- removed, so a blocker written straight to the table counts too. The trigger
+-- runs as invoker: the block's functions write the table as its owner, and the
+-- organization purge deletes from it as service_role, which may call the
+-- recount.
 create or replace function "better_supabase"."work_item_blockers_changed"()
   returns trigger
   language plpgsql
@@ -5850,6 +5857,9 @@ create trigger bsb_realtime_delete after delete on "better_supabase"."work_proje
 create schema if not exists "api";
 
 grant usage on schema "api" to anon, authenticated, service_role;
+
+-- Helpers for the module's policies and triggers have no entry point.
+
 
 create or replace function "api"."upsert_work_item_specification_line" (
   task    uuid,

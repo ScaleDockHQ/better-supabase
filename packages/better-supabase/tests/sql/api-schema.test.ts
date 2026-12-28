@@ -38,8 +38,13 @@ describe("blocks.<module>.api", () => {
             /^grant execute on function "?better_supabase"?\.([^\n(]+)(\([^)]*\))[^\n]*\bto [^;]*\b(?:anon|authenticated|service_role)\b/gm,
           ),
         ]
-          .filter((match) => !internal.has(match[1]!.replaceAll('"', "")))
-          .map((match) => `${match[1]!}${match[2]!}`),
+          .map((match) => ({ match, name: match[1]!.replaceAll('"', "") }))
+          // Only the shared functions read a block's manifest.
+          .filter(
+            ({ name }) =>
+              !internal.has(name) && !name.startsWith("block_manifest_"),
+          )
+          .map(({ match }) => `${match[1]!}${match[2]!}`),
       ).size;
 
       const wrapped = [...file.matchAll(/create or replace function "api"\./g)]
@@ -51,6 +56,19 @@ describe("blocks.<module>.api", () => {
       });
     },
   );
+
+  it("writes no wrapper for an internal helper named after a renamed entity", () => {
+    const file = renderBlocks(["tasks", "relations"], {
+      modules: { tasks: { api: "api", entities: { task: "work_item" } } },
+    }).find(({ module, kind }) => module === "tasks" && kind === "schema")!;
+
+    expect(file.contents).toMatch(
+      /^grant execute on function "better_supabase"\."recount_work_item_needs"/m,
+    );
+    expect(file.contents).not.toMatch(
+      /create or replace function "api"\."recount_/,
+    );
+  });
 
   it("drops the wrappers of signatures the module itself drops", () => {
     const dropping = `create or replace function better_supabase.counts(tenant uuid)

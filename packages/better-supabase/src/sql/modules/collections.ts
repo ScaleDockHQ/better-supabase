@@ -14,6 +14,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   extraFieldsArg,
+  lifecycleGrant,
   lockTable,
   schemaPreamble,
   userGrant,
@@ -251,6 +252,7 @@ create table if not exists ${t("folders")} (
   ${names.c("folders", "rank")} text collate "C" not null default 'V'
 );
 alter table ${t("folders")} enable row level security;
+${lifecycleGrant(t("folders"))}
 alter table ${t("favorites")} add column if not exists ${fa("folder")} uuid references ${t("folders")} (${names.c("folders", "id")}) on delete set null;
 create index if not exists ${sqlIdent(`${ctx.tableName("folders").name}_user_idx`)} on ${t("folders")} (${names.c("folders", "user")});
 create index if not exists ${sqlIdent(`${ctx.tableName("favorites").name}_folder_idx`)} on ${t("favorites")} (${fa("folder")}) where ${fa("folder")} is not null;

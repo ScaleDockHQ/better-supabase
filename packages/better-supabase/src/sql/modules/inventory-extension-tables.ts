@@ -4,6 +4,7 @@ import type {
   BlockSqlTableSpec,
 } from "../context.ts";
 
+import { lifecycleGrant } from "../shared.ts";
 import { columns } from "./inventory-stock.ts";
 import { QUANTITY as LEVEL_QUANTITY } from "./inventory-tracking.ts";
 
@@ -237,6 +238,7 @@ create table if not exists ${origins} (
   created_at timestamptz not null default now()
 );
 alter table ${origins} enable row level security;
+${lifecycleGrant(origins)}
 create index if not exists bsb_po_line_origins_line_idx on ${origins} (line_id);
 create index if not exists bsb_po_line_origins_demand_idx on ${origins} (${tc}, document_type, document_id, line_ref);
 create unique index if not exists bsb_po_line_origins_one_open_per_demand_idx
@@ -261,6 +263,7 @@ create table if not exists ${returns} (
   created_at timestamptz not null default now()
 );
 alter table ${returns} enable row level security;
+${lifecycleGrant(returns)}
 create index if not exists bsb_supplier_returns_tenant_idx on ${returns} (${tc});
 create index if not exists bsb_supplier_returns_line_idx on ${returns} (${sr("purchaseOrderLine")});`
     : "";
@@ -277,6 +280,7 @@ create table if not exists ${rounds} (
   unique (count_id, round_number)
 );
 alter table ${rounds} enable row level security;
+${lifecycleGrant(rounds)}
 create index if not exists bsb_stock_count_rounds_tenant_idx on ${rounds} (${tc});`
     : "";
 
@@ -290,7 +294,8 @@ create table if not exists ${requests} (
   created_at timestamptz not null default now(),
   primary key (${tc}, request_key)
 );
-alter table ${requests} enable row level security;${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
+alter table ${requests} enable row level security;
+${lifecycleGrant(requests)}${homeBinColumn}${serialExtraColumns}${allocationExtraColumns}${poLineExtraColumns}${countLineExtraColumns}${oneAllocIndex}${serialAssetIndex}${originsTable}${returnsTable}${roundsTable}`;
 }
 
 /**

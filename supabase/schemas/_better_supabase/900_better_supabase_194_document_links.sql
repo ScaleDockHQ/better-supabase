@@ -1,6 +1,6 @@
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:7570441a5bf608cea9def1a75a7e18ddd7ac8f14a9175cc211c25d16b2d40c9e
+-- @bsb-hash sha256:583ebc2b9d2438a4c2333ea20a7037ae0a0e398fa9280aa6aedb9ff3165bd1b2
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -763,6 +763,15 @@ create or replace function "better_supabase"."document_links_guard"()
   set search_path = ''
   as $$
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   if tg_op = 'DELETE' then
     raise exception 'document links are append-only: release one instead of deleting it' using errcode = 'PT409', hint = 'DOCUMENT_LINKS_APPEND_ONLY';
   end if;
@@ -850,7 +859,7 @@ revoke execute
 create trigger "bsb_document_links_guard"
   before update or delete on "better_supabase"."document_links"
   for each row
-  execute function "better_supabase"."document_links_guard"();
+  execute function "better_supabase"."document_links_guard"('tenant_id');
 
 create trigger "bsb_document_links_check"
   before insert on "better_supabase"."document_links"

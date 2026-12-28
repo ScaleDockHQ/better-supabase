@@ -22,7 +22,9 @@ import { importPath } from "../core/io.ts";
 import { runGenerators } from "../generators/run.ts";
 import {
   cachedDatabaseTypes,
+  cachedStorage,
   cachedTypesModule,
+  snapshotDigests,
   typesModuleKey,
 } from "../introspect/cache.ts";
 import { METADATA_GAPS } from "../introspect/from-metadata.ts";
@@ -247,9 +249,11 @@ export async function render(
     ...(defaultSchema === undefined ? {} : { defaultSchema }),
   };
 
+  const digests = snapshotDigests(snapshot);
+
   const databaseTypes = await cachedDatabaseTypes(
     config.root,
-    [typegenOptions, await oxfmtInstalled(), snapshot.generator],
+    [typegenOptions, await oxfmtInstalled(), digests.generator],
     () => generateDatabaseTypes(snapshot.generator, typegenOptions),
   );
 
@@ -274,10 +278,14 @@ export async function render(
     ...runtime,
   };
 
-  const storage = storageOf(
-    snapshot,
-    { ...contractScope(config), owners: await getBlockOwners(declared) },
-    model.catalog,
+  const owners = await getBlockOwners(declared);
+  const scope = { ...contractScope(config), owners };
+
+  // The owners are a `Map`, which JSON writes as `{}`, so the key lists them.
+  const storage = await cachedStorage(
+    config.root,
+    [digests, contractScope(config), [...owners]],
+    () => storageOf(snapshot, scope, model.catalog),
   );
 
   const mapper = config.gen.contentMapper === true;

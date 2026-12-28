@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:99bc1b7e4b3ea17ee12d974e46a8a0e0f16a892f2b45894861d63f48fb50b722
+-- @bsb-hash sha256:1ae5f7b0184ef7cd07b8d6605c35d221a265c3158b2e6c31609e9482202a58c2
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -491,6 +491,7 @@ create table "better_supabase"."stock_requests" (
   primary key (tenant_id, request_key)
 );
 alter table "better_supabase"."stock_requests" enable row level security;
+grant select, delete on "better_supabase"."stock_requests" to service_role;
 alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
@@ -513,6 +514,7 @@ create table "better_supabase"."purchase_order_line_origins" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand_idx
@@ -531,6 +533,7 @@ create table "better_supabase"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."supplier_returns" enable row level security;
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
 create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
@@ -543,6 +546,7 @@ create table "better_supabase"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
@@ -7264,7 +7268,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:38316c6e5da6d04cd17e35ea0d59463ef24fd3dd0633486298151a3c06752fec
+-- @bsb-hash sha256:7e1b06b831f66146f94f2d29f2b40e5f3f309c35374d8f94ca11d728fbf7c52f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7754,6 +7758,7 @@ create table "better_supabase"."stock_requests" (
   primary key (tenant_id, request_key)
 );
 alter table "better_supabase"."stock_requests" enable row level security;
+grant select, delete on "better_supabase"."stock_requests" to service_role;
 alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
@@ -7776,6 +7781,7 @@ create table "better_supabase"."purchase_order_line_origins" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand_idx
@@ -7794,6 +7800,7 @@ create table "better_supabase"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."supplier_returns" enable row level security;
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
 create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
@@ -7806,6 +7813,7 @@ create table "better_supabase"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
@@ -14780,7 +14788,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:c2850513705c2a9502b313030ec80e6a117df84523b5b610ccf0820e7b7c26e6
+-- @bsb-hash sha256:0a0dd8212b6620e3fe860fa4f18479853ef1e446562d6f139afaadd03f8c0d94
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15275,6 +15283,7 @@ create table "app_private"."stock_requests" (
   primary key (tenant_id, request_key)
 );
 alter table "app_private"."stock_requests" enable row level security;
+grant select, delete on "app_private"."stock_requests" to service_role;
 alter table "app_private"."stock_levels" add column "home_bin" uuid;
 alter table "app_private"."stock_serials" add column "asset_id" uuid;
 alter table "app_private"."stock_serials" add column "unit_cost" bigint;
@@ -15297,6 +15306,7 @@ create table "app_private"."purchase_order_line_origins" (
   created_at timestamptz not null default now()
 );
 alter table "app_private"."purchase_order_line_origins" enable row level security;
+grant select, delete on "app_private"."purchase_order_line_origins" to service_role;
 create index bsb_po_line_origins_line_idx on "app_private"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "app_private"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand_idx
@@ -15315,6 +15325,7 @@ create table "app_private"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "app_private"."supplier_returns" enable row level security;
+grant select, delete on "app_private"."supplier_returns" to service_role;
 create index bsb_supplier_returns_tenant_idx on "app_private"."supplier_returns" (tenant_id);
 create index bsb_supplier_returns_line_idx on "app_private"."supplier_returns" ("purchase_order_line_id");
 create table "app_private"."stock_count_rounds" (
@@ -15327,6 +15338,7 @@ create table "app_private"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "app_private"."stock_count_rounds" enable row level security;
+grant select, delete on "app_private"."stock_count_rounds" to service_role;
 create index bsb_stock_count_rounds_tenant_idx on "app_private"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
@@ -22048,7 +22060,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:0165aa07a3436df7ac54309f7787d8ee150ab6cd71aed48509fff28078c8b406
+-- @bsb-hash sha256:f518aac4345861f6c84c8afb4eb3260be39b65e421af5697bbcb837fa49f0b8c
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22538,6 +22550,7 @@ create table "better_supabase"."stock_requests" (
   primary key (tenant_id, request_key)
 );
 alter table "better_supabase"."stock_requests" enable row level security;
+grant select, delete on "better_supabase"."stock_requests" to service_role;
 alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
@@ -22560,6 +22573,7 @@ create table "better_supabase"."purchase_order_line_origins" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand_idx
@@ -22578,6 +22592,7 @@ create table "better_supabase"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."supplier_returns" enable row level security;
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
 create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
@@ -22590,6 +22605,7 @@ create table "better_supabase"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
@@ -30083,7 +30099,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:6cc4ca2de079ddec276a563f83ab63a5ddb40fbf33352bd528151e60cfd854ad
+-- @bsb-hash sha256:daeff6e26603d50289b46dc63f396c09252b59f9819c97cb25940160f9772cf9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30535,6 +30551,7 @@ alter table "better_supabase"."stock_requests" add column if not exists fingerpr
 alter table "better_supabase"."stock_requests" add column if not exists result jsonb;
 alter table "better_supabase"."stock_requests" add column if not exists created_at timestamptz not null default now();
 alter table "better_supabase"."stock_requests" enable row level security;
+grant select, delete on "better_supabase"."stock_requests" to service_role;
 alter table "better_supabase"."stock_levels" add column if not exists "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column if not exists "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column if not exists "unit_cost" bigint;
@@ -30557,6 +30574,7 @@ alter table "better_supabase"."purchase_order_line_origins" add column if not ex
 alter table "better_supabase"."purchase_order_line_origins" add column if not exists created_at timestamptz not null default now();
 create index if not exists "purchase_order_line_origins_id_idx" on "better_supabase"."purchase_order_line_origins" (id);
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
 create index if not exists bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index if not exists bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (tenant_id, document_type, document_id, line_ref);
 create unique index if not exists bsb_po_line_origins_one_open_per_demand_idx
@@ -30575,6 +30593,7 @@ alter table "better_supabase"."supplier_returns" add column if not exists credit
 alter table "better_supabase"."supplier_returns" add column if not exists created_at timestamptz not null default now();
 create index if not exists "supplier_returns_id_idx" on "better_supabase"."supplier_returns" (id);
 alter table "better_supabase"."supplier_returns" enable row level security;
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
 create index if not exists bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (tenant_id);
 create index if not exists bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 -- better_supabase.stock_count_rounds is the app's table: this block adds only the columns it needs.
@@ -30586,6 +30605,7 @@ alter table "better_supabase"."stock_count_rounds" add column if not exists snap
 alter table "better_supabase"."stock_count_rounds" add column if not exists started_at timestamptz not null default now();
 create index if not exists "stock_count_rounds_id_idx" on "better_supabase"."stock_count_rounds" (id);
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 create index if not exists bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (tenant_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and
@@ -37245,7 +37265,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:e3bd8ca192842ef8a5afd6406dcc0d7ae30d7a3b1193e8c7a398ccce0936f791
+-- @bsb-hash sha256:02a29b738465fedb0241e4841c11eaff8ce960bb36b5113d33f1204a82ce9b56
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37735,6 +37755,7 @@ create table "better_supabase"."stock_requests" (
   primary key (org_id, request_key)
 );
 alter table "better_supabase"."stock_requests" enable row level security;
+grant select, delete on "better_supabase"."stock_requests" to service_role;
 alter table "better_supabase"."stock_levels" add column "home_bin" uuid;
 alter table "better_supabase"."stock_serials" add column "asset_id" uuid;
 alter table "better_supabase"."stock_serials" add column "unit_cost" bigint;
@@ -37757,6 +37778,7 @@ create table "better_supabase"."purchase_order_line_origins" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."purchase_order_line_origins" enable row level security;
+grant select, delete on "better_supabase"."purchase_order_line_origins" to service_role;
 create index bsb_po_line_origins_line_idx on "better_supabase"."purchase_order_line_origins" (line_id);
 create index bsb_po_line_origins_demand_idx on "better_supabase"."purchase_order_line_origins" (org_id, document_type, document_id, line_ref);
 create unique index bsb_po_line_origins_one_open_per_demand_idx
@@ -37775,6 +37797,7 @@ create table "better_supabase"."supplier_returns" (
   created_at timestamptz not null default now()
 );
 alter table "better_supabase"."supplier_returns" enable row level security;
+grant select, delete on "better_supabase"."supplier_returns" to service_role;
 create index bsb_supplier_returns_tenant_idx on "better_supabase"."supplier_returns" (org_id);
 create index bsb_supplier_returns_line_idx on "better_supabase"."supplier_returns" ("purchase_order_line_id");
 create table "better_supabase"."stock_count_rounds" (
@@ -37787,6 +37810,7 @@ create table "better_supabase"."stock_count_rounds" (
   unique (count_id, round_number)
 );
 alter table "better_supabase"."stock_count_rounds" enable row level security;
+grant select, delete on "better_supabase"."stock_count_rounds" to service_role;
 create index bsb_stock_count_rounds_tenant_idx on "better_supabase"."stock_count_rounds" (org_id);
 
 -- Posts a stock movement to the ledger and applies it to its level and

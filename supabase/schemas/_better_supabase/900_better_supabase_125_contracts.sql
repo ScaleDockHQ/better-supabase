@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:4b5b05bcd1c98533737af2c5d63ba395bec13f19504046f44496d65b7920ccdf
+-- @bsb-hash sha256:c06605238bfcfcf8bc7aad89b62d1848b0e6588c3472683daca8103d9c3f187d
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2432,6 +2432,8 @@ create table "better_supabase"."contract_assets" (
 alter table "better_supabase"."contract_assets"
   enable row level security;
 
+grant select, delete on "better_supabase"."contract_assets" to service_role;
+
 create index bsb_contract_assets_tenant_idx on "better_supabase"."contract_assets" ("tenant_id");
 
 create table "better_supabase"."coverage_decisions" (
@@ -2452,6 +2454,8 @@ create table "better_supabase"."coverage_decisions" (
 
 alter table "better_supabase"."coverage_decisions"
   enable row level security;
+
+grant select, delete on "better_supabase"."coverage_decisions" to service_role;
 
 create index bsb_coverage_decisions_tenant_idx
   on "better_supabase"."coverage_decisions" ("tenant_id");

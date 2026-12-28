@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:a13780cb08615201f76e6dad29f81c40cebe107bea63a2812a6d06a47457748c
+-- @bsb-hash sha256:efaaef78cc5e20b827e0b824cb75b98530f5354e6901ce6c6d6f0da67c288465
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -657,6 +657,15 @@ declare
   v_client boolean := current_user::text in ('authenticated', 'anon');
   v_state text;
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   if pg_trigger_depth() > 1 then
     return coalesce(new, old);
   end if;
@@ -680,7 +689,7 @@ revoke execute on function "better_supabase"."expense_line_guard"() from public,
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
   for each row
-  execute function "better_supabase"."expense_line_guard"();
+  execute function "better_supabase"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt

@@ -181,6 +181,7 @@ describe("block not-null results", () => {
 
   it("types a result the installed block declares not null", async () => {
     expect(await returnsOf({ announcements: {} })).toBe("boolean");
+    expect(await returnsOf(["announcements"])).toBe("boolean");
   });
 
   it("leaves another project's function of that name nullable", async () => {

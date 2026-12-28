@@ -531,7 +531,11 @@ function moduleFiles(
           ? ctx.config.api
           : { ...ctx.config.api, used: layout.apiUsed },
         module.name,
-        module.internal,
+        module.internal?.map((name) => {
+          const named = ctx.naming.rename(name);
+
+          return renames.get(named) ?? named;
+        }),
         clientFunctions(module.name).map((name) => renames.get(name) ?? name),
       )
     : "";

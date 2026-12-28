@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:06cfd4718161fd463fe6fa52597d1811468c83ba40e8d177bfbbeacf355d94d6
+-- @bsb-hash sha256:1bac22d54a7483bd1eef6e7faba726d1f3065d617e7fae4231ba588a6c53e6dc
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21,6 +21,7 @@ create table "better_supabase"."owner_agreements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, asset_id)
 );
+grant select, delete on "better_supabase"."owner_agreements" to service_role;
 
 create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
@@ -35,6 +36,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_costs" to service_role;
 create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
@@ -57,6 +59,7 @@ create table "better_supabase"."owner_statements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, owner_type, owner_id, period_start, period_end)
 );
+grant select, delete on "better_supabase"."owner_statements" to service_role;
 
 create table "better_supabase"."owner_statement_lines" (
   id uuid primary key default gen_random_uuid(),
@@ -70,6 +73,7 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_statement_lines" to service_role;
 create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
 create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
@@ -335,7 +339,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:79e9b5887db972d308bf64c40b0b1bf8e764cedce240609e0e43db499aa56458
+-- @bsb-hash sha256:8347de89df81d3d00804dc22f841977ce6af0a01b6ffc55a43e3e4004c948c7d
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -355,6 +359,7 @@ create table "better_supabase"."owner_agreements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, asset_id)
 );
+grant select, delete on "better_supabase"."owner_agreements" to service_role;
 
 create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
@@ -369,6 +374,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_costs" to service_role;
 create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
@@ -391,6 +397,7 @@ create table "better_supabase"."owner_statements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, owner_type, owner_id, period_start, period_end)
 );
+grant select, delete on "better_supabase"."owner_statements" to service_role;
 
 create table "better_supabase"."owner_statement_lines" (
   id uuid primary key default gen_random_uuid(),
@@ -404,6 +411,7 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_statement_lines" to service_role;
 create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
 create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
@@ -677,7 +685,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:005999e488713e07284f740dd22d2c04ed2191df9a0cda1e7208ecad8fe79478
+-- @bsb-hash sha256:4f2f735d1de0988b34950b819e25c2844993acac427686cf0f42a32b70e4461c
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -702,6 +710,7 @@ create table "app_private"."owner_agreements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, asset_id)
 );
+grant select, delete on "app_private"."owner_agreements" to service_role;
 
 create table "app_private"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
@@ -716,6 +725,7 @@ create table "app_private"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+grant select, delete on "app_private"."owner_costs" to service_role;
 create index bsb_owner_costs_tenant_idx on "app_private"."owner_costs" (tenant_id);
 
 create table "app_private"."owner_statements" (
@@ -738,6 +748,7 @@ create table "app_private"."owner_statements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, owner_type, owner_id, period_start, period_end)
 );
+grant select, delete on "app_private"."owner_statements" to service_role;
 
 create table "app_private"."owner_statement_lines" (
   id uuid primary key default gen_random_uuid(),
@@ -751,6 +762,7 @@ create table "app_private"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+grant select, delete on "app_private"."owner_statement_lines" to service_role;
 create index bsb_owner_statement_lines_tenant_idx on "app_private"."owner_statement_lines" (tenant_id);
 create index bsb_owner_statement_lines_statement_idx on "app_private"."owner_statement_lines" (statement_id);
 
@@ -1016,7 +1028,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:a2bca14dbebcf3853c4240f8039d1a85a675c288b90393220f0e912929b6b0f8
+-- @bsb-hash sha256:957623b485a55708e91cd1bdbaa7831393e97e39e5b012d48687cf1bffc51350
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1036,6 +1048,7 @@ create table "better_supabase"."owner_agreements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, asset_id)
 );
+grant select, delete on "better_supabase"."owner_agreements" to service_role;
 
 create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
@@ -1050,6 +1063,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_costs" to service_role;
 create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 create table "better_supabase"."owner_statements" (
@@ -1072,6 +1086,7 @@ create table "better_supabase"."owner_statements" (
   updated_at timestamptz not null default now(),
   unique (tenant_id, owner_type, owner_id, period_start, period_end)
 );
+grant select, delete on "better_supabase"."owner_statements" to service_role;
 
 create table "better_supabase"."owner_statement_lines" (
   id uuid primary key default gen_random_uuid(),
@@ -1085,6 +1100,7 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_statement_lines" to service_role;
 create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
 create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
@@ -1399,7 +1415,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:f872174ab673e237221494697fdf8f2c1d012888f4d9d3e96d7b014020b04861
+-- @bsb-hash sha256:1c2ad49028b5b4b4329766db49f6af1eb21b81e4d5f0a88cba3a2ca3201e01eb
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1418,6 +1434,7 @@ alter table "better_supabase"."owner_agreements" add column if not exists active
 alter table "better_supabase"."owner_agreements" add column if not exists created_at timestamptz not null default now();
 alter table "better_supabase"."owner_agreements" add column if not exists updated_at timestamptz not null default now();
 create index if not exists "owner_agreements_id_idx" on "better_supabase"."owner_agreements" (id);
+grant select, delete on "better_supabase"."owner_agreements" to service_role;
 
 -- better_supabase.owner_costs is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."owner_costs" add column if not exists id uuid default gen_random_uuid();
@@ -1432,6 +1449,7 @@ alter table "better_supabase"."owner_costs" add column if not exists currency te
 alter table "better_supabase"."owner_costs" add column if not exists statement_id uuid;
 alter table "better_supabase"."owner_costs" add column if not exists created_at timestamptz not null default now();
 create index if not exists "owner_costs_id_idx" on "better_supabase"."owner_costs" (id);
+grant select, delete on "better_supabase"."owner_costs" to service_role;
 create index if not exists bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (tenant_id);
 
 -- better_supabase.owner_statements is the app's table: this block adds only the columns it needs.
@@ -1453,6 +1471,7 @@ alter table "better_supabase"."owner_statements" add column if not exists paymen
 alter table "better_supabase"."owner_statements" add column if not exists created_at timestamptz not null default now();
 alter table "better_supabase"."owner_statements" add column if not exists updated_at timestamptz not null default now();
 create index if not exists "owner_statements_id_idx" on "better_supabase"."owner_statements" (id);
+grant select, delete on "better_supabase"."owner_statements" to service_role;
 
 -- better_supabase.owner_statement_lines is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."owner_statement_lines" add column if not exists id uuid default gen_random_uuid();
@@ -1466,6 +1485,7 @@ alter table "better_supabase"."owner_statement_lines" add column if not exists s
 alter table "better_supabase"."owner_statement_lines" add column if not exists source_id text;
 alter table "better_supabase"."owner_statement_lines" add column if not exists created_at timestamptz not null default now();
 create index if not exists "owner_statement_lines_id_idx" on "better_supabase"."owner_statement_lines" (id);
+grant select, delete on "better_supabase"."owner_statement_lines" to service_role;
 create index if not exists bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (tenant_id);
 create index if not exists bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 
@@ -1731,7 +1751,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:f2d6c98a1e4bd4cce4795afb6d8941df042c4b33c0a365b51cc3465425cc12b2
+-- @bsb-hash sha256:0b8b40d2dd92c3019d24be442cbabd760b37450e72e0a6e4a20f33d4dd993af3
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1751,6 +1771,7 @@ create table "better_supabase"."owner_agreements" (
   updated_at timestamptz not null default now(),
   unique (org_id, asset_id)
 );
+grant select, delete on "better_supabase"."owner_agreements" to service_role;
 
 create table "better_supabase"."owner_costs" (
   id uuid primary key default gen_random_uuid(),
@@ -1765,6 +1786,7 @@ create table "better_supabase"."owner_costs" (
   statement_id uuid,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_costs" to service_role;
 create index bsb_owner_costs_tenant_idx on "better_supabase"."owner_costs" (org_id);
 
 create table "better_supabase"."owner_statements" (
@@ -1787,6 +1809,7 @@ create table "better_supabase"."owner_statements" (
   updated_at timestamptz not null default now(),
   unique (org_id, owner_type, owner_id, period_start, period_end)
 );
+grant select, delete on "better_supabase"."owner_statements" to service_role;
 
 create table "better_supabase"."owner_statement_lines" (
   id uuid primary key default gen_random_uuid(),
@@ -1800,6 +1823,7 @@ create table "better_supabase"."owner_statement_lines" (
   source_id text,
   created_at timestamptz not null default now()
 );
+grant select, delete on "better_supabase"."owner_statement_lines" to service_role;
 create index bsb_owner_statement_lines_tenant_idx on "better_supabase"."owner_statement_lines" (org_id);
 create index bsb_owner_statement_lines_statement_idx on "better_supabase"."owner_statement_lines" (statement_id);
 

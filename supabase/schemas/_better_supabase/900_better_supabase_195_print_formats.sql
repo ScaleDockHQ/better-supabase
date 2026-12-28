@@ -1,6 +1,6 @@
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:7f8b7f911b9b0535e7ca38c67c0e9557a169386275292ee5fd9a0152c2101ee2
+-- @bsb-hash sha256:2163420eef73496ba38abdbbe8aa2544b3e7632bcb4f8b9a838ea8b913f148fd
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -655,6 +655,15 @@ create or replace function "better_supabase"."printed_documents_guard"()
   set search_path = ''
   as $$
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   raise exception 'printed documents never change: print the document again instead' using errcode = 'PT409', hint = 'PRINT_FORMATS_APPEND_ONLY';
 end;
 $$;
@@ -666,7 +675,7 @@ revoke execute
 create trigger "bsb_printed_documents_guard"
   before update or delete on "better_supabase"."printed_documents"
   for each row
-  execute function "better_supabase"."printed_documents_guard"();
+  execute function "better_supabase"."printed_documents_guard"('tenant_id');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

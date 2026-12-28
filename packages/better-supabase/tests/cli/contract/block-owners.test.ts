@@ -1,3 +1,6 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,6 +8,7 @@ import {
   getBlockOwners,
 } from "../../../src/cli/contract/block-owners.ts";
 import { storageOf } from "../../../src/cli/contract/storage.ts";
+import { render } from "../../../src/cli/gen/render.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { getFixtureSnapshot } from "../fixtures/render.ts";
 
@@ -53,6 +57,35 @@ describe("getBlockOwners", () => {
 
   it("is empty without blocks", async () => {
     expect((await getBlockOwners(resolveConfig({}, "/tmp/none"))).size).toBe(0);
+  });
+});
+
+describe("gen with another block", () => {
+  it("regroups the objects of an unchanged database", async () => {
+    const snapshot = await getFixtureSnapshot();
+    const root = await mkdtemp(join(tmpdir(), "bsb-owners-"));
+
+    const entriesWith = async (block: string): Promise<string[]> => {
+      const { files } = await render(
+        resolveConfig({ blocks: [block] }, root),
+        snapshot,
+      );
+
+      const objects = files.find((entry) =>
+        entry.path.endsWith("contract.objects.json"),
+      );
+
+      return [...(objects?.contents ?? "").matchAll(/"(block [\w-]+)"/g)].map(
+        ([, name = ""]) => name,
+      );
+    };
+
+    expect(await entriesWith("audit")).toContain("block audit");
+
+    const tags = await entriesWith("tags");
+
+    expect(tags).toContain("block tags");
+    expect(tags).not.toContain("block audit");
   });
 });
 

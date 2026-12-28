@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:6345ca4b87487cbdba7127454d1c25ef5e1b2be9a9d5ca4f3741872bcfe71597
+-- @bsb-hash sha256:387bc1c72db26776dbab93817bc0e5efd8328938ce5c46475b63677ad27e79d2
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -536,7 +536,7 @@ $$;
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row execute function "better_supabase"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
@@ -1417,7 +1417,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:89cb3df4d93e69f37939b4b432be0ff468e1ff63e0bc24f58a2e58e558d0d128
+-- @bsb-hash sha256:5687871dc43c8e3ba3201e66c12769379857788b5c01a9b66c40c57b5b9355a8
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1965,6 +1965,15 @@ declare
   v_client boolean := current_user::text in ('authenticated', 'anon');
   v_state text;
 begin
+  if tg_op = 'DELETE' and current_setting('better_supabase.purge_tenant', true) = to_jsonb(old) ->> tg_argv[0] then
+    if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and exists (
+      select 1 from "better_supabase"."organization_deletions" x
+      where x."tenant_id"::text = to_jsonb(old) ->> tg_argv[0]
+        and x."cancelled_at" is null and x."purged_at" is null and x."purge_at" <= now()
+    ) then
+      return old;
+    end if;
+  end if;
   if pg_trigger_depth() > 1 then
     return coalesce(new, old);
   end if;
@@ -1985,7 +1994,7 @@ $$;
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row execute function "better_supabase"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
@@ -3011,7 +3020,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:5245873b6cebcf69d84397ad530ec2fd2f07dd747c3b754a05b1732814a029d7
+-- @bsb-hash sha256:949a57bafec81f59f4d33eb008f48587bf5a6c88c9c1eb05ceaaf6ecbeefa602
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3551,7 +3560,7 @@ $$;
 revoke execute on function "app_private"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "app_private"."expense_lines"
-  for each row execute function "app_private"."expense_line_guard"();
+  for each row execute function "app_private"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
@@ -4432,7 +4441,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:6b8a0bb23b14a410eece51443d8c64fa8c6995a496796f03c11d0f99491457c2
+-- @bsb-hash sha256:aada325b9a8063920712613b300b9464b0adebd4a52f35b3ba46d3a9d4458b30
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4967,7 +4976,7 @@ $$;
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row execute function "better_supabase"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
@@ -6005,7 +6014,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:7bba1557eabacff6dcdc80884c65ac0a5b2bcb4ec3d0982fe196921be920a65e
+-- @bsb-hash sha256:121326943c70cda7e545337379e4e8d05f7eaa96cc396314eac91a5ad705f6e6
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6535,7 +6544,7 @@ $$;
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row execute function "better_supabase"."expense_line_guard"('tenant_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt
@@ -7416,7 +7425,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:0964ae92b1fd7dad2567adee0f5542780b82103dc325de7ebc93c33f39002889
+-- @bsb-hash sha256:2964beb41e814b7bc533f2f7ffb2ce18ec2cdb6246aa0f3d09bc1cf787657833
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7951,7 +7960,7 @@ $$;
 revoke execute on function "better_supabase"."expense_line_guard"() from public, anon, authenticated;
 create trigger bsb_expense_line_guard
   before insert or update or delete on "better_supabase"."expense_lines"
-  for each row execute function "better_supabase"."expense_line_guard"();
+  for each row execute function "better_supabase"."expense_line_guard"('org_id');
 
 -- The spend policy findings of a report, empty when it may be submitted:
 -- a category total over its limit, a line over its category's receipt

@@ -78,7 +78,6 @@ function tablesOf(ctx: BlockSqlContext): Record<string, BlockTable> {
  */
 export function blockTables(config: ResolvedConfig): BlockTables {
   const layout = moduleLayout(config);
-  const installed = Object.keys(config.blocks);
   const byBlock: Record<string, Readonly<Record<string, BlockTable>>> = {};
   const contexts = new Map<string, BlockSqlContext>();
 
@@ -87,7 +86,8 @@ export function blockTables(config: ResolvedConfig): BlockTables {
       continue;
     }
 
-    const ctx = moduleContext(instance.block, layout, installed, name);
+    const ctx = moduleContext(instance.block, layout, config.blockNames, name);
+
     byBlock[name] = tablesOf(ctx);
 
     if (name === instance.block) {
@@ -148,14 +148,14 @@ export function blockFunction(
   block: string,
   name: string,
 ): string | undefined {
-  if (!config.blocks[block] || !SQL_MODULES[block]) {
+  if (!Object.hasOwn(config.instances, block) || !SQL_MODULES[block]) {
     return undefined;
   }
 
   const ctx = moduleContext(
     block,
     moduleLayout(config),
-    Object.keys(config.blocks),
+    config.blockNames,
     block,
   );
 

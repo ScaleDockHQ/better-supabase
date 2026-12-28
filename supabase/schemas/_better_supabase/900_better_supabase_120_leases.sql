@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:693f9c7ae42f0017cc93e7bdc9e04ed1efc8b021e72cd6363a27c3cf50e634fe
+-- @bsb-hash sha256:4c6faa37d170c2c2ecfbf1f96af0a95c2332adb639e29809f4ad568c0a31388a
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1083,6 +1083,8 @@ create table "better_supabase"."lease_indexations" (
 alter table "better_supabase"."lease_indexations"
   enable row level security;
 
+grant select, delete on "better_supabase"."lease_indexations" to service_role;
+
 create unique index bsb_lease_indexations_effective_idx
   on "better_supabase"."lease_indexations" (lease_id, effective_on);
 
@@ -1101,6 +1103,8 @@ create table "better_supabase"."lease_parties" (
 alter table "better_supabase"."lease_parties"
   enable row level security;
 
+grant select, delete on "better_supabase"."lease_parties" to service_role;
+
 create index bsb_lease_parties_tenant_idx on "better_supabase"."lease_parties" ("tenant_id");
 
 create table "better_supabase"."lease_rent_free_periods" (
@@ -1116,6 +1120,8 @@ create table "better_supabase"."lease_rent_free_periods" (
 
 alter table "better_supabase"."lease_rent_free_periods"
   enable row level security;
+
+grant select, delete on "better_supabase"."lease_rent_free_periods" to service_role;
 
 create index bsb_lease_rent_free_periods_tenant_idx
   on "better_supabase"."lease_rent_free_periods" ("tenant_id");

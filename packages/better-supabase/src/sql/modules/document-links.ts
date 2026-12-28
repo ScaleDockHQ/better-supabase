@@ -258,6 +258,7 @@ export const DOCUMENT_LINKS: BlockSqlDefinition = {
     "subjects",
     "relations",
     "document-lifecycle",
+    "data-lifecycle",
   ],
   target: "schema",
   modes: ["managed", "custom"],
