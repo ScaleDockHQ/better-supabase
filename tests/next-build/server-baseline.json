@@ -1,6 +1,6 @@
 {
   "(proxy)": {
-    "raw": 733396
+    "raw": 734071
   },
   "/.well-known/api-catalog/route": {
     "raw": 311779
@@ -915,7 +915,7 @@
     "raw": 3459004
   },
   "/api/agent-checkout/sessions/route": {
-    "raw": 1527652
+    "raw": 1528224
   },
   "/api/assets/list/route": {
     "raw": 3463554
@@ -942,7 +942,7 @@
     "raw": 1470639
   },
   "/api/bridge/customers/route": {
-    "raw": 982050
+    "raw": 982834
   },
   "/api/bs-cache/route": {
     "raw": 198083
@@ -1011,7 +1011,7 @@
     "raw": 3463587
   },
   "/api/credits/list/route": {
-    "raw": 1493496
+    "raw": 1494068
   },
   "/api/customers/[id]/fhir/route": {
     "raw": 3466075
@@ -1029,7 +1029,7 @@
     "raw": 1480944
   },
   "/api/customers/records/route": {
-    "raw": 2025468
+    "raw": 2025985
   },
   "/api/customers/route": {
     "raw": 1467269
@@ -1062,7 +1062,7 @@
     "raw": 1474546
   },
   "/api/flags/list/route": {
-    "raw": 1493475
+    "raw": 1494047
   },
   "/api/forecasts/list/route": {
     "raw": 3463804
@@ -1077,7 +1077,7 @@
     "raw": 3467181
   },
   "/api/inbox/tick/route": {
-    "raw": 1645030
+    "raw": 1645602
   },
   "/api/incidents/[id]/route": {
     "raw": 3458557
@@ -1089,7 +1089,7 @@
     "raw": 3463773
   },
   "/api/incoming-webhooks/list/route": {
-    "raw": 1493426
+    "raw": 1493998
   },
   "/api/integrations/callback/route": {
     "raw": 1475487
@@ -1119,7 +1119,7 @@
     "raw": 5728550
   },
   "/api/jobs/list/route": {
-    "raw": 1639729
+    "raw": 1640301
   },
   "/api/knowledge/recall/route": {
     "raw": 1892210
@@ -1152,13 +1152,13 @@
     "raw": 3463643
   },
   "/api/mcp/route": {
-    "raw": 3005969
+    "raw": 3006483
   },
   "/api/numbering/list/route": {
-    "raw": 1493269
+    "raw": 1493841
   },
   "/api/oauth-apps/list/route": {
-    "raw": 1493348
+    "raw": 1493920
   },
   "/api/onboarding/list/route": {
     "raw": 3474925
@@ -1224,7 +1224,7 @@
     "raw": 3463829
   },
   "/api/realtime/route": {
-    "raw": 1502507
+    "raw": 1503079
   },
   "/api/referral-codes/list/route": {
     "raw": 3463568
@@ -1248,10 +1248,10 @@
     "raw": 3466360
   },
   "/api/search-documents/list/route": {
-    "raw": 1493186
+    "raw": 1493758
   },
   "/api/security-events/list/route": {
-    "raw": 1493508
+    "raw": 1494080
   },
   "/api/segments/list/route": {
     "raw": 3466383
