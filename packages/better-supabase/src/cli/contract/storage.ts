@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 
-import type { CatalogTable } from "../../config/index.ts";
+import type { Catalog, CatalogTable } from "../../config/index.ts";
 import type { Snapshot } from "../introspect/types.ts";
 
 import { canonicalJson } from "../../core/canonical-json.ts";
@@ -27,8 +27,7 @@ export interface StorageScope {
   readonly whole: readonly string[];
 }
 
-export const sha256 = (text: string): string =>
-  createHash("sha256").update(text).digest("hex");
+export const sha256 = (text: string): string => hash("sha256", text, "hex");
 
 /** Enough of the digest to tell two versions of one object apart. */
 const OBJECT_HASH_LENGTH = 16;
@@ -46,12 +45,13 @@ const sorted = (values: readonly string[]): string[] =>
 
 /** Postgres line endings and trailing blanks don't change a function. */
 const tidy = (text: string): string =>
-  text
-    .replaceAll("\r\n", "\n")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .join("\n")
-    .trim();
+  /[^\S\n]\n/.test(text)
+    ? text
+        .split("\n")
+        .map((line) => line.trimEnd())
+        .join("\n")
+        .trim()
+    : text.trim();
 
 /**
  * The parts of a table that DDL sets. Left out: object ids, statistics and
@@ -127,9 +127,9 @@ interface ObjectFacts {
 function storageFacts(
   snapshot: Snapshot,
   schemas: readonly string[],
+  catalog: Catalog,
 ): readonly ObjectFacts[] {
   const keep = new Set(schemas);
-  const catalog = toCatalog(snapshot);
 
   const definitions = new Map(
     snapshot.generator.functions.map((fn) => [
@@ -182,15 +182,20 @@ function storageFacts(
 const digestLines = (digests: readonly (readonly [string, string])[]): string =>
   sha256(digests.map(([label, digest]) => `${label} ${digest}`).join("\n"));
 
-/** The storage half of the contract: one hash, and a short one per object. */
+/**
+ * The storage half of the contract: one hash, and a short one per object. A
+ * caller that already built the snapshot's catalog passes it.
+ */
 export function storageOf(
   snapshot: Snapshot,
   scope: StorageScope,
+  catalog: Catalog = toCatalog(snapshot),
 ): ContractStorage {
-  const digests = storageFacts(snapshot, [
-    ...scope.schemas,
-    ...scope.whole,
-  ]).map(({ schema, label, facts }) => ({
+  const digests = storageFacts(
+    snapshot,
+    [...scope.schemas, ...scope.whole],
+    catalog,
+  ).map(({ schema, label, facts }) => ({
     schema,
     entry: [label, sha256(canonicalJson(facts))] as const,
   }));
