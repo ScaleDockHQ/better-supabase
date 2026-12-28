@@ -44,10 +44,12 @@ export function contractSchema<
   contract: Contract,
   extensions: readonly AnyPlugin[] = [],
 ): Schema<M, D, F, S, E> {
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- a contract file from another release can carry another version.
-  if (contract.version !== 1) {
+  // A contract file from another release can carry another version.
+  const { version }: { readonly version: number } = contract;
+
+  if (version !== 1) {
     throw new TypeError(
-      `better-supabase: unsupported contract version ${String(contract.version)}. Run \`better-supabase gen\` again.`,
+      `better-supabase: unsupported contract version ${String(version)}. Run \`better-supabase gen\` again.`,
     );
   }
 
