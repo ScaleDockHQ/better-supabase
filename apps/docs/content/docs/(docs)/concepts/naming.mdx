@@ -89,7 +89,8 @@ the function's own `server.ts`.
 
 - The adapter factories return `Better<Adapter>`: `createNext` returns
   `BetterNext`, `createClient` returns `BetterClient`, `createPostgres`
-  returns `BetterPostgres`, `createQueries` returns `BetterQueries`.
+  returns `BetterPostgres`, `createDatabase` returns `BetterDatabase`,
+  `createQueries` returns `BetterQueries`.
 - Options are `<Thing>Options`: `ClientOptions`, `SupabaseOptions`,
   `QueriesOptions`, `MiddlewareOptions`.
 - Acronyms in names are written as words: `toOrpcError`, `createOpenApi`.

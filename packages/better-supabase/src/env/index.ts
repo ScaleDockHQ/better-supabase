@@ -24,7 +24,10 @@ export interface BetterSupabaseEnv {
   readonly secretKeys?: Readonly<Record<string, string>>;
   /** `SUPABASE_JWKS_URL`, or `<url>/auth/v1/.well-known/jwks.json`. */
   readonly jwksUrl: URL;
-  /** `SUPABASE_JWKS`: inline keys, used instead of fetching `jwksUrl`. */
+  /**
+   * `SUPABASE_JWKS`: inline keys, used without fetching `jwksUrl`. A token
+   * whose `kid` they lack is checked against `jwksUrl`.
+   */
   readonly jwks?: InlineJwks;
   /**
    * Postgres connection string: `SUPABASE_DB_URL`, `DATABASE_URL`, then the
@@ -506,7 +509,8 @@ export function publicEnv(env: BetterSupabaseEnv): PublicEnv {
 
 /**
  * Converts to `@supabase/server`'s `SupabaseEnv` (the `env` option of
- * `withSupabase`).
+ * `withSupabase`). With `SUPABASE_JWKS` set it carries the inline keys, and
+ * `@supabase/server` verifies with those alone.
  */
 export function toServerEnv(env: BetterSupabaseEnv): SupabaseEnv {
   return {

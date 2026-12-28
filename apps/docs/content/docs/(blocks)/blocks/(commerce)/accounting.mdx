@@ -408,7 +408,8 @@ const run = await books.runAllocation({ ruleId, periodId }).orThrow();
 
 Tax codes live in the [tax block](/docs/blocks/tax), which accounting
 requires: a code has dated rates, the accounts the tax posts to and the boxes
-of a tax return. `accounting_tax_report` reads them from there. `setFxRate` stores one unit of `base` in `quote`
+of a tax return. A code without an account posts its tax to the account of
+`tax_payable`, or `tax_receivable` on a purchase bill. `accounting_tax_report` reads the codes from there. `setFxRate` stores one unit of `base` in `quote`
 on a date, and `fxRate(organizationId, base, quote, onDate)` reads the latest
 rate on or before that date, direct or inverted.
 

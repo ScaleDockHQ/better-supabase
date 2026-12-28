@@ -1119,6 +1119,10 @@ refund books in the bank journal, and voiding an invoice reverses its entry,
 in the same transaction. Charges, write-offs, a party payment's rest and
 applied party credit book too, as the accounting page lists.
 
+The amounts per rate are the ones the invoice counted, after its discounts, so
+the entry agrees with the invoice's tax lines. With `totals: "app"`, the totals
+your app stores are split over the rates in proportion to that count.
+
 A purchase bill books in the purchase journal: the supplier's payable against
 expense and deductible tax, with the bill's `dimensions` on the expense lines,
 so [project costing](/docs/blocks/billable-time#project-costing) counts a bill with a `project`

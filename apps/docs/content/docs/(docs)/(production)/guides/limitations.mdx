@@ -23,6 +23,9 @@ Instead:
 - On the server, use `postgres.transaction()` with
   [`postgresExecutor`](/docs/auth/postgres). The same `db` calls then run in
   one transaction, as the user or as admin.
+- Bind the caller's role with [`createDatabase`](/docs/repository/database) and
+  use `db.$transaction()`. It also has typed SQL for the joins and aggregates
+  the repositories don't cover.
 
 ## Relation filters on writes
 
