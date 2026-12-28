@@ -538,6 +538,11 @@ interface DbState {
 
 const dbStates = new WeakMap<object, DbState>();
 
+/** The runner behind a db; `undefined` for an object no connection built. */
+export function runnerOf(db: object): OperationRunner | undefined {
+  return dbStates.get(db)?.runner;
+}
+
 function mapThrows(method: AnyMethod, throwAs: ThrowMapper): AnyMethod {
   return function mapped(this: unknown, ...args) {
     const value = method.apply(this, args);
