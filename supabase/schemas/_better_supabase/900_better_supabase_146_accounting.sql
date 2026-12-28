@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:69b2d5a323e7863f536007ce4c0bb62bfa62c1d4195097885c0dadfe03d319e9
+-- @bsb-hash sha256:4e38a7a8554979ae74005442ff9b6668ee28001859574f99f0490a14cb80e164
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4135,6 +4135,11 @@ begin
     if v_line.value ->> 'role' in ('tax_payable', 'tax_receivable') and v_tax."id" is not null then
       v_account := case when v_tax."type" = 'purchase' then v_tax."purchase_account_id"
         else coalesce(v_tax."sales_account_id", v_tax."purchase_account_id") end;
+      -- A code without an account books to the account of the tax role.
+      if v_account is null then
+        select y."id" into v_account from "better_supabase"."accounting_account_roles" z join "better_supabase"."accounting_accounts" y on y."id" = z."account_id"
+      where z."tenant_id" = v_tenant and z."role" = v_line.value ->> 'role' and y."archived_at" is null;
+      end if;
     elsif coalesce(v_line.value ->> 'accountId', '') ~ '^[0-9a-fA-F-]{36}$' then
       select y."id" into v_account from "better_supabase"."accounting_accounts" y where y."id" = (v_line.value ->> 'accountId')::uuid and y."tenant_id" = v_tenant and y."archived_at" is null;
     elsif v_line.value ->> 'accountCode' is not null then
@@ -5805,7 +5810,8 @@ grant execute
   to service_role;
 
 -- The tax return of a date range: a line with a tax code counts as tax when it
--- is on the code's account and as base otherwise. Sales count credits and
+-- is on the code's account, or for a code without one on an account that plays
+-- tax_payable or tax_receivable, and as base otherwise. Sales count credits and
 -- purchases debits, so a credit note lowers both.
 create or replace function "better_supabase"."accounting_tax_report" (
   tenant uuid,
@@ -5819,18 +5825,20 @@ create or replace function "better_supabase"."accounting_tax_report" (
   set search_path = ''
   as $$
   with booked as (
-    select y."tax_code_id" as tax_code, y."account_id" as account, y."credit" - y."debit" as net
+    select y."tax_code_id" as tax_code, y."credit" - y."debit" as net,
+      coalesce(y."account_id" = (case when w."type" = 'purchase' then w."purchase_account_id" else coalesce(w."sales_account_id", w."purchase_account_id") end),
+        exists (select 1 from "better_supabase"."accounting_account_roles" q where q."tenant_id" = z."tenant_id" and q."account_id" = y."account_id" and q."role" in ('tax_payable', 'tax_receivable'))) as is_tax
     from "better_supabase"."accounting_entry_lines" y join "better_supabase"."accounting_entries" z on z."id" = y."entry_id"
+    join "better_supabase"."tax_codes" w on w."id" = y."tax_code_id"
     where z."tenant_id" = accounting_tax_report.tenant and z."status" in ('posted', 'reversed')
-      and y."tax_code_id" is not null
       and z."entry_date" >= accounting_tax_report.since and z."entry_date" <= accounting_tax_report.until
   ),
   codes as (
     select w."id" as id, w."code" as code, w."name" as name,
       (case when w."type" = 'purchase' then 'purchase' else 'sales' end) as kind,
       coalesce("better_supabase"."tax_rate_on"(w."id", accounting_tax_report.until), 0) as rate_bps, w."return_boxes" as boxes,
-      (case when w."type" = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.account is distinct from (case when w."type" = 'purchase' then w."purchase_account_id" else coalesce(w."sales_account_id", w."purchase_account_id") end)), 0) as base,
-      (case when w."type" = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.account = (case when w."type" = 'purchase' then w."purchase_account_id" else coalesce(w."sales_account_id", w."purchase_account_id") end)), 0) as tax
+      (case when w."type" = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where not b.is_tax), 0) as base,
+      (case when w."type" = 'purchase' then -1 else 1 end) * coalesce(sum(b.net) filter (where b.is_tax), 0) as tax
     from booked b join "better_supabase"."tax_codes" w on w."id" = b.tax_code
     group by w."id"
   )
