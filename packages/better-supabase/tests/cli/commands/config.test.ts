@@ -99,6 +99,35 @@ describe("config", () => {
     ]);
   });
 
+  it("lists the same operations for both forms of blocks", async () => {
+    const operationsOf = async (blocks: string): Promise<unknown[]> => {
+      await writeFile(
+        join(dir, "better-supabase.config.json"),
+        `{ "blocks": ${blocks} }\n`,
+      );
+
+      const result = await run(
+        ["config", "operations", "--json", "--cwd", dir],
+        { env: {} },
+      );
+
+      expect(result.code).toBe(0);
+
+      const { data } = JSON.parse(result.stdout) as {
+        data: { operations: unknown[] };
+      };
+
+      return data.operations;
+    };
+
+    const byName = await operationsOf('["subscriptions"]');
+
+    expect(byName).toHaveLength(5);
+    expect(byName).toEqual(
+      await operationsOf('[{ "block": "subscriptions" }]'),
+    );
+  });
+
   it("says when there is no config file", async () => {
     const result = await run(["config", "--cwd", dir], { env: {} });
 

@@ -414,8 +414,8 @@ async function restatedDefaults(
         shares: context.config.shares,
         genFunctions: context.config.functions,
         blockNotNull: (name) =>
-          Object.entries(context.config.blocks).flatMap(([key, entry]) => {
-            const declared = clientNotNull(entry?.block ?? key, name);
+          context.config.blockNames.flatMap((block) => {
+            const declared = clientNotNull(block, name);
 
             return declared === undefined ? [] : [declared];
           })[0],

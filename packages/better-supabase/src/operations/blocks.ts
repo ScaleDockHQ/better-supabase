@@ -604,17 +604,20 @@ export function subscriptionsOperations(
 
 /**
  * Returns the block operation definitions for every installed block in
- * `config`.
+ * `config`. A resolved config names them in `blockNames`: its `blocks` is empty
+ * when the config lists blocks by name only. The keys of `blocks` count only
+ * for an object without `blockNames`.
  */
 export function blockOperations(
-  config: Pick<ResolvedConfig, "blocks">,
+  config: Pick<ResolvedConfig, "blocks"> &
+    Partial<Pick<ResolvedConfig, "blockNames">>,
   options: BlockOperationsOptions = {},
 ): readonly OperationDefinition<
   Readonly<Record<string, unknown>>,
   unknown,
   BlockOperationClient
 >[] {
-  const installed = Object.keys(config.blocks);
+  const installed = config.blockNames ?? Object.keys(config.blocks);
   const descriptors: BlockOpDescriptor[] = [];
 
   for (const name of installed) {
