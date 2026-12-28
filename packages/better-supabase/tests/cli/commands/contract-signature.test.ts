@@ -82,23 +82,31 @@ afterAll(async () => {
 });
 
 describe("contract stamp and pending", { timeout: 120_000 }, () => {
-  it("chains each migration to the one before it", async () => {
+  // The tests run in order over one folder: each command replays every
+  // migration, so one test for all of them ran over the time limit.
+  let first: ReturnType<typeof stampOf>;
+
+  it("finds a migration without a stamp", async () => {
     expect((await cli("contract", "emit")).code).toBe(0);
 
     const missing = await cli("contract", "stamp", "--check");
 
     expect(missing.code).toBe(1);
     expect(missing.output).toContain("is not stamped with the contract");
+  });
 
+  it("stamps the newest migration and leaves the contract current", async () => {
     expect((await cli("contract", "stamp")).code).toBe(0);
     expect((await cli("contract", "stamp", "--check")).code).toBe(0);
     // The stamp adds a row, not structure, so the contract stays current.
     expect((await cli("contract", "emit", "--check")).code).toBe(0);
 
-    const first = stampOf(await readFile(migration("1_init.sql"), "utf-8"));
+    first = stampOf(await readFile(migration("1_init.sql"), "utf-8"));
 
     expect(first).toEqual({ to: expect.stringMatching(/^sha256:/) });
+  });
 
+  it("chains each migration to the one before it", async () => {
     await writeFile(
       migration("2_title.sql"),
       "alter table public.notes add column title text;\n",
@@ -116,7 +124,9 @@ describe("contract stamp and pending", { timeout: 120_000 }, () => {
 
     expect(second?.from).toBe(first?.to);
     expect(second?.to).not.toBe(first?.to);
+  });
 
+  it("lists the migrations after a hash", async () => {
     const pending = await cli("contract", "pending", String(first?.to));
 
     expect(pending.code).toBe(0);
