@@ -16,7 +16,8 @@ import { emitBlockEvent } from "../core/block-events.ts";
 import { defineEvents, event } from "../core/event-map.ts";
 import { consoleLogger } from "../core/logger.ts";
 import { nowInstant } from "../core/temporal.ts";
-import { mirrorRun, WORKFLOW_SDK_ENGINE } from "./mirror.ts";
+import { WORKFLOW_SDK_ENGINE } from "./engine.ts";
+import { mirrorRun } from "./mirror.ts";
 
 /** The data of `workflow_sdk.run_completed` and `workflow_sdk.run_failed`. */
 export interface WorkflowSdkRunEventData {

@@ -1,12 +1,12 @@
 ---
 title: Durable chat
-description: Answers that run as Workflow SDK workflows with durableChat and durableTurn, tool approvals that wait for hours, stop through a hook, reconnects by chunk index and progress in ai_run_steps.
+description: Answers that run as Workflow SDK workflows with durableChat and durableTurn, tool approvals that wait for days with a deadline, stop through a hook, reconnects by chunk index and progress in ai_run_steps.
 ---
 
 `better-supabase/ai-sdk/workflow` runs an answer as a
 [Workflow SDK](https://workflow-sdk.dev/docs/getting-started/next) workflow instead of inside the
 request. The answer keeps going when the user closes the tab or the
-function is redeployed, a tool call can wait hours for an approval, and a
+function is redeployed, a tool call can wait days for an approval, and a
 research agent can record its progress for an activity page. It uses the
 same [AI chat block](/docs/blocks/ai-chat) tables as
 [`createAssistant`](/docs/ai-sdk/chat), so a chat can mix both kinds of
@@ -47,6 +47,7 @@ import {
   getWorkflowMetadata,
   getWritable,
   setAttributes,
+  sleep,
 } from "workflow";
 
 export async function chatStep<K extends DurableStepName>(
@@ -64,6 +65,7 @@ export async function assistantTurn(input: DurableTurnInput) {
     createHook,
     getWritable,
     setAttributes,
+    sleep,
     step: chatStep,
     agent: (args) =>
       new WorkflowAgent({
@@ -79,6 +81,11 @@ export async function assistantTurn(input: DurableTurnInput) {
 attribute to `streaming` while the agent answers and to `waiting` while it
 waits on approvals, so the Workflow SDK's observability shows where each run
 is.
+
+`sleep` is the timer of a wait on approvals. A turn waits seven days by
+default; set `approvalTimeoutMs` for another deadline. At the deadline the
+turn denies the approvals that are still pending, saves the answer and ends
+`cancelled`.
 
 The model is a gateway string such as `"openai/gpt-5-mini"`: the agent
 passes it to a step, so it has to be serializable. `args` also carries the
@@ -113,11 +120,21 @@ answer is saved from the model messages alone.
 `durableTurn` runs the agent and saves the answer after each pass, always
 under the same message id, so a retried step updates the message instead
 of adding one. When the agent asks for approvals it stores them in
-`ai_tool_approvals`, releases the run and waits on a hook for as long as the
-decisions take. The decisions are read back from the database, not from the
-hook payload. Each pass writes its own stream segment and `ai_runs` row.
+`ai_tool_approvals`, releases the run and waits on a hook until the decisions
+arrive, the user stops the turn or the deadline passes. The decisions are
+read back from the database, not from the hook payload. Each pass writes its
+own stream segment and `ai_runs` row.
 
-The four steps are `save`, `approvals`, `decisions` and `release`.
+`args.onStepEnd` tells the turn about each step the agent finished. An agent
+called as `agent.stream(args)` passes it on; an agent with its own
+`onStepEnd` calls `args.onStepEnd(step)` from it. When a pass throws, the
+turn records the usage of the steps that finished, saves their text and tool
+calls as the partial answer the user saw, and ends `failed`. The input of a
+tool call that was still streaming is not saved.
+
+The five steps are `save`, `approvals`, `decisions`, `expire` and `release`.
+`expire` denies the approvals that are still pending when a wait ends without
+its decisions, and skips one that was decided in the meantime.
 `runDurableStep(chats, name, input, options)` runs one of them;
 `durableSteps(chats)` returns them as an object, and `saveMessagesStep` is
 the save on its own. Pass `enqueueCostBackfill` in `options` to queue the
@@ -135,8 +152,13 @@ app's own steps.
 ## Routes
 
 `durableChat` is the server half. Its `assistant` is a
-[`createAssistant`](/docs/ai-sdk/chat) instance, whose model, moderation and
-quota checks run before the workflow starts.
+[`createAssistant`](/docs/ai-sdk/chat) instance. The assistant's `prepare`
+runs the model, moderation and quota checks, claims the chat's run and then
+stores the user's message, so a request that answers `409 AI_CHAT_BUSY`
+stores nothing and a regenerate deletes nothing. Every way out before the
+workflow starts releases the claim. `onStoreError(error, "release")` is
+called when that release fails, after which the chat stays claimed until the
+claim goes stale.
 
 ```ts title="lib/assistant/durable.ts"
 import { durableChat } from "better-supabase/ai-sdk/workflow";
@@ -153,10 +175,30 @@ const context = await assistantContext();
 
 | Route                             | Calls                                 | Does                                                                     |
 | --------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| `POST /api/chat`                  | `respond(request, context)`           | Starts the turn, or continues it with `{ id, approvals }`                |
+| `POST /api/chat`                  | `respond(request, context)`           | Starts the turn, or continues it after approvals                         |
 | `GET /api/chat/[id]/stream`       | `resume(id, context, { startIndex })` | Streams the running segment from UI chunk `startIndex`, or answers 204   |
 | `POST /api/chat/[id]/stop`        | `stop(id, context)`                   | Stops the turn through its stop hook, or cancels the run when it is gone |
 | An approval inbox (server action) | `decide(id, decisions, context)`      | Decides approvals and continues the turn; answers `{ continued }` JSON   |
+
+`respond` continues a turn for two bodies: `{ id, approvals }`, which
+`durableTransport` sends, and the assistant message with
+`approval-responded` parts that the AI SDK's `useChat` sends after
+`addToolApprovalResponse`. Only the approval ids and the decisions are read
+from that message; the stored message is never replaced with the client's.
+
+The decisions, the check that nothing of the turn is pending and the claim of
+the next segment are one database call
+([`approvals.decideAll`](/docs/blocks/ai-chat#durable-runs)). A request with
+several decisions applies all of them or none, two requests that each decide
+the last approval both get the same segment, and sending the same decisions
+again answers with the segment already claimed.
+
+`stop` also ends a turn that waits on approvals: the turn denies what is
+still pending, saves the answer and ends `cancelled`.
+
+A claim that takes over a stale stream returns the run it displaced. `respond`
+cancels that workflow run, or stops it through its hook when the World
+refuses the cancel, so two runs never write to one chat.
 
 Every streaming response has the `x-workflow-run-id` header
 (`WORKFLOW_RUN_ID_HEADER`). The stream is the World's stream for the
@@ -175,6 +217,28 @@ repeats nor skips a chunk.
 Error text is masked in these responses: every error the run wrote, a run's
 error, a tool's error and an invalid tool call, reaches the client as
 "An error occurred.", the AI SDK's default.
+
+### Decisions made elsewhere
+
+A decision that does not go through `durable.decide`, such as one the
+[approvals block](/docs/blocks/approvals) applied or a SQL call, records an
+`ai_tool_approval.decided` event. Call `continueDurableTurn` from the
+handler of that event, with the chat block on the service role:
+
+```ts
+import { continueDurableTurn } from "better-supabase/ai-sdk/workflow";
+
+export async function onApprovalDecided(event: { approvalId?: string }) {
+  const turn = await continueDurableTurn(serviceAiChat(), event);
+  // { continued: true, streamId, workflowRunId } or { continued: false, reason }
+}
+```
+
+It claims the turn's next segment once none of its approvals is pending and
+resumes the workflow. An event delivered twice resumes the same segment,
+which the turn takes once. `reason` is `pending`, `not_durable`, `continued`
+(a later segment already ran), `busy` or `not_waiting`. A database error or a
+World that can't be reached throws, so the event is delivered again.
 
 ### Resuming a run without `durableChat`
 
@@ -251,14 +315,19 @@ World's raw chunk positions instead.
 
 Errors are RFC 9457 problem details with a `code`:
 
-| Code                   | When                                                       |
-| ---------------------- | ---------------------------------------------------------- |
-| `AI_CHAT_BUSY`         | Another answer of the chat is running                      |
-| `AI_CHAT_BAD_REQUEST`  | The body has no chat id or malformed approvals             |
-| `AI_CHAT_NOT_DURABLE`  | The approvals belong to an answer that isn't a workflow    |
-| `AI_CHAT_NOT_WAITING`  | The turn already ended                                     |
-| `AI_APPROVALS_PENDING` | Other approvals of the answer still wait for a decision    |
-| `AI_CHAT_RUN_FAILED`   | The workflow could not start; the run is released as error |
+| Code                    | When                                                        |
+| ----------------------- | ----------------------------------------------------------- |
+| `AI_CHAT_BUSY`          | Another answer of the chat is running                       |
+| `AI_CHAT_BAD_REQUEST`   | The body has no chat id or malformed approvals              |
+| `AI_CHAT_NOT_DURABLE`   | The approvals belong to an answer that isn't a workflow     |
+| `AI_CHAT_NOT_WAITING`   | The turn already ended, or a later segment continued it     |
+| `AI_APPROVALS_PENDING`  | Other approvals of the answer still wait for a decision     |
+| `AI_CHAT_RUN_FAILED`    | The workflow could not start; the run is released as failed |
+| `AI_CHAT_RESUME_FAILED` | The decisions are stored but the workflow was not resumed   |
+| `AI_CHAT_STOP_FAILED`   | Neither the stop hook nor the cancel reached the run        |
+
+After `AI_CHAT_RESUME_FAILED`, send the same decisions again: the database
+answers with the segment it already claimed and the turn resumes.
 
 ## Client
 

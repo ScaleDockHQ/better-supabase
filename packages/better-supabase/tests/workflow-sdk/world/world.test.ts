@@ -39,6 +39,30 @@ vi.mock("@workflow/world", async (importOriginal) => ({
   reenqueueActiveRuns: reenqueue,
 }));
 
+const drift = vi.hoisted(() => ({
+  check: undefined as (() => Promise<void>) | undefined,
+  calls: 0,
+}));
+
+// The real check runs unless a test sets `drift.check`.
+vi.mock(
+  import("../../../src/workflow-sdk/world/drift.ts"),
+  async (importOriginal) => {
+    const original = await importOriginal();
+
+    return {
+      ...original,
+      assertWorldMigrations: (dir?: string) => {
+        drift.calls += 1;
+
+        return drift.check === undefined
+          ? original.assertWorldMigrations(dir)
+          : drift.check();
+      },
+    };
+  },
+);
+
 const {
   createSupabaseWorld,
   createWorld,
@@ -57,6 +81,9 @@ interface Query {
   readonly fn: string;
   readonly params: readonly unknown[];
 }
+
+/** The options of a pool on a session connection. */
+const POOL_OPTIONS = { connectionString: "postgres://u:p@db.test:5432/db" };
 
 /** A pool whose functions answer from `replies`, keyed by function name. */
 function fakePool(replies: Record<string, (params: unknown[]) => unknown[]>): {
@@ -79,8 +106,21 @@ function fakePool(replies: Record<string, (params: unknown[]) => unknown[]>): {
 
   const end = vi.fn(async () => undefined);
 
-  // SAFETY: the World only calls query and end on its pool.
-  return { pool: { query, end } as unknown as Pool, queries };
+  // SAFETY: the World only reads options and calls query and end on its pool.
+  return {
+    pool: { query, end, options: POOL_OPTIONS } as unknown as Pool,
+    queries,
+  };
+}
+
+/** A pool that answers nothing, with the `options` a `pg.Pool` keeps. */
+function poolWith(options: Record<string, unknown> | undefined): Pool {
+  // SAFETY: the World only reads options and calls query and end on its pool.
+  return {
+    query: async () => ({ rows: [] }),
+    end: async () => undefined,
+    ...(options === undefined ? {} : { options }),
+  } as unknown as Pool;
 }
 
 function stored(attempt = 1, extra: Record<string, unknown> = {}) {
@@ -110,6 +150,8 @@ beforeEach(() => {
 
   inner.mockClear();
   reenqueue.mockClear();
+  drift.check = undefined;
+  drift.calls = 0;
 });
 
 afterEach(() => {
@@ -654,9 +696,10 @@ describe("createSupabaseWorld", () => {
         throw new Error("full");
       }),
       end: vi.fn(async () => undefined),
+      options: POOL_OPTIONS,
     };
 
-    // SAFETY: the World only calls query and end on its pool.
+    // SAFETY: the World only reads options and calls query and end on its pool.
     const broken = createSupabaseWorld({ pool: failing as unknown as Pool });
 
     expect(
@@ -858,6 +901,84 @@ describe("createSupabaseWorld", () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it("detects the transaction pooler on a pool the caller supplies", () => {
+    const warnings: string[] = [];
+
+    const logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: (message: string) => warnings.push(message),
+      error: () => undefined,
+    };
+
+    const pooler = "postgres://u:p@aws.pooler.supabase.com:6543/db";
+    const direct = "postgres://u:p@db.test:5432/db";
+
+    const byUrl = createSupabaseWorld({
+      pool: poolWith({ connectionString: pooler }),
+      logger,
+    });
+
+    expect(byUrl.events).not.toHaveProperty("subscribe");
+    expect(byUrl.runs).not.toHaveProperty("waitForTerminalStatus");
+
+    const byPort = createSupabaseWorld({
+      pool: poolWith({ host: "aws.pooler.supabase.com", port: 6543 }),
+      logger,
+    });
+
+    expect(byPort.events).not.toHaveProperty("subscribe");
+
+    const session = createSupabaseWorld({
+      pool: poolWith({ host: "db.test", port: 5432 }),
+      logger,
+    });
+
+    expect(session.events).toHaveProperty("subscribe");
+
+    // The environment's URL describes the World's own pool, not this one.
+    vi.stubEnv("WORKFLOW_POSTGRES_URL", pooler);
+
+    const besideEnv = createSupabaseWorld({
+      pool: poolWith({ connectionString: direct }),
+      logger,
+    });
+
+    expect(besideEnv.events).toHaveProperty("subscribe");
+    expect(warnings).toHaveLength(0);
+
+    createSupabaseWorld({
+      pool: poolWith({ connectionString: pooler }),
+      connection: "session",
+      logger,
+    });
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("LISTEN");
+  });
+
+  it("needs connection with a pool whose options name no server", () => {
+    expect(() => createSupabaseWorld({ pool: poolWith(undefined) })).toThrow(
+      TypeError,
+    );
+    expect(() => createSupabaseWorld({ pool: poolWith({ max: 4 }) })).toThrow(
+      /pass `connection`/u,
+    );
+
+    const session = createSupabaseWorld({
+      pool: poolWith(undefined),
+      connection: "session",
+    });
+
+    const transaction = createSupabaseWorld({
+      pool: poolWith({ max: 4 }),
+      connection: "transaction",
+    });
+
+    expect(session.events).toHaveProperty("subscribe");
+    expect(transaction.events).not.toHaveProperty("subscribe");
+  });
+
   it("serves streams by polling and leaves the LISTEN-only hooks out in transaction mode", async () => {
     const { pool } = fakePool({});
     const session = createSupabaseWorld({ pool });
@@ -931,6 +1052,90 @@ describe("createSupabaseWorld", () => {
     expect(warnings).toHaveLength(0);
   });
 
+  it("runs the start-up checks once, on the first message it queues", async () => {
+    const warnings: string[] = [];
+
+    const logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: (message: string) => warnings.push(message),
+      error: () => undefined,
+    };
+
+    vi.stubEnv("NODE_ENV", "production");
+
+    const { pool } = fakePool({ claim_jobs: () => [] });
+    const world = createSupabaseWorld({ pool, logger, pollInterval: 10 });
+
+    expect(drift.calls).toBe(0);
+
+    await world.queue("__wkf_workflow_test", { runId: "wrun_1" });
+    await world.queue("__wkf_workflow_test", { runId: "wrun_2" });
+
+    await vi.waitFor(() => {
+      expect(
+        warnings.filter((message) => message.includes("unencrypted")),
+      ).toHaveLength(1);
+    });
+
+    expect(drift.calls).toBe(1);
+
+    await world.start();
+
+    expect(drift.calls).toBe(1);
+    expect(
+      warnings.filter((message) => message.includes("unencrypted")),
+    ).toHaveLength(1);
+    // Queueing a message recovers nothing: only start() sends every open run
+    // to the queue again.
+    expect(reenqueue).toHaveBeenCalledOnce();
+
+    await world.close();
+  });
+
+  it("logs migration drift found on the first message and still queues it", async () => {
+    const errors: { message: string; meta: unknown }[] = [];
+
+    const logger = {
+      debug: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: (message: string, meta: unknown) => {
+        errors.push({ message, meta });
+      },
+    };
+
+    const failure = new Error("the installed migrations differ");
+
+    drift.check = () => Promise.reject(failure);
+
+    const { pool, queries } = fakePool({ claim_jobs: () => [] });
+    const world = createSupabaseWorld({ pool, logger, pollInterval: 10 });
+
+    await expect(
+      world.queue("__wkf_workflow_test", { runId: "wrun_1" }),
+    ).resolves.toMatchObject({ messageId: expect.stringMatching(/^msg_/u) });
+
+    await world.queue("__wkf_workflow_test", { runId: "wrun_2" });
+
+    await vi.waitFor(() => {
+      expect(errors).toHaveLength(1);
+    });
+
+    expect(errors[0]).toMatchObject({
+      message: expect.stringContaining("start-up check"),
+      meta: { error: failure },
+    });
+    expect(queries.filter((query) => query.fn === "enqueue_job")).toHaveLength(
+      2,
+    );
+    await expect(world.start()).rejects.toBe(failure);
+    expect(drift.calls).toBe(1);
+    expect(reenqueue).not.toHaveBeenCalled();
+
+    await world.close();
+  });
+
   it("derives each run's key from the ring entry that was active at its creation", async () => {
     const { pool } = fakePool({});
 
@@ -966,7 +1171,11 @@ describe("createSupabaseWorld", () => {
       return { rows: text.includes("attributes->>") ? [{ id: "a" }] : [] };
     });
 
-    const pool = { query, end: async () => undefined } as unknown as Pool;
+    const pool = {
+      query,
+      end: async () => undefined,
+      options: POOL_OPTIONS,
+    } as unknown as Pool;
 
     const ring = JSON.stringify([
       { id: "a", key: Buffer.alloc(32, 1).toString("base64") },
@@ -1691,7 +1900,11 @@ describe("run key stamps", () => {
     });
 
     // SAFETY: the World only calls query and end on its pool.
-    const pool = { query, end: async () => undefined } as unknown as Pool;
+    const pool = {
+      query,
+      end: async () => undefined,
+      options: POOL_OPTIONS,
+    } as unknown as Pool;
 
     const world = createSupabaseWorld({
       pool,

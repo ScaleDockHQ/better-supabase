@@ -1,6 +1,6 @@
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:77fef9570f0e777b7962c552972b694c1c368504d1444d6bff61d77073a492af
+-- @bsb-block ai-chat@10 managed
+-- @bsb-hash sha256:7be1ec7ffdf4d978e375241ed766412a01f31ab5f2b4ac7ebbfefc8e666adefd
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2843,10 +2843,76 @@ grant execute
     uuid)
   to service_role;
 
--- Claims the chat for one reply stream (the service role only). A claim
--- held by a run that ended, whose stream closed, or that started more than
--- 10 minutes ago is taken over. Returns { claimed, stream_id,
--- run_id }: the active stream when another reply holds the chat.
+-- Claims the reply stream of a chat: an atomic compare-and-set on the chat
+-- row. claim_ai_chat_stream and the approval continuation call it after their
+-- own checks. A live claim of another stream is refused; one whose run ended,
+-- whose stream closed or that is older than 10 minutes is taken over.
+-- A takeover of a run that had not ended cancels that run's stream and
+-- returns the run as displaced, so the server can end its writer. It runs as
+-- its caller, which is one of this block's definer functions.
+create or replace function "better_supabase"."ai_chat_claim_stream" (
+  chat            uuid,
+  stream          text,
+  model           text default null,
+  message_id      text default null,
+  engine          text default 'ai-sdk',
+  external_run_id text default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
+#variable_conflict use_variable
+declare
+  v_chat "better_supabase"."ai_chats";
+  v_run "better_supabase"."ai_runs";
+  v_run_id uuid;
+  v_displaced jsonb;
+begin
+  select * into v_chat from "better_supabase"."ai_chats" x where x."id" = ai_chat_claim_stream.chat for update;
+  if not found then
+    raise exception 'No chat %', ai_chat_claim_stream.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
+  end if;
+  if v_chat."active_stream_id" is not null then
+    select * into v_run from "better_supabase"."ai_runs" x where x."id" = v_chat."active_run_id";
+    if v_chat."active_stream_id" = ai_chat_claim_stream.stream then
+      return jsonb_build_object('claimed', true, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
+    end if;
+    if v_run."id" is not null
+      and v_run."status" in ('queued', 'running', 'cancel_requested')
+      and v_run."started_at" > now() - interval '10 minutes'
+      and not exists (
+        select 1 from "better_supabase"."streams" so
+        where so."id" = v_chat."active_stream_id" and so."closed_at" is not null
+      ) then
+      return jsonb_build_object('claimed', false, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
+    end if;
+    update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
+    where x."id" = v_chat."active_run_id" and x."ended_at" is null;
+    if found then
+      v_displaced := jsonb_build_object('run_id', v_run."id", 'stream_id', v_chat."active_stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id");
+      perform "better_supabase"."stream_cancel"(v_chat."active_stream_id");
+    end if;
+  end if;
+  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", ai_chat_claim_stream.message_id, ai_chat_claim_stream.stream, coalesce(ai_chat_claim_stream.engine, 'ai-sdk'), ai_chat_claim_stream.external_run_id, coalesce(ai_chat_claim_stream.model, v_chat."model"))
+  returning "id" into v_run_id;
+  update "better_supabase"."ai_chats" x set "active_stream_id" = ai_chat_claim_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
+  where x."id" = v_chat."id";
+  perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'stream.started', jsonb_build_object('streamId', ai_chat_claim_stream.stream, 'runId', v_run_id), false);
+  return jsonb_build_object('claimed', true, 'stream_id', ai_chat_claim_stream.stream, 'run_id', v_run_id)
+    || case when v_displaced is null then '{}'::jsonb else jsonb_build_object('displaced', v_displaced) end;
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."ai_chat_claim_stream"(uuid, text, text, text, text, text)
+  from public, anon, authenticated;
+
+-- Claims the reply stream of a chat (the service role only). Returns
+-- { claimed, stream_id, run_id } and, when the claim took over from a run that
+-- had not ended, displaced: { run_id, stream_id, engine, external_run_id }.
 -- external_run_id is the durable engine's own run id, such as a Workflow
 -- SDK run, so stop and resume can reach that run.
 
@@ -2863,43 +2929,11 @@ create or replace function "better_supabase"."claim_ai_chat_stream" (
   security definer
   set search_path = ''
   as $$
-#variable_conflict use_variable
-declare
-  v_chat "better_supabase"."ai_chats";
-  v_run "better_supabase"."ai_runs";
-  v_run_id uuid;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  select * into v_chat from "better_supabase"."ai_chats" x where x."id" = claim_ai_chat_stream.chat for update;
-  if not found then
-    raise exception 'No chat %', claim_ai_chat_stream.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
-  end if;
-  if v_chat."active_stream_id" is not null then
-    select * into v_run from "better_supabase"."ai_runs" x where x."id" = v_chat."active_run_id";
-    if v_chat."active_stream_id" = claim_ai_chat_stream.stream then
-      return jsonb_build_object('claimed', true, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
-    end if;
-    if v_run."id" is not null
-      and v_run."status" in ('queued', 'running', 'cancel_requested')
-      and v_run."started_at" > now() - interval '10 minutes'
-      and not exists (
-        select 1 from "better_supabase"."streams" so
-        where so."id" = v_chat."active_stream_id" and so."closed_at" is not null
-      ) then
-      return jsonb_build_object('claimed', false, 'stream_id', v_chat."active_stream_id", 'run_id', v_chat."active_run_id");
-    end if;
-    update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
-    where x."id" = v_chat."active_run_id" and x."ended_at" is null;
-  end if;
-  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
-  returning "id" into v_run_id;
-  update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
-  where x."id" = v_chat."id";
-  perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'stream.started', jsonb_build_object('streamId', claim_ai_chat_stream.stream, 'runId', v_run_id), false);
-  return jsonb_build_object('claimed', true, 'stream_id', claim_ai_chat_stream.stream, 'run_id', v_run_id);
+  return "better_supabase"."ai_chat_claim_stream"(claim_ai_chat_stream.chat, claim_ai_chat_stream.stream, claim_ai_chat_stream.model, claim_ai_chat_stream.message_id, claim_ai_chat_stream.engine, claim_ai_chat_stream.external_run_id);
 end;
 $$;
 
@@ -3271,6 +3305,167 @@ revoke execute
 grant execute
   on function "better_supabase"."decide_ai_tool_approval"(text, boolean, text)
   to authenticated, service_role;
+
+-- Claims the next segment of a durable turn once none of the approvals of
+-- the run that asked for them is pending; the decision functions call it
+-- after their own checks. It locks the chat row first, so the decision that
+-- settles a turn is also the one that claims it and a second caller sees the
+-- claim. Returns { continued, chat_id, stream_id, run_id, external_run_id,
+-- message_id } and, when the claim took over a stream, displaced; resumed is
+-- true for a segment an earlier call claimed and that still holds the chat.
+-- Without a claim it returns { continued: false, reason }: pending (with the
+-- count), not_durable, continued (a later segment ran) or busy. It runs as
+-- its caller, which is one of this block's definer functions.
+create or replace function "better_supabase"."ai_chat_continue_turn" (
+  run uuid
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_next "better_supabase"."ai_runs";
+  v_chat "better_supabase"."ai_chats";
+  v_pending integer;
+  v_claim jsonb;
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = ai_chat_continue_turn.run;
+  if not found or v_run."chat_id" is null or v_run."external_run_id" is null then
+    return jsonb_build_object('continued', false, 'reason', 'not_durable');
+  end if;
+  select * into v_chat from "better_supabase"."ai_chats" x where x."id" = v_run."chat_id" for update;
+  if not found then
+    return jsonb_build_object('continued', false, 'reason', 'not_durable');
+  end if;
+  select count(*) into v_pending from "better_supabase"."ai_tool_approvals" x
+  where x."run_id" = v_run."id" and x."decision" is null;
+  if v_pending > 0 then
+    return jsonb_build_object('continued', false, 'reason', 'pending', 'pending', v_pending);
+  end if;
+  select * into v_next from "better_supabase"."ai_runs" x
+  where x."chat_id" = v_run."chat_id"
+    and x."engine" = v_run."engine"
+    and x."external_run_id" = v_run."external_run_id"
+    and x."started_at" > v_run."started_at"
+  order by x."started_at" desc
+  limit 1;
+  if found then
+    if v_chat."active_run_id" = v_next."id" and v_next."status" in ('queued', 'running') then
+      return jsonb_build_object('continued', true, 'resumed', true, 'chat_id', v_run."chat_id", 'stream_id', v_next."stream_id", 'run_id', v_next."id", 'external_run_id', v_next."external_run_id", 'message_id', v_next."assistant_message_id");
+    end if;
+    return jsonb_build_object('continued', false, 'reason', 'continued');
+  end if;
+  -- The approvals of a run are recorded after its pass, so the run that asked
+  -- has nothing more to stream even when its release has not arrived yet.
+  if v_chat."active_run_id" = v_run."id" then
+    update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
+    where x."id" = v_chat."id";
+    perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'stream.ended', jsonb_build_object('streamId', v_chat."active_stream_id", 'status', 'completed'), false);
+  end if;
+  v_claim := "better_supabase"."ai_chat_claim_stream"(v_run."chat_id", gen_random_uuid()::text, v_run."model", v_run."assistant_message_id"::text, v_run."engine", v_run."external_run_id");
+  if not coalesce((v_claim ->> 'claimed')::boolean, false) then
+    return jsonb_build_object('continued', false, 'reason', 'busy');
+  end if;
+  return jsonb_build_object('continued', true, 'chat_id', v_run."chat_id", 'stream_id', v_claim ->> 'stream_id', 'run_id', v_claim ->> 'run_id', 'external_run_id', v_run."external_run_id", 'message_id', v_run."assistant_message_id")
+    || case when v_claim ? 'displaced' then jsonb_build_object('displaced', v_claim -> 'displaced') else '{}'::jsonb end;
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."ai_chat_continue_turn"(uuid)
+  from public, anon, authenticated;
+
+-- Approves or denies waiting tool calls of one chat together and, when that
+-- settles a durable turn, claims its next segment in the same transaction.
+-- decisions is a list of { approval_id, approved, reason }. Each one is
+-- checked as decide_ai_tool_approval checks it, and one that fails undoes
+-- all. The chat row is locked before the first decision, so two calls run one
+-- after the other. Returns what ai_chat_continue_turn returns, with approvals:
+-- the decided rows.
+create or replace function "better_supabase"."decide_ai_tool_approvals" (
+  chat      uuid,
+  decisions jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
+#variable_conflict use_variable
+declare
+  v_item jsonb;
+  v_row "better_supabase"."ai_tool_approvals";
+  v_rows jsonb := '[]'::jsonb;
+  v_run uuid;
+  v_turn jsonb := jsonb_build_object('continued', false, 'reason', 'not_durable');
+begin
+  perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may do this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(decide_ai_tool_approvals.decisions) is distinct from 'array' or jsonb_array_length(decide_ai_tool_approvals.decisions) = 0 then
+    raise exception 'Expected a list of decisions' using errcode = '22023', hint = 'AI_APPROVAL_INVALID';
+  end if;
+  perform 1 from "better_supabase"."ai_chats" x where x."id" = decide_ai_tool_approvals.chat for update;
+  for v_item in select * from jsonb_array_elements(decide_ai_tool_approvals.decisions) loop
+    select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = v_item ->> 'approval_id';
+    if not found or v_row."chat_id" is distinct from decide_ai_tool_approvals.chat then
+      raise exception 'No approval %', v_item ->> 'approval_id' using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+    end if;
+    v_rows := v_rows || jsonb_build_array("better_supabase"."decide_ai_tool_approval"(v_item ->> 'approval_id', (v_item ->> 'approved')::boolean, v_item ->> 'reason'));
+    v_run := coalesce(v_run, v_row."run_id");
+  end loop;
+  if v_run is not null then
+    v_turn := "better_supabase"."ai_chat_continue_turn"(v_run);
+  end if;
+  return v_turn || jsonb_build_object('approvals', v_rows);
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."decide_ai_tool_approvals"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_ai_tool_approvals"(uuid, jsonb)
+  to authenticated, service_role;
+
+-- Claims the next segment of the durable turn an approval belongs to, once
+-- none of the turn's approvals is pending (the service role only). The server
+-- calls it for a decision made outside decide_ai_tool_approvals, such as one
+-- the approvals block applied, which it reads from the
+-- ai_tool_approval.decided event. Returns what ai_chat_continue_turn returns.
+create or replace function "better_supabase"."continue_ai_chat_turn" (
+  approval_id text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = continue_ai_chat_turn.approval_id;
+  if not found or v_row."run_id" is null then
+    return jsonb_build_object('continued', false, 'reason', 'not_durable');
+  end if;
+  return "better_supabase"."ai_chat_continue_turn"(v_row."run_id");
+end;
+$$;
+
+revoke execute
+  on function "better_supabase"."continue_ai_chat_turn"(text)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."continue_ai_chat_turn"(text) to service_role;
 
 -- A chat's approvals, oldest first; ids narrows them.
 create or replace function "better_supabase"."get_ai_tool_approvals" (
@@ -5783,6 +5978,35 @@ revoke execute on function "api"."decide_ai_tool_approval"(text, boolean, text) 
 grant execute
   on function "api"."decide_ai_tool_approval"(text, boolean, text)
   to authenticated, service_role;
+
+create or replace function "api"."decide_ai_tool_approvals" (
+  chat      uuid,
+  decisions jsonb
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."decide_ai_tool_approvals"($1, $2) $$;
+
+revoke execute on function "api"."decide_ai_tool_approvals"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "api"."decide_ai_tool_approvals"(uuid, jsonb)
+  to authenticated, service_role;
+
+create or replace function "api"."continue_ai_chat_turn" (
+  approval_id text
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."continue_ai_chat_turn"($1) $$;
+
+revoke execute on function "api"."continue_ai_chat_turn"(text) from public, anon, authenticated;
+
+grant execute on function "api"."continue_ai_chat_turn"(text) to service_role;
 
 create or replace function "api"."get_ai_tool_approvals" (
   chat uuid,

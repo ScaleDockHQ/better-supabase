@@ -34,7 +34,10 @@ function serviceOptions() {
   };
 }
 
-/** The durable turn's one step function: save, approvals, decisions and release. */
+/**
+ * The durable turn's one step function: save, approvals, decisions, expire and
+ * release.
+ */
 export async function chatStep<K extends DurableStepName>(
   name: K,
   input: DurableStepInput<K>,

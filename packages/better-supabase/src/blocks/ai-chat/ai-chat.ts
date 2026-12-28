@@ -33,6 +33,8 @@ import type {
   AiAssistantMessageOptions,
   AiSaveResult,
   AiStreamClaim,
+  AiTurnContinuation,
+  AiApprovalDecisions,
   AiRunRelease,
   AiToolApproval,
   AiToolApprovalRequest,
@@ -86,7 +88,10 @@ import {
 import { aiRunLookups } from "./durable.ts";
 import { chatListSurface, projectListSurface } from "./lists.ts";
 import {
+  approvalDecisionsOf,
   approvalOf,
+  claimOf,
+  continuationOf,
   record,
   chatOf,
   projectOf,
@@ -130,6 +135,9 @@ export type {
   AiAssistantMessageOptions,
   AiSaveResult,
   AiStreamClaim,
+  AiDisplacedRun,
+  AiTurnContinuation,
+  AiApprovalDecisions,
   AiRunStatus,
   AiRunRelease,
   AiApprovalDecision,
@@ -382,6 +390,14 @@ export interface AiChat<
         readonly externalRunId?: string;
       },
     ): AsyncResult<AiStreamClaim>;
+    /**
+     * Claims the next segment of the durable turn an approval belongs to, once
+     * none of the turn's approvals is pending (service role). For a decision
+     * made outside `approvals.decideAll`.
+     */
+    continueTurn(input: {
+      approvalId: string;
+    }): AsyncResult<AiTurnContinuation>;
     release(
       input: { chatId: string; streamId: string } & AiRunRelease,
     ): AsyncResult<boolean>;
@@ -416,6 +432,19 @@ export interface AiChat<
       approved: boolean;
       reason?: string | undefined;
     }): AsyncResult<AiToolApproval>;
+    /**
+     * Decides several waiting tool calls of one chat in one transaction and,
+     * when that settles a durable turn, claims its next segment in the same
+     * call. One decision that fails undoes all of them.
+     */
+    decideAll(input: {
+      chatId: string;
+      decisions: readonly {
+        readonly approvalId: string;
+        readonly approved: boolean;
+        readonly reason?: string | undefined;
+      }[];
+    }): AsyncResult<AiApprovalDecisions>;
     list(input: {
       chatId: string;
       approvalIds?: readonly string[] | undefined;
@@ -870,15 +899,13 @@ export function createAiChat<
             engine: claimOptions.engine,
             external_run_id: claimOptions.externalRunId,
           },
-          (value) => {
-            const row = recordOf(value, "claim_ai_chat_stream");
-
-            return {
-              claimed: row["claimed"] === true,
-              streamId: optionalText(row["stream_id"]),
-              runId: optionalText(row["run_id"]),
-            };
-          },
+          claimOf,
+        ),
+      continueTurn: ({ approvalId }) =>
+        service(
+          "continue_ai_chat_turn",
+          { approval_id: approvalId },
+          continuationOf,
         ),
       release: ({ chatId, streamId, ...release }) =>
         service(
@@ -937,6 +964,19 @@ export function createAiChat<
           "decide_ai_tool_approval",
           { approval_id: approvalId, approved, reason },
           approvalOf,
+        ),
+      decideAll: ({ chatId, decisions }) =>
+        call(
+          "decide_ai_tool_approvals",
+          {
+            chat: chatId,
+            decisions: decisions.map((decision) => ({
+              approval_id: decision.approvalId,
+              approved: decision.approved,
+              reason: decision.reason ?? null,
+            })),
+          },
+          approvalDecisionsOf,
         ),
       list: ({ chatId, approvalIds }) =>
         call(

@@ -36,7 +36,8 @@ import {
   waitsOn,
 } from "../../blocks/workflow-editor/graph.ts";
 import { subjectAttribute, WORKFLOW_ATTRIBUTES } from "../attributes.ts";
-import { contextAttributes, runForKey } from "../workflow-sdk.ts";
+import { runForKey } from "../keyed-start.ts";
+import { contextAttributes } from "../workflow-sdk.ts";
 
 /** The env flag the Workflow SDK reads before it starts or runs dynamic source. */
 export const DYNAMIC_WORKFLOWS_ENV = "WORKFLOW_EXPERIMENTAL_DYNAMIC_WORKFLOWS";
@@ -493,7 +494,7 @@ function contextOf(call: BuilderStartCall): RequestContext {
 export function graphStarter(options: GraphStarterOptions): BuilderStarter {
   return async (call) => {
     const key = call.idempotencyKey;
-    const existing = await runForKey(key, options.world);
+    const existing = await runForKey(key, options.world, call.tenant);
 
     if (existing !== undefined) {
       return existing;

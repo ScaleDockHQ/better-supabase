@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HookConflictError, WorkflowStartError } from "workflow/errors";
 
-import type { OutboxEvent } from "../../src/blocks/outbox/outbox.ts";
 import type { StartOnceRegistry } from "../../src/workflow-sdk/index.ts";
 
 import { AsyncResult, ok } from "../../src/core/result.ts";
@@ -13,12 +13,6 @@ const start = vi.fn(
 
 const getRun = vi.fn((runId: string) => ({ runId }));
 
-const getHookByToken = vi.fn(async (_token: string) => ({
-  token: "t",
-  runId: "wrun_1",
-  metadata: Promise.resolve<unknown>({}),
-}));
-
 const listRuns = vi.fn(
   async (_params: unknown): Promise<{ data: { runId: string }[] }> => ({
     data: [],
@@ -27,26 +21,20 @@ const listRuns = vi.fn(
 
 const world = { analytics: { runs: { list: listRuns } } };
 
-vi.mock("workflow/api", () => ({ start, getRun, getHookByToken }));
+vi.mock("workflow/api", () => ({ start, getRun }));
 
 vi.mock("workflow/runtime", () => ({ getWorld: async () => world }));
 
 vi.mock("workflow", () => ({ createHook: vi.fn(), sleep: vi.fn() }));
 
 const {
-  authorizeHook,
   contextAttributes,
-  HookForbiddenError,
-  hookMetadata,
-  protectWebHandler,
   startChild,
   startFor,
   startOnce,
   WorkflowRunKeysMissingError,
-  startOnEvent,
   workflowContext,
-  workflowStarter,
-} = await import("../../src/workflow-sdk/index.ts");
+} = await import("../../src/workflow-sdk/workflow-sdk.ts");
 
 const user = { actor: { id: "u1", kind: "user" as const }, tenant: "t1" };
 const approve = async (_id: string): Promise<void> => undefined;
@@ -56,24 +44,6 @@ beforeEach(() => {
   listRuns.mockClear();
   listRuns.mockResolvedValue({ data: [] });
 });
-
-function event(overrides: Partial<OutboxEvent> = {}): OutboxEvent {
-  return {
-    position: 1,
-    id: "e1",
-    type: "invoice.paid",
-    payload: { invoice: "i1" },
-    source: null,
-    subject: null,
-    tenant: "t1",
-    key: null,
-    actorId: "u1",
-    createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
-    schemaVersion: 1,
-    correlationId: "e1",
-    ...overrides,
-  };
-}
 
 describe("context", () => {
   it("keeps the actor and tenant and drops the claims", () => {
@@ -87,12 +57,6 @@ describe("context", () => {
     expect(
       contextAttributes({ actor: { id: "svc", kind: "service" } }),
     ).toEqual({});
-    expect(hookMetadata(user, "invoice.approve")).toEqual({
-      "bsb.tenant": "t1",
-      "bsb.actor": "u1",
-      "bsb.permission": "invoice.approve",
-    });
-    expect(hookMetadata({})).toEqual({});
   });
 
   it("keeps the delegation claims and the ticket", () => {
@@ -253,9 +217,109 @@ describe("run keys", () => {
     });
 
     expect(run.runId).toBe("wrun_new");
-    expect(runKeys.claim).toHaveBeenCalledWith("k1");
-    expect(runKeys.set).toHaveBeenCalledWith("k1", "wrun_new");
+    expect(runKeys.claim).toHaveBeenCalledWith("k1", "t1");
+    expect(runKeys.set).toHaveBeenCalledWith("k1", "wrun_new", "t1");
     expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("keeps one tenant's key apart from another tenant's", async () => {
+    const held = new Map<string, string | undefined>();
+
+    const slot = (key: string, tenant?: string): string =>
+      JSON.stringify([tenant ?? null, key]);
+
+    const runKeys = {
+      claim: vi.fn(async (key: string, tenant?: string) => {
+        if (held.has(slot(key, tenant))) {
+          return { claimed: false, runId: held.get(slot(key, tenant)) };
+        }
+
+        held.set(slot(key, tenant), undefined);
+
+        return { claimed: true, runId: undefined };
+      }),
+      set: vi.fn(async (key: string, runId: string, tenant?: string) => {
+        held.set(slot(key, tenant), runId);
+      }),
+      release: vi.fn(async (key: string, tenant?: string) => {
+        held.delete(slot(key, tenant));
+      }),
+    };
+
+    const keyed = { ...world, runKeys } as never;
+    const other = { actor: { id: "u2", kind: "user" as const }, tenant: "t2" };
+
+    start.mockResolvedValueOnce({ runId: "wrun_t1" });
+    start.mockResolvedValueOnce({ runId: "wrun_t2" });
+
+    const first = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: keyed,
+    });
+
+    const second = await startOnce(other, approve, ["i1"], {
+      key: "k1",
+      world: keyed,
+    });
+
+    const again = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: keyed,
+    });
+
+    const untenanted = await startOnce({}, approve, ["i1"], {
+      key: "k1",
+      world: keyed,
+    });
+
+    expect(first.runId).toBe("wrun_t1");
+    expect(second.runId).toBe("wrun_t2");
+    expect(again.runId).toBe("wrun_t1");
+    expect(untenanted.runId).toBe("wrun_new");
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(runKeys.claim.mock.calls).toEqual([
+      ["k1", "t1"],
+      ["k1", "t2"],
+      ["k1", "t1"],
+      ["k1", undefined],
+    ]);
+    expect(listRuns.mock.calls.map(([params]) => params)).toEqual([
+      expect.objectContaining({
+        attributes: { "bsb.key": "k1", "bsb.tenant": "t1" },
+      }),
+      expect.objectContaining({
+        attributes: { "bsb.key": "k1", "bsb.tenant": "t2" },
+      }),
+      expect.objectContaining({ attributes: { "bsb.key": "k1" } }),
+    ]);
+  });
+
+  it("looks only at the tenant's runs once the wait for a key runs out", async () => {
+    vi.useFakeTimers();
+
+    const { world: keyed } = keyedWorld([]);
+
+    const pending = startOnce(user, approve, ["i1"], {
+      key: "k1",
+      world: keyed,
+    });
+
+    const failure = pending.catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(6000);
+
+    expect(await failure).toBeInstanceOf(Error);
+    expect(await failure).toMatchObject({
+      message: expect.stringContaining("has not finished"),
+    });
+
+    expect(listRuns).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: { "bsb.key": "k1", "bsb.tenant": "t1" },
+      }),
+    );
+
+    vi.useRealTimers();
   });
 
   it("returns the run a concurrent start recorded", async () => {
@@ -306,7 +370,7 @@ describe("run keys", () => {
     });
 
     expect(run.runId).toBe("wrun_legacy");
-    expect(runKeys.set).toHaveBeenCalledWith("k1", "wrun_legacy");
+    expect(runKeys.set).toHaveBeenCalledWith("k1", "wrun_legacy", "t1");
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -320,17 +384,38 @@ describe("run keys", () => {
     await expect(
       startOnce(user, approve, ["i1"], { key: "k1", world: keyed }),
     ).rejects.toThrow("down");
-    expect(runKeys.release).toHaveBeenCalledWith("k1");
+    expect(runKeys.release).toHaveBeenCalledWith("k1", "t1");
     expect(runKeys.set).not.toHaveBeenCalled();
   });
 
-  it("refuses an empty or long key", () => {
-    expect(() => startOnce(user, approve, ["i1"], { key: "" })).toThrow(
-      TypeError,
-    );
-    expect(() =>
+  it("refuses an empty or long key", async () => {
+    await expect(
+      startOnce(user, approve, ["i1"], { key: "" }),
+    ).rejects.toBeInstanceOf(TypeError);
+    await expect(
       startOnce(user, approve, ["i1"], { key: "k".repeat(501) }),
-    ).toThrow(TypeError);
+    ).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("rejects a bad option instead of throwing when called", async () => {
+    const calls = [
+      () => startOnce(user, approve, ["i1"], { key: "" }),
+      () => startOnce(user, approve, ["i1"], { key: "k1", lease: 0 }),
+      () =>
+        startOnce(user, approve, ["i1"], { key: "k1", keyRetentionMs: 0.5 }),
+    ];
+
+    for (const call of calls) {
+      let pending: Promise<unknown> | undefined;
+
+      expect(() => {
+        pending = call();
+      }).not.toThrow();
+
+      await expect(pending).rejects.toBeInstanceOf(TypeError);
+    }
+
+    expect(start).not.toHaveBeenCalled();
   });
 });
 
@@ -421,11 +506,11 @@ describe("startOnce on a World with atomic start hooks", () => {
     expect(start.mock.lastCall?.[2]).not.toHaveProperty("hook.minRetention");
   });
 
-  it("refuses a retention that is not a positive whole number", () => {
+  it("refuses a retention that is not a positive whole number", async () => {
     for (const keyRetentionMs of [0, -1, 1.5]) {
-      expect(() =>
+      await expect(
         startOnce(user, approve, ["i1"], { key: "k1", keyRetentionMs }),
-      ).toThrow("a keyRetentionMs of 1 or more");
+      ).rejects.toThrow("a keyRetentionMs of 1 or more");
     }
   });
 });
@@ -592,12 +677,12 @@ describe("startOnce on the run registry", () => {
     expect(renewDispatch).toHaveBeenCalledWith({ run: "r1", lease: 1 });
   });
 
-  it("refuses a lease under one second", () => {
+  it("refuses a lease under one second", async () => {
     const { registry } = fakeRegistry();
 
-    expect(() =>
+    await expect(
       startOnce(user, approve, ["i1"], { key: "k1", registry, lease: 0.5 }),
-    ).toThrow("a lease of 1 second or more");
+    ).rejects.toThrow("a lease of 1 second or more");
   });
 
   it("throws a typed error without a registry, run keys or start hooks", async () => {
@@ -607,281 +692,6 @@ describe("startOnce on the run registry", () => {
     await expect(
       startOnce(user, approve, ["i1"], { key: "k1" }),
     ).rejects.toBeInstanceOf(WorkflowRunKeysMissingError);
-  });
-});
-
-const publisher = { publisher: "p1", permissions: ["invoice.approve"] };
-
-const asPublisher = {
-  actor: { id: "p1", kind: "user" as const },
-  tenant: "t1",
-  claims: { bsb_permission_cap: ["invoice.approve"] },
-};
-
-describe("workflowStarter", () => {
-  it("starts a schedule as its runAs publisher, with the creator as the trigger", async () => {
-    const starter = workflowStarter(
-      { approve },
-      {
-        runAs: publisher,
-        args: (call, context) => [context, ...(call.input as unknown[])],
-      },
-    );
-
-    expect(
-      await starter({
-        source: "schedule",
-        workflow: "approve",
-        input: ["i1"],
-        tenant: "t1",
-        actor: "u1",
-        idempotencyKey: "schedule:s1:x",
-      }),
-    ).toBe("wrun_new");
-    expect(start.mock.calls[0]?.[1]).toEqual([asPublisher, "i1"]);
-    expect(start.mock.calls[0]?.[2]).toEqual({
-      attributes: {
-        "bsb.publisher": "p1",
-        "bsb.trigger": "u1",
-        "bsb.tenant": "t1",
-        "bsb.actor": "u1",
-        "bsb.principal_kind": "user",
-        "bsb.principal": "p1",
-        "bsb.key": "schedule:s1:x",
-      },
-    });
-  });
-
-  it("refuses a schedule without runAs, or when runAs returns null", async () => {
-    const call = {
-      source: "schedule" as const,
-      workflow: "approve",
-      input: [],
-      tenant: "t1",
-      actor: "u1",
-      idempotencyKey: "schedule:s1:x",
-    };
-
-    await expect(workflowStarter({ approve })(call)).rejects.toThrow(
-      "needs a runAs publisher",
-    );
-    await expect(
-      workflowStarter({ approve }, { runAs: () => null })(call),
-    ).rejects.toThrow("runAs refused");
-    await expect(
-      workflowStarter(
-        { approve },
-        { runAs: { publisher: "", permissions: [] } },
-      )(call),
-    ).rejects.toThrow("needs a publisher");
-    expect(start).not.toHaveBeenCalled();
-  });
-
-  it("starts an admission request as its actor", async () => {
-    const starter = workflowStarter({ approve });
-    await starter({
-      source: "admission",
-      workflow: "approve",
-      input: "single",
-      tenant: "t1",
-      actor: "u1",
-      idempotencyKey: "admission:q1",
-    });
-
-    expect(start.mock.calls[0]?.[1]).toEqual(["single"]);
-    expect(start.mock.calls[0]?.[2]).toMatchObject({
-      attributes: { "bsb.actor": "u1", "bsb.key": "admission:q1" },
-    });
-    await expect(
-      starter({
-        source: "admission",
-        workflow: "missing",
-        input: [],
-        tenant: undefined,
-        actor: undefined,
-        idempotencyKey: "k",
-      }),
-    ).rejects.toThrow('no workflow named "missing"');
-  });
-});
-
-describe("authorizeHook", () => {
-  it("lets the actor resume their own hook", async () => {
-    getHookByToken.mockResolvedValueOnce({
-      token: "t",
-      runId: "wrun_1",
-      metadata: Promise.resolve(hookMetadata(user)),
-    });
-
-    expect((await authorizeHook("t", user)).runId).toBe("wrun_1");
-  });
-
-  it("lets a member with the permission resume it, and refuses others", async () => {
-    const metadata = hookMetadata(
-      { actor: { id: "owner", kind: "user" }, tenant: "t1" },
-      "invoice.approve",
-    );
-
-    const hook = () => ({
-      token: "t",
-      runId: "wrun_1",
-      metadata: Promise.resolve<unknown>(metadata),
-    });
-
-    const can = vi.fn(
-      async (tenant: string, permission: string) =>
-        tenant === "t1" && permission === "invoice.approve",
-    );
-
-    getHookByToken.mockResolvedValueOnce(hook());
-
-    await expect(authorizeHook("t", user, { can })).resolves.toBeDefined();
-    expect(can).toHaveBeenCalledWith("t1", "invoice.approve");
-
-    getHookByToken.mockResolvedValueOnce(hook());
-
-    await expect(authorizeHook("t", user)).rejects.toBeInstanceOf(
-      HookForbiddenError,
-    );
-
-    getHookByToken.mockResolvedValueOnce(hook());
-
-    await expect(authorizeHook("t", {}, { can })).rejects.toThrow(
-      "may not resume",
-    );
-
-    getHookByToken.mockResolvedValueOnce({
-      token: "t",
-      runId: "wrun_1",
-      metadata: Promise.resolve<unknown>("not an object"),
-    });
-
-    const error = await authorizeHook("t", user, { can }).catch(
-      (cause: unknown) => cause,
-    );
-
-    expect(error).toMatchObject({ status: 403, name: "HookForbiddenError" });
-  });
-});
-
-describe("startOnEvent", () => {
-  it("starts matching events once each, as the runAs publisher", async () => {
-    const handler = startOnEvent(approve, {
-      types: ["invoice.*"],
-      runAs: publisher,
-    });
-
-    await handler([
-      event(),
-      event({ id: "e2", type: "customer.created" }),
-      event({ id: "e3", actorId: null, tenant: null, type: "invoice.voided" }),
-    ]);
-
-    expect(start).toHaveBeenCalledTimes(2);
-    expect(start.mock.calls[0]?.[1]).toEqual([{ invoice: "i1" }]);
-    expect(start.mock.calls[0]?.[2]).toEqual({
-      attributes: {
-        "bsb.publisher": "p1",
-        "bsb.trigger": "u1",
-        "bsb.tenant": "t1",
-        "bsb.actor": "u1",
-        "bsb.principal_kind": "user",
-        "bsb.principal": "p1",
-        "bsb.key": "event:e1",
-      },
-    });
-    expect(start.mock.calls[1]?.[2]).toEqual({
-      attributes: {
-        "bsb.publisher": "p1",
-        "bsb.principal_kind": "user",
-        "bsb.principal": "p1",
-        "bsb.key": "event:e3",
-      },
-    });
-  });
-
-  it("maps arguments, matches every type with * and skips a refused event", async () => {
-    const handler = startOnEvent(approve, {
-      types: ["*"],
-      args: (entry): [string] => [entry.id],
-      runAs: (entry) => (entry.id === "e1" ? publisher : null),
-      world: world as never,
-    });
-
-    await handler([event({ type: "anything" }), event({ id: "e2" })]);
-
-    expect(start).toHaveBeenCalledOnce();
-    expect(start.mock.calls[0]?.[1]).toEqual(["e1"]);
-
-    const exact = startOnEvent(approve, {
-      types: ["invoice.paid"],
-      runAs: publisher,
-    });
-
-    await exact([event({ type: "invoice.paidx" })]);
-
-    expect(start).toHaveBeenCalledOnce();
-  });
-
-  it("records a ticket per event and passes the publisher's context to args", async () => {
-    const seen: unknown[] = [];
-
-    const handler = startOnEvent(approve, {
-      types: ["*"],
-      runAs: publisher,
-      ticket: (entry) => (entry.id === "e1" ? `ticket:${entry.id}` : undefined),
-      args: (entry, context): [string] => {
-        seen.push(context);
-
-        return [entry.id];
-      },
-    });
-
-    await handler([event(), event({ id: "e2" })]);
-
-    expect(seen).toEqual([
-      { ...asPublisher, ticket: "ticket:e1" },
-      asPublisher,
-    ]);
-    expect(start.mock.calls[0]?.[2]).toEqual({
-      attributes: {
-        "bsb.publisher": "p1",
-        "bsb.trigger": "u1",
-        "bsb.tenant": "t1",
-        "bsb.actor": "u1",
-        "bsb.principal_kind": "user",
-        "bsb.principal": "p1",
-        "bsb.ticket": "ticket:e1",
-        "bsb.key": "event:e1",
-      },
-    });
-  });
-});
-
-describe("protectWebHandler", () => {
-  it("answers 401 without a session and 403 without the permission", async () => {
-    const handler = vi.fn(async () => new Response("ok"));
-    const answers: (boolean | undefined)[] = [undefined, false, true];
-
-    const protectedHandler = protectWebHandler(handler, "workflows.read", {
-      can: (_request, permission) => {
-        expect(permission).toBe("workflows.read");
-
-        return answers.shift();
-      },
-    });
-
-    const request = new Request("https://app.test/_workflow");
-    const unauthorized = await protectedHandler(request);
-
-    expect(unauthorized.status).toBe(401);
-    expect(unauthorized.headers.get("content-type")).toBe(
-      "application/problem+json",
-    );
-    expect(await unauthorized.json()).toMatchObject({ title: "Unauthorized" });
-    expect((await protectedHandler(request)).status).toBe(403);
-    expect(await (await protectedHandler(request)).text()).toBe("ok");
-    expect(handler).toHaveBeenCalledOnce();
   });
 });
 
@@ -913,6 +723,78 @@ describe("startFor retention, deployment and hook", () => {
     const run = await startFor(user, flow, [], { hook: { token: "tok" } });
 
     expect(run.runId).toBe("wrun_owner");
+  });
+
+  it("reads a refused start with the SDK's own check", async () => {
+    start.mockRejectedValueOnce(
+      new HookConflictError("tok", "wrun_owner", { kind: "start" }),
+    );
+
+    const run = await startFor(user, flow, [], { hook: { token: "tok" } });
+
+    expect(run.runId).toBe("wrun_owner");
+
+    // A hook conflict inside a run is not a refused start.
+    const inRun = new HookConflictError("tok", "wrun_other");
+
+    start.mockRejectedValueOnce(inRun);
+
+    await expect(
+      startFor(user, flow, [], { hook: { token: "tok" } }),
+    ).rejects.toBe(inRun);
+
+    const lookalike = {
+      name: "HookConflictError",
+      kind: "start",
+      conflictingRunId: "wrun_fake",
+    };
+
+    start.mockRejectedValueOnce(lookalike);
+
+    await expect(
+      startFor(user, flow, [], { hook: { token: "tok" } }),
+    ).rejects.toBe(lookalike);
+  });
+
+  it("retries a start it could not confirm with the same token", async () => {
+    start.mockRejectedValueOnce(new WorkflowStartError("wrun_cand", "queue"));
+
+    const run = await startFor(user, flow, [], { hook: { token: "tok" } });
+
+    expect(run.runId).toBe("wrun_new");
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(
+      start.mock.calls.map(
+        ([, , options]) => (options as { hook: { token: string } }).hook.token,
+      ),
+    ).toEqual(["tok", "tok"]);
+  });
+
+  it("resolves to the first candidate when the retry finds it admitted", async () => {
+    start
+      .mockRejectedValueOnce(new WorkflowStartError("wrun_cand", "admission"))
+      .mockRejectedValueOnce(
+        new HookConflictError("tok", "wrun_cand", { kind: "start" }),
+      );
+
+    const run = await startFor(user, flow, [], { hook: { token: "tok" } });
+
+    expect(run.runId).toBe("wrun_cand");
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a start that stays unconfirmed after three tries", async () => {
+    const unknown = new WorkflowStartError("wrun_cand", "admission");
+
+    start
+      .mockRejectedValueOnce(unknown)
+      .mockRejectedValueOnce(unknown)
+      .mockRejectedValueOnce(unknown);
+
+    await expect(
+      startFor(user, flow, [], { hook: { token: "tok" } }),
+    ).rejects.toBe(unknown);
+    expect(start).toHaveBeenCalledTimes(3);
   });
 
   it("rethrows other start errors and rejects an empty token", async () => {

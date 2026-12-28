@@ -203,6 +203,124 @@ describe("ai-chat module", () => {
   });
 });
 
+/** The body of one rendered function, from its `create` to its closing `$$;`. */
+const functionBody = (sql: string, name: string): string => {
+  const start = sql.indexOf(
+    `create or replace function "better_supabase"."${name}"(`,
+  );
+
+  expect([name, start]).not.toEqual([name, -1]);
+
+  return sql.slice(start, sql.indexOf("\n$$;", start));
+};
+
+describe("ai-chat stream claim", () => {
+  it("returns the run a takeover displaces and cancels its stream", () => {
+    const claim = functionBody(body(), "ai_chat_claim_stream");
+
+    expect(claim).toContain('"stream_cancel"(v_chat."active_stream_id")');
+    expect(claim).toContain(
+      "jsonb_build_object('run_id', v_run.\"id\", 'stream_id', v_chat.\"active_stream_id\", 'engine', v_run.\"engine\", 'external_run_id', v_run.\"external_run_id\")",
+    );
+    expect(claim).toContain("jsonb_build_object('displaced', v_displaced)");
+    // Only a run that had not ended is displaced: its writer may still be alive.
+    expect(claim.indexOf("if found then")).toBeGreaterThan(
+      claim.indexOf('"ended_at" is null'),
+    );
+  });
+
+  it("keeps the claim for the service role and the shared body uncallable", () => {
+    const sql = body();
+    const claim = functionBody(sql, "claim_ai_chat_stream");
+
+    expect(claim).toContain("Only the server saves replies");
+    expect(claim).toContain('"ai_chat_claim_stream"(');
+    expect(functionBody(sql, "ai_chat_claim_stream")).not.toContain(
+      "Only the server saves replies",
+    );
+    expect(sql).toContain(
+      'revoke execute on function "better_supabase"."ai_chat_claim_stream"(uuid, text, text, text, text, text) from public, anon, authenticated;',
+    );
+  });
+});
+
+describe("ai-chat approval continuation", () => {
+  it("decides a chat's approvals together and claims the next segment in the same call", () => {
+    const sql = body();
+    const decide = functionBody(sql, "decide_ai_tool_approvals");
+
+    expect(sql).toContain(
+      'grant execute on function "better_supabase"."decide_ai_tool_approvals"(uuid, jsonb) to authenticated, service_role;',
+    );
+    // The chat row is locked before the first decision, so two calls run one
+    // after the other and the second sees what the first decided.
+    expect(decide.indexOf("for update")).toBeGreaterThan(-1);
+    expect(decide.indexOf("for update")).toBeLessThan(
+      decide.indexOf('"decide_ai_tool_approval"('),
+    );
+    expect(decide.indexOf('"decide_ai_tool_approval"(')).toBeLessThan(
+      decide.indexOf('"ai_chat_continue_turn"('),
+    );
+    expect(decide).toContain("ACTOR_APPROVAL_FORBIDDEN");
+    expect(decide).toContain("AI_APPROVAL_NOT_FOUND");
+  });
+
+  it("claims a continuation only when nothing is pending and the turn was not continued", () => {
+    const sql = body();
+    const turn = functionBody(sql, "ai_chat_continue_turn");
+
+    expect(turn).toContain("'reason', 'pending'");
+    expect(turn).toContain("'reason', 'not_durable'");
+    expect(turn).toContain("'reason', 'continued'");
+    expect(turn).toContain("'reason', 'busy'");
+    expect(turn.indexOf("for update")).toBeLessThan(
+      turn.indexOf('"decision" is null'),
+    );
+    expect(turn).toContain('"ai_chat_claim_stream"(');
+    expect(sql).toContain(
+      'revoke execute on function "better_supabase"."ai_chat_continue_turn"(uuid) from public, anon, authenticated;',
+    );
+  });
+
+  it("names the chat of the segment it claims", () => {
+    const turn = functionBody(body(), "ai_chat_continue_turn");
+
+    expect(turn).toContain(`'continued', true, 'chat_id', v_run."chat_id"`);
+    expect(turn).toContain(
+      `'continued', true, 'resumed', true, 'chat_id', v_run."chat_id"`,
+    );
+  });
+
+  it("takes the chat from the run that asked, whose pass is over", () => {
+    const turn = functionBody(body(), "ai_chat_continue_turn");
+
+    const handover = turn.indexOf(
+      'if v_chat."active_run_id" = v_run."id" then',
+    );
+
+    // The approvals of a run are recorded after its pass, so a decision that
+    // arrives before that run is released does not find the chat busy.
+    expect(handover).toBeGreaterThan(-1);
+    expect(turn.indexOf('"decision" is null')).toBeLessThan(handover);
+    expect(handover).toBeLessThan(turn.indexOf('"ai_chat_claim_stream"('));
+    expect(turn.slice(handover)).toContain(
+      'set "active_stream_id" = null, "active_run_id" = null',
+    );
+    expect(turn.slice(handover)).toContain("'stream.ended'");
+  });
+
+  it("lets the server continue a turn from a decided approval", () => {
+    const sql = body();
+
+    expect(functionBody(sql, "continue_ai_chat_turn")).toContain(
+      "Only the server records this",
+    );
+    expect(sql).toContain(
+      'revoke execute on function "better_supabase"."continue_ai_chat_turn"(text) from public, anon, authenticated;',
+    );
+  });
+});
+
 describe("ai-chat tool approvals with the provider's approver templates", () => {
   const withProvider = (
     isApprover?: string,

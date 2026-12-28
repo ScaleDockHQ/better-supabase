@@ -616,7 +616,7 @@ function traced(tools: ToolSet, trace: ToolTracer): void {
 
 /** The tools, approvals, context and attribution of an agent row. */
 export function agentRuntimeParts(
-  options: AgentRuntimeOptions,
+  options: Omit<AgentRuntimeOptions, "model">,
 ): AgentRuntimeParts {
   const { agent } = options;
 

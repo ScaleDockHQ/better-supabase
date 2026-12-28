@@ -6,13 +6,19 @@ import { FatalError, RetryableError } from "workflow";
 import { getRun } from "workflow/api";
 
 import type { AiChat } from "../../blocks/ai-chat/ai-chat.ts";
-import type { AiDataPart, AiMessage } from "../../blocks/ai-chat/message.ts";
+import type {
+  AiDataPart,
+  AiMessage,
+  AiReasoningPart,
+  AiTextPart,
+} from "../../blocks/ai-chat/message.ts";
 import type { DbErrorKind } from "../../core/errors.ts";
 import type { CostBackfillPayload } from "../gateway.ts";
 import type {
   DurableApprovalsInput,
   DurableDecision,
   DurableDecisionsInput,
+  DurableExpireInput,
   DurableReleaseInput,
   DurableSaveInput,
   DurableStepCalls,
@@ -23,6 +29,7 @@ import type {
 
 import { isRecord } from "../../core/block-helpers.ts";
 import { DbException } from "../../core/db-exception.ts";
+import { isRaised } from "../../core/errors.ts";
 import { runRelease } from "../gateway.ts";
 import { AI_SDK_UI_FORMAT, toUIMessage } from "../messages.ts";
 import { createWorkflowToUIChunkTransform } from "./ui-stream.ts";
@@ -40,6 +47,8 @@ export interface DurableStepOptions {
 interface UIExtras {
   readonly data: AiDataPart[];
   readonly metadata: Record<string, unknown>;
+  /** The text and reasoning of the step a failed pass did not finish. */
+  readonly unfinished: (AiTextPart | AiReasoningPart)[];
 }
 
 /**
@@ -100,18 +109,57 @@ function recordUiExtra(
 }
 
 /**
+ * Keeps the text and reasoning of the step that is open in `open`, keyed by
+ * kind and id in stream order. A step that starts or finishes empties it: a
+ * finished step is in the model messages already.
+ */
+function recordUnfinished(
+  chunk: Record<string, unknown>,
+  open: Map<string, AiTextPart | AiReasoningPart>,
+): void {
+  const { type, id, delta } = chunk;
+
+  if (type === "start-step" || type === "finish-step") {
+    open.clear();
+
+    return;
+  }
+
+  if (
+    (type !== "text-delta" && type !== "reasoning-delta") ||
+    typeof id !== "string" ||
+    typeof delta !== "string" ||
+    delta === ""
+  ) {
+    return;
+  }
+
+  const kind = type === "text-delta" ? "text" : "reasoning";
+  const key = `${kind}:${id}`;
+
+  open.set(key, {
+    type: kind,
+    text: (open.get(key)?.text ?? "") + delta,
+    state: "done",
+  });
+}
+
+/**
  * What only the UI stream carries: the persistent `data-*` parts and the
- * message metadata of every segment, read through the same
- * `createWorkflowToUIChunkTransform` path that live delivery and resume use.
- * Read failures propagate so the workflow step can retry instead of silently
- * saving a model-only message.
+ * message metadata of every segment and, for the segment of a pass that threw
+ * (`partial`), the text of the step it did not finish. All of it is read
+ * through the same `createWorkflowToUIChunkTransform` path that live delivery
+ * and resume use. Read failures propagate so the workflow step can retry
+ * instead of silently saving a model-only message.
  */
 async function uiExtras(
   workflowRunId: string,
   streamIds: readonly string[],
+  partial: string | undefined,
 ): Promise<UIExtras> {
   const data = new Map<string, AiDataPart>();
   const metadata: Record<string, unknown> = {};
+  const open = new Map<string, AiTextPart | AiReasoningPart>();
 
   for (const namespace of streamIds) {
     const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
@@ -121,13 +169,17 @@ async function uiExtras(
     const chunks = raw.pipeThrough(createWorkflowToUIChunkTransform());
 
     for await (const chunk of normalizeUIMessageStreamParts(chunksOf(chunks))) {
-      if (isRecord(chunk)) {
-        recordUiExtra(chunk, data, metadata);
+      if (!isRecord(chunk)) {
+        continue;
+      }
+
+      if (!recordUiExtra(chunk, data, metadata) && namespace === partial) {
+        recordUnfinished(chunk, open);
       }
     }
   }
 
-  return { data: [...data.values()], metadata };
+  return { data: [...data.values()], metadata, unfinished: [...open.values()] };
 }
 
 async function withExtras(input: DurableSaveInput): Promise<AiMessage> {
@@ -138,13 +190,14 @@ async function withExtras(input: DurableSaveInput): Promise<AiMessage> {
   const extras = await uiExtras(
     input.streams.workflowRunId,
     input.streams.streamIds,
+    input.partial?.streamId,
   );
 
   const metadata = { ...input.message.metadata, ...extras.metadata };
 
   return {
     ...input.message,
-    parts: [...input.message.parts, ...extras.data],
+    parts: [...input.message.parts, ...extras.unfinished, ...extras.data],
     ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
   };
 }
@@ -287,6 +340,37 @@ async function decisionsOf(
   );
 }
 
+/**
+ * Denies the approvals of `input` that are still pending, as the service role,
+ * and returns every decision they have afterwards. One that was decided in the
+ * meantime keeps its decision.
+ */
+async function expire(
+  chats: AiChat,
+  input: DurableExpireInput,
+): Promise<DurableDecision[]> {
+  const query = { chatId: input.chatId, approvalIds: input.approvalIds };
+  const rows = await chats.approvals.list(query).orThrow();
+
+  for (const row of rows) {
+    if (row.decision !== "pending") {
+      continue;
+    }
+
+    const denied = await chats.approvals.decide({
+      approvalId: row.approvalId,
+      approved: false,
+      reason: input.reason,
+    });
+
+    if (!denied.ok && !isRaised(denied.error, "AI_APPROVAL_DECIDED")) {
+      throw new DbException(denied.error);
+    }
+  }
+
+  return decisionsOf(chats, query);
+}
+
 async function release(
   chats: AiChat,
   input: DurableReleaseInput,
@@ -302,12 +386,14 @@ async function release(
   const { usage } = input;
 
   if (
-    usage?.costMicroUsd === undefined &&
-    usage?.generationId !== undefined &&
+    usage !== undefined &&
+    usage.costMicroUsd === undefined &&
+    usage.generationIds.length > 0 &&
     options.enqueueCostBackfill
   ) {
     await options.enqueueCostBackfill({
-      generationId: usage.generationId,
+      generationIds: usage.generationIds,
+      ...(input.runId === undefined ? {} : { runId: input.runId }),
       ...(input.organizationId === undefined
         ? {}
         : { organizationId: input.organizationId }),
@@ -324,6 +410,7 @@ export function durableSteps(
     save: (input) => saveMessagesStep(chats, input),
     approvals: (input) => mapped(() => recordApprovals(chats, input)),
     decisions: (input) => mapped(() => decisionsOf(chats, input)),
+    expire: (input) => mapped(() => expire(chats, input)),
     release: (input) => mapped(() => release(chats, input, options)),
   };
 }

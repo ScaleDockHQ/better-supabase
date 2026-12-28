@@ -47,35 +47,42 @@ const recorded = {
     },
     outputTokenDetails: { textTokens: 180, reasoningTokens: 120 },
   },
-  finalStep: {
-    providerMetadata: {
-      gateway: {
-        cost: "0.0045405",
-        marketCost: "0.005",
-        generationId: "gen_01ABC",
-        routing: {
-          finalProvider: "anthropic",
-          modelAttempts: [
-            {
-              providerAttempts: [
-                {
-                  provider: "anthropic",
-                  credentialType: "system",
-                  success: true,
-                },
-              ],
-            },
-          ],
+  steps: [
+    {
+      providerMetadata: {
+        gateway: {
+          cost: "0.0045405",
+          marketCost: "0.005",
+          generationId: "gen_01ABC",
+          routing: {
+            finalProvider: "anthropic",
+            modelAttempts: [
+              {
+                providerAttempts: [
+                  {
+                    provider: "anthropic",
+                    credentialType: "system",
+                    success: true,
+                  },
+                ],
+              },
+            ],
+          },
         },
       },
     },
-  },
+  ],
 };
+
+const routedWith = (credentialType: string) => ({
+  modelAttempts: [{ providerAttempts: [{ credentialType, success: true }] }],
+});
 
 describe("gatewayCostOf", () => {
   it("reads cost, market cost, cache and reasoning tokens", () => {
     expect(gatewayCostOf(recorded)).toEqual({
       generationId: "gen_01ABC",
+      generationIds: ["gen_01ABC"],
       costMicroUsd: 4541,
       marketCostMicroUsd: 5000,
       inputTokens: 1200,
@@ -92,26 +99,88 @@ describe("gatewayCostOf", () => {
   it("flags a call a tenant's own key served", () => {
     const byok = gatewayCostOf({
       ...recorded,
-      finalStep: {
-        providerMetadata: {
-          gateway: {
-            cost: "0.001",
-            routing: {
-              modelAttempts: [
-                {
-                  providerAttempts: [
-                    { credentialType: "system", success: false },
-                    { credentialType: "byok", success: true },
-                  ],
-                },
-              ],
+      steps: [
+        {
+          providerMetadata: {
+            gateway: {
+              cost: "0.001",
+              routing: {
+                modelAttempts: [
+                  {
+                    providerAttempts: [
+                      { credentialType: "system", success: false },
+                      { credentialType: "byok", success: true },
+                    ],
+                  },
+                ],
+              },
             },
           },
         },
-      },
+      ],
     });
 
     expect(byok.byok).toBe(true);
+  });
+
+  it("adds the cost and market cost of every step", () => {
+    const cost = gatewayCostOf({
+      usage: { inputTokens: 50, outputTokens: 10 },
+      steps: [
+        {
+          providerMetadata: {
+            gateway: {
+              cost: "0.0010004",
+              marketCost: "0.002",
+              generationId: "gen_1",
+              routing: routedWith("byok"),
+            },
+          },
+        },
+        {
+          providerMetadata: {
+            gateway: {
+              cost: "0.0020004",
+              marketCost: "0.003",
+              generationId: "gen_2",
+              routing: { ...routedWith("system"), finalProvider: "openai" },
+            },
+          },
+        },
+      ],
+    });
+
+    expect(cost).toMatchObject({
+      // 0.0030008 USD, rounded once.
+      costMicroUsd: 3001,
+      marketCostMicroUsd: 5000,
+      generationId: "gen_2",
+      generationIds: ["gen_1", "gen_2"],
+      provider: "openai",
+      // One step ran on the app's credentials, so the money meters count.
+      byok: false,
+    });
+    expect(costUsage(cost)).toMatchObject({
+      generationIds: ["gen_1", "gen_2"],
+      marketCostMicroUsd: 5000,
+    });
+  });
+
+  it("leaves the cost unknown while a step has none", () => {
+    const cost = gatewayCostOf({
+      usage: { inputTokens: 5, outputTokens: 1 },
+      steps: [
+        {
+          providerMetadata: {
+            gateway: { cost: "0.001", generationId: "gen_1" },
+          },
+        },
+        { providerMetadata: { gateway: { generationId: "gen_2" } } },
+      ],
+    });
+
+    expect(cost.costMicroUsd).toBeUndefined();
+    expect(cost.generationIds).toEqual(["gen_1", "gen_2"]);
   });
 
   it("copes with a response without gateway metadata", () => {
@@ -213,12 +282,17 @@ describe("gatewayCostBackfill", () => {
     const { handler, setCost, recordMany } = setup(async () => info);
 
     const result = await handler(
-      { generationId: "gen_1", organizationId: "org" },
+      { generationIds: ["gen_1"], organizationId: "org" },
       job(Temporal.Now.instant()),
       signal,
     );
 
-    expect(result).toMatchObject({ costMicroUsd: 4541, gaveUp: false });
+    expect(result).toMatchObject({
+      generationIds: ["gen_1"],
+      costMicroUsd: 4541,
+      gaveUp: false,
+      missing: [],
+    });
 
     expect(setCost).toHaveBeenCalledWith({
       generationId: "gen_1",
@@ -243,7 +317,11 @@ describe("gatewayCostBackfill", () => {
     });
 
     await expect(
-      handler({ generationId: "gen_2" }, job(Temporal.Now.instant()), signal),
+      handler(
+        { generationIds: ["gen_2"] },
+        job(Temporal.Now.instant()),
+        signal,
+      ),
     ).rejects.toBeInstanceOf(GatewayCostPendingError);
 
     expect(setCost).not.toHaveBeenCalled();
@@ -257,10 +335,74 @@ describe("gatewayCostBackfill", () => {
     const old = Temporal.Now.instant().subtract({ hours: 2 });
 
     await expect(
-      handler({ generationId: "gen_3" }, job(old), signal),
-    ).resolves.toMatchObject({ gaveUp: true });
+      handler({ generationIds: ["gen_3"] }, job(old), signal),
+    ).resolves.toMatchObject({ gaveUp: true, missing: ["gen_3"] });
 
     expect(setCost).not.toHaveBeenCalled();
+  });
+
+  it("looks up every step's generation and writes the sums to the run", async () => {
+    const setCost = vi.fn(() => new AsyncResult(Promise.resolve(ok(true))));
+
+    const recordMany = vi.fn(
+      () =>
+        new AsyncResult(
+          Promise.resolve(ok({ recorded: true, today: {}, used: {} })),
+        ),
+    );
+
+    const getGenerationInfo = vi.fn(async ({ id }: { id: string }) => ({
+      ...info,
+      totalCost: id === "gen_1" ? 0.001 : 0.002,
+      marketCost: 0.004,
+    }));
+
+    const handler = gatewayCostBackfill({
+      chats: { runs: { setCost } } as unknown as Pick<AiChat, "runs">,
+      gateway: { getGenerationInfo },
+      usage: { recordMany },
+    });
+
+    const result = await handler(
+      {
+        generationIds: ["gen_1", "gen_2"],
+        runId: "run_1",
+        organizationId: "org",
+      },
+      job(Temporal.Now.instant()),
+      signal,
+    );
+
+    expect(getGenerationInfo).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      generationIds: ["gen_1", "gen_2"],
+      costMicroUsd: 3000,
+      marketCostMicroUsd: 8000,
+      gaveUp: false,
+    });
+    expect(setCost).toHaveBeenCalledExactlyOnceWith({
+      generationId: "gen_2",
+      runId: "run_1",
+      costMicroUsd: 3000,
+      usage: expect.objectContaining({
+        inputTokens: 2400,
+        outputTokens: 600,
+        cacheReadTokens: 1800,
+        reasoningTokens: 240,
+        marketCostMicroUsd: 8000,
+        surchargeMicroUsd: 200,
+        generationIds: ["gen_1", "gen_2"],
+      }),
+    });
+    expect(recordMany).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        idempotencyKey: "ai-cost:gen_2",
+        entries: [
+          { meter: "ai.cost", quantity: 3000 },
+          { meter: "ai.market_cost", quantity: 8000 },
+        ],
+      }),
+    );
   });
 
   it("rethrows other errors", async () => {
@@ -269,7 +411,11 @@ describe("gatewayCostBackfill", () => {
     });
 
     await expect(
-      handler({ generationId: "gen_4" }, job(Temporal.Now.instant()), signal),
+      handler(
+        { generationIds: ["gen_4"] },
+        job(Temporal.Now.instant()),
+        signal,
+      ),
     ).rejects.toThrow("boom");
   });
 });
@@ -321,8 +467,8 @@ describe("gateway cost edges", () => {
   it("reads no byok flag from routing without a recorded success", () => {
     const routed = (routing: unknown) =>
       gatewayCostOf({
-        totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-        finalStep: { providerMetadata: { gateway: { routing } } },
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        steps: [{ providerMetadata: { gateway: { routing } } }],
       }).byok;
 
     expect(routed({})).toBeUndefined();
@@ -375,7 +521,7 @@ describe("gateway cost edges", () => {
     });
 
     const result = await handler(
-      { generationId: "gen_2" },
+      { generationIds: ["gen_2"] },
       job(Temporal.Now.instant()),
       signal,
     );
@@ -411,7 +557,7 @@ describe("gateway cost edges", () => {
       });
 
     await handlerFor()(
-      { generationId: "gen_3", organizationId: "org" },
+      { generationIds: ["gen_3"], organizationId: "org" },
       job(Temporal.Now.instant()),
       signal,
     );
@@ -419,7 +565,7 @@ describe("gateway cost edges", () => {
     expect(recordMany).not.toHaveBeenCalled();
 
     await handlerFor(true)(
-      { generationId: "gen_3", organizationId: "org" },
+      { generationIds: ["gen_3"], organizationId: "org" },
       job(Temporal.Now.instant()),
       signal,
     );

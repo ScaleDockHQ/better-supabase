@@ -124,4 +124,52 @@ describe("guardTools", () => {
 
     expect(await run(open, "fetch", { url: "x" })).toBe("page secret of x");
   });
+
+  it("counts the depth from the run's own messages", async () => {
+    const { guardrails, checks } = client();
+    const tools = guardTools(makeTools([]), guardrails, { agent: "a" });
+    const { execute } = tools.fetch;
+
+    const result = (toolCallId: string) => ({
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId,
+          toolName: "fetch",
+          output: { type: "text", value: "page" },
+        },
+      ],
+    });
+
+    const call = (messages: unknown[]) =>
+      execute({ url: "a" }, {
+        toolCallId: "c",
+        messages,
+        context: undefined,
+      } as never);
+
+    // Two runs share the guarded tools: one is two calls in, one starts.
+    await call([{ role: "user", content: "go" }, result("c1"), result("c2")]);
+    await call([{ role: "user", content: "go" }]);
+    await call([{ role: "user", content: "go" }]);
+
+    expect(
+      checks
+        .filter((check) => check.stage === "tool_input")
+        .map((c) => c.toolDepth),
+    ).toEqual([3, 1, 1]);
+  });
+
+  it("starts at one for a call without messages", async () => {
+    const { guardrails, checks } = client();
+    const tools = guardTools(makeTools([]), guardrails, { agent: "a" });
+
+    await tools.fetch.execute({ url: "a" }, {
+      toolCallId: "c",
+      context: undefined,
+    } as never);
+
+    expect(checks.map((c) => c.toolDepth)).toEqual([1, 1]);
+  });
 });

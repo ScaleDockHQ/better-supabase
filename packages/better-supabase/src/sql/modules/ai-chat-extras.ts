@@ -16,6 +16,7 @@ import {
   userGrant,
   pageSize,
 } from "../shared.ts";
+import { turnContinuation } from "./ai-chat-continuation.ts";
 import {
   asText,
   assignments,
@@ -371,6 +372,8 @@ begin
 end;
 $$;
 ${userGrant(`${fn("decide_ai_tool_approval")}(text, boolean, text)`)}
+
+${turnContinuation(ctx, names)}
 
 -- A chat's approvals, oldest first; ids narrows them.
 create or replace function ${fn("get_ai_tool_approvals")}(chat uuid, ids text[] default null)

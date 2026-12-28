@@ -174,7 +174,7 @@ export function meterTelemetry(options: MeterTelemetryOptions): Telemetry {
 
       const cost = gatewayCostOf({
         usage: event.usage,
-        providerMetadata: event.providerMetadata,
+        steps: [{ providerMetadata: event.providerMetadata }],
       });
 
       return record(

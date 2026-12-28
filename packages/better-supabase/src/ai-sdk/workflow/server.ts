@@ -5,19 +5,24 @@ import { getRun, resumeHook, start } from "workflow/api";
 import { HookNotFoundError } from "workflow/errors";
 
 import type {
+  AiChat,
   AiChatRecord,
-  AiToolApproval,
+  AiDisplacedRun,
+  AiTurnContinuation,
 } from "../../blocks/ai-chat/ai-chat.ts";
 import type { AiRun } from "../../blocks/ai-chat/durable.ts";
+import type { AiToolEventData } from "../../core/block-events.ts";
+import type { DbError } from "../../core/errors.ts";
 import type { StreamStore } from "../../streams/store.ts";
 import type {
   Assistant,
   AssistantContext,
   AssistantTurn,
-} from "../chat/assistant.ts";
+} from "../chat/assistant-types.ts";
 import type { DurableResume, DurableTurnInput } from "./turn.ts";
 
 import { isRecord } from "../../core/block-helpers.ts";
+import { DbException } from "../../core/db-exception.ts";
 import { dbError } from "../../core/errors.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { resumeFromStore, teeToStore } from "../../streams/tee.ts";
@@ -34,7 +39,7 @@ export interface DurableChatOptions<
   UI_MESSAGE extends UIMessage = UIMessage,
   CONTEXT = undefined,
 > {
-  /** The assistant whose `prepare` checks and stores the user's turn. */
+  /** The assistant whose `prepare` checks, claims and stores the user's turn. */
   readonly assistant: Pick<Assistant<UI_MESSAGE>, "prepare">;
   /** The turn's `"use workflow"` function, which calls `durableTurn`. */
   readonly workflow: (input: DurableTurnInput<CONTEXT>) => Promise<unknown>;
@@ -58,8 +63,12 @@ export interface DurableChatOptions<
    * day.
    */
   readonly streamTtl?: number | string;
-  /** Makes message and stream ids. Defaults to `crypto.randomUUID()`. */
-  readonly generateId?: () => string;
+  /**
+   * Called when the release of a turn that did not start fails, after which the
+   * chat stays claimed until the claim goes stale. It only observes; a throw is
+   * dropped.
+   */
+  readonly onStoreError?: (error: DbError, write: "release") => void;
 }
 
 /** A decision the client or an approval inbox sends. */
@@ -71,9 +80,10 @@ export interface DurableApprovalDecision {
 
 export interface DurableChat {
   /**
-   * The POST route. A new user message starts the turn's workflow; a body with
-   * `approvals` decides them and continues the waiting turn. Both stream the
-   * segment (SSE) with the `x-workflow-run-id` header.
+   * The POST route. A new user message starts the turn's workflow. A body with
+   * `approvals`, or with the assistant message the AI SDK sends after an
+   * approval response, decides them and continues the waiting turn. Both stream
+   * the segment (SSE) with the `x-workflow-run-id` header.
    */
   respond(request: Request, context: DurableChatContext): Promise<Response>;
   /**
@@ -92,7 +102,8 @@ export interface DurableChat {
   ): Promise<Response>;
   /**
    * Stops the running segment through the turn's stop hook, or cancels the run
-   * when the hook is gone.
+   * when the hook is gone. A turn that waits on approvals is stopped the same
+   * way: it denies what is still pending and ends.
    */
   stop(chatId: string, context: DurableChatContext): Promise<Response>;
   /**
@@ -121,6 +132,22 @@ function notDurable(): Response {
   return problemResponse(
     dbError("conflict", "The approvals belong to no durable run.", {
       code: "AI_CHAT_NOT_DURABLE",
+    }),
+  );
+}
+
+function notWaiting(): Response {
+  return problemResponse(
+    dbError("conflict", "The turn is no longer waiting.", {
+      code: "AI_CHAT_NOT_WAITING",
+    }),
+  );
+}
+
+function stopFailed(): Response {
+  return problemResponse(
+    dbError("unexpected", "The answer could not be stopped.", {
+      code: "AI_CHAT_STOP_FAILED",
     }),
   );
 }
@@ -163,6 +190,179 @@ function decisionsOf(
 }
 
 /**
+ * The decisions in the assistant message the AI SDK sends after an approval
+ * response: `undefined` for any other message, or a message for one that
+ * carries no decision. Only the approval id and the decision are read; the
+ * stored message is never replaced with what the client sent.
+ */
+function respondedOf(
+  message: unknown,
+): readonly DurableApprovalDecision[] | string | undefined {
+  if (!isRecord(message) || message["role"] !== "assistant") {
+    return undefined;
+  }
+
+  const parts = Array.isArray(message["parts"]) ? message["parts"] : [];
+  const decisions: DurableApprovalDecision[] = [];
+
+  for (const part of parts) {
+    if (!isRecord(part) || part["state"] !== "approval-responded") {
+      continue;
+    }
+
+    const approval = part["approval"];
+
+    if (
+      !isRecord(approval) ||
+      typeof approval["id"] !== "string" ||
+      typeof approval["approved"] !== "boolean"
+    ) {
+      return "Expected approval responses with an id and approved.";
+    }
+
+    const { reason } = approval;
+    decisions.push({
+      approvalId: approval["id"],
+      approved: approval["approved"],
+      ...(typeof reason === "string" ? { reason } : {}),
+    });
+  }
+
+  return decisions.length === 0
+    ? "The assistant message carries no approval response."
+    : decisions;
+}
+
+/**
+ * Ends the workflow run a claim took the chat over from, so it writes nothing
+ * more to the chat: the run is cancelled, or stopped through its hook when the
+ * World refuses the cancel. `current` is the run being continued, which is
+ * never ended. The database has already cancelled the displaced run's stream
+ * and closed its `ai_runs` row.
+ */
+async function endDisplaced(
+  displaced: AiDisplacedRun | undefined,
+  current?: string,
+): Promise<void> {
+  const workflowRunId = displaced?.externalRunId;
+
+  if (
+    displaced?.engine !== WORKFLOW_ENGINE ||
+    workflowRunId === undefined ||
+    workflowRunId === current
+  ) {
+    return;
+  }
+
+  try {
+    await getRun(workflowRunId).cancel();
+  } catch {
+    await resumeHook(durableStopToken(workflowRunId), {}).catch(
+      () => undefined,
+    );
+  }
+}
+
+type ClaimedTurn = Extract<AiTurnContinuation, { readonly continued: true }>;
+
+/**
+ * Resumes the waiting turn with the segment the database claimed for it.
+ * `false` means the turn no longer waits: its claim is released. Any other
+ * failure throws and leaves the claim, so the same call made again resumes the
+ * turn or releases the claim.
+ */
+async function resumeClaimed(
+  chats: Pick<AiChat, "runs">,
+  turn: ClaimedTurn,
+): Promise<boolean> {
+  await endDisplaced(turn.displaced, turn.externalRunId);
+
+  const resume: DurableResume = { streamId: turn.streamId, runId: turn.runId };
+
+  try {
+    await resumeHook(durableTurnToken(turn.externalRunId), resume);
+  } catch (cause) {
+    if (!HookNotFoundError.is(cause)) {
+      throw cause;
+    }
+
+    const released = await chats.runs.release({
+      chatId: turn.chatId,
+      streamId: turn.streamId,
+      status: "failed",
+      error: String(cause),
+    });
+
+    // The claimed segment would hold the chat until it goes stale, and the
+    // same call made again releases it.
+    if (!released.ok) {
+      throw new DbException(released.error);
+    }
+
+    return false;
+  }
+
+  return true;
+}
+
+/** What `continueDurableTurn` did. */
+export type DurableTurnContinued =
+  | {
+      readonly continued: true;
+      /** The stream of the segment the turn writes next. */
+      readonly streamId: string;
+      readonly workflowRunId: string;
+    }
+  | {
+      readonly continued: false;
+      /**
+       * Why not: approvals are `pending`, the run is `not_durable`, a later
+       * segment already `continued` the turn, another stream holds the chat
+       * (`busy`), or the turn is `not_waiting` any more.
+       */
+      readonly reason:
+        | "pending"
+        | "not_durable"
+        | "continued"
+        | "busy"
+        | "not_waiting";
+    };
+
+/**
+ * Continues the durable turn an approval belongs to, for a decision made
+ * outside `durableChat`: by the approvals block, an inbox or SQL. Call it from
+ * the handler of the `ai_tool_approval.decided` event with the chat block on
+ * the service role. It claims the turn's next segment once none of its
+ * approvals is pending and resumes the workflow. An event delivered twice
+ * resumes the same segment, which the turn takes once. A database error or a
+ * World that can't be reached throws, so the event is delivered again.
+ */
+export async function continueDurableTurn(
+  chats: Pick<AiChat, "runs">,
+  event: Pick<AiToolEventData, "approvalId">,
+): Promise<DurableTurnContinued> {
+  if (event.approvalId === undefined) {
+    return { continued: false, reason: "not_durable" };
+  }
+
+  const turn = await chats.runs
+    .continueTurn({ approvalId: event.approvalId })
+    .orThrow();
+
+  if (!turn.continued) {
+    return { continued: false, reason: turn.reason };
+  }
+
+  return (await resumeClaimed(chats, turn))
+    ? {
+        continued: true,
+        streamId: turn.streamId,
+        workflowRunId: turn.externalRunId,
+      }
+    : { continued: false, reason: "not_waiting" };
+}
+
+/**
  * Durable chat routes on the Workflow SDK: each turn is a workflow run
  * (`durableTurn`), so an answer outlives the request, a reload replays it and
  * an approval can wait for hours. The chat's runs stay in `ai_runs` with the
@@ -172,7 +372,22 @@ export function durableChat<
   UI_MESSAGE extends UIMessage = UIMessage,
   CONTEXT = undefined,
 >(options: DurableChatOptions<UI_MESSAGE, CONTEXT>): DurableChat {
-  const newId = options.generateId ?? (() => crypto.randomUUID());
+  const releaseRun = async (
+    context: DurableChatContext,
+    input: Parameters<AiChat["runs"]["release"]>[0],
+  ): Promise<void> => {
+    const released = await context.chats.runs.release(input);
+
+    if (released.ok) {
+      return;
+    }
+
+    try {
+      options.onStoreError?.(released.error, "release");
+    } catch {
+      // The callback only observes.
+    }
+  };
 
   async function streamSegment(
     context: DurableChatContext,
@@ -212,39 +427,58 @@ export function durableChat<
     body: unknown,
     context: DurableChatContext,
   ): Promise<Response> {
-    const turn = await options.assistant.prepare(body, context);
+    const turn = await options.assistant.prepare(body, context, {
+      engine: WORKFLOW_ENGINE,
+    });
 
     if (turn instanceof Response) {
       return turn;
     }
 
-    const { chat, model } = turn;
+    // The turn holds the chat's answer from here on: every way out without a
+    // workflow releases it.
+    const { chat, model, streamId, messageId, runId } = turn;
 
-    const appContext = await options.context?.(body, turn, context);
+    const release = (
+      status: "failed" | "cancelled",
+      error?: string,
+    ): Promise<void> =>
+      releaseRun(context, {
+        chatId: chat.id,
+        streamId,
+        status,
+        ...(error === undefined ? {} : { error }),
+      });
+
+    const failed = (): Response =>
+      problemResponse(
+        dbError("unexpected", "The answer could not be started.", {
+          code: "AI_CHAT_RUN_FAILED",
+        }),
+      );
+
+    await endDisplaced(turn.displaced);
+
+    if (runId === undefined) {
+      await release("failed", "The claim has no run.");
+
+      return failed();
+    }
+
+    let appContext: CONTEXT | Response | undefined;
+
+    try {
+      appContext = await options.context?.(body, turn, context);
+    } catch (cause) {
+      await release("failed", String(cause));
+
+      throw cause;
+    }
 
     if (appContext instanceof Response) {
+      await release("cancelled");
+
       return appContext;
-    }
-
-    const streamId = newId();
-    const messageId = newId();
-
-    const claim = await context.chats.runs.claim({
-      chatId: chat.id,
-      streamId,
-      model,
-      messageId,
-      engine: WORKFLOW_ENGINE,
-    });
-
-    if (!claim.ok) {
-      return problemResponse(claim.error);
-    }
-
-    const runId = claim.data.runId;
-
-    if (!claim.data.claimed || runId === undefined) {
-      return busy();
     }
 
     const input: DurableTurnInput<CONTEXT> = {
@@ -276,18 +510,9 @@ export function durableChat<
 
       workflowRunId = run.runId;
     } catch (cause) {
-      await context.chats.runs.release({
-        chatId: chat.id,
-        streamId,
-        status: "failed",
-        error: String(cause),
-      });
+      await release("failed", String(cause));
 
-      return problemResponse(
-        dbError("unexpected", "The answer could not be started.", {
-          code: "AI_CHAT_RUN_FAILED",
-        }),
-      );
+      return failed();
     }
 
     const attached = await context.chats.runs.attach({
@@ -300,12 +525,7 @@ export function durableChat<
       await getRun(workflowRunId)
         .cancel()
         .catch(() => undefined);
-      await context.chats.runs.release({
-        chatId: chat.id,
-        streamId,
-        status: "failed",
-        error: attached.error.message,
-      });
+      await release("failed", attached.error.message);
 
       return problemResponse(attached.error);
     }
@@ -313,32 +533,11 @@ export function durableChat<
     return streamSegment(context, chat, workflowRunId, streamId, messageId);
   }
 
-  /** The durable run the decided approvals belong to, or a problem. */
-  async function runOf(
-    context: DurableChatContext,
-    decided: readonly AiToolApproval[],
-  ): Promise<AiRun | Response> {
-    const runId = decided.find((row) => row.runId !== undefined)?.runId;
-
-    if (runId === undefined) {
-      return notDurable();
-    }
-
-    const run = await context.chats.runs.get(runId);
-
-    if (!run.ok) {
-      return problemResponse(run.error);
-    }
-
-    return run.data.engine === WORKFLOW_ENGINE &&
-      run.data.externalRunId !== undefined
-      ? run.data
-      : notDurable();
-  }
-
   /**
-   * Decides, then claims a segment and resumes the turn when nothing is
-   * pending.
+   * Decides and, in the same database call, claims the turn's next segment when
+   * nothing of it is pending; then resumes the workflow with that segment.
+   * Sending the same decisions again is safe: the database answers with the
+   * segment it already claimed.
    */
   async function continueTurn(
     chatId: string,
@@ -361,96 +560,64 @@ export function durableChat<
       return problemResponse(chat.error);
     }
 
-    const decided: AiToolApproval[] = [];
-
-    for (const decision of decisions) {
-      const row = await context.chats.approvals.decide({
-        approvalId: decision.approvalId,
-        approved: decision.approved,
-        reason: decision.reason,
-      });
-
-      if (!row.ok) {
-        return problemResponse(row.error);
-      }
-
-      if (row.data.chatId !== chatId) {
-        return badRequest("The approvals belong to another chat.");
-      }
-
-      decided.push(row.data);
-    }
-
-    const run = await runOf(context, decided);
-
-    if (run instanceof Response) {
-      return run;
-    }
-
-    const all = await context.chats.approvals.list({ chatId });
-
-    if (!all.ok) {
-      return problemResponse(all.error);
-    }
-
-    if (
-      all.data.some((row) => row.runId === run.id && row.decision === "pending")
-    ) {
-      return { continued: false };
-    }
-
-    const workflowRunId = run.externalRunId ?? "";
-    const streamId = newId();
-
-    const claim = await context.chats.runs.claim({
+    const decided = await context.chats.approvals.decideAll({
       chatId,
-      streamId,
-      engine: WORKFLOW_ENGINE,
-      externalRunId: workflowRunId,
-      ...(run.model === undefined ? {} : { model: run.model }),
-      ...(run.assistantMessageId === undefined
-        ? {}
-        : { messageId: run.assistantMessageId }),
+      decisions,
     });
 
-    if (!claim.ok) {
-      return problemResponse(claim.error);
+    if (!decided.ok) {
+      return problemResponse(decided.error);
     }
 
-    const runId = claim.data.runId;
+    const { turn } = decided.data;
 
-    if (!claim.data.claimed || runId === undefined) {
-      return busy();
+    if (!turn.continued) {
+      switch (turn.reason) {
+        case "pending": {
+          return { continued: false };
+        }
+
+        case "not_durable": {
+          return notDurable();
+        }
+
+        case "busy": {
+          return busy();
+        }
+
+        case "continued": {
+          return notWaiting();
+        }
+
+        default: {
+          const unreachable: never = turn.reason;
+
+          return unreachable;
+        }
+      }
     }
 
-    const resume: DurableResume = { streamId, runId };
+    let resumed: boolean;
 
     try {
-      await resumeHook(durableTurnToken(workflowRunId), resume);
-    } catch (cause) {
-      await context.chats.runs.release({
-        chatId,
-        streamId,
-        status: "failed",
-        error: String(cause),
-      });
-
+      resumed = await resumeClaimed(context.chats, turn);
+    } catch {
       return problemResponse(
-        HookNotFoundError.is(cause)
-          ? dbError("conflict", "The turn is no longer waiting.", {
-              code: "AI_CHAT_NOT_WAITING",
-            })
-          : dbError("unexpected", "The turn could not be resumed."),
+        dbError("unexpected", "The turn could not be resumed.", {
+          code: "AI_CHAT_RESUME_FAILED",
+        }),
       );
     }
 
-    return {
-      continued: true,
-      chat: chat.data,
-      workflowRunId,
-      streamId,
-      messageId: run.assistantMessageId,
-    };
+    return resumed
+      ? {
+          continued: true,
+          chat: chat.data,
+          workflowRunId: turn.externalRunId,
+          streamId: turn.streamId,
+          messageId: turn.messageId,
+        }
+      : notWaiting();
   }
 
   async function respond(
@@ -458,10 +625,10 @@ export function durableChat<
     context: DurableChatContext,
   ): Promise<Response> {
     const body = await getJson(request);
+    const fields = isRecord(body) ? body : {};
 
-    const approvals = decisionsOf(
-      isRecord(body) ? body["approvals"] : undefined,
-    );
+    const approvals =
+      decisionsOf(fields["approvals"]) ?? respondedOf(fields["message"]);
 
     if (approvals === undefined) {
       return startTurn(body, context);
@@ -471,7 +638,7 @@ export function durableChat<
       return badRequest(approvals);
     }
 
-    const chatId = isRecord(body) ? body["id"] : undefined;
+    const chatId = fields["id"];
 
     if (typeof chatId !== "string" || chatId === "") {
       return badRequest("Expected the chat id.");
@@ -619,6 +786,53 @@ export function durableChat<
       : runSse(stored.data, run.externalRunId, tail);
   }
 
+  /**
+   * Stops the turn that waits on the chat's pending approvals. Nothing is
+   * streaming then, so `runs.stop` finds no run; the turn is reached through
+   * the run that asked for the approvals.
+   */
+  async function stopWaiting(
+    chatId: string,
+    context: DurableChatContext,
+  ): Promise<Response> {
+    const approvals = await context.chats.approvals.list({ chatId });
+
+    if (!approvals.ok) {
+      return problemResponse(approvals.error);
+    }
+
+    const runId = approvals.data.findLast(
+      (row) => row.decision === "pending" && row.runId !== undefined,
+    )?.runId;
+
+    if (runId === undefined) {
+      return new Response(null, { status: 204 });
+    }
+
+    const run = await context.chats.runs.get(runId);
+
+    if (!run.ok) {
+      return problemResponse(run.error);
+    }
+
+    const workflowRunId = run.data.externalRunId;
+
+    if (run.data.engine !== WORKFLOW_ENGINE || workflowRunId === undefined) {
+      return new Response(null, { status: 204 });
+    }
+
+    try {
+      await resumeHook(durableStopToken(workflowRunId), {});
+    } catch (cause) {
+      // Without the hook the turn has ended: nothing waits any more.
+      if (!HookNotFoundError.is(cause)) {
+        return stopFailed();
+      }
+    }
+
+    return new Response(null, { status: 204 });
+  }
+
   async function stop(
     chatId: string,
     context: DurableChatContext,
@@ -630,7 +844,7 @@ export function durableChat<
     }
 
     if (stopped.data === undefined) {
-      return new Response(null, { status: 204 });
+      return stopWaiting(chatId, context);
     }
 
     const run = await context.chats.runs.get(stopped.data.runId);
@@ -656,18 +870,14 @@ export function durableChat<
         cancelled = false;
       }
 
-      await context.chats.runs.release({
+      await releaseRun(context, {
         chatId,
         streamId: stopped.data.streamId,
         status: "cancelled",
       });
 
       if (!cancelled) {
-        return problemResponse(
-          dbError("unexpected", "The answer could not be stopped.", {
-            code: "AI_CHAT_STOP_FAILED",
-          }),
-        );
+        return stopFailed();
       }
     }
 

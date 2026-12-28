@@ -186,11 +186,11 @@ export function aiChatMessages(
     ["tenant", `v_chat.${ch.tenant}`],
     ["chat", `v_chat.${ch.id}`],
     ["owner", `v_chat.${ch.owner}`],
-    ["message", key("claim_ai_chat_stream.message_id")],
-    ["stream", "claim_ai_chat_stream.stream"],
-    ["engine", "coalesce(claim_ai_chat_stream.engine, 'ai-sdk')"],
-    ["externalRun", "claim_ai_chat_stream.external_run_id"],
-    ["model", `coalesce(claim_ai_chat_stream.model, v_chat.${ch.model})`],
+    ["message", key("ai_chat_claim_stream.message_id")],
+    ["stream", "ai_chat_claim_stream.stream"],
+    ["engine", "coalesce(ai_chat_claim_stream.engine, 'ai-sdk')"],
+    ["externalRun", "ai_chat_claim_stream.external_run_id"],
+    ["model", `coalesce(ai_chat_claim_stream.model, v_chat.${ch.model})`],
     ...(ctx.owns("runs")
       ? []
       : ([["status", ctx.cast("runs", "status", "'running'")]] as const)),
@@ -292,17 +292,17 @@ end;
 $$;
 ${serviceGrant(`${fn("upsert_ai_assistant_message")}(uuid, jsonb, text, text, text, text, jsonb, uuid)`)}
 
--- Claims the chat for one reply stream (the service role only). A claim
--- held by a run that ended, whose stream closed, or that started more than
--- ${names.staleAfter} ago is taken over. Returns { claimed, stream_id,
--- run_id }: the active stream when another reply holds the chat.
--- external_run_id is the durable engine's own run id, such as a Workflow
--- SDK run, so stop and resume can reach that run.
-drop function if exists ${fn("claim_ai_chat_stream")}(uuid, text, text, text, text);
-create or replace function ${fn("claim_ai_chat_stream")}(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
+-- Claims the reply stream of a chat: an atomic compare-and-set on the chat
+-- row. claim_ai_chat_stream and the approval continuation call it after their
+-- own checks. A live claim of another stream is refused; one whose run ended,
+-- whose stream closed or that is older than ${names.staleAfter} is taken over.
+-- A takeover of a run that had not ended cancels that run's stream and
+-- returns the run as displaced, so the server can end its writer. It runs as
+-- its caller, which is one of this block's definer functions.
+create or replace function ${fn("ai_chat_claim_stream")}(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_variable
@@ -310,14 +310,12 @@ declare
   v_chat ${t.chats};
   v_run ${t.runs};
   v_run_id uuid;
+  v_displaced jsonb;
 begin
-  if not ${SERVICE_CALLER} then
-    ${serviceOnly}
-  end if;
-  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = claim_ai_chat_stream.chat for update;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "claim_ai_chat_stream.chat"), "service caller")}
+  ${loadRecordUnguarded(`select * into v_chat from ${t.chats} x where x.${ch.id} = ai_chat_claim_stream.chat for update;`, raise("No chat %", "P0002", "AI_CHAT_NOT_FOUND", "ai_chat_claim_stream.chat"), "internal function")}
   if v_chat.${ch.activeStream} is not null then
     select * into v_run from ${t.runs} x where x.${r.id} = v_chat.${ch.activeRun};
-    if v_chat.${ch.activeStream} = claim_ai_chat_stream.stream then
+    if v_chat.${ch.activeStream} = ai_chat_claim_stream.stream then
       return jsonb_build_object('claimed', true, 'stream_id', v_chat.${ch.activeStream}, 'run_id', v_chat.${ch.activeRun});
     end if;
     if v_run.${r.id} is not null
@@ -331,14 +329,40 @@ begin
     end if;
     update ${t.runs} x set ${r.status} = ${ctx.cast("runs", "status", "'cancelled'")}, ${r.endedAt} = now()
     where x.${r.id} = v_chat.${ch.activeRun} and x.${r.endedAt} is null;
+    if found then
+      v_displaced := jsonb_build_object('run_id', v_run.${r.id}, 'stream_id', v_chat.${ch.activeStream}, 'engine', v_run.${r.engine}, 'external_run_id', v_run.${r.externalRun});
+      perform ${streams.fn("stream_cancel")}(v_chat.${ch.activeStream});
+    end if;
   end if;
   insert into ${t.runs} (${runColumns})
   values (${runValues})
   returning ${r.id} into v_run_id;
-  update ${t.chats} x set ${ch.activeStream} = claim_ai_chat_stream.stream, ${ch.activeRun} = v_run_id, ${ch.updatedAt} = now()
+  update ${t.chats} x set ${ch.activeStream} = ai_chat_claim_stream.stream, ${ch.activeRun} = v_run_id, ${ch.updatedAt} = now()
   where x.${ch.id} = v_chat.${ch.id};
-  perform ${fn("ai_chat_notify")}(v_chat.${ch.id}, null, 'stream.started', jsonb_build_object('streamId', claim_ai_chat_stream.stream, 'runId', v_run_id), false);
-  return jsonb_build_object('claimed', true, 'stream_id', claim_ai_chat_stream.stream, 'run_id', v_run_id);
+  perform ${fn("ai_chat_notify")}(v_chat.${ch.id}, null, 'stream.started', jsonb_build_object('streamId', ai_chat_claim_stream.stream, 'runId', v_run_id), false);
+  return jsonb_build_object('claimed', true, 'stream_id', ai_chat_claim_stream.stream, 'run_id', v_run_id)
+    || case when v_displaced is null then '{}'::jsonb else jsonb_build_object('displaced', v_displaced) end;
+end;
+$$;
+revoke execute on function ${fn("ai_chat_claim_stream")}(uuid, text, text, text, text, text) from public, anon, authenticated;
+
+-- Claims the reply stream of a chat (the service role only). Returns
+-- { claimed, stream_id, run_id } and, when the claim took over from a run that
+-- had not ended, displaced: { run_id, stream_id, engine, external_run_id }.
+-- external_run_id is the durable engine's own run id, such as a Workflow
+-- SDK run, so stop and resume can reach that run.
+drop function if exists ${fn("claim_ai_chat_stream")}(uuid, text, text, text, text);
+create or replace function ${fn("claim_ai_chat_stream")}(chat uuid, stream text, model text default null, message_id text default null, engine text default 'ai-sdk', external_run_id text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not ${SERVICE_CALLER} then
+    ${serviceOnly}
+  end if;
+  return ${fn("ai_chat_claim_stream")}(claim_ai_chat_stream.chat, claim_ai_chat_stream.stream, claim_ai_chat_stream.model, claim_ai_chat_stream.message_id, claim_ai_chat_stream.engine, claim_ai_chat_stream.external_run_id);
 end;
 $$;
 ${serviceGrant(`${fn("claim_ai_chat_stream")}(uuid, text, text, text, text, text)`)}

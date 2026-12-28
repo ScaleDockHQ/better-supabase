@@ -91,22 +91,22 @@ const rows = useAiChat({ limit: 50 });
 `better-supabase/postgres`, pass `sqlTransport(postgres.asUser(claims))` and
 `sqlTransport(postgres.admin)`.
 
-| Group          | Methods                                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `chats`        | `create`, `get`, `list`, `update`, `remove`, `shareSummaries`, `purge` (expired temporary chats)                                           |
-| `projects`     | `create`, `update`, `list`, `remove`                                                                                                       |
-| `participants` | `add`, `remove`, `addParty`, `removeParty`, `list`                                                                                         |
-| `links`        | `create`, `rotate`, `revoke`, `get`                                                                                                        |
-| `messages`     | `appendUser`, `saveAssistant`, `path`, `siblings`, `switchBranch`                                                                          |
-| `runs`         | `claim`, `release`, `stop`, `setCost`, `get`, `list`, `update`, `events`, `handoffs`, `usageByUser`, `attach`, `steps`, `pendingApprovals` |
-| `sandboxes`    | `register`, `touch`, `forChat`, `list`, `idle`, `finishStop`, `stopIdle`, `idleStopJob`                                                    |
-| `approvals`    | `request`, `decide`, `list`, `setPolicy`, `policies`                                                                                       |
-| `inputs`       | `open`, `answer`                                                                                                                           |
-| `feedback`     | `rate`                                                                                                                                     |
-| `notices`      | `record`, `list` (the caller's receipts, everyone's for the service role)                                                                  |
-| `shares`       | `create`, `revoke`, `list`, `get` (by token, for anyone who has it)                                                                        |
-| `models`       | `allowed` (what the tenant's plans allow), `upsert`                                                                                        |
-| `moderation`   | `record`, `list`                                                                                                                           |
+| Group          | Methods                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chats`        | `create`, `get`, `list`, `update`, `remove`, `shareSummaries`, `purge` (expired temporary chats)                                                           |
+| `projects`     | `create`, `update`, `list`, `remove`                                                                                                                       |
+| `participants` | `add`, `remove`, `addParty`, `removeParty`, `list`                                                                                                         |
+| `links`        | `create`, `rotate`, `revoke`, `get`                                                                                                                        |
+| `messages`     | `appendUser`, `saveAssistant`, `path`, `siblings`, `switchBranch`                                                                                          |
+| `runs`         | `claim`, `release`, `stop`, `setCost`, `get`, `list`, `update`, `events`, `handoffs`, `usageByUser`, `attach`, `continueTurn`, `steps`, `pendingApprovals` |
+| `sandboxes`    | `register`, `touch`, `forChat`, `list`, `idle`, `finishStop`, `stopIdle`, `idleStopJob`                                                                    |
+| `approvals`    | `request`, `decide`, `decideAll`, `list`, `setPolicy`, `policies`                                                                                          |
+| `inputs`       | `open`, `answer`                                                                                                                                           |
+| `feedback`     | `rate`                                                                                                                                                     |
+| `notices`      | `record`, `list` (the caller's receipts, everyone's for the service role)                                                                                  |
+| `shares`       | `create`, `revoke`, `list`, `get` (by token, for anyone who has it)                                                                                        |
+| `models`       | `allowed` (what the tenant's plans allow), `upsert`                                                                                                        |
+| `moderation`   | `record`, `list`                                                                                                                                           |
 
 Every method returns a `Result`. Database errors are `DbError` values, never
 exceptions.
@@ -351,6 +351,12 @@ unless that one is older than `staleAfter`. The writer appends to the
 `runs.release` ends the run with its status and usage. `runs.stop` sets the
 stream's cancel flag; the writer sees it on its next append.
 
+A claim that takes the chat over from a run that had not ended cancels that
+run's stream, closes its `ai_runs` row and returns it as `displaced`
+(`{ runId, streamId, engine, externalRunId }`). The database can't reach the
+writer behind that run, so the caller ends it: `durableChat` cancels the
+displaced workflow run.
+
 With the [usage block](/docs/blocks/usage) installed, `runs.release`
 records the run's tokens on two meters: `ai.input_tokens` and
 `ai.output_tokens` (the `inputMeter` and `outputMeter` options), once per
@@ -389,6 +395,13 @@ ones.
 `ai_tool_approvals`, and `approvals.decide` records it through
 `decide_ai_tool_approval`. The service role may always decide. Otherwise
 the approval's owner, the user whose chat made the call, decides it.
+
+`approvals.decideAll({ chatId, decisions })` decides several approvals of one
+chat through `decide_ai_tool_approvals`. Each decision is checked as
+`decide` checks it, and one that fails undoes all. The function locks the
+chat row first, and when the decisions settle a [durable
+turn](#durable-runs) it claims the turn's next segment in the same
+transaction. It returns `{ approvals, turn }`.
 
 Under the `provider` [access model](/docs/repository/permissions), the provider's
 [`isApprover`](/docs/extending/authorization-providers#approvals) template
@@ -494,12 +507,25 @@ const inbox = await runs.pendingApprovals().orThrow();
 | `get`, `list`                | The caller's runs, or one chat's (`chatId`), newest first             |
 | `usageByUser`                | Runs, tokens and cost per user across an organization (see below)     |
 | `attach`                     | Records the engine's run id (service role)                            |
+| `continueTurn`               | Claims a durable turn's next segment after a decision (service role)  |
 | `steps.record`, `steps.list` | Records a step by its key (service role); the same key updates it     |
 | `steps.listFor`              | Steps of many runs in one call, each with its `runId`                 |
 | `pendingApprovals`           | The caller's undecided approvals across chats, with each chat's title |
 
 Members read the runs and steps of the chats they can read; only the
 service role writes them.
+
+A durable turn that waits on approvals continues once none of them is
+pending. `approvals.decideAll` and `runs.continueTurn({ approvalId })`
+answer with the turn: `{ continued: true, streamId, runId, externalRunId,
+messageId, resumed, displaced }` when the next segment is claimed, where
+`resumed` is `true` for a segment an earlier call claimed, or
+`{ continued: false, reason, pending }`. `reason` is `pending` (with the
+count), `not_durable`, `continued` when a later segment already ran, or
+`busy` when another stream holds the chat. `continueTurn` is for a decision
+made outside `decideAll`, such as one the approvals block applied; the
+server reads it from the `ai_tool_approval.decided` event and calls
+[`continueDurableTurn`](/docs/ai-sdk/workflow#decisions-made-elsewhere).
 
 ### Spend per user
 

@@ -78,6 +78,18 @@ describe("applyGatewayPolicy", () => {
     expect(applied).toEqual(ok({ only: ["openai"], order: ["openai"] }));
   });
 
+  it("leaves the order out when the policy allows none of its providers", () => {
+    const applied = applyGatewayPolicy(
+      { allowedProviders: ["anthropic", "openai"] },
+      { order: ["google", "groq"], tags: ["org:a"] },
+    );
+
+    expect(applied).toEqual(
+      ok({ only: ["anthropic", "openai"], tags: ["org:a"] }),
+    );
+    expect(applied.ok && "order" in applied.data).toBe(false);
+  });
+
   it("fails when no allowed provider is left", () => {
     const applied = applyGatewayPolicy(
       { allowedProviders: ["anthropic"] },
@@ -119,6 +131,66 @@ describe("mergeGatewayPolicies", () => {
         { allowedProviders: ["a"] },
         { allowedProviders: ["b"] },
       ).ok,
+    ).toBe(false);
+  });
+
+  it("keeps a region both sides agree on", () => {
+    expect(mergeGatewayPolicies({ region: "eu" }, { region: "eu" })).toEqual(
+      ok({ region: "eu" }),
+    );
+  });
+
+  it("fails when the organization pins another region than the app", () => {
+    const merged = mergeGatewayPolicies({ region: "us" }, { region: "eu" });
+
+    expect(merged.ok).toBe(false);
+    expect(!merged.ok && merged.error).toMatchObject({
+      kind: "invalid_input",
+      message: expect.stringContaining("eu"),
+    });
+  });
+
+  it("allows the headquarters both sides allow", () => {
+    expect(
+      mergeGatewayPolicies(
+        { headquarters: ["US", "DE", "FR"] },
+        { headquarters: ["DE", "NL", "FR"] },
+      ),
+    ).toEqual(ok({ headquarters: ["DE", "FR"] }));
+  });
+
+  it("excludes the headquarters either side excludes", () => {
+    expect(
+      mergeGatewayPolicies(
+        { headquarters: ["!CN", "!RU"] },
+        { headquarters: ["!RU", "!US"] },
+      ),
+    ).toEqual(ok({ headquarters: ["!CN", "!RU", "!US"] }));
+  });
+
+  it("takes the excluded countries out of the other side's allowed ones", () => {
+    expect(
+      mergeGatewayPolicies(
+        { headquarters: ["!US"] },
+        { headquarters: ["US", "DE"] },
+      ),
+    ).toEqual(ok({ headquarters: ["DE"] }));
+    expect(
+      mergeGatewayPolicies(
+        { headquarters: ["US", "DE"] },
+        { headquarters: ["!DE"] },
+      ),
+    ).toEqual(ok({ headquarters: ["US"] }));
+  });
+
+  it("fails when no headquarters is left", () => {
+    expect(
+      mergeGatewayPolicies({ headquarters: ["US"] }, { headquarters: ["DE"] })
+        .ok,
+    ).toBe(false);
+    expect(
+      mergeGatewayPolicies({ headquarters: ["US"] }, { headquarters: ["!US"] })
+        .ok,
     ).toBe(false);
   });
 });
@@ -211,7 +283,7 @@ describe("gateway policy edges", () => {
     expect(
       mergeGatewayPolicies(
         { region: "eu" },
-        { allowedProviders: ["openai"], headquarters: ["DE"], region: "us" },
+        { allowedProviders: ["openai"], headquarters: ["DE"] },
       ),
     ).toEqual(
       ok({ allowedProviders: ["openai"], region: "eu", headquarters: ["DE"] }),

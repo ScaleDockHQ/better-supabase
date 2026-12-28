@@ -1,13 +1,10 @@
 import type {
-  FinishReason,
-  LanguageModelUsage,
   ModelMessage,
   TextStreamPart,
   ToolSet,
   UIMessage,
   UIMessageChunk,
   UIMessageStreamOnEndCallback,
-  UIMessageStreamOptions,
 } from "ai";
 
 import {
@@ -19,27 +16,35 @@ import {
 } from "ai";
 
 import type {
-  AiChat,
   AiChatRecord,
-  AiModerationAction,
+  AiRunRelease,
   AiRunStatus,
-  AiUserMessageTrigger,
 } from "../../blocks/ai-chat/ai-chat.ts";
 import type { AiMessage } from "../../blocks/ai-chat/message.ts";
-import type { AiStoredMessage } from "../../blocks/ai-chat/records.ts";
-import type { AiRunActorKind } from "../../blocks/ai-chat/run-evidence.ts";
+import type {
+  AiDisplacedRun,
+  AiStoredMessage,
+} from "../../blocks/ai-chat/records.ts";
 import type { DbError } from "../../core/errors.ts";
-import type { StreamStore } from "../../streams/store.ts";
+import type { GatewayModelDowngrade } from "../gateway-budget.ts";
+import type { AiUsage } from "../gateway.ts";
 import type {
-  GatewayBudget,
-  GatewayModelDowngrade,
-} from "../gateway-budget.ts";
-import type {
-  AiUsage,
-  CostBackfillPayload,
-  GatewayOptions,
-} from "../gateway.ts";
-import type { AssistantContinuation } from "./continuation.ts";
+  Assistant,
+  AssistantAnswer,
+  AssistantContext,
+  AssistantFinish,
+  AssistantMessageMetadata,
+  AssistantOptions,
+  AssistantPrepareOptions,
+  AssistantRequestBody,
+  AssistantRunOptions,
+  AssistantRunResult,
+  AssistantStartOptions,
+  AssistantStoreWrite,
+  AssistantStreamOptions,
+  AssistantTurn,
+  UIStreamOptions,
+} from "./assistant-types.ts";
 
 import {
   pathToHistory,
@@ -62,187 +67,6 @@ import {
   toUIMessages,
 } from "../messages.ts";
 import { approvalsWaiting, decide, settle } from "./continuation.ts";
-
-/** Who makes a request when it is not the user alone. */
-export interface AssistantActor {
-  readonly kind: AiRunActorKind;
-  /** The API key, OAuth client, agent or admin id. */
-  readonly id: string;
-}
-
-/** Who asks, for one request. */
-export interface AssistantContext {
-  /**
-   * The chat block for this request: the user's transport, and a service
-   * transport (`service`) for the writes only the server makes.
-   */
-  readonly chats: AiChat;
-  readonly userId: string;
-  /**
-   * The tenant a new chat is made in; `null` for a chat outside a tenant
-   * (`blocks.ai-chat.options.tenant: false`).
-   */
-  readonly organizationId: string | null;
-  /**
-   * Set when an API key, an OAuth client, an agent or an admin asks instead of
-   * the user: `assistantActorOf(session)` reads it from the verified session.
-   * The run records it, and such a caller can't decide a tool approval: that
-   * answers 403 with `ACTOR_APPROVAL_FORBIDDEN`.
-   */
-  readonly actor?: AssistantActor;
-  /**
-   * Keeps the function alive until the answer is stored, after the response is
-   * sent: `after` in Next.js, `ctx.waitUntil` on Workers and Vercel.
-   */
-  readonly waitUntil?: (promise: Promise<unknown>) => void;
-}
-
-/**
- * What a protocol caller (AG-UI, Open Responses) sent beside its message. All
- * of it is the caller's own text: never take a user, a tenant or a permission
- * from it.
- */
-export interface AssistantCaller {
-  readonly protocol: "ag-ui" | "open-responses";
-  /**
-   * The sampling settings the caller asked for, in the names `streamText`
-   * takes. Spread them into the call to honor them.
-   */
-  readonly settings?: {
-    readonly temperature?: number;
-    readonly topP?: number;
-    readonly presencePenalty?: number;
-    readonly frequencyPenalty?: number;
-    readonly maxOutputTokens?: number;
-  };
-  /** The `state` of an AG-UI run input. */
-  readonly state?: unknown;
-  /** The `context` entries of an AG-UI run input. */
-  readonly context?: readonly {
-    readonly description: string;
-    readonly value: string;
-  }[];
-  /** The `forwardedProps` of an AG-UI run input. */
-  readonly forwardedProps?: unknown;
-}
-
-/** What `run` gets to generate one answer. */
-export interface AssistantRunOptions<UI_MESSAGE extends UIMessage = UIMessage> {
-  readonly chat: AiChatRecord;
-  /** The model to call, after the catalog check and the budget's tiers. */
-  readonly model: string;
-  /** Set when the budget moved this answer to a cheaper model. */
-  readonly downgrade?: GatewayModelDowngrade;
-  readonly messages: ModelMessage[];
-  /** The history the model sees, as UI messages. */
-  readonly uiMessages: UI_MESSAGE[];
-  /** Aborted by `stop()`; pass it to `streamText` or `agent.stream`. */
-  readonly abortSignal: AbortSignal;
-  /** Spend attribution for the AI Gateway (`gatewayOptions`). */
-  readonly providerOptions: { readonly gateway: GatewayOptions };
-  /**
-   * The app's `toolApprovalSecret`, for `experimental_toolApprovalSecret` of
-   * `streamText` or the agent, so a replayed approval is verified.
-   */
-  readonly toolApprovalSecret?: string | Uint8Array;
-  /**
-   * The assistant message this turn continues after a tool approval,
-   * `undefined` for a new user turn.
-   */
-  readonly continuationOf?: string;
-  /**
-   * The tools a protocol caller runs itself. Put them before the app's own, so
-   * a caller can't replace one: `{ ...args.clientTools, ...tools }`.
-   */
-  readonly clientTools?: ToolSet;
-  /** What a protocol caller sent beside its message. */
-  readonly caller?: AssistantCaller;
-  readonly context: AssistantContext;
-}
-
-/** The options the assistant passes to `toUIMessageStream`. */
-interface UIStreamOptions<
-  UI_MESSAGE extends UIMessage,
-> extends AssistantStreamOptions<UI_MESSAGE> {
-  originalMessages: UI_MESSAGE[];
-  generateMessageId: () => string;
-  onEnd: UIMessageStreamOnEndCallback<UI_MESSAGE>;
-  onError?: (error: unknown) => string;
-}
-
-/**
- * The part of a `streamText` or `agent.stream` result the assistant reads. A
- * result of `streamText({ experimental_streamTextLowMemory: true })` fits too;
- * it has no `finalStep`, so the gateway's cost and generation id stay unknown.
- */
-export interface AssistantRunResult {
-  /** The full stream; the assistant turns it into UI message chunks. */
-  readonly stream?: ReadableStream<TextStreamPart<ToolSet>>;
-  /** The usage of every step together. */
-  readonly usage?: PromiseLike<LanguageModelUsage>;
-  /** The last step, whose `providerMetadata` carries the gateway's cost. */
-  readonly finalStep?: PromiseLike<{ readonly providerMetadata?: unknown }>;
-  /**
-   * The tools of the run. `toUIMessageStream` reads them to mark a call
-   * `dynamic` and to set its `title`, so pass `agent.tools` or the `streamText`
-   * tools.
-   */
-  readonly tools?: ToolSet;
-}
-
-/** The verdict of a moderation hook. */
-export interface AssistantModeration {
-  readonly action: AiModerationAction;
-  readonly category: string;
-  readonly score?: number;
-}
-
-/** What `onFinish` gets once the answer is stored. */
-export interface AssistantFinish<UI_MESSAGE extends UIMessage = UIMessage> {
-  readonly chat: AiChatRecord;
-  readonly message: UI_MESSAGE;
-  readonly status: AiRunStatus;
-  readonly model: string;
-  readonly downgrade?: GatewayModelDowngrade;
-  readonly usage: AiUsage | undefined;
-  readonly context: AssistantContext;
-}
-
-/**
- * The `toUIMessageStream` options an app may set: what the client receives
- * beside the text. `originalMessages`, `generateMessageId` and the end
- * callbacks stay with the assistant, which stores the answer.
- */
-export type AssistantStreamOptions<UI_MESSAGE extends UIMessage = UIMessage> =
-  Pick<
-    UIMessageStreamOptions<UI_MESSAGE>,
-    | "messageMetadata"
-    | "sendReasoning"
-    | "sendSources"
-    | "sendStart"
-    | "sendFinish"
-  >;
-
-/**
- * The schemas `safeValidateUIMessages` checks the user's message against before
- * it is stored. A message that fails answers 422.
- */
-export type AssistantValidation<UI_MESSAGE extends UIMessage = UIMessage> =
-  Pick<
-    Parameters<typeof safeValidateUIMessages<UI_MESSAGE>>[0],
-    "metadataSchema" | "dataSchemas" | "tools"
-  >;
-
-/** What `assistantMetadata` attaches to an answer. */
-export interface AssistantMessageMetadata {
-  readonly model?: string;
-  /** The model the user asked for, when the budget chose a cheaper one. */
-  readonly downgradedFrom?: string;
-  /** When the answer started, as an ISO string. */
-  readonly createdAt?: string;
-  readonly finishReason?: FinishReason;
-  readonly usage?: LanguageModelUsage;
-}
 
 /**
  * A `stream` option that sends the model, the model the budget replaced and the
@@ -276,206 +100,6 @@ export function assistantMetadata<UI_MESSAGE extends UIMessage = UIMessage>(
 
   // SAFETY: the app's metadata type is expected to accept AssistantMessageMetadata, as the docs say.
   return { messageMetadata } as AssistantStreamOptions<UI_MESSAGE>;
-}
-
-export interface AssistantOptions<UI_MESSAGE extends UIMessage = UIMessage> {
-  /** Where the answer's stream is kept, so a reload resumes it. */
-  readonly streams: StreamStore;
-  /** Starts the generation: `agent.stream(...)` or `streamText(...)`. */
-  readonly run: (
-    args: AssistantRunOptions<UI_MESSAGE>,
-  ) => AssistantRunResult | PromiseLike<AssistantRunResult>;
-  /** The model when neither the request nor the chat names an allowed one. */
-  readonly defaultModel: string;
-  /**
-   * The quota check before a generation (`usageQuota(usage, meter)`); an error
-   * answers 429.
-   */
-  readonly quota?: (organizationId: string) => Promise<DbError | undefined>;
-  /**
-   * The organization's AI budget (`createGatewayBudget`). An error answers 429.
-   * With `tiers` an answer can run on a cheaper model the organization may use:
-   * `run` and `onFinish` get it as `model` with a `downgrade`, the run row
-   * keeps the model that answered, and `assistantMetadata` tells the client.
-   */
-  readonly budget?: Pick<GatewayBudget, "check">;
-  /** Checks the user's message; `block` answers 403, others are recorded. */
-  readonly moderate?: (input: {
-    readonly message: AiMessage;
-    readonly chat: AiChatRecord;
-  }) => Promise<AssistantModeration | undefined>;
-  /**
-   * Called with the cost backfill payload when the gateway hasn't reported a
-   * cost yet.
-   */
-  readonly enqueueCostBackfill?: (
-    payload: CostBackfillPayload,
-  ) => Promise<unknown>;
-  /** Called after the answer is stored, such as to record usage. */
-  readonly onFinish?: (
-    finish: AssistantFinish<UI_MESSAGE>,
-  ) => void | Promise<void>;
-  /**
-   * What the stream is kept for: seconds or a Postgres interval. Defaults to
-   * one day.
-   */
-  readonly streamTtl?: number | string;
-  /** The `feature` tag of the gateway options. Defaults to `chat`. */
-  readonly feature?: string;
-  /**
-   * Turns a stream error into the message the client sees. Defaults to
-   * `aiErrorMessage`, a fixed message per error kind.
-   */
-  readonly onError?: (error: unknown) => string;
-  /**
-   * What the client receives beside the text, such as `assistantMetadata` or
-   * `sendReasoning: false`. A function gets the run's arguments.
-   */
-  readonly stream?:
-    | AssistantStreamOptions<UI_MESSAGE>
-    | ((
-        args: AssistantRunOptions<UI_MESSAGE>,
-      ) => AssistantStreamOptions<UI_MESSAGE>);
-  /** Checks the user's message against schemas before it is stored. */
-  readonly validate?: AssistantValidation<UI_MESSAGE>;
-  /**
-   * The secret the run signs tool approvals with
-   * (`experimental_toolApprovalSecret` of `streamText` or the agent). The
-   * assistant passes it to `run` and refuses an approval continuation whose
-   * `signature` differs from the stored one; the AI SDK verifies the HMAC
-   * itself when the history is replayed.
-   */
-  readonly toolApprovalSecret?: string | Uint8Array;
-  /** Makes message and stream ids. Defaults to `crypto.randomUUID()`. */
-  readonly generateId?: () => string;
-  /**
-   * Changes the answer before it is stored and passed to `onFinish`. The client
-   * still receives the full stream. `collapseSpecParts` from
-   * `better-supabase/json-render` folds streamed spec patches into one part.
-   */
-  readonly parts?: { readonly compact?: (message: UI_MESSAGE) => UI_MESSAGE };
-}
-
-/** The body `useAssistant` sends. */
-export interface AssistantRequestBody<
-  UI_MESSAGE extends UIMessage = UIMessage,
-> {
-  /** The chat id; the client may make it, and the chat is created on first use. */
-  readonly id: string;
-  /**
-   * The user's message, or, to continue after a tool approval, the stored
-   * assistant message with `approval-responded` parts. Only the decisions are
-   * read from that one.
-   */
-  readonly message: UI_MESSAGE;
-  readonly trigger?: AiUserMessageTrigger;
-  /** For `regenerate-message`, the answer to write again. */
-  readonly messageId?: string;
-  readonly model?: string;
-}
-
-/** A checked and stored user turn, ready for a model: what `prepare` returns. */
-export interface AssistantTurn<UI_MESSAGE extends UIMessage = UIMessage> {
-  readonly chat: AiChatRecord;
-  /** The model to call, after the catalog check and the budget's tiers. */
-  readonly model: string;
-  /** Set when the budget moved this answer to a cheaper model. */
-  readonly downgrade?: GatewayModelDowngrade;
-  /** The stored user message, which the answer is saved under. */
-  readonly parentId: string;
-  /**
-   * The assistant message this turn continues after a tool approval. The answer
-   * is saved under the same id, so the approval and the output end up in one
-   * message.
-   */
-  readonly continuationOf?: string;
-  /** The history the model sees, as UI messages. */
-  readonly uiMessages: UI_MESSAGE[];
-  readonly messages: ModelMessage[];
-  /** Spend attribution for the AI Gateway (`gatewayOptions`). */
-  readonly providerOptions: { readonly gateway: GatewayOptions };
-}
-
-/** What one `start` call adds to the request body. */
-export interface AssistantStartOptions {
-  /**
-   * Stops the run when it aborts, such as when the client leaves. Without it
-   * the answer is finished and stored after the client left.
-   */
-  readonly signal?: AbortSignal;
-  /** The columns of the chat, when this turn makes it. */
-  readonly newChat?: {
-    readonly agentId?: string;
-    readonly temporary?: boolean;
-  };
-  /**
-   * Continues a stored answer with approval decisions and the outputs of the
-   * caller's own tools, in place of a message in the body.
-   */
-  readonly continue?: AssistantContinuation;
-  /**
-   * Answers 409 with `AI_APPROVAL_PENDING` when the chat's last answer still
-   * waits for an approval.
-   */
-  readonly requireSettled?: boolean;
-  /** Passed to `run` as `clientTools`. */
-  readonly clientTools?: ToolSet;
-  /** Passed to `run` as `caller`. */
-  readonly caller?: AssistantCaller;
-}
-
-/** A started answer: what `start` returns. */
-export interface AssistantAnswer<UI_MESSAGE extends UIMessage = UIMessage> {
-  readonly chat: AiChatRecord;
-  readonly model: string;
-  readonly runId: string | undefined;
-  /** The id the answer is stored under. */
-  readonly messageId: string;
-  /** The stored answer this one continues, with what was decided on it. */
-  readonly continues: UI_MESSAGE | undefined;
-  /** The answer as it is written. Read it to the end or cancel it. */
-  readonly chunks: ReadableStream<UIMessageChunk>;
-  /**
-   * What was stored, once the answer and its usage are; call it after `chunks`
-   * ended. `undefined` when the stream broke before an answer.
-   */
-  readonly finished: () => Promise<AssistantFinish<UI_MESSAGE> | undefined>;
-}
-
-export interface Assistant<UI_MESSAGE extends UIMessage = UIMessage> {
-  /** Stores the user's message, starts the answer and streams it (SSE). */
-  respond(request: Request, context: AssistantContext): Promise<Response>;
-  /**
-   * `respond` without HTTP: the same checks, claim, storage and usage, with the
-   * answer as UI message chunks. `better-supabase/ai-sdk/protocols` builds its
-   * endpoints on it.
-   */
-  start(
-    body: unknown,
-    context: AssistantContext,
-    options?: AssistantStartOptions,
-  ): Promise<AssistantAnswer<UI_MESSAGE> | Response>;
-  /**
-   * The checks and writes before a generation, without one: parses the body
-   * `useAssistant` sends, creates the chat on first use, picks the model,
-   * moderates, checks the quota, stores the user's message and loads the
-   * history. Returns a problem response when one of them fails.
-   */
-  prepare(
-    body: unknown,
-    context: AssistantContext,
-  ): Promise<AssistantTurn<UI_MESSAGE> | Response>;
-  /** The running answer of `chatId` from the start, or 204 when none runs. */
-  resume(
-    chatId: string,
-    context: AssistantContext,
-    options?: { readonly fromIdx?: number; readonly signal?: AbortSignal },
-  ): Promise<Response>;
-  /**
-   * Asks the running answer to stop: 204 whether or not one runs, a problem
-   * when the user may not.
-   */
-  stop(chatId: string, context: AssistantContext): Promise<Response>;
 }
 
 /** The chat's tenant as an optional `organizationId`, for a spread. */
@@ -564,6 +188,14 @@ interface ContinuedTurn {
 interface ChosenModel {
   readonly model: string;
   readonly downgrade?: GatewayModelDowngrade;
+}
+
+/** The chat's answer, held by one turn. */
+interface RunClaim {
+  readonly streamId: string;
+  readonly runId: string | undefined;
+  readonly messageId: string;
+  readonly displaced: AiDisplacedRun | undefined;
 }
 
 const settled = async <T>(
@@ -709,6 +341,17 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       : { model: downgrade.to, downgrade };
   }
 
+  const reportStoreError = (
+    error: DbError,
+    write: AssistantStoreWrite,
+  ): void => {
+    try {
+      options.onStoreError?.(error, write);
+    } catch {
+      // The callback only observes.
+    }
+  };
+
   async function moderated(
     context: AssistantContext,
     chat: AiChatRecord,
@@ -720,7 +363,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return undefined;
     }
 
-    await context.chats.moderation.record({
+    const recorded = await context.chats.moderation.record({
       event: {
         ...tenantOf(chat),
         chatId: chat.id,
@@ -733,13 +376,19 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       },
     });
 
-    return verdict.action === "block"
-      ? problemResponse(
-          dbError("forbidden", "The message was blocked.", {
-            code: "AI_MODERATION_BLOCKED",
-          }),
-        )
-      : undefined;
+    if (verdict.action === "block") {
+      if (!recorded.ok) {
+        reportStoreError(recorded.error, "moderation");
+      }
+
+      return problemResponse(
+        dbError("forbidden", "The message was blocked.", {
+          code: "AI_MODERATION_BLOCKED",
+        }),
+      );
+    }
+
+    return recorded.ok ? undefined : problemResponse(recorded.error);
   }
 
   const historyOf = (path: readonly AiStoredMessage[]): UI_MESSAGE[] => {
@@ -759,10 +408,96 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     );
   };
 
+  const releaseRun = async (
+    context: AssistantContext,
+    chatId: string,
+    streamId: string,
+    release: AiRunRelease,
+  ): Promise<void> => {
+    const released = await context.chats.runs.release({
+      chatId,
+      streamId,
+      ...release,
+    });
+
+    if (!released.ok) {
+      reportStoreError(released.error, "release");
+    }
+  };
+
+  const releaseClaim = (
+    context: AssistantContext,
+    chatId: string,
+    streamId: string,
+    status: AiRunStatus,
+    error?: string,
+  ): Promise<void> =>
+    releaseRun(context, chatId, streamId, runRelease(status, undefined, error));
+
+  /**
+   * Claims the chat's answer for one turn and records who asked on the run.
+   * Called after every check and before the first write to the chat's messages,
+   * so a busy chat keeps them as they were.
+   */
+  async function claimRun(
+    context: AssistantContext,
+    chat: AiChatRecord,
+    model: string,
+    continuationOf: string | undefined,
+    engine: string | undefined,
+  ): Promise<RunClaim | Response> {
+    const streamId = newId();
+    const messageId = continuationOf ?? newId();
+
+    const claim = await context.chats.runs.claim({
+      chatId: chat.id,
+      streamId,
+      model,
+      messageId,
+      ...(engine === undefined ? {} : { engine }),
+    });
+
+    if (!claim.ok) {
+      return problemResponse(claim.error);
+    }
+
+    if (!claim.data.claimed) {
+      return problemResponse(
+        dbError("conflict", "An answer is already being written.", {
+          code: "AI_CHAT_BUSY",
+        }),
+      );
+    }
+
+    const { runId } = claim.data;
+
+    if (context.actor !== undefined && runId !== undefined) {
+      const recorded = await context.chats.runs.update({
+        runId,
+        patch: { actorKind: context.actor.kind, actorId: context.actor.id },
+      });
+
+      if (!recorded.ok) {
+        await releaseClaim(
+          context,
+          chat.id,
+          streamId,
+          "failed",
+          recorded.error.message,
+        );
+
+        return problemResponse(recorded.error);
+      }
+    }
+
+    return { streamId, runId, messageId, displaced: claim.data.displaced };
+  }
+
   async function turnOf(
     context: AssistantContext,
     chat: AiChatRecord,
     { model, downgrade }: ChosenModel,
+    claim: RunClaim,
     parentId: string,
     uiMessages: UI_MESSAGE[],
     continuationOf?: string,
@@ -774,16 +509,42 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       feature: options.feature ?? "chat",
     });
 
+    let messages: ModelMessage[];
+
+    try {
+      const tools =
+        typeof options.tools === "function"
+          ? await options.tools({ chat, context })
+          : options.tools;
+
+      messages = await convertToModelMessages(uiMessages, {
+        ignoreIncompleteToolCalls: true,
+        ...(tools === undefined ? {} : { tools }),
+      });
+    } catch (cause) {
+      await releaseClaim(
+        context,
+        chat.id,
+        claim.streamId,
+        "failed",
+        errorText(cause),
+      );
+
+      throw cause;
+    }
+
     return {
       chat,
+      streamId: claim.streamId,
+      runId: claim.runId,
+      messageId: claim.messageId,
+      ...(claim.displaced === undefined ? {} : { displaced: claim.displaced }),
       model,
       ...(downgrade === undefined ? {} : { downgrade }),
       parentId,
       ...(continuationOf === undefined ? {} : { continuationOf }),
       uiMessages,
-      messages: await convertToModelMessages(uiMessages, {
-        ignoreIncompleteToolCalls: true,
-      }),
+      messages,
       providerOptions: {
         gateway: downgradedGatewayOptions(gateway, downgrade),
       },
@@ -798,6 +559,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     context: AssistantContext,
     { chatId, messageId: named, model: requested }: ContinuedTurn,
     apply: (stored: UIMessage, complete: boolean) => UIMessage | DbError,
+    engine: string | undefined,
   ): Promise<AssistantTurn<UI_MESSAGE> | Response> {
     const found = await context.chats.chats.get(chatId);
 
@@ -847,10 +609,23 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return problemResponse(next);
     }
 
+    const claim = await claimRun(
+      context,
+      chat,
+      chosen.model,
+      stored.id,
+      engine,
+    );
+
+    if (claim instanceof Response) {
+      return claim;
+    }
+
     return turnOf(
       context,
       chat,
       chosen,
+      claim,
       stored.parentId,
       // SAFETY: a stored message is the app's UI_MESSAGE; apply only changed the state of tool parts.
       [...historyOf(path.data.slice(0, -1)), next as UI_MESSAGE],
@@ -884,6 +659,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     value: unknown,
     context: AssistantContext,
     start: AssistantStartOptions = {},
+    { engine }: AssistantPrepareOptions = {},
   ): Promise<AssistantTurn<UI_MESSAGE> | Response> {
     const { continue: continuation } = start;
 
@@ -904,6 +680,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
                 complete,
                 principal: context.actor === undefined,
               }),
+            engine,
           );
     }
 
@@ -940,6 +717,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
             secret: options.toolApprovalSecret,
             principal: context.actor === undefined,
           }),
+        engine,
       );
     }
 
@@ -976,6 +754,33 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       return chosen;
     }
 
+    // The claim comes before the first write to the chat's messages: a
+    // regenerate deletes the answers it replaces, and a refused turn must leave
+    // nothing behind.
+    const claim = await claimRun(
+      context,
+      chat,
+      chosen.model,
+      undefined,
+      engine,
+    );
+
+    if (claim instanceof Response) {
+      return claim;
+    }
+
+    const dropped = async (error: DbError): Promise<Response> => {
+      await releaseClaim(
+        context,
+        chat.id,
+        claim.streamId,
+        "failed",
+        error.message,
+      );
+
+      return problemResponse(error);
+    };
+
     const appended = await context.chats.messages.appendUser({
       chatId: chat.id,
       message: userMessage,
@@ -985,7 +790,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     });
 
     if (!appended.ok) {
-      return problemResponse(appended.error);
+      return dropped(appended.error);
     }
 
     const parentId = appended.data.messageId;
@@ -997,10 +802,10 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     });
 
     if (!path.ok) {
-      return problemResponse(path.error);
+      return dropped(path.error);
     }
 
-    return turnOf(context, chat, chosen, parentId, historyOf(path.data));
+    return turnOf(context, chat, chosen, claim, parentId, historyOf(path.data));
   }
 
   async function start(
@@ -1008,45 +813,35 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
     context: AssistantContext,
     startOptions: AssistantStartOptions = {},
   ): Promise<AssistantAnswer<UI_MESSAGE> | Response> {
+    const { signal } = startOptions;
+
+    const left = (): Response =>
+      problemResponse(
+        dbError("aborted", "The client left before the answer started."),
+      );
+
+    // Read through a function: the signal can fire during any await below.
+    const aborted = (): boolean => signal?.aborted === true;
+
+    if (aborted()) {
+      return left();
+    }
+
     const turn = await prepare(body, context, startOptions);
 
     if (turn instanceof Response) {
       return turn;
     }
 
-    const { signal } = startOptions;
+    const { chat, model, parentId, uiMessages, streamId, runId } = turn;
+    const assistantId = turn.messageId;
 
-    if (signal?.aborted === true) {
-      return problemResponse(
-        dbError("aborted", "The client left before the answer started."),
-      );
+    if (aborted()) {
+      await releaseClaim(context, chat.id, streamId, "cancelled");
+
+      return left();
     }
 
-    const { chat, model, parentId, uiMessages } = turn;
-
-    const streamId = newId();
-    const assistantId = turn.continuationOf ?? newId();
-
-    const claim = await context.chats.runs.claim({
-      chatId: chat.id,
-      streamId,
-      model,
-      messageId: assistantId,
-    });
-
-    if (!claim.ok) {
-      return problemResponse(claim.error);
-    }
-
-    if (!claim.data.claimed) {
-      return problemResponse(
-        dbError("conflict", "An answer is already being written.", {
-          code: "AI_CHAT_BUSY",
-        }),
-      );
-    }
-
-    const runId = claim.data.runId;
     const abort = new AbortController();
 
     signal?.addEventListener(
@@ -1057,25 +852,12 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
       { once: true },
     );
 
-    const release = (status: AiRunStatus, usage?: AiUsage, error?: string) =>
-      context.chats.runs.release({
-        chatId: chat.id,
-        streamId,
-        ...runRelease(status, usage, error),
-      });
-
-    if (context.actor !== undefined && runId !== undefined) {
-      const recorded = await context.chats.runs.update({
-        runId,
-        patch: { actorKind: context.actor.kind, actorId: context.actor.id },
-      });
-
-      if (!recorded.ok) {
-        await release("failed", undefined, recorded.error.message);
-
-        return problemResponse(recorded.error);
-      }
-    }
+    const release = (
+      status: AiRunStatus,
+      usage?: AiUsage,
+      error?: string,
+    ): Promise<void> =>
+      releaseRun(context, chat.id, streamId, runRelease(status, usage, error));
 
     const runArgs: AssistantRunOptions<UI_MESSAGE> = {
       chat,
@@ -1164,7 +946,7 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
 
         const usage = usageOf({
           usage: await settled(result.usage),
-          finalStep: await settled(result.finalStep),
+          steps: await settled(result.steps),
         });
 
         await release(
@@ -1175,11 +957,12 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
 
         if (
           usage.costMicroUsd === undefined &&
-          usage.generationId !== undefined &&
+          usage.generationIds.length > 0 &&
           options.enqueueCostBackfill
         ) {
           await options.enqueueCostBackfill({
-            generationId: usage.generationId,
+            generationIds: usage.generationIds,
+            ...(runId === undefined ? {} : { runId }),
             ...tenantOf(chat),
           });
         }
@@ -1340,7 +1123,8 @@ export function createAssistant<UI_MESSAGE extends UIMessage = UIMessage>(
   return {
     respond,
     start,
-    prepare: (body, context) => prepare(body, context),
+    prepare: (body, context, prepareOptions) =>
+      prepare(body, context, {}, prepareOptions),
     resume,
     stop,
   };

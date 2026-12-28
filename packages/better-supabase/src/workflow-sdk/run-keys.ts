@@ -12,12 +12,14 @@ export interface RunKeyClaim {
 /**
  * Start idempotency keys, held in `workflow.workflow_run_keys`. The Supabase
  * World implements them; `startFor` uses them when the World has them, so two
- * concurrent starts with one key start one run.
+ * concurrent starts with one key start one run. A key belongs to `tenant`: two
+ * tenants that use one key each get their own run, and the starts without a
+ * tenant (`undefined`) share one key space of their own.
  */
 export interface WorkflowRunKeys {
-  claim(key: string): Promise<RunKeyClaim>;
-  set(key: string, runId: string): Promise<void>;
-  release(key: string): Promise<void>;
+  claim(key: string, tenant: string | undefined): Promise<RunKeyClaim>;
+  set(key: string, runId: string, tenant: string | undefined): Promise<void>;
+  release(key: string, tenant: string | undefined): Promise<void>;
 }
 
 /** A status `purgeRuns` may delete. */

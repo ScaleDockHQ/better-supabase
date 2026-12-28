@@ -1,7 +1,7 @@
 import type { Inbox } from "../blocks/inbox/inbox.ts";
 import type { ChatInboundStore } from "./store.ts";
 
-import { whatsappWindowOpen } from "./channels.ts";
+import { whatsappWindowOpen } from "./outbound.ts";
 
 /** An approved WhatsApp message template, as `@chat-adapter/whatsapp` sends it. */
 export interface WhatsappTemplate {

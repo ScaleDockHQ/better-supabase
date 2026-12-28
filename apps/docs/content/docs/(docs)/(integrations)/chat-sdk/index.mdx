@@ -100,6 +100,64 @@ error when it is not installed.
 posting twice. `deliver` takes a `download` function for platform files.
 `maxConcurrent` limits turns per process, not across instances.
 
+## Posting a message later
+
+The package has no scheduler of its own. A message that should go out later
+is a delayed job in the [queue block](/docs/blocks/queue): the job is a row
+in Postgres, it is retried when the post fails, and `dedupeKey` keeps one
+reminder per thread.
+
+```ts title="lib/reminders.ts"
+import { createQueue } from "better-supabase/blocks/queue";
+import * as v from "valibot";
+
+import { bot } from "@/lib/bot";
+
+export const jobs = createQueue({
+  sql: postgres.admin,
+  queues: {
+    chat_reminder: v.object({ threadId: v.string(), text: v.string() }),
+  },
+});
+
+bot.onNewMention(async (thread) => {
+  await jobs.enqueue(
+    "chat_reminder",
+    { threadId: thread.id, text: "Did that fix it?" },
+    { delay: 24 * 60 * 60, dedupeKey: `reminder:${thread.id}` },
+  );
+});
+
+await jobs.work("chat_reminder", async ({ threadId, text }) => {
+  await bot.thread(threadId).post(text);
+});
+```
+
+`delay` is in seconds, and `runAt` takes a `Temporal.Instant` for a fixed
+time. When the wait is one step of a longer process, write it as a
+[workflow](/docs/blocks/workflow-sdk) instead: `sleep` holds the run
+without a worker, and the post is a step that is retried on its own.
+
+```ts title="workflows/follow-up.ts"
+import { sleep } from "workflow";
+
+export async function followUp(threadId: string) {
+  "use workflow";
+  await sleep("1 day");
+  await remind(threadId);
+}
+
+async function remind(threadId: string) {
+  "use step";
+  await bot.thread(threadId).post("Did that fix it?");
+}
+```
+
+A platform adapter with native scheduling keeps it: `thread.schedule()`
+still calls that adapter's `scheduleMessage`. The inbox's own
+[scheduled replies](/docs/blocks/inbox) are a separate feature: staff
+schedule them as themselves, and `maintain` sends them.
+
 ## Credentials
 
 Platform tokens never sit in the inbox tables. An installation stores a

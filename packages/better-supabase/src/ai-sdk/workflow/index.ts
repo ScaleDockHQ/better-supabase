@@ -1,14 +1,22 @@
 export {
   createWorkflowAgentRuntime,
+  type WorkflowAgentCheck,
+  workflowAgentCheck,
+  type WorkflowAgentCheckOptions,
   type WorkflowAgentRuntimeOptions,
+  type WorkflowAgentVerdict,
+  type WorkflowCheckOptions,
   type WorkflowOmittedOptions,
+  type WorkflowToolCall,
 } from "./agent.ts";
 
 export {
+  continueDurableTurn,
   type DurableApprovalDecision,
   type DurableChat,
   type DurableChatContext,
   type DurableChatOptions,
+  type DurableTurnContinued,
   durableChat,
 } from "./server.ts";
 
@@ -36,6 +44,7 @@ export {
   type DurableApprovalsInput,
   type DurableDecision,
   type DurableDecisionsInput,
+  type DurableExpireInput,
   type DurableHook,
   type DurableReleaseInput,
   type DurableResume,
@@ -51,5 +60,6 @@ export {
   type DurableTurnDeps,
   type DurableTurnInput,
   type DurableTurnResult,
+  type DurableTurnStep,
   durableTurnToken,
 } from "./turn.ts";

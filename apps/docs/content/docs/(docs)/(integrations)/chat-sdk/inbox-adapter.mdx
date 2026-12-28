@@ -131,6 +131,12 @@ posts one message with the full text. With `streams`, the chunks also go
 to the stream store as they arrive, and the message's `metadata.stream_id`
 names the stream, so a client can replay the reply chunk by chunk.
 
+When the source of the stream throws part way, the adapter posts the text
+it received so far, with `metadata.stream_interrupted: true`, and then
+rejects with the source's error. The contact keeps what they already read,
+and your handler still sees the failure. A stream that fails before any
+text posts nothing.
+
 The adapter accepts `reasoning` chunks, so the Chat SDK does not strip them
 before `stream` runs. They never become part of the message a contact reads.
 By default they are dropped. With `reasoning: "metadata"`, the text is kept in
@@ -156,7 +162,9 @@ client can render its buttons.
 
 ## Limits
 
-`scheduleMessage` comes from a [scheduler](/docs/chat-sdk/scheduling):
-`scheduledAdapter(inboxBot, scheduler)`. `openModal` and a native
-`postEphemeral` aren't implemented, since the in-app widget has no surface
-for them, and button presses on a card don't reach the bot yet.
+The adapter has no `scheduleMessage`, so `thread.schedule()` throws on it.
+To post later, enqueue a delayed job or sleep in a workflow, as
+[Posting a message later](/docs/chat-sdk#posting-a-message-later) shows.
+`openModal` and a native `postEphemeral` aren't implemented, since the
+in-app widget has no surface for them, and button presses on a card don't
+reach the bot yet.

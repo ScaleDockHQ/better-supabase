@@ -4,7 +4,7 @@ import { isToolUIPart } from "ai";
 
 import type { AuthSession } from "../../auth/view.ts";
 import type { DbError } from "../../core/errors.ts";
-import type { AssistantActor } from "./assistant.ts";
+import type { AssistantActor } from "./assistant-types.ts";
 
 import { dbError } from "../../core/errors.ts";
 

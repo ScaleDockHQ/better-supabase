@@ -228,11 +228,39 @@ export function gatewayPolicyReader(
     );
 }
 
+const excludes = (list: readonly string[]): boolean =>
+  list.every((code) => code.startsWith("!"));
+
+/**
+ * The headquarters both lists allow: allowed countries are intersected,
+ * excluded ones are added up, and an excluded country leaves the other side's
+ * allowed ones. `undefined` when no country is left.
+ */
+function mergeHeadquarters(
+  a: readonly string[],
+  b: readonly string[],
+): readonly string[] | undefined {
+  if (excludes(a) && excludes(b)) {
+    return [...new Set([...a, ...b])];
+  }
+
+  const allowed = excludes(a) ? b : a;
+  const other = excludes(a) ? a : b;
+
+  const left = allowed.filter((code) =>
+    excludes(other) ? !other.includes(`!${code}`) : other.includes(code),
+  );
+
+  return left.length === 0 ? undefined : left;
+}
+
 /**
  * Combines the app's baseline policy with an organization's: the result is
- * never looser than either. Flags are or-ed, provider lists are intersected (an
- * empty intersection is an error), and the baseline's region and headquarters
- * win when it sets them.
+ * never looser than either. Flags are or-ed and provider lists are intersected.
+ * A region that only one side pins is kept, and headquarters lists are
+ * combined: allowed countries are intersected, excluded ones are added up. It
+ * is an error when the two sides leave no provider or no headquarters, or pin
+ * different regions, because a call can't satisfy both.
  */
 export function mergeGatewayPolicies(
   base: GatewayPolicy,
@@ -270,16 +298,43 @@ export function mergeGatewayPolicies(
     policy.allowedProviders = [...(a ?? b ?? [])];
   }
 
+  if (
+    base.region !== undefined &&
+    organization.region !== undefined &&
+    base.region !== organization.region
+  ) {
+    return err(
+      dbError(
+        "invalid_input",
+        `The organization pins inference to ${organization.region} and the app to ${base.region}.`,
+      ),
+    );
+  }
+
   const region = base.region ?? organization.region;
 
   if (region !== undefined) {
     policy.region = region;
   }
 
-  const headquarters = base.headquarters ?? organization.headquarters;
+  const ours = base.headquarters;
+  const theirs = organization.headquarters;
 
-  if (headquarters !== undefined) {
-    policy.headquarters = [...headquarters];
+  if (ours !== undefined && theirs !== undefined) {
+    const both = mergeHeadquarters(ours, theirs);
+
+    if (both === undefined) {
+      return err(
+        dbError(
+          "invalid_input",
+          "The organization's headquarters and the app's headquarters have nothing in common.",
+        ),
+      );
+    }
+
+    policy.headquarters = [...both];
+  } else if (ours !== undefined || theirs !== undefined) {
+    policy.headquarters = [...(ours ?? theirs ?? [])];
   }
 
   return ok(policy);
@@ -290,8 +345,9 @@ export function mergeGatewayPolicies(
  * request's: a flag the policy turns on can't be turned off, `only` becomes the
  * providers both lists allow (a request that names none of the allowed
  * providers is an error, because the gateway would fail it), `order` drops
- * providers outside the policy, and `inferenceRegion` and `headquarters` are
- * replaced. Settings the policy leaves out stay as the request has them.
+ * providers outside the policy and is left out when none remains, and
+ * `inferenceRegion` and `headquarters` are replaced. Settings the policy leaves
+ * out stay as the request has them.
  */
 export function applyGatewayPolicy(
   policy: GatewayPolicy,
@@ -341,7 +397,14 @@ export function applyGatewayPolicy(
     next.only = only;
 
     if (options.order !== undefined) {
-      next.order = options.order.filter((slug) => allowed.includes(slug));
+      const order = options.order.filter((slug) => allowed.includes(slug));
+
+      if (order.length === 0) {
+        // An empty list would send a preference that names no provider.
+        delete next.order;
+      } else {
+        next.order = order;
+      }
     }
   }
 

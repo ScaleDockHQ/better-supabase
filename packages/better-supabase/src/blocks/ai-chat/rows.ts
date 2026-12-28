@@ -1,5 +1,6 @@
 import type { AiMessage, AiMessagePart, AiMessageRole } from "./message.ts";
 import type {
+  AiApprovalDecisions,
   AiChatInput,
   AiChatLink,
   AiChatParticipant,
@@ -8,6 +9,7 @@ import type {
   AiChatSubject,
   AiChatShare,
   AiChatShareSummary,
+  AiDisplacedRun,
   AiFeedback,
   AiModel,
   AiModerationEvent,
@@ -17,8 +19,10 @@ import type {
   AiProjectInput,
   AiSaveResult,
   AiStoredMessage,
+  AiStreamClaim,
   AiToolApproval,
   AiToolPolicy,
+  AiTurnContinuation,
   SharedAiChat,
 } from "./records.ts";
 
@@ -183,6 +187,87 @@ export function approvalOf(value: unknown): AiToolApproval {
     requestId: optionalText(row["request_id"]),
     consumedAt: optionalInstant(row["consumed_at"]),
     createdAt: instantOf(row["created_at"]),
+  };
+}
+
+function displacedOf(value: unknown): AiDisplacedRun | undefined {
+  const row = record(value);
+  const runId = optionalText(row["run_id"]);
+
+  return runId === undefined
+    ? undefined
+    : {
+        runId,
+        streamId: optionalText(row["stream_id"]),
+        engine: optionalText(row["engine"]) ?? "ai-sdk",
+        externalRunId: optionalText(row["external_run_id"]),
+      };
+}
+
+/** Reads what `claim_ai_chat_stream` answers. */
+export function claimOf(value: unknown): AiStreamClaim {
+  const row = recordOf(value, "claim_ai_chat_stream");
+  const displaced = displacedOf(row["displaced"]);
+
+  return {
+    claimed: row["claimed"] === true,
+    streamId: optionalText(row["stream_id"]),
+    runId: optionalText(row["run_id"]),
+    ...(displaced && { displaced }),
+  };
+}
+
+const CONTINUE_REASONS = [
+  "pending",
+  "not_durable",
+  "continued",
+  "busy",
+] as const;
+
+/**
+ * Reads what the turn functions answer. A claim without its ids is read as "not
+ * durable", so a caller never resumes a turn the database did not claim.
+ */
+export function continuationOf(value: unknown): AiTurnContinuation {
+  const row = record(value);
+  const chatId = optionalText(row["chat_id"]);
+  const streamId = optionalText(row["stream_id"]);
+  const runId = optionalText(row["run_id"]);
+  const externalRunId = optionalText(row["external_run_id"]);
+
+  if (
+    row["continued"] === true &&
+    chatId &&
+    streamId &&
+    runId &&
+    externalRunId
+  ) {
+    return {
+      continued: true,
+      resumed: row["resumed"] === true,
+      chatId,
+      streamId,
+      runId,
+      externalRunId,
+      messageId: optionalText(row["message_id"]),
+      displaced: displacedOf(row["displaced"]),
+    };
+  }
+
+  return {
+    continued: false,
+    reason: oneOf(row["reason"], CONTINUE_REASONS, "not_durable"),
+    pending: optionalNumber(row["pending"]) ?? 0,
+  };
+}
+
+/** Reads what `decide_ai_tool_approvals` answers. */
+export function approvalDecisionsOf(value: unknown): AiApprovalDecisions {
+  const approvals = record(value)["approvals"];
+
+  return {
+    turn: continuationOf(value),
+    approvals: Array.isArray(approvals) ? approvals.map(approvalOf) : [],
   };
 }
 

@@ -407,6 +407,7 @@ export interface BlockFunctionArguments {
   readonly consume_approval: { readonly request_id: string | null; readonly fingerprint?: string | null };
   readonly consume_quota: { readonly tenant: string | null; readonly meter: string | null; readonly quantity?: string | number | null; readonly idempotency_key?: string | null; readonly source?: string | null; readonly metadata?: BlockJson; readonly actor?: string | null };
   readonly consume_stored_value: { readonly tenant: string | null; readonly item: BlockJson };
+  readonly continue_ai_chat_turn: { readonly approval_id: string | null };
   readonly control_posture: { readonly tenant: string | null; readonly framework_id?: string | null };
   readonly converted_into: { readonly tenant: string | null; readonly origin_type: string | null; readonly origin_id: string | null; readonly into_type: string | null };
   readonly copy_comments: { readonly tenant: string | null; readonly from_type: string | null; readonly from_id: string | null; readonly to_type: string | null; readonly to_id: string | null };
@@ -543,6 +544,7 @@ export interface BlockFunctionArguments {
   readonly deal_health: { readonly pipeline: string | null };
   readonly debit_hours_card: { readonly card_id: string | null; readonly entry_ids: BlockJson };
   readonly decide_ai_tool_approval: { readonly approval_id: string | null; readonly approved: boolean | null; readonly reason?: string | null };
+  readonly decide_ai_tool_approvals: { readonly chat: string | null; readonly decisions: BlockJson };
   readonly decide_appeal: { readonly appeal_id: string | null; readonly outcome: string | null; readonly reason?: string | null };
   readonly decide_approval: { readonly request_id: string | null; readonly decision: string | null; readonly comment?: string | null; readonly decided_by?: string | null };
   readonly decide_approval_items: { readonly request_id: string | null; readonly decisions: BlockJson; readonly decided_by?: string | null };

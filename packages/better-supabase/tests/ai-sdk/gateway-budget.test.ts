@@ -51,9 +51,13 @@ const setup = (current: UsageStatus, tiers?: readonly GatewayBudgetTier[]) => {
 const cost = (byok = false) => ({
   ...gatewayCostOf({
     usage: { inputTokens: 10, outputTokens: 5 },
-    finalStep: {
-      providerMetadata: { gateway: { cost: "0.0005", generationId: "gen_9" } },
-    },
+    steps: [
+      {
+        providerMetadata: {
+          gateway: { cost: "0.0005", generationId: "gen_9" },
+        },
+      },
+    ],
   }),
   byok,
 });

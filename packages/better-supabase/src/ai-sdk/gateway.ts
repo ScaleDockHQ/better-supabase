@@ -13,7 +13,10 @@ import type { DbError } from "../core/errors.ts";
 import type { ProblemResponseOptions } from "../core/problem.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
-import { tokenUsageOf } from "../core/contracts/token-usage.ts";
+import {
+  TOKEN_USAGE_METERS,
+  tokenUsageOf,
+} from "../core/contracts/token-usage.ts";
 import { dbError } from "../core/errors.ts";
 import { problemResponse } from "../core/problem.ts";
 import { nowInstant } from "../core/temporal.ts";
@@ -37,43 +40,54 @@ export interface AiUsage extends TokenUsage {
   readonly responseModel: string | undefined;
   /** Why the model stopped (`gen_ai.response.finish_reasons`). */
   readonly finishReason: string | undefined;
-  /**
-   * The gateway's generation id, for `costBackfill` when the cost isn't known
-   * yet.
-   */
+  /** The gateway's generation id of the last step. */
   readonly generationId: string | undefined;
-  /** The cost in millionths of a US dollar, when the gateway reported it. */
+  /**
+   * The gateway's generation id of every step, in order, for `costBackfill`
+   * when the cost isn't known yet.
+   */
+  readonly generationIds: readonly string[];
+  /**
+   * The cost of every step together in millionths of a US dollar. `undefined`
+   * while the gateway hasn't reported the cost of one of them.
+   */
   readonly costMicroUsd: number | undefined;
+}
+
+/** One step of a generation, as far as the usage helpers read it. */
+export interface UsageStep {
+  /** Its `gateway` entry carries the step's generation id, cost and routing. */
+  readonly providerMetadata?: unknown;
+  readonly finishReason?: unknown;
+  readonly response?: { readonly modelId?: unknown } | undefined;
+  readonly model?: { readonly provider?: unknown } | undefined;
+  /** The step's own token counts, added up when the source has no total. */
+  readonly usage?: Partial<LanguageModelUsage> | undefined;
 }
 
 /** What `usageOf` reads: a `streamText` or `generateText` result, awaited. */
 export interface UsageSource {
-  /** The usage of every step together (AI SDK 7). */
+  /**
+   * The usage of every step together. Without it, the steps' own usage is added
+   * up, which is all a generation that failed half way has.
+   */
   readonly usage?: Partial<LanguageModelUsage> | undefined;
   /**
-   * The last step: its `providerMetadata` carries the gateway's cost, its
-   * `response.modelId` the model that answered and `finishReason` why it
-   * stopped.
+   * Every step of the generation. Each step is one gateway generation with its
+   * own id and cost, so the cost of a run is their sum. The last step says
+   * which model answered and why it stopped.
    */
-  readonly finalStep?:
-    | {
-        readonly providerMetadata?: unknown;
-        readonly finishReason?: unknown;
-        readonly response?: { readonly modelId?: unknown } | undefined;
-        readonly model?: { readonly provider?: unknown } | undefined;
-      }
-    | undefined;
-  /** The older name of `usage`, read when `usage` is missing. */
-  readonly totalUsage?: Partial<LanguageModelUsage> | undefined;
-  /** The last step's metadata, read when `finalStep` is missing. */
-  readonly providerMetadata?: unknown;
+  readonly steps?: readonly UsageStep[] | undefined;
 }
 
 const count = (value: number | undefined): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
 
-/** Parses a USD amount (`"0.00042"` or a number) into micro-USD. */
-export function microUsd(value: unknown): number | undefined {
+/**
+ * A non-negative amount of US dollars, from the number or string a gateway
+ * field holds.
+ */
+function dollars(value: unknown): number | undefined {
   const amount =
     typeof value === "number"
       ? value
@@ -81,31 +95,95 @@ export function microUsd(value: unknown): number | undefined {
         ? Number(value)
         : Number.NaN;
 
-  return Number.isFinite(amount) && amount >= 0
-    ? Math.round(amount * 1_000_000)
-    : undefined;
+  return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+}
+
+/** Parses a USD amount (`"0.00042"` or a number) into micro-USD. */
+export function microUsd(value: unknown): number | undefined {
+  const amount = dollars(value);
+
+  return amount === undefined ? undefined : Math.round(amount * 1_000_000);
 }
 
 const label = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
+const gatewayOf = (step: UsageStep | undefined): Record<string, unknown> => {
+  const metadata = step?.providerMetadata;
+
+  return isRecord(metadata) && isRecord(metadata["gateway"])
+    ? metadata["gateway"]
+    : {};
+};
+
+/** What the gateway reported for the steps of a generation together. */
+export interface StepCosts {
+  /** The generation id of every step that has one, in order. */
+  readonly generationIds: readonly string[];
+  /**
+   * The sum of the steps' costs, or `undefined` when no step has one or a step
+   * with a generation id has none yet.
+   */
+  readonly costMicroUsd: number | undefined;
+  /** The sum of the market costs the steps reported. */
+  readonly marketCostMicroUsd: number | undefined;
+  /** The `routing` entry of every step, in order. */
+  readonly routings: readonly unknown[];
+}
+
+/**
+ * Adds up what the gateway reported per step. A tool loop makes one gateway
+ * generation per step, and each reports only its own cost.
+ */
+export function stepCosts(source: UsageSource): StepCosts {
+  const generationIds: string[] = [];
+  let cost: number | undefined;
+  let marketCost: number | undefined;
+  let pending = false;
+
+  const steps = source.steps ?? [];
+
+  for (const step of steps) {
+    const gateway = gatewayOf(step);
+    const generationId = label(gateway["generationId"]);
+    const stepCost = dollars(gateway["cost"]);
+    const stepMarketCost = dollars(gateway["marketCost"]);
+
+    if (generationId !== undefined && !generationIds.includes(generationId)) {
+      generationIds.push(generationId);
+    }
+
+    if (stepCost === undefined) {
+      pending ||= generationId !== undefined;
+    } else {
+      cost = (cost ?? 0) + stepCost;
+    }
+
+    if (stepMarketCost !== undefined) {
+      marketCost = (marketCost ?? 0) + stepMarketCost;
+    }
+  }
+
+  return {
+    generationIds,
+    // The steps are added in dollars and rounded once, so many cheap steps
+    // don't each round to zero.
+    costMicroUsd: pending ? undefined : microUsd(cost),
+    marketCostMicroUsd: microUsd(marketCost),
+    routings: steps.map((step) => gatewayOf(step)["routing"]),
+  };
+}
+
 /**
  * The provider, response model and finish reason of a finished generation: the
- * gateway's final provider when it routed the call, else the step's model
+ * gateway's final provider when it routed the last step, else that step's model
  * provider.
  */
 export function responseOf(
   source: UsageSource,
 ): Pick<AiUsage, "provider" | "responseModel" | "finishReason"> {
-  const step = source.finalStep;
-  const metadata = step?.providerMetadata ?? source.providerMetadata;
-
-  const gateway =
-    isRecord(metadata) && isRecord(metadata["gateway"])
-      ? metadata["gateway"]
-      : {};
-
-  const routing = gateway["routing"];
+  const step = source.steps?.at(-1);
+  const routing = gatewayOf(step)["routing"];
 
   return {
     provider:
@@ -116,41 +194,68 @@ export function responseOf(
   };
 }
 
-/** The usage of a finished generation, with the gateway's cost when it has one. */
+/** The token counts of `usages` together. */
+function totalsOf(
+  usages: readonly Partial<LanguageModelUsage>[],
+): TokenUsage & Pick<AiUsage, "totalTokens"> {
+  const total = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    totalTokens: 0,
+  };
+
+  for (const usage of usages) {
+    const tokens = tokenUsageOf(usage);
+
+    total.inputTokens += tokens.inputTokens;
+    total.outputTokens += tokens.outputTokens;
+    total.cacheReadTokens += tokens.cacheReadTokens;
+    total.cacheWriteTokens += tokens.cacheWriteTokens;
+    total.reasoningTokens += tokens.reasoningTokens;
+    total.totalTokens +=
+      count(usage.totalTokens) || tokens.inputTokens + tokens.outputTokens;
+  }
+
+  return total;
+}
+
+/**
+ * The usage of a generation, with the gateway's cost of every step together
+ * when it has one.
+ */
 export function usageOf(source: UsageSource): AiUsage {
-  const usage = source.usage ?? source.totalUsage ?? {};
-  const tokens = tokenUsageOf(usage);
-
-  const metadata =
-    source.finalStep?.providerMetadata ?? source.providerMetadata;
-
-  const gateway =
-    isRecord(metadata) && isRecord(metadata["gateway"])
-      ? metadata["gateway"]
-      : {};
-
-  const generationId = gateway["generationId"];
+  const { generationIds, costMicroUsd } = stepCosts(source);
 
   return {
-    ...tokens,
-    totalTokens:
-      count(usage.totalTokens) || tokens.inputTokens + tokens.outputTokens,
+    ...(source.usage === undefined
+      ? totalsOf((source.steps ?? []).map((step) => step.usage ?? {}))
+      : totalsOf([source.usage])),
     ...responseOf(source),
-    generationId: typeof generationId === "string" ? generationId : undefined,
-    costMicroUsd: microUsd(gateway["cost"]),
+    generationId: generationIds.at(-1),
+    generationIds,
+    costMicroUsd,
   };
 }
 
 /**
  * The `usage` object a run keeps (`ai_runs.usage`): the `TokenUsage` keys,
- * `totalTokens`, and `provider`, `responseModel` and `finishReason` when known.
- * The SQL copies these keys to the typed columns of `ai_runs`.
+ * `totalTokens`, and `provider`, `responseModel`, `finishReason` and
+ * `generationIds` (the generation of every step) when known. The SQL copies the
+ * token and response keys to the typed columns of `ai_runs`.
  */
 export function runUsage(
   usage: TokenUsage &
     Pick<AiUsage, "totalTokens"> &
-    Partial<Pick<AiUsage, "provider" | "responseModel" | "finishReason">>,
-): Readonly<Record<string, number | string>> {
+    Partial<
+      Pick<
+        AiUsage,
+        "provider" | "responseModel" | "finishReason" | "generationIds"
+      >
+    >,
+): Readonly<Record<string, number | string | readonly string[]>> {
   return {
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
@@ -165,6 +270,9 @@ export function runUsage(
     ...(usage.finishReason === undefined
       ? {}
       : { finishReason: usage.finishReason }),
+    ...(usage.generationIds === undefined || usage.generationIds.length === 0
+      ? {}
+      : { generationIds: usage.generationIds }),
   };
 }
 
@@ -188,26 +296,48 @@ export function runRelease(
 }
 
 /**
- * The usage meters `usageEntries` writes, by default `ai.input_tokens` and
- * `ai.output_tokens`.
+ * The usage meters `usageEntries` writes. The token meters default to
+ * `TOKEN_USAGE_METERS`.
  */
 export interface AiUsageMeters {
   readonly input?: string;
   readonly output?: string;
+  readonly cacheRead?: string;
+  readonly cacheWrite?: string;
+  readonly reasoning?: string;
   /** Micro-USD; left out unless named. */
   readonly cost?: string;
 }
 
-/** The entries to pass to `usage.recordMany` for a generation. */
+/**
+ * The entries to pass to `usage.recordMany` for a generation: one per token
+ * kind, and the cost when `meters.cost` names a meter. Meters with a zero
+ * quantity are left out.
+ */
 export function usageEntries(
   usage: AiUsage,
   meters: AiUsageMeters = {},
 ): UsageEntry[] {
   const entries: UsageEntry[] = [
-    { meter: meters.input ?? "ai.input_tokens", quantity: usage.inputTokens },
     {
-      meter: meters.output ?? "ai.output_tokens",
+      meter: meters.input ?? TOKEN_USAGE_METERS.inputTokens,
+      quantity: usage.inputTokens,
+    },
+    {
+      meter: meters.output ?? TOKEN_USAGE_METERS.outputTokens,
       quantity: usage.outputTokens,
+    },
+    {
+      meter: meters.cacheRead ?? TOKEN_USAGE_METERS.cacheReadTokens,
+      quantity: usage.cacheReadTokens,
+    },
+    {
+      meter: meters.cacheWrite ?? TOKEN_USAGE_METERS.cacheWriteTokens,
+      quantity: usage.cacheWriteTokens,
+    },
+    {
+      meter: meters.reasoning ?? TOKEN_USAGE_METERS.reasoningTokens,
+      quantity: usage.reasoningTokens,
     },
   ];
 
@@ -384,10 +514,86 @@ export interface GatewayModelEntry {
 
 /** The payload of a cost backfill job. */
 export interface CostBackfillPayload {
-  readonly generationId: string;
+  /** The gateway generation of every step of the run. */
+  readonly generationIds: readonly string[];
+  /** The run the summed cost is written to. Defaults to the run of the last id. */
+  readonly runId?: string;
   /** With `usage` and `meter`, the cost is also recorded on the tenant's meter. */
   readonly organizationId?: string;
 }
+
+/** A generation the gateway can't answer for yet; the queue retries the job. */
+export class GatewayCostPendingError extends Error {
+  readonly generationId: string;
+
+  constructor(generationId: string, cause?: unknown) {
+    super(`The gateway has no cost for ${generationId} yet.`, { cause });
+    this.name = "GatewayCostPendingError";
+    this.generationId = generationId;
+  }
+}
+
+const statusOf = (error: unknown): number | undefined =>
+  isRecord(error) && typeof error["statusCode"] === "number"
+    ? error["statusCode"]
+    : undefined;
+
+/** What `generationInfos` found. */
+export interface GenerationInfos<T> {
+  /** What the gateway knows, in the order of the ids. */
+  readonly infos: readonly T[];
+  /** The ids the gateway still had no cost for when the job gave up. */
+  readonly missing: readonly string[];
+}
+
+/**
+ * Looks up every generation of a run. The gateway ingests usage after the
+ * response, so a lookup can answer 404, or a record without a cost, for a short
+ * while: this throws `GatewayCostPendingError` so the queue retries the job.
+ * Once the job is older than `giveUpAfterSeconds` it returns what is known and
+ * lists the rest as `missing`.
+ */
+export async function generationInfos<T extends { readonly totalCost: number }>(
+  gateway: { getGenerationInfo(params: { id: string }): PromiseLike<T> },
+  generationIds: readonly string[],
+  job: { readonly enqueuedAt: Temporal.Instant },
+  giveUpAfterSeconds: number,
+): Promise<GenerationInfos<T>> {
+  const infos: T[] = [];
+  const missing: string[] = [];
+
+  const age = nowInstant().epochMilliseconds - job.enqueuedAt.epochMilliseconds;
+
+  for (const id of generationIds) {
+    let info: T | undefined;
+    let cause: unknown;
+
+    try {
+      info = await gateway.getGenerationInfo({ id });
+    } catch (error) {
+      if (statusOf(error) !== 404) {
+        throw error;
+      }
+
+      cause = error;
+    }
+
+    if (info !== undefined && microUsd(info.totalCost) !== undefined) {
+      infos.push(info);
+      continue;
+    }
+
+    if (age < giveUpAfterSeconds * 1000) {
+      throw new GatewayCostPendingError(id, cause);
+    }
+
+    missing.push(id);
+  }
+
+  return { infos, missing };
+}
+
+const DEFAULT_GIVE_UP_SECONDS = 24 * 60 * 60;
 
 export interface CostBackfillOptions {
   /** The chat block with a service transport. */
@@ -396,34 +602,79 @@ export interface CostBackfillOptions {
   readonly usage?: Pick<Usage, "record">;
   /** The micro-USD meter, such as `ai.cost`. */
   readonly meter?: string;
+  /**
+   * How long after the job was enqueued a generation the gateway still has no
+   * cost for is given up on. The job then writes the cost of the generations it
+   * knows, or nothing when it knows none, and returns. Default 24 hours.
+   */
+  readonly giveUpAfterSeconds?: number;
+  /** Called when the job gives up, with the generation ids it has no cost for. */
+  readonly onGiveUp?: (generationIds: readonly string[]) => void;
 }
 
 /**
- * A job handler that looks up a generation's cost in the AI Gateway and writes
- * it to the run (`runs.setCost`). Enqueue it when `usageOf` found no cost; it
- * throws so the queue retries while the gateway doesn't know it yet.
+ * A job handler that looks up the cost of every generation of a run in the AI
+ * Gateway and writes the sum to the run (`runs.setCost`). Enqueue it when
+ * `usageOf` found no cost. It throws `GatewayCostPendingError` so the queue
+ * retries while the gateway doesn't know a generation yet, and gives up after
+ * `giveUpAfterSeconds`. It returns the cost it wrote, or `undefined` when it
+ * wrote none.
  */
 export function costBackfill(
   options: CostBackfillOptions,
 ): JobHandler<CostBackfillPayload> {
-  return async (payload) => {
-    const info = await options.gateway.getGenerationInfo({
-      id: payload.generationId,
-    });
+  const giveUpAfter = options.giveUpAfterSeconds ?? DEFAULT_GIVE_UP_SECONDS;
 
-    const cost = microUsd(info.totalCost) ?? 0;
+  return async (payload, job) => {
+    const { infos, missing } = await generationInfos(
+      options.gateway,
+      payload.generationIds,
+      job,
+      giveUpAfter,
+    );
+
+    if (missing.length > 0) {
+      options.onGiveUp?.(missing);
+    }
+
+    const generationId = payload.generationIds.at(-1);
+
+    if (infos.length === 0 || generationId === undefined) {
+      return;
+    }
+
+    let cost = 0;
+    let inputTokens: number | undefined;
+    let outputTokens: number | undefined;
+
+    for (const info of infos) {
+      cost += info.totalCost;
+
+      if (info.promptTokens !== undefined) {
+        inputTokens = (inputTokens ?? 0) + info.promptTokens;
+      }
+
+      if (info.completionTokens !== undefined) {
+        outputTokens = (outputTokens ?? 0) + info.completionTokens;
+      }
+    }
+
+    const costMicroUsd = microUsd(cost) ?? 0;
+
     await options.chats.runs
       .setCost({
-        generationId: payload.generationId,
-        costMicroUsd: cost,
-        usage: {
-          ...(info.promptTokens === undefined
-            ? {}
-            : { inputTokens: info.promptTokens }),
-          ...(info.completionTokens === undefined
-            ? {}
-            : { outputTokens: info.completionTokens }),
-        },
+        generationId,
+        ...(payload.runId === undefined ? {} : { runId: payload.runId }),
+        costMicroUsd,
+        // The token counts of a lookup that misses a generation would lower the
+        // run's totals, so they are written only when every one is known.
+        usage:
+          missing.length > 0
+            ? { missingGenerationIds: missing }
+            : {
+                ...(inputTokens === undefined ? {} : { inputTokens }),
+                ...(outputTokens === undefined ? {} : { outputTokens }),
+              },
       })
       .orThrow();
 
@@ -431,20 +682,20 @@ export function costBackfill(
       options.usage !== undefined &&
       options.meter !== undefined &&
       payload.organizationId !== undefined &&
-      cost > 0
+      costMicroUsd > 0
     ) {
       await options.usage
         .record({
           organizationId: payload.organizationId,
           meter: options.meter,
-          quantity: cost,
-          idempotencyKey: `ai-cost:${payload.generationId}`,
+          quantity: costMicroUsd,
+          idempotencyKey: `ai-cost:${generationId}`,
           source: "ai:gateway",
         })
         .orThrow();
     }
 
-    return cost;
+    return costMicroUsd;
   };
 }
 

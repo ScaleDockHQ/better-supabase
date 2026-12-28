@@ -64,7 +64,16 @@ false` in the extra options is overridden. A stored value that fails
 validation is an error too, not the empty policy.
 
 Use `mergeGatewayPolicies(base, organization)` to combine an app-wide baseline
-with an organization's policy. The result is never looser than either.
+with an organization's policy. The result is never looser than either: flags
+are or-ed, provider lists are intersected, a region that only one side pins
+is kept, allowed headquarters are intersected and excluded ones are added
+up. It returns a `Result`. Two sides that pin different regions, or that
+leave no provider or no headquarters, are an `invalid_input` error, because
+no call can satisfy both.
+
+When the policy removes every provider from a call's `order`, the options
+carry no `order` at all, so the gateway routes among the providers `only`
+allows instead of getting an empty list.
 
 ## A budget per organization
 
@@ -86,9 +95,9 @@ export async function run(organizationId: string) {
 
   const settled = (await budget.settle({ organizationId, cost })).orThrow();
 
-  if (settled.pending && cost.generationId) {
+  if (settled.pending && cost.generationIds.length > 0) {
     await queue.enqueue("gateway-cost", {
-      generationId: cost.generationId,
+      generationIds: cost.generationIds,
       organizationId,
     });
   }
@@ -164,13 +173,14 @@ the tier its own list in `fallbacks`. Without a policy, use
 `gatewayCostOf` reads a finished `generateText` or `streamText` result. It keeps
 what `usageOf` leaves out:
 
-| Field                                                | Source                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| `costMicroUsd`, `marketCostMicroUsd`, `generationId` | `providerMetadata.gateway`                                   |
-| `cacheReadTokens`, `cacheWriteTokens`                | `usage.inputTokenDetails`                                    |
-| `reasoningTokens`                                    | `usage.outputTokenDetails`                                   |
-| `byok`, `provider`                                   | the successful attempt in `providerMetadata.gateway.routing` |
-| `responseModel`, `finishReason`                      | the last step's `response.modelId` and `finishReason`        |
+| Field                                 | Source                                                       |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `costMicroUsd`, `marketCostMicroUsd`  | the sum of `providerMetadata.gateway` over every step        |
+| `generationIds`, `generationId`       | every step's generation id, and the last one                 |
+| `cacheReadTokens`, `cacheWriteTokens` | `usage.inputTokenDetails`                                    |
+| `reasoningTokens`                     | `usage.outputTokenDetails`                                   |
+| `byok`, `provider`                    | the successful attempt in `providerMetadata.gateway.routing` |
+| `responseModel`, `finishReason`       | the last step's `response.modelId` and `finishReason`        |
 
 The token fields are the `TokenUsage` keys, named after the OpenTelemetry
 `gen_ai.usage.*` attributes (`TOKEN_USAGE_ATTRIBUTES` maps each one).
@@ -184,13 +194,21 @@ meters all use the same keys.
 `ai.cost`, `ai.market_cost` and one meter per token kind (`TOKEN_USAGE_METERS`).
 `meterTelemetry` writes the same meters for every call.
 
+A tool loop makes one gateway generation per step, each with its own id and
+cost. Pass the result's `steps`, as a finished `generateText` result has
+them, so the cost of a run is the sum over its steps. `costMicroUsd` is
+`undefined` while one step has no cost yet.
+
 The gateway doesn't always have a cost in the response. `gatewayCostBackfill`
-is a queue handler that looks the generation up with `getGenerationInfo` and
-writes the run and the money meters. The gateway ingests a generation after
-the response, so a lookup can answer 404 for a short while: the handler throws
-`GatewayCostPendingError` and the queue retries. After `giveUpAfterSeconds`
-(24 hours by default) it returns with `gaveUp: true` instead of retrying forever.
-It uses the same idempotency key as `settle`, so a cost counts once.
+is a queue handler that looks every generation of the run up with
+`getGenerationInfo` and writes the summed cost to the run and the money
+meters. Its payload is `{ generationIds, runId, organizationId }`. The
+gateway ingests a generation after the response, so a lookup can answer 404
+for a short while: the handler throws `GatewayCostPendingError` and the queue
+retries. After `giveUpAfterSeconds` (24 hours by default) it writes the cost
+of the generations it knows and returns with `gaveUp: true` and the `missing`
+ids instead of retrying forever; `onGiveUp` gets the same ids. It uses the
+same idempotency key as `settle`, so a cost counts once.
 
 ```ts title="jobs/gateway-cost.ts"
 import { gateway } from "ai";

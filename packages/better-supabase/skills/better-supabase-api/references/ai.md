@@ -86,7 +86,10 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   the ai-chat rows and AI SDK 7 `UIMessage`s (parts are stored as they are).
   `fromModelMessages` stores a model's response messages, with approvals and sources.
 - Chat route: `createAssistant({ chats, model, ... })` from `ai-sdk/chat` builds
-  the POST, stop and resume handlers. `useAssistant` from `ai-sdk/react` calls
+  the POST, stop and resume handlers. It claims the run before it stores the
+  user's message, so a 409 stores nothing. `run` returns `stream`, `usage` and
+  `steps`; the run keeps the cost of every step together. Pass `tools` so the
+  stored history is converted with each tool's `toModelOutput`. `useAssistant` from `ai-sdk/react` calls
   the server's stop endpoint before it stops the local stream.
   `createCompletionRoute` and `createObjectRoute` settle `onFinish` when the
   request aborts.
@@ -94,8 +97,15 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   `ai-sdk/workflow` run a turn in a Workflow SDK run with approvals as hooks.
   `durableTransport` and `useDurableAssistant` (`ai-sdk/workflow-react`) take
   `transportOptions` (the `WorkflowChatTransport` options except `api`).
-  `createWorkflowAgentRuntime` builds a `WorkflowAgent` from an agent row;
-  `toolApprovalSecret: { environmentVariable }` signs approvals.
+  `durableTurn` needs `sleep` from `workflow` (the approval deadline,
+  `approvalTimeoutMs`, seven days by default) and the `expire` step.
+  `continueDurableTurn(chats, event)` resumes a turn from an
+  `ai_tool_approval.decided` event for a decision made outside `durable.decide`.
+  `createWorkflowAgentRuntime({ ..., check })` builds a `WorkflowAgent` from an
+  agent row; `check` is the app's `"use step"` function that calls
+  `workflowAgentCheck(options, check)`, so approval and model checks run once
+  and a replay reads their verdict. `toolApprovalSecret: { environmentVariable }`
+  signs approvals.
 - Telemetry: `meterTelemetry({ meters })` is an AI SDK 7 `Telemetry` integration
   that meters per tenant, keyed on the response id. A per-call `integrations`
   list replaces the registered ones. `createAgentRuntime` exposes the tenant
@@ -110,9 +120,10 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   and `priorityOrder`, and hits carry `chunkId` and `organizationId`.
   `searchTool` is `strict` and takes `modelOutput: { maxCharacters }`.
 - Guardrails: `guardrailsMiddleware(guardrails, { agent })` is a
-  `LanguageModelMiddleware` for `wrapLanguageModel`: it refuses or redacts the
-  last user message, then checks the answer and holds a streamed text block
-  until `text-end`. The block's text helper is `guardText`.
+  `LanguageModelMiddleware` for `wrapLanguageModel`: it checks every user
+  message in the prompt (a `block` on the newest refuses the call, an earlier
+  blocked one reaches the model as `[withheld]`), then checks the answer and
+  holds a streamed text block until `text-end`. The block's text helper is `guardText`.
   `guardTools(tools, guardrails)` checks each tool's input before `execute`
   (a block returns the refusal) and its output after.
 - AI SDK surfaces: `createMediaRoute` (image, speech) and `createVideoRoutes`

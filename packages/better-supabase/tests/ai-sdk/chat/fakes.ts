@@ -14,6 +14,7 @@ import type {
 import type {
   AiChat,
   AiChatRecord,
+  AiDisplacedRun,
   AiMessage,
   AiStoredMessage,
 } from "../../../src/blocks/ai-chat/index.ts";
@@ -68,10 +69,18 @@ interface FakeOptions {
   readonly runIds?: readonly string[];
   readonly models?: readonly string[];
   readonly claimed?: boolean;
+  /** The run a claim takes the chat over from. */
+  readonly displaced?: AiDisplacedRun;
   readonly getError?: DbError;
   /** Fails one block call with this error. */
   readonly failAt?: {
-    readonly call: "allowed" | "appendUser" | "path" | "claim";
+    readonly call:
+      | "allowed"
+      | "appendUser"
+      | "path"
+      | "claim"
+      | "release"
+      | "record";
     readonly error: DbError;
   };
 }
@@ -92,6 +101,10 @@ export interface FakeChats {
   readonly stops: string[];
   readonly updates: unknown[];
   readonly runs: ReadonlyMap<string, FakeRun>;
+  /** The writes in the order they were made: `claim`, `appendUser`, `release`. */
+  readonly order: string[];
+  /** What each `runs.claim` was called with. */
+  readonly claims: unknown[];
 }
 
 export function fakeChats(options: FakeOptions = {}): FakeChats {
@@ -131,6 +144,8 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
   const stops: string[] = [];
   const updates: unknown[] = [];
   const runs = new Map<string, FakeRun>();
+  const order: string[] = [];
+  const claims: unknown[] = [];
 
   const api = {
     chats: {
@@ -177,7 +192,9 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
       record: ({ event }: { event: unknown }) => {
         moderated.push(event);
 
-        return result(event);
+        return options.failAt?.call === "record"
+          ? failure(options.failAt.error)
+          : result(event);
       },
     },
     messages: {
@@ -190,6 +207,8 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
         messageId?: string;
         native?: unknown;
       }) => {
+        order.push("appendUser");
+
         if (options.failAt?.call === "appendUser") {
           return failure(options.failAt.error);
         }
@@ -275,15 +294,16 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
 
         return result({});
       },
-      claim: ({
-        chatId,
-        streamId,
-        messageId,
-      }: {
+      claim: (input: {
         chatId: string;
         streamId: string;
         messageId?: string;
       }) => {
+        const { chatId, streamId, messageId } = input;
+
+        order.push("claim");
+        claims.push(input);
+
         if (options.failAt?.call === "claim") {
           return failure(options.failAt.error);
         }
@@ -309,7 +329,14 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
         const runId = options.runIds?.[runs.size] ?? "run1";
         runs.set(runId, { id: runId, chatId, assistantMessageId: messageId });
 
-        return result({ claimed: true, streamId, runId });
+        return result({
+          claimed: true,
+          streamId,
+          runId,
+          ...(options.displaced === undefined
+            ? {}
+            : { displaced: options.displaced }),
+        });
       },
       release: ({
         chatId,
@@ -319,9 +346,12 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
         chatId: string;
         streamId: string;
       }) => {
+        order.push("release");
         released.push({ chatId, streamId, opts });
 
-        return result(true);
+        return options.failAt?.call === "release"
+          ? failure(options.failAt.error)
+          : result(true);
       },
       stop: (chatId: string) => {
         stops.push(chatId);
@@ -346,6 +376,8 @@ export function fakeChats(options: FakeOptions = {}): FakeChats {
     stops,
     updates,
     runs,
+    order,
+    claims,
   };
 }
 
@@ -368,6 +400,66 @@ export function mockModel(text = "Hello there"): MockLanguageModelV4 {
         },
       ]),
     }),
+  });
+}
+
+/** What the gateway reports for one step of `loopModel`. */
+export interface GatewayStep {
+  readonly generationId: string;
+  readonly cost?: string;
+  readonly marketCost?: string;
+}
+
+/**
+ * A model that calls the `lookup` tool once per step and answers with text in
+ * the last one, each step with its own gateway generation.
+ */
+export function loopModel(steps: readonly GatewayStep[]): MockLanguageModelV4 {
+  let call = 0;
+
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      const index = call;
+      call += 1;
+
+      const last = index >= steps.length - 1;
+
+      return {
+        stream: convertArrayToReadableStream([
+          { type: "stream-start", warnings: [] },
+          ...(last
+            ? [
+                { type: "text-start", id: "t" } as const,
+                { type: "text-delta", id: "t", delta: "Done" } as const,
+                { type: "text-end", id: "t" } as const,
+              ]
+            : [
+                {
+                  type: "tool-call",
+                  toolCallId: `call${index}`,
+                  toolName: "lookup",
+                  input: "{}",
+                } as const,
+              ]),
+          {
+            type: "finish",
+            finishReason: last
+              ? { unified: "stop", raw: "stop" }
+              : { unified: "tool-calls", raw: "tool_calls" },
+            usage: {
+              inputTokens: {
+                total: 10,
+                noCache: 4,
+                cacheRead: 5,
+                cacheWrite: 1,
+              },
+              outputTokens: { total: 4, text: 3, reasoning: 1 },
+            },
+            providerMetadata: { gateway: { ...steps[index] } },
+          },
+        ]),
+      };
+    },
   });
 }
 

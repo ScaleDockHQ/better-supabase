@@ -249,6 +249,7 @@ describe.skipIf(!live)("Supabase World", () => {
   it("returns the existing run for an idempotency key", async () => {
     const runId = await createRun("workflow//./once//once", {
       [WORKFLOW_ATTRIBUTES.key]: `${KEY}:once`,
+      [WORKFLOW_ATTRIBUTES.tenant]: ACME,
     });
 
     const run = await startFor(
@@ -261,34 +262,92 @@ describe.skipIf(!live)("Supabase World", () => {
     );
 
     expect(run.runId).toBe(runId);
-    expect(await world.runKeys.claim(`${KEY}:once`)).toEqual({
+    expect(await world.runKeys.claim(`${KEY}:once`, ACME)).toEqual({
       claimed: false,
       runId,
     });
+  });
+
+  it("gives each tenant its own run for one idempotency key", async () => {
+    const key = `${KEY}:tenants`;
+    const runs = new Map<string | undefined, string>();
+
+    for (const tenant of [ACME, FOREIGN_TENANT, undefined]) {
+      expect(await world.runKeys.claim(key, tenant)).toEqual({
+        claimed: true,
+        runId: undefined,
+      });
+
+      const runId = await createRun("workflow//./tenants//tenants", {
+        [WORKFLOW_ATTRIBUTES.key]: key,
+        ...(tenant === undefined
+          ? {}
+          : { [WORKFLOW_ATTRIBUTES.tenant]: tenant }),
+      });
+
+      await world.runKeys.set(key, runId, tenant);
+      runs.set(tenant, runId);
+    }
+
+    for (const tenant of [ACME, FOREIGN_TENANT, undefined]) {
+      const run = await startFor(
+        tenant === undefined ? {} : { tenant },
+        async () => {
+          throw new Error("must not start");
+        },
+        [],
+        { idempotencyKey: key, world },
+      );
+
+      expect(run.runId).toBe(runs.get(tenant));
+    }
+
+    const rows = await pool.query<{ tenant_id: string; run_id: string }>(
+      "select tenant_id, run_id from workflow.workflow_run_keys where key = $1 order by tenant_id",
+      [key],
+    );
+
+    expect(rows.rows).toEqual([
+      { tenant_id: "", run_id: runs.get(undefined) },
+      { tenant_id: ACME, run_id: runs.get(ACME) },
+      { tenant_id: FOREIGN_TENANT, run_id: runs.get(FOREIGN_TENANT) },
+    ]);
   });
 
   it("lets one of several concurrent claims win a key", async () => {
     const key = `${KEY}:race`;
 
     const claims = await Promise.all(
-      Array.from({ length: 6 }, () => world.runKeys.claim(key)),
+      Array.from({ length: 6 }, () => world.runKeys.claim(key, ACME)),
     );
 
     expect(claims.filter((claim) => claim.claimed)).toHaveLength(1);
-    expect(await world.runKeys.claim(key)).toEqual({
+    expect(await world.runKeys.claim(key, ACME)).toEqual({
       claimed: false,
       runId: undefined,
     });
 
-    await world.runKeys.release(key);
+    // Another tenant's release leaves the claim alone.
+    await world.runKeys.release(key, FOREIGN_TENANT);
 
-    expect((await world.runKeys.claim(key)).claimed).toBe(true);
+    expect((await world.runKeys.claim(key, ACME)).claimed).toBe(false);
+
+    await world.runKeys.release(key, ACME);
+
+    expect((await world.runKeys.claim(key, ACME)).claimed).toBe(true);
 
     const runId = await createRun("workflow//./race//race", {});
-    await world.runKeys.set(key, runId);
-    await world.runKeys.release(key);
+    await world.runKeys.set(key, runId, ACME);
+    await world.runKeys.release(key, ACME);
 
-    expect(await world.runKeys.claim(key)).toEqual({ claimed: false, runId });
+    expect(await world.runKeys.claim(key, ACME)).toEqual({
+      claimed: false,
+      runId,
+    });
+    expect(await world.runKeys.claim(key, undefined)).toEqual({
+      claimed: true,
+      runId: undefined,
+    });
   });
 
   it("lists the hooks open runs wait on, without their tokens", async () => {

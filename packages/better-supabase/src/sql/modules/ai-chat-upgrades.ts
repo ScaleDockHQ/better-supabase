@@ -43,6 +43,12 @@ export function aiChatUpgradeFrom7(ctx: BlockSqlContext): string {
 /** The version changes of the `ai-chat` module, newest first. */
 export const AI_CHAT_UPGRADES: readonly BlockSqlUpgrade[] = [
   {
+    from: 9,
+    description:
+      "claim_ai_chat_stream returns displaced ({ run_id, stream_id, engine, external_run_id }) when it takes over from a run that had not ended, and cancels that run's stream, so the server can end the writer it replaced. decide_ai_tool_approvals(chat, decisions) decides several waiting tool calls of a chat in one transaction and, when none of the turn's approvals is pending after it, claims the next segment of the durable turn in the same call. continue_ai_chat_turn(approval_id) makes that claim for the service role, for a decision made elsewhere. Both return { continued, chat_id, stream_id, run_id, external_run_id, message_id } or { continued: false, reason }. No table changes.",
+    sql: () => "",
+  },
+  {
     from: 8,
     description:
       "ai_notice_receipts is new: record_ai_notice keeps the first time a person was shown a version of the AI notice in a chat, and list_ai_notices reads the receipts. Existing chats have none.",

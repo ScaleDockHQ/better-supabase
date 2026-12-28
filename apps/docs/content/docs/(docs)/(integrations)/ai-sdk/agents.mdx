@@ -369,27 +369,47 @@ a per-call `integrations` list.
 ## Workflow agent
 
 `createWorkflowAgentRuntime` from `better-supabase/ai-sdk/workflow` builds a
-`WorkflowAgent` from the same options: the same tools, instructions, runtime
-context, gateway attribution and `authorizeModel` check. The tenant's `ask`
-tools, high-risk operations and your `toolApproval` check go to the agent's
-`toolApproval` setting, which runs in workflow context: a call that asks waits
-for the user, and a denied call becomes an `execution-denied` tool result that
-the model sees, where earlier versions threw from the tool. `toolApprovalSecret`
-(`{ environmentVariable }`) signs the approval requests with AI SDK 7's
-`experimental_toolApprovalSecret`.
+`WorkflowAgent` with the same tools, instructions, runtime context and
+gateway attribution. Its `toolApproval` and `prepareStep` settings run in
+workflow context, which replays, so the checks that read the database run in
+a step of yours: declare one `"use step"` function that calls
+`workflowAgentCheck` and pass it as `check`. The workflow sends the step plain
+data (a model id, or a tool call with the messages) and reads a plain
+verdict, so a replay reads the recorded verdict and repeats no check.
 
 ```ts
-import { createWorkflowAgentRuntime } from "better-supabase/ai-sdk/workflow";
+import {
+  type WorkflowAgentCheck,
+  createWorkflowAgentRuntime,
+  workflowAgentCheck,
+} from "better-supabase/ai-sdk/workflow";
+
+const shared = { agent: row, tools, policies, caller };
+
+export async function agentCheck(check: WorkflowAgentCheck) {
+  "use step";
+  return workflowAgentCheck({ ...shared, toolApproval }, check);
+}
 
 const agent = createWorkflowAgentRuntime({
-  agent: row,
+  ...shared,
   model,
-  tools,
-  policies,
-  caller,
+  check: agentCheck,
   toolApprovalSecret: { environmentVariable: "AI_APPROVAL_SECRET" },
 });
 ```
+
+The options that check (`authorizeModel`, `authorizeTool`, `authorizer`,
+`chats`, `context`, `onDecision`, `toolApproval` and `untrusted`) go to
+`workflowAgentCheck`, next to the options it shares with the runtime. Every tool call costs one step and
+each model id one, and the step's input carries the call's messages. The
+tenant's `ask` tools, high-risk operations and your `toolApproval` check
+decide the verdict: a call that asks waits for the user, and a denied call
+becomes an `execution-denied` tool result that the model sees. A model the
+tenant may not use throws `AI_MODEL_NOT_ALLOWED` before the step's call. A
+verdict of the wrong kind denies the call. `toolApprovalSecret`
+(`{ environmentVariable }`) signs the approval requests with AI SDK 7's
+`experimental_toolApprovalSecret`.
 
 ## Moderation
 
@@ -491,6 +511,10 @@ The route has four handlers:
 | `reconnect` | the chat id as an argument    | Streams the running turn again with `agent.readStream`, or answers 204, for `useChat({ resume: true })`.                                                                                |
 | `steer`     | `{ chatId, messageId, text }` | Passes the message to the running turn with `agent.steer`, from any instance, and saves it as a chat message through `steering`. Answers 202, or 409 when no turn runs.                 |
 | `cancel`    | `{ chatId }`                  | Cancels the running turn with `agent.cancel`.                                                                                                                                           |
+
+The turn's cleanup (the session goes idle and the chat's lock is released) runs when the turn ends,
+with or without `waitUntil` in the context. Pass `waitUntil` where the platform offers it, so the
+function stays alive until the cleanup is done.
 
 The session row of the `ai-chat` block stores only the session's ids (`sessionId`, `sandboxId`,
 `runId`). `sandboxId` runs on every turn, so it can create or wake the chat's sandbox, and must

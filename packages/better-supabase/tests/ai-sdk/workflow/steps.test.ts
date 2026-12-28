@@ -173,6 +173,104 @@ describe("durable steps", () => {
     ]);
   });
 
+  it("denies the approvals that are still pending", async () => {
+    const rows: {
+      approvalId: string;
+      decision: string;
+      reason: string | undefined;
+    }[] = [
+      { approvalId: "a1", decision: "approved", reason: undefined },
+      { approvalId: "a2", decision: "pending", reason: undefined },
+      { approvalId: "a3", decision: "pending", reason: undefined },
+    ];
+
+    const decided: unknown[] = [];
+
+    const chats = {
+      approvals: {
+        list: (query: unknown) => {
+          decided.push(["list", query]);
+
+          return result(rows.map((row) => ({ ...row })));
+        },
+        decide: (input: {
+          approvalId: string;
+          approved: boolean;
+          reason: string;
+        }) => {
+          decided.push(["decide", input]);
+
+          // Someone else decided a3 between the read and the denial.
+          if (input.approvalId === "a3") {
+            rows[2] = {
+              approvalId: "a3",
+              decision: "approved",
+              reason: undefined,
+            };
+
+            return AsyncResult.from(async () =>
+              err(
+                dbError("raised", "Approval a3 was already approved", {
+                  code: "P0001",
+                  hint: "AI_APPROVAL_DECIDED",
+                }),
+              ),
+            );
+          }
+
+          rows[1] = {
+            approvalId: "a2",
+            decision: "denied",
+            reason: input.reason,
+          };
+
+          return result(rows[1]);
+        },
+      },
+    };
+
+    const out = await runDurableStep(
+      // SAFETY: the fake implements the calls the step makes.
+      chats as unknown as AiChat,
+      "expire",
+      { chatId: "c1", approvalIds: ["a1", "a2", "a3"], reason: "expired" },
+    );
+
+    expect(decided).toEqual([
+      ["list", { chatId: "c1", approvalIds: ["a1", "a2", "a3"] }],
+      ["decide", { approvalId: "a2", approved: false, reason: "expired" }],
+      ["decide", { approvalId: "a3", approved: false, reason: "expired" }],
+      ["list", { chatId: "c1", approvalIds: ["a1", "a2", "a3"] }],
+    ]);
+    expect(out).toEqual([
+      { approvalId: "a1", approved: true },
+      { approvalId: "a2", approved: false, reason: "expired" },
+      { approvalId: "a3", approved: true },
+    ]);
+  });
+
+  it("retries a denial the database could not take", async () => {
+    const chats = {
+      approvals: {
+        list: () =>
+          result([
+            { approvalId: "a1", decision: "pending", reason: undefined },
+          ]),
+        decide: () =>
+          AsyncResult.from(async () => err(dbError("network", "offline"))),
+      },
+    };
+
+    await expect(
+      runDurableStep(
+        // SAFETY: the fake implements the calls the step makes.
+        chats as unknown as AiChat,
+        "expire",
+        { chatId: "c1", approvalIds: ["a1"], reason: "stopped" },
+      ),
+    ).rejects.toThrow("offline");
+  });
+
   it("releases the segment and backfills a missing cost", async () => {
     const { chats, calls } = fakeChats();
     const enqueueCostBackfill = vi.fn(async () => undefined);
@@ -182,6 +280,7 @@ describe("durable steps", () => {
       {
         chatId: "c1",
         streamId: "s1",
+        runId: "run1",
         organizationId: "org",
         status: "completed",
         usage: {
@@ -194,7 +293,8 @@ describe("durable steps", () => {
           provider: undefined,
           responseModel: undefined,
           finishReason: undefined,
-          generationId: "gen_1",
+          generationId: "gen_2",
+          generationIds: ["gen_1", "gen_2"],
           costMicroUsd: undefined,
         },
       },
@@ -213,12 +313,14 @@ describe("durable steps", () => {
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
           reasoningTokens: 0,
+          generationIds: ["gen_1", "gen_2"],
         },
-        generationId: "gen_1",
+        generationId: "gen_2",
       },
     ]);
-    expect(enqueueCostBackfill).toHaveBeenCalledWith({
-      generationId: "gen_1",
+    expect(enqueueCostBackfill).toHaveBeenCalledExactlyOnceWith({
+      generationIds: ["gen_1", "gen_2"],
+      runId: "run1",
       organizationId: "org",
     });
   });

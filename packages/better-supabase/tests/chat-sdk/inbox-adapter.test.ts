@@ -513,6 +513,89 @@ describe("inboxAdapter", () => {
     expect(aborted?.id).toMatch(/^empty:/);
   });
 
+  it("posts the text it has when the stream source throws", async () => {
+    const failure = new Error("the model went away");
+
+    async function* broken() {
+      yield "Half an ";
+      yield { type: "reasoning" as const, text: "thinking" };
+      yield "answer";
+      throw failure;
+    }
+
+    const sent = (call: ReturnType<typeof setup>["call"]) =>
+      call.mock.calls
+        .filter(([, fn]) => fn === "send_inbox_message")
+        .map(([, , args]) => args.input);
+
+    const typing = (call: ReturnType<typeof setup>["call"]) =>
+      call.mock.calls
+        .filter(([, fn]) => fn === "set_typing")
+        .map(([, , args]) => args.typing);
+
+    for (const streams of [false, true]) {
+      const { adapter, call } = setup({ streams, reasoning: "metadata" });
+
+      await expect(adapter.stream?.("inbox:i1:c1", broken())).rejects.toBe(
+        failure,
+      );
+
+      expect(sent(call)).toMatchObject([
+        {
+          body: "Half an answer",
+          format: "markdown",
+          metadata: {
+            ai_generated: true,
+            stream_interrupted: true,
+            reasoning: "thinking",
+          },
+        },
+      ]);
+      expect(typing(call)).toEqual([true, false]);
+
+      expect(typeof sent(call)[0].metadata.stream_id).toBe(
+        streams ? "string" : "undefined",
+      );
+    }
+
+    async function* silent() {
+      yield " ";
+      throw failure;
+    }
+
+    const empty = setup();
+
+    await expect(empty.adapter.stream?.("inbox:i1:c1", silent())).rejects.toBe(
+      failure,
+    );
+    expect(sent(empty.call)).toEqual([]);
+  });
+
+  it("keeps the source's error when the partial text cannot be posted", async () => {
+    const failure = new Error("the model went away");
+
+    async function* broken() {
+      yield "Half";
+      throw failure;
+    }
+
+    const { transport } = fakeTransport({
+      ...answers,
+      send_inbox_message: () => {
+        throw new Error("database is down");
+      },
+    });
+
+    const adapter = inboxAdapter({
+      inbox: createInbox({ transport }),
+      userName: "helper",
+    });
+
+    await expect(adapter.stream?.("inbox:i1:c1", broken())).rejects.toBe(
+      failure,
+    );
+  });
+
   it("keeps reasoning chunks out of the posted reply", async () => {
     async function* source() {
       yield { type: "reasoning" as const, text: "think " };

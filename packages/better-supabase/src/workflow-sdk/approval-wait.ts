@@ -11,9 +11,17 @@ export type ApprovalWaitResult<P> =
   | { readonly status: "resumed"; readonly payload: P }
   | { readonly status: "expired" };
 
-export interface ApprovalWaitOptions {
+export interface ApprovalWaitOptions<P = unknown> {
   /** When the wait expires: a `Temporal.Instant` or an RFC 3339 timestamp. */
   readonly expiresAt: Temporal.Instant | string;
+  /**
+   * Reads the decision when the request is already decided, and `undefined`
+   * while it is open. Pass a `"use step"` function. `wait` calls it once, after
+   * the hook exists and before it waits, and resumes with what it returns: a
+   * decision made before the run reached its hook wakes nothing, and this read
+   * is what finds it.
+   */
+  readonly decided?: () => P | undefined | PromiseLike<P | undefined>;
 }
 
 /**
@@ -86,7 +94,7 @@ export interface ApprovalHandle<P = unknown> {
    * Waits until `expiresAt` (see `approvalWaiter.wait`), then disposes the
    * hook.
    */
-  wait(options: ApprovalWaitOptions): Promise<ApprovalWaitResult<P>>;
+  wait(options: ApprovalWaitOptions<P>): Promise<ApprovalWaitResult<P>>;
   /**
    * `wait` that checks the decision against `schema` (see
    * `ApprovalWaitInvalid`).
@@ -117,11 +125,12 @@ export interface WorkflowApprovalWaiter {
   /**
    * Waits for `wake(token, payload)` until `expiresAt`: `{ status: "resumed",
    * payload }`, or `{ status: "expired" }` when the time passes first (at once
-   * for a past `expiresAt`).
+   * for a past `expiresAt`). With `decided`, a request that was decided before
+   * the hook existed resumes with that decision.
    */
   wait<P = unknown>(
     token: string,
-    options: ApprovalWaitOptions,
+    options: ApprovalWaitOptions<P>,
   ): Promise<ApprovalWaitResult<P>>;
   /**
    * `wait` that checks the decision against `schema`: `resumed` with the
@@ -218,6 +227,17 @@ function handleOf<P>(key: string): ApprovalHandle<P> {
     }
 
     try {
+      // The hook is registered above, so a decision from here on reaches it,
+      // and this read finds one that came before.
+      const already = await options.decided?.();
+
+      if (already !== undefined) {
+        return await checked(
+          { status: "resumed", payload: already },
+          options.schema,
+        );
+      }
+
       const result = await Promise.race([
         hook.then((payload): ApprovalWaitResult<unknown> => ({
           status: "resumed",

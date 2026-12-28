@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiChat } from "../../src/blocks/ai-chat/index.ts";
 import type { Usage, UsageStatus } from "../../src/blocks/usage/index.ts";
 
+import { runRelease } from "../../src/ai-sdk/gateway.ts";
 import {
   costBackfill,
+  GatewayCostPendingError,
   gatewayOptions,
   modelCatalogRefresh,
   modelInputOf,
@@ -20,7 +22,16 @@ import { provideTemporal } from "../../src/core/temporal.ts";
 
 provideTemporal(Temporal);
 
-const job = { id: 1, queue: "q", payload: undefined, attempt: 1 } as never;
+const job = (enqueuedAt: Temporal.Instant = Temporal.Now.instant()): never =>
+  ({
+    id: 1,
+    queue: "q",
+    payload: undefined,
+    attempts: 1,
+    maxAttempts: 5,
+    enqueuedAt,
+  }) as never;
+
 const signal = new AbortController().signal;
 
 const status = (over: Partial<UsageStatus> = {}): UsageStatus => ({
@@ -66,7 +77,47 @@ describe("gatewayOptions", () => {
   });
 });
 
+const step = (gateway: Record<string, unknown>) => ({
+  providerMetadata: { gateway },
+});
+
 describe("usageOf", () => {
+  it("adds the token counts of the steps when the generation has no total", () => {
+    const one = {
+      inputTokens: 10,
+      outputTokens: 5,
+      totalTokens: 15,
+      inputTokenDetails: {
+        noCacheTokens: 7,
+        cacheReadTokens: 2,
+        cacheWriteTokens: 1,
+      },
+      outputTokenDetails: { textTokens: 4, reasoningTokens: 1 },
+    };
+
+    expect(
+      usageOf({
+        steps: [
+          { ...step({ cost: "0.001", generationId: "gen_1" }), usage: one },
+          {
+            ...step({ cost: "0.002", generationId: "gen_2" }),
+            usage: { inputTokens: 3, outputTokens: 1 },
+          },
+          step({ generationId: undefined }),
+        ],
+      }),
+    ).toMatchObject({
+      inputTokens: 13,
+      outputTokens: 6,
+      totalTokens: 19,
+      cacheReadTokens: 2,
+      cacheWriteTokens: 1,
+      reasoningTokens: 1,
+      generationIds: ["gen_1", "gen_2"],
+      costMicroUsd: 3000,
+    });
+  });
+
   it("reads the totals and the gateway cost", () => {
     expect(
       usageOf({
@@ -81,11 +132,7 @@ describe("usageOf", () => {
           },
           outputTokenDetails: { textTokens: 4, reasoningTokens: 1 },
         },
-        finalStep: {
-          providerMetadata: {
-            gateway: { cost: "0.0004215", generationId: "gen_1" },
-          },
-        },
+        steps: [step({ cost: "0.0004215", generationId: "gen_1" })],
       }),
     ).toEqual({
       inputTokens: 10,
@@ -98,29 +145,55 @@ describe("usageOf", () => {
       responseModel: undefined,
       finishReason: undefined,
       generationId: "gen_1",
+      generationIds: ["gen_1"],
       costMicroUsd: 422,
     });
   });
 
-  it("prefers usage and finalStep over the deprecated fields", () => {
-    expect(
-      usageOf({
-        usage: { inputTokens: 7, outputTokens: 1 },
-        totalUsage: { inputTokens: 1, outputTokens: 1 },
-        finalStep: { providerMetadata: { gateway: { generationId: "gen_2" } } },
-        providerMetadata: { gateway: { generationId: "gen_old" } },
-      }),
-    ).toMatchObject({ inputTokens: 7, generationId: "gen_2" });
+  it("adds the cost of every step and keeps every generation id", () => {
+    const usage = usageOf({
+      usage: { inputTokens: 30, outputTokens: 9 },
+      steps: [
+        step({ cost: "0.0010004", generationId: "gen_1" }),
+        step({ cost: "0.0020004", generationId: "gen_2" }),
+        {
+          ...step({
+            cost: 0.0030004,
+            generationId: "gen_3",
+            routing: { finalProvider: "anthropic" },
+          }),
+          finishReason: "stop",
+          response: { modelId: "claude" },
+        },
+      ],
+    });
+
+    expect(usage).toMatchObject({
+      // The sum is rounded once: 0.0060012 USD.
+      costMicroUsd: 6001,
+      generationId: "gen_3",
+      generationIds: ["gen_1", "gen_2", "gen_3"],
+      provider: "anthropic",
+      responseModel: "claude",
+      finishReason: "stop",
+    });
   });
 
-  it("falls back to the deprecated fields and zero", () => {
-    expect(
-      usageOf({
-        totalUsage: { inputTokens: 3, outputTokens: undefined },
-        providerMetadata: { gateway: { cost: 0.5 } },
-      }),
-    ).toMatchObject({ totalTokens: 3, costMicroUsd: 500_000 });
-    expect(usageOf({ providerMetadata: { gateway: { cost: "" } } })).toEqual({
+  it("leaves the cost unknown while one step has none", () => {
+    const usage = usageOf({
+      usage: { inputTokens: 3, outputTokens: 1 },
+      steps: [
+        step({ cost: "0.001", generationId: "gen_1" }),
+        step({ generationId: "gen_2" }),
+      ],
+    });
+
+    expect(usage.costMicroUsd).toBeUndefined();
+    expect(usage.generationIds).toEqual(["gen_1", "gen_2"]);
+  });
+
+  it("reads zero without steps and drops a cost that is no amount", () => {
+    expect(usageOf({})).toEqual({
       inputTokens: 0,
       outputTokens: 0,
       totalTokens: 0,
@@ -131,11 +204,37 @@ describe("usageOf", () => {
       responseModel: undefined,
       finishReason: undefined,
       generationId: undefined,
+      generationIds: [],
       costMicroUsd: undefined,
     });
     expect(
-      usageOf({ providerMetadata: { gateway: { cost: -1 } } }).costMicroUsd,
+      usageOf({ steps: [step({ cost: "" })] }).costMicroUsd,
     ).toBeUndefined();
+    expect(
+      usageOf({ steps: [step({ cost: -1 })] }).costMicroUsd,
+    ).toBeUndefined();
+    expect(
+      usageOf({
+        usage: { inputTokens: 3, outputTokens: undefined },
+        steps: [step({ cost: 0.5 })],
+      }),
+    ).toMatchObject({ totalTokens: 3, costMicroUsd: 500_000 });
+  });
+
+  it("keeps the generation ids in the run's usage", () => {
+    const usage = usageOf({
+      usage: { inputTokens: 1, outputTokens: 1 },
+      steps: [
+        step({ cost: 0.001, generationId: "gen_1" }),
+        step({ cost: 0.001, generationId: "gen_2" }),
+      ],
+    });
+
+    expect(runRelease("completed", usage)).toMatchObject({
+      generationId: "gen_2",
+      costMicroUsd: 2000,
+      usage: { generationIds: ["gen_1", "gen_2"] },
+    });
   });
 });
 
@@ -143,7 +242,7 @@ describe("usageEntries", () => {
   it("names the meters and skips zero", () => {
     const usage = usageOf({
       usage: { inputTokens: 4, outputTokens: 0 },
-      finalStep: { providerMetadata: { gateway: { cost: 0.000002 } } },
+      steps: [step({ cost: 0.000002 })],
     });
 
     expect(usageEntries(usage)).toEqual([
@@ -155,6 +254,36 @@ describe("usageEntries", () => {
       { meter: "in", quantity: 4 },
       { meter: "ai.cost", quantity: 2 },
     ]);
+  });
+
+  it("writes cache read, cache write and reasoning rows", () => {
+    const usage = usageOf({
+      usage: {
+        inputTokens: 100,
+        outputTokens: 40,
+        inputTokenDetails: {
+          noCacheTokens: 20,
+          cacheReadTokens: 70,
+          cacheWriteTokens: 10,
+        },
+        outputTokenDetails: { textTokens: 25, reasoningTokens: 15 },
+      },
+    });
+
+    expect(usageEntries(usage)).toEqual([
+      { meter: "ai.input_tokens", quantity: 100 },
+      { meter: "ai.output_tokens", quantity: 40 },
+      { meter: "ai.cache_read_tokens", quantity: 70 },
+      { meter: "ai.cache_write_tokens", quantity: 10 },
+      { meter: "ai.reasoning_tokens", quantity: 15 },
+    ]);
+    expect(
+      usageEntries(usage, {
+        cacheRead: "cr",
+        cacheWrite: "cw",
+        reasoning: "rs",
+      }).map((entry) => entry.meter),
+    ).toEqual(["ai.input_tokens", "ai.output_tokens", "cr", "cw", "rs"]);
   });
 });
 
@@ -326,6 +455,12 @@ describe("usageQuota", () => {
 });
 
 describe("costBackfill", () => {
+  const notFound = () =>
+    Object.assign(new Error("not found"), { statusCode: 404 });
+
+  const chatsWith = (setCost: unknown) =>
+    ({ runs: { setCost } }) as unknown as Pick<AiChat, "runs">;
+
   it("writes the cost and records it on the meter", async () => {
     const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
 
@@ -334,7 +469,7 @@ describe("costBackfill", () => {
     );
 
     const handler = costBackfill({
-      chats: { runs: { setCost } } as unknown as Pick<AiChat, "runs">,
+      chats: chatsWith(setCost),
       gateway: {
         getGenerationInfo: async () => ({
           totalCost: 0.0012,
@@ -347,7 +482,11 @@ describe("costBackfill", () => {
     });
 
     expect(
-      await handler({ generationId: "gen", organizationId: "o" }, job, signal),
+      await handler(
+        { generationIds: ["gen"], organizationId: "o" },
+        job(),
+        signal,
+      ),
     ).toBe(1200);
     expect(setCost).toHaveBeenCalledWith({
       generationId: "gen",
@@ -363,29 +502,183 @@ describe("costBackfill", () => {
     });
   });
 
+  it("looks up every step's generation and writes the sum to the run", async () => {
+    const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
+
+    const record = vi.fn(() =>
+      AsyncResult.from(async () => ok({ recorded: true, today: 1, used: 1 })),
+    );
+
+    const costs: Record<string, number> = {
+      gen_1: 0.001,
+      gen_2: 0.002,
+      gen_3: 0.003,
+    };
+
+    const getGenerationInfo = vi.fn(async ({ id }: { id: string }) => ({
+      totalCost: costs[id] ?? Number.NaN,
+      promptTokens: 10,
+      completionTokens: 2,
+    }));
+
+    const handler = costBackfill({
+      chats: chatsWith(setCost),
+      gateway: { getGenerationInfo },
+      usage: { record },
+      meter: "ai.cost",
+    });
+
+    expect(
+      await handler(
+        {
+          generationIds: ["gen_1", "gen_2", "gen_3"],
+          runId: "run_1",
+          organizationId: "o",
+        },
+        job(),
+        signal,
+      ),
+    ).toBe(6000);
+    expect(getGenerationInfo.mock.calls.map(([params]) => params.id)).toEqual([
+      "gen_1",
+      "gen_2",
+      "gen_3",
+    ]);
+    expect(setCost).toHaveBeenCalledExactlyOnceWith({
+      generationId: "gen_3",
+      runId: "run_1",
+      costMicroUsd: 6000,
+      usage: { inputTokens: 30, outputTokens: 6 },
+    });
+    expect(record).toHaveBeenCalledExactlyOnceWith({
+      organizationId: "o",
+      meter: "ai.cost",
+      quantity: 6000,
+      idempotencyKey: "ai-cost:gen_3",
+      source: "ai:gateway",
+    });
+  });
+
   it("skips the meter without one and throws on a failed write", async () => {
     const handler = costBackfill({
-      chats: {
-        runs: {
-          setCost: () =>
-            AsyncResult.from(async () => err(dbError("not_found", "no run"))),
+      chats: chatsWith(() =>
+        AsyncResult.from(async () => err(dbError("not_found", "no run"))),
+      ),
+      gateway: { getGenerationInfo: async () => ({ totalCost: 0.1 }) },
+    });
+
+    await expect(
+      handler({ generationIds: ["g"] }, job(), signal),
+    ).rejects.toThrow("no run");
+  });
+
+  it("writes a cost of zero the gateway reported, without a meter row", async () => {
+    const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
+    const record = vi.fn();
+
+    const free = costBackfill({
+      chats: chatsWith(setCost),
+      gateway: { getGenerationInfo: async () => ({ totalCost: 0 }) },
+      usage: { record },
+      meter: "ai.cost",
+    });
+
+    expect(
+      await free({ generationIds: ["g"], organizationId: "o" }, job(), signal),
+    ).toBe(0);
+    expect(setCost).toHaveBeenCalledWith(
+      expect.objectContaining({ costMicroUsd: 0 }),
+    );
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("retries while the gateway has no cost yet, and never writes zero for it", async () => {
+    const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
+
+    const unknown = costBackfill({
+      chats: chatsWith(setCost),
+      gateway: {
+        getGenerationInfo: async () => {
+          throw notFound();
         },
-      } as unknown as Pick<AiChat, "runs">,
+      },
+    });
+
+    await expect(
+      unknown({ generationIds: ["g"] }, job(), signal),
+    ).rejects.toBeInstanceOf(GatewayCostPendingError);
+
+    const costless = costBackfill({
+      chats: chatsWith(setCost),
       gateway: { getGenerationInfo: async () => ({ totalCost: Number.NaN }) },
     });
 
-    await expect(handler({ generationId: "g" }, job, signal)).rejects.toThrow(
-      "no run",
-    );
+    await expect(
+      costless({ generationIds: ["g"] }, job(), signal),
+    ).rejects.toBeInstanceOf(GatewayCostPendingError);
 
-    const quiet = costBackfill({
-      chats: {
-        runs: { setCost: () => AsyncResult.from(async () => ok(true)) },
-      } as unknown as Pick<AiChat, "runs">,
-      gateway: { getGenerationInfo: async () => ({ totalCost: 0 }) },
+    expect(setCost).not.toHaveBeenCalled();
+  });
+
+  it("gives up after the limit and writes what it knows", async () => {
+    const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
+    const onGiveUp = vi.fn();
+    const old = Temporal.Now.instant().subtract({ hours: 2 });
+
+    const none = costBackfill({
+      chats: chatsWith(setCost),
+      gateway: {
+        getGenerationInfo: async () => {
+          throw notFound();
+        },
+      },
+      giveUpAfterSeconds: 3600,
+      onGiveUp,
     });
 
-    expect(await quiet({ generationId: "g" }, job, signal)).toBe(0);
+    expect(
+      await none({ generationIds: ["g"] }, job(old), signal),
+    ).toBeUndefined();
+    expect(setCost).not.toHaveBeenCalled();
+    expect(onGiveUp).toHaveBeenCalledWith(["g"]);
+
+    const some = costBackfill({
+      chats: chatsWith(setCost),
+      gateway: {
+        getGenerationInfo: async ({ id }) => {
+          if (id === "gen_2") {
+            throw notFound();
+          }
+
+          return { totalCost: 0.001, promptTokens: 5, completionTokens: 1 };
+        },
+      },
+      giveUpAfterSeconds: 3600,
+    });
+
+    expect(
+      await some({ generationIds: ["gen_1", "gen_2"] }, job(old), signal),
+    ).toBe(1000);
+    expect(setCost).toHaveBeenCalledExactlyOnceWith({
+      generationId: "gen_2",
+      costMicroUsd: 1000,
+      usage: { missingGenerationIds: ["gen_2"] },
+    });
+  });
+
+  it("rethrows a gateway error that is no 404", async () => {
+    const handler = costBackfill({
+      chats: chatsWith(vi.fn()),
+      gateway: {
+        getGenerationInfo: async () => {
+          throw Object.assign(new Error("boom"), { statusCode: 500 });
+        },
+      },
+    });
+
+    await expect(
+      handler({ generationIds: ["g"] }, job(), signal),
+    ).rejects.toThrow("boom");
   });
 });
 
@@ -418,7 +711,7 @@ describe("modelCatalogRefresh", () => {
       prune: true,
     });
 
-    expect(await handler(undefined, job, signal)).toBe(2);
+    expect(await handler(undefined, job(), signal)).toBe(2);
     expect(upsert).toHaveBeenCalledWith({
       models: [
         {

@@ -619,6 +619,16 @@ describe("graphStarter", () => {
     );
     expect(start).not.toHaveBeenCalled();
   });
+
+  it("looks a repeated key up among the tenant's runs only", async () => {
+    await graphStarter({ steps, approval, dynamic: true })(CALL);
+
+    expect(listRuns).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: { "bsb.key": "run:k", "bsb.tenant": "t1" },
+      }),
+    );
+  });
 });
 
 const CALL_FOR_REPORT: GraphStepCall = {

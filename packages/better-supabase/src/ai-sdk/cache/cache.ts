@@ -51,7 +51,8 @@ export type CacheMiddlewareOptions = CacheScope & {
   readonly ttl: number;
   /**
    * What the key covers. Defaults to the provider, the model id and the call
-   * options without the abort signal and headers.
+   * options without the abort signal, the headers and the gateway's provider
+   * options (`providerOptions.gateway`), which name the caller.
    */
   readonly key?: (call: CacheCall) => unknown;
   /**
@@ -158,15 +159,67 @@ function decode(value: unknown): unknown {
 const defaultKey = (call: CacheCall): unknown => {
   const { abortSignal: _signal, headers: _headers, ...params } = call.params;
 
-  return { provider: call.model.provider, model: call.model.modelId, params };
+  if (params.providerOptions?.["gateway"] === undefined) {
+    return { provider: call.model.provider, model: call.model.modelId, params };
+  }
+
+  // The gateway options name who asked (`user`, `tags`), not what was asked,
+  // and with them in the key no two users would share an entry.
+  const { gateway: _gateway, ...providerOptions } = params.providerOptions;
+
+  return {
+    provider: call.model.provider,
+    model: call.model.modelId,
+    params: { ...params, providerOptions },
+  };
 };
+
+/** The usage of an answer no model was called for. */
+const NO_USAGE: GenerateResult["usage"] = {
+  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 0, text: 0, reasoning: 0 },
+};
+
+type Metadata = GenerateResult["providerMetadata"];
+
+/**
+ * The provider metadata of a replayed answer: the gateway's part names the
+ * first call's generation and cost, which a replay did not cause.
+ */
+function withoutGateway(metadata: Metadata): Metadata {
+  if (metadata?.["gateway"] === undefined) {
+    return metadata;
+  }
+
+  const { gateway: _gateway, ...rest } = metadata;
+
+  return rest;
+}
+
+/**
+ * A cached answer as a replay: no tokens, no cost and no generation id, so a
+ * hit is not metered or billed as a model call.
+ */
+function replayed<T extends { usage?: unknown; providerMetadata?: Metadata }>(
+  value: T,
+): T {
+  return {
+    ...value,
+    ...("usage" in value ? { usage: NO_USAGE } : {}),
+    ...("providerMetadata" in value
+      ? { providerMetadata: withoutGateway(value.providerMetadata) }
+      : {}),
+  };
+}
 
 /**
  * A `wrapLanguageModel` middleware that answers repeated calls from the AI
- * cache block. A cached generation is returned as is, and a cached stream is
- * replayed through `simulateReadableStream`. Calls that end in an error are
- * never cached, and a cache that fails to answer only costs the lookup. It
- * throws a `TypeError` when the options name neither a tenant nor `shared`.
+ * cache block. A cached generation is returned with its content, and a cached
+ * stream is replayed through `simulateReadableStream`. A replay reports no
+ * tokens and no gateway cost or generation id, so a hit is not metered as a
+ * model call. Calls that end in an error are never cached, and a cache that
+ * fails to answer only costs the lookup. It throws a `TypeError` when the
+ * options name neither a tenant nor `shared`.
  */
 export function cacheMiddleware(
   options: CacheMiddlewareOptions,
@@ -241,7 +294,7 @@ export function cacheMiddleware(
 
       if (isRecord(cached)) {
         // SAFETY: the entry was written below from a GenerateResult of this key.
-        return decode(cached) as GenerateResult;
+        return replayed(decode(cached) as GenerateResult);
       }
 
       const result = await call.doGenerate();
@@ -273,7 +326,9 @@ export function cacheMiddleware(
 
         return {
           stream: simulateReadableStream({
-            chunks: parts,
+            chunks: parts.map((part) =>
+              part.type === "finish" ? replayed(part) : part,
+            ),
             initialDelayInMs: options.replay?.initialDelayInMs ?? null,
             chunkDelayInMs: options.replay?.chunkDelayInMs ?? null,
           }),

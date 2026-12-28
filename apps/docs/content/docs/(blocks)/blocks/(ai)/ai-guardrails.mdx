@@ -135,9 +135,13 @@ const model = wrapLanguageModel({
 });
 ```
 
-The last user message is checked before the model runs. A `block` returns the
-`refusal` without calling the model, and a `redact` rewrites the prompt. The
-answer is checked after the call. A streamed text block is held until its
+Every user message in the prompt is checked before the model runs, not only
+the newest, because the whole history is sent with each call. For the newest
+message a `block` returns the `refusal` without calling the model, and a
+`redact` rewrites the prompt. An earlier message is redacted the same way,
+and one that is blocked reaches the model as `[withheld]`, so a chat goes on
+after a refused message. The verdict on an earlier message is remembered, so
+the steps of a run check it once. The answer is checked after the call. A streamed text block is held until its
 `text-end` and then emitted redacted or replaced by the refusal, so the client
 never sees text the policy would have removed. Every check logs one decision,
 and a check that cannot run blocks the stage unless you set `failOpen`.
@@ -199,6 +203,10 @@ export const guardrails = createAiGuardrails({
 a tool receives (the `tool_input` stage) and returns (the `tool_output` stage, with the injection
 heuristics). A blocked input never reaches `execute`; the model gets the refusal text as the tool
 result. A redacted input or output is rewritten, and a tool that streams has each chunk checked.
+
+The `toolDepth` of a tool input check is one more than the tool results in the messages of the
+call, so it counts the run the call belongs to. The calls of one step share a depth, and tools
+that several runs share keep separate counts.
 
 Check retrieved chunks at the `retrieval` stage before they go in the prompt, so a document that
 carries injected instructions is caught the same way:

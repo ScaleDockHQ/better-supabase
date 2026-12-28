@@ -6,7 +6,10 @@ import type {
   JsonPatchOperation,
   JsonValue,
 } from "../../blocks/versions/json-patch.ts";
-import type { AssistantAnswer, AssistantFinish } from "../chat/assistant.ts";
+import type {
+  AssistantAnswer,
+  AssistantFinish,
+} from "../chat/assistant-types.ts";
 import type { AgUiInput } from "./ag-ui-input.ts";
 
 import { createPatch } from "../../blocks/versions/json-patch.ts";

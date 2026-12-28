@@ -6,6 +6,7 @@ export {
   type CostBackfillPayload,
   type GatewayClient,
   type GatewayContext,
+  GatewayCostPendingError,
   type GatewayModelEntry,
   gatewayOptions,
   type GatewayOptions,
@@ -18,6 +19,7 @@ export {
   usageOf,
   usageQuota,
   type UsageSource,
+  type UsageStep,
 } from "./gateway.ts";
 
 export {
@@ -45,7 +47,6 @@ export {
   type GatewayCostBackfillPayload,
   gatewayCostEntries,
   type GatewayCostMeters,
-  GatewayCostPendingError,
   gatewayCostOf,
   gatewayCredits,
   type GatewayCredits,

@@ -58,3 +58,9 @@ the World's run keys or a `registry` (the `workflows` block's runs), and throws
 `WorkflowRunKeysMissingError` (`WORKFLOW_RUN_KEYS_MISSING`) with neither.
 `startFor` keeps the lookup for callers that accept a best-effort key. See
 [0209](0209-start-once-on-the-run-registry.md).
+
+## Amendment (1468)
+
+`workflow.workflow_run_keys` holds one row per tenant and key, and the three
+run key functions take the tenant. See
+[1468](1468-scope-the-supabase-worlds-run-keys-to-the-tenant.md).

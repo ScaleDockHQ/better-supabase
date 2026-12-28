@@ -4,6 +4,7 @@ export {
   createAiChat,
   type AiAppendResult,
   type AiApprovalDecision,
+  type AiApprovalDecisions,
   type AiAssistantMessageOptions,
   type AiChat,
   type AiChatInput,
@@ -21,6 +22,7 @@ export {
   type AiChatShareSummary,
   type AiChatSubject,
   type AiChatVisibility,
+  type AiDisplacedRun,
   type AiFeedback,
   type AiMessageSibling,
   type AiNoticeReceipt,
@@ -44,6 +46,7 @@ export {
   type AiToolApproval,
   type AiToolApprovalRequest,
   type AiToolPolicy,
+  type AiTurnContinuation,
   type AiUserMessageTrigger,
   type SharedAiChat,
 } from "./ai-chat.ts";

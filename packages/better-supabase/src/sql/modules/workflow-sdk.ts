@@ -3,6 +3,10 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
 import {
+  WORKFLOW_PRINCIPAL_KINDS,
+  WORKFLOW_SDK_ENGINE,
+} from "../../workflow-sdk/engine.ts";
+import {
   HTTP_ALLOW_HOSTS_SECRET,
   HTTP_MAX_TIMEOUT_MS,
   httpPostCall,
@@ -121,13 +125,18 @@ grant all on workflow.${table} to service_role;`,
     .join("\n");
 }
 
-const PRINCIPAL_KINDS = "'user', 'service_principal', 'system', 'external'";
+const PRINCIPAL_KINDS = WORKFLOW_PRINCIPAL_KINDS.map((kind) =>
+  sqlString(kind),
+).join(", ");
+
+/** The key row of a tenant; a start without a tenant uses the `''` slot. */
+const RUN_KEY_ROW = "k.tenant_id = coalesce(tenant, '') and k.key = run_key";
 
 /** The functions only the service role calls, with their argument types. */
 const SERVICE_FUNCTIONS: readonly (readonly [string, string])[] = [
-  ["workflow_claim_run_key", "text, interval"],
-  ["workflow_set_run_key", "text, text"],
-  ["workflow_release_run_key", "text"],
+  ["workflow_claim_run_key", "text, text, interval"],
+  ["workflow_set_run_key", "text, text, text"],
+  ["workflow_release_run_key", "text, text"],
   ["workflow_purge_runs", "interval, text[], integer, boolean"],
   ["workflow_purge_backstops", "integer"],
   ["workflow_open_hooks", "text, text, integer"],
@@ -166,13 +175,17 @@ function build(ctx: BlockSqlContext): string {
 -- Only the service role reads them: the app reads runs from workflow_runs in
 -- the workflows module.
 ${WORLD_POSTGRES_DDL}
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table if not exists workflow.workflow_run_keys (
-  key text primary key check (length(key) between 1 and 500),
+  tenant_id text not null default '',
+  key text not null check (length(key) between 1 and 500),
   run_id character varying,
-  claimed_at timestamptz not null default now()
+  claimed_at timestamptz not null default now(),
+  primary key (tenant_id, key)
 );
 create index if not exists workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
 -- The purge backstops of zero-retention runs. world-postgres adds one through
@@ -273,7 +286,7 @@ begin
   end if;
   v_mode := case when new.attributes ->> 'bsb.mode' = 'test' then 'test' else 'live' end;
   perform ${record}(
-    'workflow-sdk',
+    ${sqlString(WORKFLOW_SDK_ENGINE)},
     new.id,
     new.name,
     case new.status::text when 'pending' then 'queued' else new.status::text end,
@@ -373,11 +386,12 @@ $$;
 revoke execute on function ${fn("dispatch_workflow_deliveries")}(integer) from public, anon, authenticated;
 grant execute on function ${fn("dispatch_workflow_deliveries")}(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
-create or replace function ${fn("workflow_claim_run_key")}(run_key text, stale_after interval default '5 minutes')
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
+create or replace function ${fn("workflow_claim_run_key")}(run_key text, tenant text default null, stale_after interval default '5 minutes')
 returns table (claimed boolean, run_id text)
 language plpgsql
 security definer
@@ -387,33 +401,33 @@ as $$
 begin
   return query
     ${requireTouched(
-      `insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+      `insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;`,
-      `return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;`,
+      `return query select false, k.run_id::text from workflow.workflow_run_keys k where ${RUN_KEY_ROW};`,
     )}
 end;
 $$;
 
 -- Records the run a claimed key started.
-create or replace function ${fn("workflow_set_run_key")}(run_key text, run text)
+create or replace function ${fn("workflow_set_run_key")}(run_key text, run text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where ${RUN_KEY_ROW};
 $$;
 
 -- Frees a key whose start failed before it created a run.
-create or replace function ${fn("workflow_release_run_key")}(run_key text)
+create or replace function ${fn("workflow_release_run_key")}(run_key text, tenant text default null)
 returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where ${RUN_KEY_ROW} and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -581,6 +595,23 @@ grant execute on function ${fn(name)}(${args}) to service_role;`,
 ).join("\n")}`;
 }
 
+/**
+ * The step to version 12: adds `tenant_id` to the run keys, fills it from the
+ * `bsb.tenant` attribute of each key's run, and moves the primary key to the
+ * tenant and the key. The functions gained a `tenant` argument, so the ones
+ * without it go, or a call with the defaults would match both.
+ */
+function runKeyTenantStep(ctx: BlockSqlContext): string {
+  return `alter table workflow.workflow_run_keys add column if not exists tenant_id text not null default '';
+update workflow.workflow_run_keys k set tenant_id = coalesce(r.attributes ->> 'bsb.tenant', '')
+  from workflow.workflow_runs r
+  where r.id = k.run_id and k.tenant_id = '' and coalesce(r.attributes ->> 'bsb.tenant', '') <> '';
+alter table workflow.workflow_run_keys add constraint workflow_run_keys_pkey primary key (tenant_id, key);
+drop function if exists ${ctx.fn("workflow_claim_run_key")}(text, interval);
+drop function if exists ${ctx.fn("workflow_set_run_key")}(text, text);
+drop function if exists ${ctx.fn("workflow_release_run_key")}(text);`;
+}
+
 const RETENTION = /^\d{1,4} (?:day|days|hour|hours)$/u;
 
 function retentionOf(ctx: BlockSqlContext): string | undefined {
@@ -698,11 +729,19 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "workflow_claim_run_key",
-      args: ["text", "interval"],
+      args: ["text", "text", "interval"],
       returns: "record",
     },
-    { name: "workflow_set_run_key", args: ["text", "text"], returns: "void" },
-    { name: "workflow_release_run_key", args: ["text"], returns: "void" },
+    {
+      name: "workflow_set_run_key",
+      args: ["text", "text", "text"],
+      returns: "void",
+    },
+    {
+      name: "workflow_release_run_key",
+      args: ["text", "text"],
+      returns: "void",
+    },
     {
       name: "workflow_purge_runs",
       args: ["interval", "text[]", "integer", "boolean"],
@@ -727,7 +766,15 @@ export const WORKFLOW_SDK_WORLD: BlockSqlDefinition = {
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 11,
+  version: 12,
+  upgrades: [
+    {
+      from: 11,
+      description:
+        "Keys workflow_run_keys on the tenant and the key, and drops the run key functions without a tenant",
+      sql: runKeyTenantStep,
+    },
+  ],
   names: {
     tables: {},
     options: ["delivery", "queue", "batch", "timeout", "schedule", "retention"],

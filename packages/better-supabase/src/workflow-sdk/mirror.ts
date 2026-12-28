@@ -1,5 +1,4 @@
 import type {
-  WorkflowPrincipalKind,
   WorkflowRunRecord,
   Workflows,
 } from "../blocks/workflows/workflows.ts";
@@ -7,6 +6,7 @@ import type { Logger } from "../core/logger.ts";
 
 import { consoleLogger } from "../core/logger.ts";
 import { WORKFLOW_ATTRIBUTES } from "./attributes.ts";
+import { isWorkflowPrincipalKind, WORKFLOW_SDK_ENGINE } from "./engine.ts";
 
 /**
  * Where `startFor`'s `mirror` and `registerWorkflowLifecycle`'s `runs` copy
@@ -14,16 +14,6 @@ import { WORKFLOW_ATTRIBUTES } from "./attributes.ts";
  * Apps on the Supabase World don't need it; its trigger copies every run.
  */
 export type WorkflowRunMirror = Pick<Workflows["runs"], "record">;
-
-/** The engine name the Supabase World's trigger records runs under. */
-export const WORKFLOW_SDK_ENGINE = "workflow-sdk";
-
-const PRINCIPAL_KINDS: ReadonlySet<string> = new Set<WorkflowPrincipalKind>([
-  "user",
-  "service_principal",
-  "system",
-  "external",
-]);
 
 /** The `bsb.*` attributes the record keeps in columns, not in `attributes`. */
 const COLUMN_ATTRIBUTES: ReadonlySet<string> = new Set([
@@ -86,14 +76,8 @@ export function startedRunRecord(input: {
           },
         }
       : {}),
-    ...(kind !== undefined && PRINCIPAL_KINDS.has(kind)
-      ? {
-          principal: {
-            // SAFETY: checked against PRINCIPAL_KINDS above.
-            kind: kind as WorkflowPrincipalKind,
-            id: principal?.slice(0, 200),
-          },
-        }
+    ...(isWorkflowPrincipalKind(kind)
+      ? { principal: { kind, id: principal?.slice(0, 200) } }
       : {}),
     ...(triggerNode === undefined
       ? {}

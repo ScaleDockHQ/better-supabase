@@ -5,20 +5,23 @@ import { createTextStreamResponse } from "ai";
 import type { DbError } from "../../core/errors.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { GatewayOptions } from "../gateway-options.ts";
-import type { AiUsage } from "../gateway.ts";
+import type { AiUsage, UsageStep } from "../gateway.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { validate } from "../../core/standard.ts";
 import { aiErrorToDbError } from "../errors.ts";
 import { gatewayOptions, problem429, usageOf } from "../gateway.ts";
-import { badRequest, getJson } from "../http.ts";
+import { afterResponse, badRequest, getJson } from "../http.ts";
 
 /** Who asks, for one generation request. */
 export interface GenerationContext {
   readonly userId: string;
   readonly organizationId: string;
-  /** Keeps the function alive until `onFinish` ran: `after` in Next.js. */
+  /**
+   * Keeps the function alive until `onFinish` ran: `after` in Next.js. A
+   * serverless function may be frozen before `onFinish` without it.
+   */
   readonly waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -43,7 +46,8 @@ export interface GenerationRunOptions<INPUT> {
 export interface GenerationRunResult {
   readonly textStream: ReadableStream<string>;
   readonly usage?: PromiseLike<LanguageModelUsage>;
-  readonly finalStep?: PromiseLike<{ readonly providerMetadata?: unknown }>;
+  /** Every step; the gateway's cost of the generation is their sum. */
+  readonly steps?: PromiseLike<readonly UsageStep[]>;
 }
 
 /** What `onFinish` gets once the stream ended. */
@@ -65,7 +69,11 @@ export interface GenerationRouteOptions<INPUT> {
   readonly quota?: (organizationId: string) => Promise<DbError | undefined>;
   /** The `feature` tag of the gateway options. */
   readonly feature?: string;
-  /** Called after the stream ended, such as to meter the usage. */
+  /**
+   * Called after the stream ended, such as to meter the usage. It runs with or
+   * without `waitUntil`; without it a throw is dropped, because nothing awaits
+   * the call.
+   */
   readonly onFinish?: (finish: GenerationFinish<INPUT>) => void | Promise<void>;
 }
 
@@ -167,7 +175,8 @@ function generationRoute<INPUT>(
       if (options.onFinish !== undefined) {
         const onFinish = options.onFinish;
 
-        context.waitUntil?.(
+        afterResponse(
+          context.waitUntil,
           (async () => {
             await done;
 
@@ -177,7 +186,7 @@ function generationRoute<INPUT>(
               model: options.model,
               usage: usageOf({
                 usage: await settle(result.usage),
-                finalStep: await settle(result.finalStep),
+                steps: await settle(result.steps),
               }),
               context,
             });

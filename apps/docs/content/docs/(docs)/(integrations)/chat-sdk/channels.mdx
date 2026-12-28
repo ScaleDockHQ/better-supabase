@@ -185,11 +185,22 @@ export const pipeline = chatWebhookPipeline({
   adapter: "slack",
   inbox,
   inboxes: { slack: inboxId },
+  externalId: (body) => (JSON.parse(body) as { event_id?: string }).event_id,
   retry: () => ({ retryIn: "1 minute" }),
 });
 
 export const POST = pipeline.receive;
 ```
+
+A platform sends a delivery again when the first answer was slow or lost, and
+`process` replays with the duplicate check off, so `receive` is where a retry
+is dropped. It stores each delivery under `externalId`, the platform's event
+id (`event_id` for Slack). When `externalId` is missing or returns
+`undefined`, the id is the SHA-256 of the adapter name and the body, which a
+retry repeats. The second delivery is answered with 200, reported to `after`
+with `duplicate: true` and not processed again. Two separate events with
+byte-identical bodies would count as one, so pass `externalId` for a platform
+whose payloads carry no id or timestamp.
 
 `receiver` is a second `Chat` with the same adapters and no handlers. Give
 each Chat its own `keyPrefix` (`chat-sdk` and `chat-sdk:receive`): the
@@ -256,15 +267,30 @@ such as WhatsApp's 24 hours after the contact's last message. The adapter
 defaults to the inbox's channel (`sms` posts with `twilio`); `adapterFor`
 picks another.
 
+`deliver` posts a reply once, also when the job runs again. A reply whose
+delivery is already `sent`, `delivered` or `read` is skipped. When the
+platform accepted the post and recording the delivery fails, `deliver` keeps
+the platform's message id in the Chat state and throws; the retry finds it,
+records the delivery and posts nothing. When the Chat state can't be written
+either, nothing remembers the post, so the job ends without an error instead
+of posting again, and the delivery keeps its earlier status. Pass
+`onUnrecorded` to log that case:
+
+```ts
+const send = deliver({
+  chat: bot,
+  inbox,
+  onUnrecorded: ({ messageId, externalId, error }) =>
+    console.error("inbox delivery not recorded", messageId, externalId, error),
+});
+```
+
 ## Maintenance
 
 `maintain` runs the periodic work: it reopens snoozed conversations whose
 time came, sends the staff replies scheduled for now, replays events a
 crashed request left pending, deletes processed events after `keepEvents`
-(7 days by default) and purges expired [state](/docs/chat-sdk/state). With
-`scheduled: { chat, scheduler }` it also posts the bot's
-[scheduled messages](/docs/chat-sdk/scheduling) that are due and reports
-them as `posted`.
+(7 days by default) and purges expired [state](/docs/chat-sdk/state).
 
 ```ts title="app/api/cron/inbox/route.ts"
 import { maintain } from "better-supabase/chat-sdk";
