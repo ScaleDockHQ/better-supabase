@@ -167,3 +167,11 @@ Entity types a tenant defines at runtime, with typed fields (text, number, money
 - Tables: `custom_objects`, `custom_object_fields`, `custom_object_records`
 - Permission keys: `custom_objects.read`, `custom_objects.write`, `custom_objects.manage`
 - Events (`CustomObjectsEvents`): `custom_object.archived`, `custom_object.created`, `custom_object.restored`, `custom_object.updated`, `custom_object_record.created`, `custom_object_record.deleted`, `custom_object_record.updated`
+
+## database-signature
+
+The database records which contract its schema matches. Migrations sign it as they run, and the CLI compares the signature, the live schema and the contract your app was built from.
+
+- Title: Which contract the database matches
+- Docs: https://bettersupabase.com/docs/blocks/database-signature
+- Modes: `managed`

@@ -226,6 +226,8 @@ describe("blocks over the app's tables", () => {
 const SPECLESS: Readonly<Record<string, readonly string[]>> = {
   // ADR 0235: chain() creates the table for any chained app table.
   audit: ["chain_checkpoints"],
+  // ADR 1462: the CLI reads the signature by this name on any database.
+  "database-signature": ["database_signatures"],
   // ADR 0844: internal notes an import run clears when it closes.
   search: ["import_search_dirty"],
   // ADR 0098: the Workflow SDK owns the shape of its world's tables.

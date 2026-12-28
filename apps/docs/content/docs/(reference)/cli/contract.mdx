@@ -121,3 +121,76 @@ Client:
 (`/tmp/main.objects.json`). `--check` exits 1 when the contracts differ.
 
 Side effects: None.
+
+## Database signature
+
+The commands below need the
+[`database-signature` block](/docs/blocks/database-signature), which keeps the
+storage hash in the database. A signature is about the database only, so a
+change to casing or a relation name doesn't invalidate it.
+
+## `contract stamp`
+
+```bash
+better-supabase contract stamp
+```
+
+Ends the newest migration with a comment and one `select`: the hash the
+migration starts from, the hash it ends at, and the call that signs the
+database. Running it again replaces the stamp.
+
+It replays the migrations and refuses when the committed contract is out of
+date. It also refuses a migration that is already on the default branch
+(`origin/HEAD`), because a database that ran it won't run it again. Create a new
+migration and stamp that one.
+
+`--check` writes nothing and exits 1 when the newest migration has no current
+stamp.
+
+Side effects: Writes files.
+
+## `contract sign`
+
+```bash
+better-supabase contract sign
+```
+
+Signs a database that already runs, such as production when you add the block.
+It reads the schema first and refuses when it differs from the contract. Under
+an AI agent, a database that isn't local needs confirmation.
+
+It adds one row to `better_supabase.database_signatures`.
+
+Side effects: Writes to the database.
+
+## `contract verify`
+
+```bash
+better-supabase contract verify --project-ref abcdefgh
+```
+
+Reads the schema of the database and compares three hashes:
+
+| Result     | Contract and database | Database and signature | What it means                                   |
+| ---------- | --------------------- | ---------------------- | ----------------------------------------------- |
+| `match`    | equal                 | equal                  | The app and the database agree.                 |
+| `mismatch` | differ                | equal                  | Migrations are pending, or the app is older.    |
+| `drift`    | either                | differ                 | Someone changed the schema after it was signed. |
+| `unsigned` | either                | no signature           | Nothing signed the database yet.                |
+
+On a mismatch it lists the migrations after the signed one. It names each object
+that differs from the contract. It exits 0 on `match` only.
+
+Side effects: Reads the database, calls the Supabase Management API with `--project-ref`.
+
+## `contract pending`
+
+```bash
+better-supabase contract pending sha256:4f0c...
+```
+
+Lists the migrations that run on a database with this signature. It reads the
+stamps in your migration files and never connects, so it can run in CI or in a
+review. `contract verify --json` prints the signature of a database.
+
+Side effects: None.

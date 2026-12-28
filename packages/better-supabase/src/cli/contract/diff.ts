@@ -20,7 +20,7 @@ export interface ContractDiff {
 }
 
 /** Compares two records of labels and content. */
-function diffEntries(
+export function diffEntries(
   from: Readonly<Record<string, string>>,
   to: Readonly<Record<string, string>>,
 ): EntryDiff {

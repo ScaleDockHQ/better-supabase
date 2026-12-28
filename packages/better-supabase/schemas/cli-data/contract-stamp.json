@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/better-supabase/schemas/cli-data/contract-stamp.json",
+  "title": "better-supabase contract stamp data",
+  "description": "The `data` of `better-supabase contract stamp --json`, in the result and in an error document.",
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    }
+  },
+  "required": ["file", "to"],
+  "additionalProperties": false
+}

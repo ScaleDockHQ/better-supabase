@@ -1,8 +1,8 @@
 {
   "$schema": "https://unpkg.com/better-supabase/schemas/contract.json",
   "version": 1,
-  "hash": "sha256:f85a67dc2e2bb6f1a94baf35e50f01e58c3a2514aa782227ba4e0e748cd95a96",
-  "storage": "sha256:e5465be3e68e155b5e5358da2542289b0248e09e6e76043fdec780ed52bfee68",
+  "hash": "sha256:314ec3ecc6cbe63cb443634907b76ff21881a207f66e919d752547814fdcfc3a",
+  "storage": "sha256:d5bb0dda6b3991ed649a358df7d5d8d63f2988da11d1522f6ce7d5ca3571d0bc",
   "schema": {
     "version": 1,
     "casing": "snake",

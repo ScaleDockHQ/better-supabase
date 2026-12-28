@@ -94,6 +94,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   teams: at("/settings/teams"),
   tags: at("/customers/[id]"),
   "state-machine": at("/rules", "/change-requests"),
+  "database-signature": none("Which contract the database matches, read by the CLI; no user-facing effect."),
   "custom-fields": at("/settings/custom-fields"),
   "share-links": at("/share/[token]"),
   reminders: at("/calendar", "/my-work"),

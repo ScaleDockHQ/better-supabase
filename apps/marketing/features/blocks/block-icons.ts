@@ -265,6 +265,7 @@ export const BLOCK_ICONS = {
   tags: TagIcon,
   "state-machine": WaypointsIcon,
   "custom-fields": TextCursorInputIcon,
+  "database-signature": FingerprintIcon,
   "saved-views": BookmarkIcon,
   relations: NetworkIcon,
   "bulk-actions": ListChecksIcon,

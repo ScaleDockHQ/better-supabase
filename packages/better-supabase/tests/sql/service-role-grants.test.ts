@@ -53,6 +53,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
   // No tenant or user rows.
   "better_supabase.audited_tables": "which tables are audited",
   "better_supabase.blocks": "which blocks are installed; read only",
+  "better_supabase.database_signatures": "only the owner signs the database",
   "better_supabase.declared_defaults": "defaults from the config; read only",
   "better_supabase.http_requests": "the outgoing request log; read only",
   "better_supabase.rate_limit_rules": "written through set_rate_limit",
