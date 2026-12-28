@@ -486,7 +486,7 @@
     "row-triggers": 7
   },
   "memberships-many-roles": {
-    "security-definer-functions": 65,
+    "security-definer-functions": 66,
     "row-triggers": 9
   },
   "memberships-summary-many": {
