@@ -9,6 +9,7 @@ import {
   sameTenantTag,
 } from "../../sql/index.ts";
 import { onTagBlock, onTagEntry, sameTable } from "../../sql/on-tag.ts";
+import { RETIRED_TABLE_TAGS } from "../../sql/table-features.ts";
 import { globs } from "./audit-coverage.ts";
 import { catalogOf, qualified, tableObject } from "./shared.ts";
 
@@ -154,6 +155,17 @@ function onTagProblems(
   });
 }
 
+/** Each tag in `comment` that no release reads anymore, with its replacement. */
+function retiredTagProblems(comment: string | null): string[] {
+  return parseBsbComment(comment).tags.flatMap((tag) => {
+    const replacement = RETIRED_TABLE_TAGS.get(tag.name);
+
+    return replacement === undefined
+      ? []
+      : [`@bsb ${tag.name} is retired: write \`${replacement}\` instead`];
+  });
+}
+
 /** `@bsb` table facts that cannot take effect (BS703). */
 function tableFactProblems(context: DoctorContext): FindingInput[] {
   return catalogOf(context).tables.flatMap((table) => {
@@ -224,7 +236,12 @@ function tableFactProblems(context: DoctorContext): FindingInput[] {
 
     const onProblems = onTagProblems(context.config, target, comment);
 
-    return [...problems, ...columnProblems, ...onProblems].map((problem) => ({
+    return [
+      ...problems,
+      ...retiredTagProblems(comment),
+      ...columnProblems,
+      ...onProblems,
+    ].map((problem) => ({
       message: `${target}: ${problem}.`,
       target,
       object: tableObject(table),
@@ -247,7 +264,7 @@ export const TABLE_FACT_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Table tag cannot take effect",
     description:
-      "A `@bsb data-lifecycle`, `grant`, `same-tenant` or `on=<block>` tag is malformed or incomplete: a non-boolean flag, a `data-lifecycle` tag with neither `user=` nor `tenant=`, a `grant` with an unknown role or privilege, `same-tenant` on a column no foreign key holds, or an `on=<block>` tag with a key the block does not take, a block that is not installed, no record type for the table, or a `type=` of another table. The tag is ignored until it is fixed.",
+      "A `@bsb data-lifecycle`, `grant`, `same-tenant` or `on=<block>` tag is malformed or incomplete: a non-boolean flag, a `data-lifecycle` tag with neither `user=` nor `tenant=`, a `grant` with an unknown role or privilege, `same-tenant` on a column no foreign key holds, or an `on=<block>` tag with a key the block does not take, a block that is not installed, no record type for the table, or a `type=` of another table. A retired tag, such as `lifecycle`, is reported with its replacement. The tag is ignored until it is fixed.",
     check: tableFactProblems,
   },
 ];

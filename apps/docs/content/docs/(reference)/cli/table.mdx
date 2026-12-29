@@ -31,7 +31,6 @@ write the migration (on a Supabase stack, `supabase db schema declarative sync` 
 | `events`          | `events`          |
 | `vector-search`   | `vector-search`   |
 | `history`         | `history`         |
-| `lifecycle`       | `lifecycle`       |
 | `access`          | `access`          |
 | `list`            | `list`            |
 | `idempotency`     | `idempotency`     |
@@ -45,8 +44,10 @@ write the migration (on a Supabase stack, `supabase db schema declarative sync` 
 the trigger or the grant. `disable` removes the statement again. `lookup` takes the encrypted
 columns it makes searchable (`@bsb lookup email`). `audit-reads` turns on `auditReads` for the
 table's record type. `history title body` keeps the old and new value of those columns through
-the `field-history` block, and `lifecycle stage=status pipeline=deals` binds the table to the
-`pipelines` block. The last three need a `subject` tag on the table and their block installed.
+the `field-history` block, which has to be installed. Both need a `subject` tag on the table.
+
+The `lifecycle` tag is retired. Bind a table to the `pipelines` block with an
+[`on=pipelines` tag](/docs/repository/tables#blocks-on-a-record-type) in the comment.
 
 `access`, `list`, `idempotency`, `rpc`, `rollup`, `copy` and `buckets` render a block of SQL from the arguments the tag already carries in
 the comment, between `-- @bsb-tag <name> begin` and `end` markers; see

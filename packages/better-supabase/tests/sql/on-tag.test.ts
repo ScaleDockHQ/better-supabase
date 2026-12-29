@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ON_KEYS } from "../../src/sql/modules/attachments-names.ts";
+import { ON_KEYS as PIPELINES_ON_KEYS } from "../../src/sql/modules/pipelines-bindings.ts";
 import {
   BLOCK_ON_KEYS,
   onTagBlock,
@@ -81,6 +82,33 @@ describe("onTagEntry", () => {
     );
     expect(() => onTagEntry("attachments", { tenant: true })).toThrow(
       /needs a column, or false/,
+    );
+  });
+
+  it("reads the columns and categories of a pipelines entry", () => {
+    expect(
+      onTagEntry("pipelines", {
+        stage: "stage_id",
+        "entered-at": "stage_entered_at",
+        "categories.qualified": "open",
+        "categories.won": "success",
+      }),
+    ).toEqual({
+      block: "pipelines",
+      entry: {
+        stage: "stage_id",
+        enteredAt: "stage_entered_at",
+        categories: { qualified: "open", won: "success" },
+      },
+    });
+    expect(() => onTagEntry("pipelines", { stages: "a,b" })).toThrow(
+      /on=pipelines: stages is not an option/,
+    );
+  });
+
+  it("lists the keys the pipelines module reads that a tag can hold", () => {
+    expect(Object.keys(BLOCK_ON_KEYS["pipelines"] ?? {}).toSorted()).toEqual(
+      [...PIPELINES_ON_KEYS].toSorted(),
     );
   });
 

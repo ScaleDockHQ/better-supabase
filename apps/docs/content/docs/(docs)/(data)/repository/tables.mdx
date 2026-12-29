@@ -98,7 +98,16 @@ entry's keys (`allowed-mime-types` for `allowedMimeTypes`). A bare key is
 `key.<name>=value` argument per name. Every block takes the base keys `id`,
 `id-type`, `tenant` (a column or `false`), `permission` and `cascade`; the
 attachments block adds `bucket`, `allowed-mime-types`, `permissions.<action>`,
-`scope` and `upload`. A key another block reads keeps its entry in the config.
+`scope` and `upload`. The pipelines block adds `stage`, `pipeline`,
+`entered-at`, `amount`, `currency`, `probability`, `owner`, `scope`, `variant`
+and `categories.<name>`:
+
+```sql
+comment on table public.deals is '@bsb subject type=deal tenant=organization_id; on=pipelines stage=stage_id pipeline=pipeline_id categories.qualified=open categories.won=success categories.lost=failure';
+```
+
+A key another block reads keeps its entry in the config, and so does a pipelines
+entry with `status`, `stages` or `brands`.
 
 A config entry for the same block and type wins over the tag. A bare tag on a
 block whose `on` is a list adds the type to the list; otherwise the list
