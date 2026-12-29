@@ -18,6 +18,9 @@ export const KITCHEN_TABLES = {
   kitchenStations: {
     name: "order_kitchen_stations",
     app: {},
+    optionalTable: true,
+    omitUnless: { option: "kitchen", value: true },
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       id: "id",
       tenant: "tenant_id",
@@ -61,9 +64,12 @@ export const KITCHEN_TABLES = {
   },
 } as const;
 
-/** Whether `blocks.orders.options.kitchen` is on. */
+/**
+ * Whether `blocks.orders.options.kitchen` is on, with its tables not mapped
+ * off.
+ */
 export const kitchenOn = (ctx: BlockSqlContext): boolean =>
-  ctx.flag("kitchen", false);
+  ctx.flag("kitchen", false) && ctx.hasTable("kitchenStations");
 
 const STATES = `array[${PREPARATION_STATES.map(sqlString).join(", ")}]`;
 
@@ -220,7 +226,8 @@ ${lockModuleTable(ctx, PREPARATIONS, { read: true })}
 ${policy("preparations")}
 
 -- Pings kitchen:{tenant} with the line, its order, station and state, so a
--- kitchen display and an order board refetch what moved.
+-- kitchen display and an order board refetch what moved. A purge that deletes
+-- a station clears it on every line sent there, which pings nobody.
 create or replace function ${fn("order_line_preparations_changed")}()
 returns trigger
 language plpgsql
@@ -229,6 +236,9 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' and old.${lp("state")} = new.${lp("state")} and old.${lp("station")} is not distinct from new.${lp("station")} then
+    return null;
+  end if;
+  if current_setting('better_supabase.purge_tenant', true) = new.${lp("tenant")}::text then
     return null;
   end if;
   ${ctx.broadcast(

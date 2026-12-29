@@ -225,11 +225,9 @@ export function listOperations(config: ResolvedConfig): OperationListing[] {
   const permissions: Record<string, string> = {};
 
   for (const op of blockOperations(config)) {
-    const [block] = op.name.split(".");
-
     const resolved =
       byBlock.get(op.name) ??
-      (block === undefined ? undefined : byBlock.get(`${block}.manage`));
+      (op.permission === undefined ? undefined : byBlock.get(op.permission));
 
     if (resolved !== undefined) {
       permissions[op.name] = resolved;

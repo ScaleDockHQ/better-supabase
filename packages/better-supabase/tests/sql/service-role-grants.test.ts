@@ -83,8 +83,8 @@ const TENANT_COLUMNS: readonly string[] = ["tenant_id", "organization_id"];
 /**
  * Tables with a tenant column that `data_lifecycle_tables()` leaves out, so an
  * organization's export misses their rows. A cascade reason holds only while
- * the parent is purged; an entry that says rows stay is a gap to close by
- * declaring a `lifecycle`.
+ * the parent is purged. A table whose rows would stay after a purge declares a
+ * `lifecycle` instead of an entry here.
  */
 const UNLISTED: Readonly<Record<string, string>> = {
   // The deletion's own records.
@@ -107,13 +107,6 @@ const UNLISTED: Readonly<Record<string, string>> = {
   "better_supabase.rate_limit_rules": "limits written through set_rate_limit",
   "workflow.eve_sessions": "a copy of the engine's sessions",
   "workflow.workflow_run_keys": "deleted with the workflow run",
-  // No lifecycle declared yet, and nothing else deletes them.
-  "better_supabase.import_refs": "rows stay after a purge",
-  "better_supabase.import_run_issues": "rows stay after a purge",
-  "better_supabase.order_kitchen_stations": "rows stay after a purge",
-  "better_supabase.organization_payment_accounts": "rows stay after a purge",
-  "better_supabase.organization_profiles": "rows stay after a purge",
-  "better_supabase.subject_views": "rows stay after a purge",
 };
 
 interface LifecycleRow {
