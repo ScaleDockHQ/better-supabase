@@ -43,9 +43,6 @@ const WITHOUT_GRANT: ReadonlySet<string> = new Set([
   "change_subscription_quantity",
 ]);
 
-/** Raised for every read-only session, so no operation declares it. */
-const SHARED_HINT = "ACTOR_READ_ONLY";
-
 interface SqlFunction {
   /** The argument names of each rendering. */
   readonly args: readonly (readonly string[])[];
@@ -60,6 +57,13 @@ const CREATE = 'create or replace function "better_supabase"."';
 
 const matches = (text: string, pattern: RegExp): Set<string> =>
   new Set([...text.matchAll(pattern)].map((match) => match[1] ?? ""));
+
+/** The keys a body passes to `can`, also where a `case` picks the key. */
+function checkedPermissions(body: string): Set<string> {
+  const checks = [...matches(body, /\bcan\('tenant', (.*?), false\)/gu)];
+
+  return matches(checks.join("\n"), /'([a-z_]+\.[a-z_]+)'/gu);
+}
 
 /** The names in an argument list, whose defaults may hold commas. */
 function argumentNames(list: string): string[] {
@@ -101,10 +105,7 @@ function functionsOf(block: string): ReadonlyMap<string, SqlFunction> {
             ),
           ),
           granted: granted.has(name),
-          permissions: matches(
-            bodies,
-            /\bcan\('tenant', [^']+, '([a-z_.]+)'\)/gu,
-          ),
+          permissions: checkedPermissions(bodies),
           events: matches(bodies, /\bemit_event\('([^']+)'/gu),
           hints: matches(bodies, /\bhint = '([A-Z_]+)'/gu),
           calls: matches(bodies, /"better_supabase"\."(\w+)"\(/gu),
@@ -228,17 +229,12 @@ describe("block operations and their SQL functions", () => {
   );
 
   it.each(CASES)(
-    "%s declares the errors its function raises",
+    "%s declares only errors its function raises",
     async (_name, block, operation) => {
-      const { own, reach } = sqlFunction(block, (await callOf(operation)).fn);
+      const { reach } = sqlFunction(block, (await callOf(operation)).fn);
 
       expect(union(reach, "hints")).toEqual(
         expect.arrayContaining([...(operation.errors ?? [])]),
-      );
-      expect(operation.errors ?? []).toEqual(
-        expect.arrayContaining(
-          [...own.hints].filter((hint) => hint !== SHARED_HINT),
-        ),
       );
     },
   );

@@ -45,7 +45,7 @@ type BlockOpDescriptor = {
   readonly keyArgument?: boolean;
   /** The events the function records, some of them only in some cases. */
   readonly emits: readonly string[];
-  /** The hint codes the function raises, without the shared `ACTOR_READ_ONLY`. */
+  /** Hint codes the function raises. */
   readonly errors: readonly string[];
 };
 
