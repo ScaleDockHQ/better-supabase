@@ -8,11 +8,7 @@ import {
   withMappingTags,
 } from "../../src/cli/mapping-tags.ts";
 import { resolveConfig } from "../../src/config/index.ts";
-import {
-  blockTables,
-  moduleLayout,
-  renderBlocks,
-} from "../../src/sql/index.ts";
+import { moduleLayout, renderBlocks } from "../../src/sql/index.ts";
 import { mappingTagsFrom } from "../helpers/facts.ts";
 
 const sql = `comment on table public.members is 'Seats. @bsb block-table=memberships.memberships';
@@ -66,39 +62,6 @@ describe("a block with only block-table tags", () => {
   });
 });
 
-describe("a tagged block without a modules entry", async () => {
-  const tags = await mappingTagsFrom([sql], ["public"]);
-
-  const mapping = {
-    tables: { memberships: "public.members" },
-    columns: { memberships: { tenant: "org_id" } },
-  };
-
-  it("gets one from its default instance, and other blocks get none", () => {
-    const { modules } = withMappingTags(
-      {},
-      {
-        memberships: { block: "memberships", config: { idType: "uuid" } },
-        tags: { block: "tags", config: {} },
-      },
-      tags,
-    );
-
-    expect(modules).toStrictEqual({
-      memberships: { idType: "uuid", ...mapping },
-    });
-  });
-
-  it("stays out when the block is not installed under its own name", () => {
-    const seats = { block: "memberships", config: {} };
-
-    expect(withMappingTags({}, { seats }, tags)).toStrictEqual({
-      modules: {},
-      instances: { seats },
-    });
-  });
-});
-
 describe("configWithMappingTags", async () => {
   const tags = await mappingTagsFrom([sql], ["public"]);
 
@@ -122,6 +85,46 @@ describe("configWithMappingTags", async () => {
     expect(configWithMappingTags(config, { tables: {}, columns: {} })).toBe(
       config,
     );
+  });
+
+  it.each([
+    ["only names", ["memberships", "permissions"]],
+    ["names and objects", ["memberships", { block: "permissions" }]],
+  ])("gives a list of %s the same blocks as a map", (_form, blocks) => {
+    const map = resolveConfig(
+      { blocks: { memberships: {}, permissions: {} } },
+      "/project",
+    );
+
+    // SAFETY: each case is a form of `blocks` the config accepts.
+    const list = resolveConfig({ blocks } as never, "/project");
+
+    expect(configWithMappingTags(list, tags).blocks).toStrictEqual(
+      configWithMappingTags(map, tags).blocks,
+    );
+  });
+
+  it("adds no entry for a tagged block the config doesn't install", () => {
+    const config = resolveConfig({ blocks: ["audit"] }, "/project");
+
+    expect(configWithMappingTags(config, tags).blocks).not.toHaveProperty(
+      "memberships",
+    );
+  });
+
+  it("adds no entry for a block installed only under another name", () => {
+    const config = resolveConfig(
+      { blocks: { labels: { block: "tags" } } },
+      "/project",
+    );
+
+    const tagged = configWithMappingTags(config, {
+      tables: { tags: { definitions: "public.labels" } },
+      columns: {},
+    });
+
+    expect(tagged.blocks).toStrictEqual(config.blocks);
+    expect(tagged.instances).toStrictEqual(config.instances);
   });
 });
 
@@ -161,7 +164,7 @@ comment on column public.accounts.legal_name is '@bsb column=name';`;
     expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
   });
 
-  it("renders a tagged mapping the same for blocks listed by name", () => {
+  it("renders a tagged mapping of blocks listed by name as the config entry", () => {
     const listed = resolveConfig(
       { blocks: ["contacts", "approvals"] },
       "/project",
@@ -169,13 +172,7 @@ comment on column public.accounts.legal_name is '@bsb column=name';`;
 
     const tagged = resolvedWithMappingTags(listed, tags);
 
-    expect(tagged.blocks["contacts"]).toEqual({
-      tables: { companies: "public.accounts" },
-      columns: { companies: { name: "legal_name" } },
-    });
-    expect(blockTables(tagged).byBlock["contacts"]?.["companies"]?.table).toBe(
-      "public.accounts",
-    );
+    expect(tagged.subjects["company"]?.table).toBe("public.accounts");
     expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
   });
 

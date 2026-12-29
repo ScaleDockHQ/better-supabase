@@ -1697,10 +1697,10 @@ describe("app tables without a mapped column (BS330)", () => {
   });
 
   it.each([
-    ["a map by name", { credentials: {} }],
+    ["a map", { credentials: {} }],
     ["a list of names", ["credentials"]],
   ])(
-    "reads the tables a block-table tag maps for %s, without a tables entry",
+    "reads the tables a block-table tag maps, without a tables entry, for %s",
     async (_form, blocks) => {
       const tagged = context(
         secrets,
