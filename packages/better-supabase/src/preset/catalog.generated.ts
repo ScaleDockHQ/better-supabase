@@ -1377,6 +1377,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "activeStream": "active_stream_id",
               "activeRun": "active_run_id",
               "lastMessageAt": "last_message_at",
+              "summary": "summary",
+              "summaryThrough": "summary_through_id",
               "createdAt": "created_at",
               "updatedAt": "updated_at",
               "search": "search_tsv"
@@ -16755,6 +16757,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "AiChatSubject"
+        },
+        {
+          "name": "AiChatSummary"
         },
         {
           "name": "AiChatTreeActions"

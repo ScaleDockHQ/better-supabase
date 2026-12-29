@@ -133,14 +133,15 @@ describe("createCompletionRoute", () => {
     });
   });
 
-  it("aborts the run when the client goes away and skips onFinish without waitUntil", async () => {
+  it("aborts the run when the client goes away and reports the usage without waitUntil", async () => {
     const controller = new AbortController();
     let signal: AbortSignal | undefined;
+    const onFinish = vi.fn();
 
     const route = createCompletionRoute({
       model: "m",
       feature: "summary",
-      onFinish: vi.fn(),
+      onFinish,
       run: (args) => {
         signal = args.abortSignal;
 
@@ -170,6 +171,72 @@ describe("createCompletionRoute", () => {
 
     expect(signal?.aborted).toBe(true);
     expect(await response.text()).toBe("a");
+
+    await vi.waitFor(() => {
+      expect(onFinish).toHaveBeenCalledWith(
+        expect.objectContaining({ input: "x", text: "", model: "m" }),
+      );
+    });
+  });
+
+  it("drops a throw of onFinish when nothing waits for it", async () => {
+    const onFinish = vi.fn(() => Promise.reject(new Error("meter down")));
+    const unhandled = vi.fn();
+
+    process.on("unhandledRejection", unhandled);
+
+    try {
+      const route = createCompletionRoute({
+        model: "m",
+        onFinish,
+        run: () => ({
+          textStream: new ReadableStream<string>({
+            start(stream) {
+              stream.enqueue("a");
+              stream.close();
+            },
+          }),
+        }),
+      });
+
+      const response = await route.respond(post({ prompt: "x" }), {
+        userId: "u",
+        organizationId: "o",
+      });
+
+      expect(await response.text()).toBe("a");
+
+      await vi.waitFor(() => {
+        expect(onFinish).toHaveBeenCalledOnce();
+      });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("hands a throw of onFinish to waitUntil", async () => {
+    const route = createCompletionRoute({
+      model: "m",
+      onFinish: () => Promise.reject(new Error("meter down")),
+      run: () => ({
+        textStream: new ReadableStream<string>({
+          start(stream) {
+            stream.close();
+          },
+        }),
+      }),
+    });
+
+    const ctx = context();
+
+    await (await route.respond(post({ prompt: "x" }), ctx)).text();
+
+    await expect(Promise.all(ctx.pending)).rejects.toThrow("meter down");
   });
 
   it("reports zero usage when the result's usage fails", async () => {

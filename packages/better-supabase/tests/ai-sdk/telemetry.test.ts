@@ -86,7 +86,7 @@ describe("meterTelemetry", () => {
     await generateText({
       model: languageModel(),
       prompt: "Hi",
-      providerOptions: gatewayOptions({ organizationId: "o1" }),
+      providerOptions: gatewayOptions({ context: { organizationId: "o1" } }),
       telemetry: { integrations: meterTelemetry({ usage }) },
     });
 
@@ -125,7 +125,7 @@ describe("meterTelemetry", () => {
         }),
       }),
       prompt: "Hi",
-      providerOptions: gatewayOptions({ organizationId: "o1" }),
+      providerOptions: gatewayOptions({ context: { organizationId: "o1" } }),
       telemetry: { integrations: meterTelemetry({ usage }) },
     });
 
@@ -145,7 +145,7 @@ describe("meterTelemetry", () => {
     await generateText({
       model: languageModel(),
       prompt: "Hi",
-      providerOptions: gatewayOptions({ organizationId: "o1" }),
+      providerOptions: gatewayOptions({ context: { organizationId: "o1" } }),
       telemetry: {
         functionId: "inbox.suggest-actions",
         integrations: meterTelemetry({

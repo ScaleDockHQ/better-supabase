@@ -1,6 +1,9 @@
 import type { UIMessageChunk } from "ai";
 
-import type { AssistantAnswer, AssistantFinish } from "../chat/assistant.ts";
+import type {
+  AssistantAnswer,
+  AssistantFinish,
+} from "../chat/assistant-types.ts";
 import type { ResponsesEcho } from "./responses-input.ts";
 
 import { approvalsWaiting } from "../chat/continuation.ts";

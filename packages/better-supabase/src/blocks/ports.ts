@@ -5,7 +5,7 @@ import type { Attachments } from "./attachments/attachments.ts";
 import type { CustomFields } from "./custom-fields/custom-fields.ts";
 import type { MailSync } from "./mail-sync/mail-sync.ts";
 import type { MeterPort } from "./metering.ts";
-import type { Workflows } from "./workflows/workflows.ts";
+import type { Workflows } from "./workflows/contract.ts";
 
 /** What a `notifier` port sends: one notification to its recipients. */
 export interface NotifierInput {

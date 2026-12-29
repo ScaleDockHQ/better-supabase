@@ -1,23 +1,33 @@
+export type {
+  Assistant,
+  AssistantActor,
+  AssistantAnswer,
+  AssistantCaller,
+  AssistantContext,
+  AssistantFinish,
+  AssistantMessageMetadata,
+  AssistantModeration,
+  AssistantOptions,
+  AssistantPrepareOptions,
+  AssistantRequestBody,
+  AssistantRunOptions,
+  AssistantRunResult,
+  AssistantStartOptions,
+  AssistantStoreWrite,
+  AssistantStreamOptions,
+  AssistantTurn,
+  AssistantValidation,
+} from "./assistant-types.ts";
+
+export { assistantMetadata, createAssistant } from "./assistant.ts";
+
 export {
-  type Assistant,
-  type AssistantActor,
-  type AssistantAnswer,
-  type AssistantCaller,
-  type AssistantContext,
-  type AssistantFinish,
-  type AssistantMessageMetadata,
-  type AssistantModeration,
-  type AssistantOptions,
-  type AssistantRequestBody,
-  type AssistantRunOptions,
-  type AssistantRunResult,
-  type AssistantStartOptions,
-  type AssistantStreamOptions,
-  type AssistantTurn,
-  type AssistantValidation,
-  assistantMetadata,
-  createAssistant,
-} from "./assistant.ts";
+  afterSummary,
+  type AssistantSummaryOptions,
+  type SummarizedHistory,
+  summarizedHistory,
+  withSummary,
+} from "./history.ts";
 
 export {
   type AssistantContinuation,

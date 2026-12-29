@@ -6,28 +6,38 @@ import { FatalError, RetryableError } from "workflow";
 import { getRun } from "workflow/api";
 
 import type { AiChat } from "../../blocks/ai-chat/ai-chat.ts";
-import type { AiDataPart, AiMessage } from "../../blocks/ai-chat/message.ts";
-import type { DbErrorKind } from "../../core/errors.ts";
-import type { CostBackfillPayload } from "../gateway.ts";
 import type {
-  DurableApprovalsInput,
-  DurableDecision,
-  DurableDecisionsInput,
-  DurableReleaseInput,
-  DurableSaveInput,
-  DurableStepCalls,
-  DurableStepInput,
-  DurableStepName,
-  DurableStepOutput,
-} from "./turn.ts";
+  AiDataPart,
+  AiMessage,
+  AiReasoningPart,
+  AiTextPart,
+} from "../../blocks/ai-chat/message.ts";
+import type { DbErrorKind } from "../../core/errors.ts";
+import type { CostBackfillPayload } from "../cost-backfill.ts";
+import type {
+  TurnApprovalsInput,
+  TurnClaim,
+  TurnClaimInput,
+  TurnDecision,
+  TurnDecisionsInput,
+  TurnExpireInput,
+  TurnReleaseInput,
+  TurnSaveInput,
+  TurnStepInput,
+  TurnStepName,
+  TurnStepOutput,
+  TurnStore,
+} from "../turn-store.ts";
 
 import { isRecord } from "../../core/block-helpers.ts";
 import { DbException } from "../../core/db-exception.ts";
-import { runRelease } from "../gateway.ts";
+import { dbError, isRaised } from "../../core/errors.ts";
 import { AI_SDK_UI_FORMAT, toUIMessage } from "../messages.ts";
+import { runTurnStep } from "../turn-store.ts";
+import { runRelease } from "../usage.ts";
 import { createWorkflowToUIChunkTransform } from "./ui-stream.ts";
 
-export interface DurableStepOptions {
+export interface AiChatTurnStoreOptions {
   /**
    * Called with the cost backfill payload when the gateway hasn't reported a
    * cost yet.
@@ -40,6 +50,8 @@ export interface DurableStepOptions {
 interface UIExtras {
   readonly data: AiDataPart[];
   readonly metadata: Record<string, unknown>;
+  /** The text and reasoning of the step a failed pass did not finish. */
+  readonly unfinished: (AiTextPart | AiReasoningPart)[];
 }
 
 /**
@@ -100,18 +112,57 @@ function recordUiExtra(
 }
 
 /**
+ * Keeps the text and reasoning of the step that is open in `open`, keyed by
+ * kind and id in stream order. A step that starts or finishes empties it: a
+ * finished step is in the model messages already.
+ */
+function recordUnfinished(
+  chunk: Record<string, unknown>,
+  open: Map<string, AiTextPart | AiReasoningPart>,
+): void {
+  const { type, id, delta } = chunk;
+
+  if (type === "start-step" || type === "finish-step") {
+    open.clear();
+
+    return;
+  }
+
+  if (
+    (type !== "text-delta" && type !== "reasoning-delta") ||
+    typeof id !== "string" ||
+    typeof delta !== "string" ||
+    delta === ""
+  ) {
+    return;
+  }
+
+  const kind = type === "text-delta" ? "text" : "reasoning";
+  const key = `${kind}:${id}`;
+
+  open.set(key, {
+    type: kind,
+    text: (open.get(key)?.text ?? "") + delta,
+    state: "done",
+  });
+}
+
+/**
  * What only the UI stream carries: the persistent `data-*` parts and the
- * message metadata of every segment, read through the same
- * `createWorkflowToUIChunkTransform` path that live delivery and resume use.
- * Read failures propagate so the workflow step can retry instead of silently
- * saving a model-only message.
+ * message metadata of every segment and, for the segment of a pass that threw
+ * (`partial`), the text of the step it did not finish. All of it is read
+ * through the same `createWorkflowToUIChunkTransform` path that live delivery
+ * and resume use. Read failures propagate so the workflow step can retry
+ * instead of silently saving a model-only message.
  */
 async function uiExtras(
   workflowRunId: string,
   streamIds: readonly string[],
+  partial: string | undefined,
 ): Promise<UIExtras> {
   const data = new Map<string, AiDataPart>();
   const metadata: Record<string, unknown> = {};
+  const open = new Map<string, AiTextPart | AiReasoningPart>();
 
   for (const namespace of streamIds) {
     const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
@@ -121,16 +172,20 @@ async function uiExtras(
     const chunks = raw.pipeThrough(createWorkflowToUIChunkTransform());
 
     for await (const chunk of normalizeUIMessageStreamParts(chunksOf(chunks))) {
-      if (isRecord(chunk)) {
-        recordUiExtra(chunk, data, metadata);
+      if (!isRecord(chunk)) {
+        continue;
+      }
+
+      if (!recordUiExtra(chunk, data, metadata) && namespace === partial) {
+        recordUnfinished(chunk, open);
       }
     }
   }
 
-  return { data: [...data.values()], metadata };
+  return { data: [...data.values()], metadata, unfinished: [...open.values()] };
 }
 
-async function withExtras(input: DurableSaveInput): Promise<AiMessage> {
+async function withExtras(input: TurnSaveInput<AiMessage>): Promise<AiMessage> {
   if (input.streams === undefined) {
     return input.message;
   }
@@ -138,13 +193,14 @@ async function withExtras(input: DurableSaveInput): Promise<AiMessage> {
   const extras = await uiExtras(
     input.streams.workflowRunId,
     input.streams.streamIds,
+    input.partial?.streamId,
   );
 
   const metadata = { ...input.message.metadata, ...extras.metadata };
 
   return {
     ...input.message,
-    parts: [...input.message.parts, ...extras.data],
+    parts: [...input.message.parts, ...extras.unfinished, ...extras.data],
     ...(Object.keys(metadata).length === 0 ? {} : { metadata }),
   };
 }
@@ -208,35 +264,75 @@ async function mapped<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+async function claim(chats: AiChat, input: TurnClaimInput): Promise<TurnClaim> {
+  const claimed = await chats.runs
+    .claim({
+      chatId: input.threadId,
+      streamId: input.streamId,
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+      ...(input.engine === undefined ? {} : { engine: input.engine }),
+      ...(input.externalRunId === undefined
+        ? {}
+        : { externalRunId: input.externalRunId }),
+    })
+    .orThrow();
+
+  const { displaced } = claimed;
+
+  return {
+    claimed: claimed.claimed,
+    streamId: claimed.streamId ?? input.streamId,
+    ...(claimed.runId === undefined ? {} : { runId: claimed.runId }),
+    ...(displaced?.streamId === undefined
+      ? {}
+      : {
+          displaced: {
+            runId: displaced.runId,
+            streamId: displaced.streamId,
+            engine: displaced.engine,
+            ...(displaced.externalRunId === undefined
+              ? {}
+              : { externalRunId: displaced.externalRunId }),
+          },
+        }),
+    ...(claimed.stopRequested === true ? { stopRequested: true } : {}),
+  };
+}
+
 /**
  * Saves a turn's answer (service role) with its AI SDK form next to the
  * canonical one. The message id is the idempotency key: a retried step, or the
  * save after the next agent pass, updates the same message.
  */
-export function saveMessagesStep(
+async function save(
   chats: AiChat,
-  input: DurableSaveInput,
+  input: TurnSaveInput<AiMessage>,
 ): Promise<void> {
-  return mapped(() => saveMessages(chats, input));
-}
+  const { parentId } = input;
 
-async function saveMessages(
-  chats: AiChat,
-  input: DurableSaveInput,
-): Promise<void> {
+  if (parentId === null) {
+    throw new DbException(
+      dbError("validation", "An answer needs the message it answers.", {
+        code: "AI_MESSAGE_PARENT_REQUIRED",
+        issues: [{ message: "parentId is null.", path: ["parentId"] }],
+      }),
+    );
+  }
+
   const message = await withExtras(input);
 
   await chats.messages
     .saveAssistant({
-      chatId: input.chatId,
+      chatId: input.threadId,
       message,
       options: {
-        parentId: input.parentId,
+        parentId,
         status: input.status,
-        model: input.model,
+        ...(input.model === undefined ? {} : { model: input.model }),
         format: AI_SDK_UI_FORMAT,
         native: toUIMessage(message),
-        runId: input.runId,
+        ...(input.runId === undefined ? {} : { runId: input.runId }),
       },
     })
     .orThrow();
@@ -244,18 +340,18 @@ async function saveMessages(
 
 async function recordApprovals(
   chats: AiChat,
-  input: DurableApprovalsInput,
+  input: TurnApprovalsInput,
 ): Promise<void> {
   for (const request of input.requests) {
     await chats.approvals
       .request({
-        chatId: input.chatId,
+        chatId: input.threadId,
         request: {
           approvalId: request.approvalId,
           tool: request.toolName,
           toolCallId: request.toolCallId,
           input: request.input,
-          runId: input.runId,
+          ...(input.runId === undefined ? {} : { runId: input.runId }),
           messageId: input.messageId,
           ...(request.signature === undefined
             ? {}
@@ -268,10 +364,10 @@ async function recordApprovals(
 
 async function decisionsOf(
   chats: AiChat,
-  input: DurableDecisionsInput,
-): Promise<DurableDecision[]> {
+  input: TurnDecisionsInput,
+): Promise<TurnDecision[]> {
   const rows = await chats.approvals
-    .list({ chatId: input.chatId, approvalIds: input.approvalIds })
+    .list({ chatId: input.threadId, approvalIds: input.approvalIds })
     .orThrow();
 
   return rows.flatMap((row) =>
@@ -287,14 +383,48 @@ async function decisionsOf(
   );
 }
 
+/**
+ * Denies the approvals of `input` that are still pending, as the service role,
+ * and returns every decision they have afterwards. One that was decided in the
+ * meantime keeps its decision.
+ */
+async function expire(
+  chats: AiChat,
+  input: TurnExpireInput,
+): Promise<TurnDecision[]> {
+  const query = { chatId: input.threadId, approvalIds: input.approvalIds };
+  const rows = await chats.approvals.list(query).orThrow();
+
+  for (const row of rows) {
+    if (row.decision !== "pending") {
+      continue;
+    }
+
+    const denied = await chats.approvals.decide({
+      approvalId: row.approvalId,
+      approved: false,
+      reason: input.reason,
+    });
+
+    if (!denied.ok && !isRaised(denied.error, "AI_APPROVAL_DECIDED")) {
+      throw new DbException(denied.error);
+    }
+  }
+
+  return decisionsOf(chats, {
+    threadId: input.threadId,
+    approvalIds: input.approvalIds,
+  });
+}
+
 async function release(
   chats: AiChat,
-  input: DurableReleaseInput,
-  options: DurableStepOptions,
+  input: TurnReleaseInput,
+  options: AiChatTurnStoreOptions,
 ): Promise<void> {
   await chats.runs
     .release({
-      chatId: input.chatId,
+      chatId: input.threadId,
       streamId: input.streamId,
       ...runRelease(input.status, input.usage, input.error),
     })
@@ -302,12 +432,14 @@ async function release(
   const { usage } = input;
 
   if (
-    usage?.costMicroUsd === undefined &&
-    usage?.generationId !== undefined &&
+    usage !== undefined &&
+    usage.costMicroUsd === undefined &&
+    usage.generationIds.length > 0 &&
     options.enqueueCostBackfill
   ) {
     await options.enqueueCostBackfill({
-      generationId: usage.generationId,
+      generationIds: usage.generationIds,
+      ...(input.runId === undefined ? {} : { runId: input.runId }),
       ...(input.organizationId === undefined
         ? {}
         : { organizationId: input.organizationId }),
@@ -315,32 +447,37 @@ async function release(
   }
 }
 
-/** A durable turn's database steps on a chat block's service transport. */
-export function durableSteps(
+/**
+ * The AI chat block as a `TurnStore`, on the block's service transport. A
+ * permanent database error throws a `FatalError`, a rate limit a
+ * `RetryableError`, and any other error is thrown as it is, so the workflow
+ * step that called the store retries it.
+ */
+export function aiChatTurnStore(
   chats: AiChat,
-  options: DurableStepOptions = {},
-): DurableStepCalls {
+  options: AiChatTurnStoreOptions = {},
+): TurnStore<AiMessage> {
   return {
-    save: (input) => saveMessagesStep(chats, input),
-    approvals: (input) => mapped(() => recordApprovals(chats, input)),
+    apiVersion: 1,
+    claim: (input) => mapped(() => claim(chats, input)),
+    save: (input) => mapped(() => save(chats, input)),
+    requestApprovals: (input) => mapped(() => recordApprovals(chats, input)),
     decisions: (input) => mapped(() => decisionsOf(chats, input)),
+    expireApprovals: (input) => mapped(() => expire(chats, input)),
     release: (input) => mapped(() => release(chats, input, options)),
   };
 }
 
 /**
- * Runs one of a durable turn's database steps. Call it from the app's one `"use
- * step"` function, so the Workflow SDK records and retries each call; a
- * permanent database error throws a `FatalError`, a rate limit a
- * `RetryableError`, and any other error retries the step.
+ * Runs one of a durable turn's database steps on the AI chat block. Call it
+ * from the app's one `"use step"` function, so the Workflow SDK records and
+ * retries each call.
  */
-export function runDurableStep<K extends DurableStepName>(
+export function runDurableStep<K extends TurnStepName>(
   chats: AiChat,
   name: K,
-  input: DurableStepInput<K>,
-  options: DurableStepOptions = {},
-): Promise<DurableStepOutput<K>> {
-  const calls: DurableStepCalls = durableSteps(chats, options);
-
-  return calls[name](input);
+  input: TurnStepInput<K, AiMessage>,
+  options: AiChatTurnStoreOptions = {},
+): Promise<TurnStepOutput<K>> {
+  return runTurnStep(aiChatTurnStore(chats, options), name, input);
 }

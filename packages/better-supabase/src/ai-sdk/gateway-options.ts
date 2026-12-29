@@ -1,4 +1,18 @@
+import type { JSONValue } from "ai";
+
+import type { ResolvedProviderKey } from "../blocks/ai-keys/ai-keys.ts";
+import type { Result } from "../core/result.ts";
+import type { GatewayModelDowngrade } from "./gateway-budget.ts";
+import type { GatewayPolicy } from "./gateway-policy.ts";
 import type { GatewayProviderOptions } from "./gateway-provider-options.ts";
+import type { PromptCache } from "./prompt-cache.ts";
+
+import { ok } from "../core/result.ts";
+import { applyGatewayPolicy } from "./gateway-policy.ts";
+import {
+  promptCacheGatewayOptions,
+  resolvePromptCache,
+} from "./prompt-cache.ts";
 
 /** Who a generation is for, as the AI Gateway reports spend. */
 export interface GatewayContext {
@@ -18,17 +32,93 @@ export interface GatewayContext {
 export type GatewayOptions = GatewayProviderOptions;
 
 /**
- * `providerOptions` for `streamText` and agents that attribute the spend in the
- * AI Gateway: `user` is the user id, and `tags` name the tenant, the chat and
- * the feature, then the context's own `tags`. `extra` adds gateway options such
- * as `order` or `zeroDataRetention`; its `tags` are appended. `user` comes from
- * `context.userId` only: an `extra.user` is dropped, so a request body or a
- * model can't change whom the spend is attributed to.
+ * `providerOptions` with the gateway's entry. A type alias, because the AI
+ * SDK's `providerOptions` needs the implicit index signature an interface does
+ * not have.
  */
-export function gatewayOptions(
+export type GatewayProviderOptionsEntry = { readonly gateway: GatewayOptions };
+
+/** The setting of a tenant key that names its credential field. */
+export const BYOK_FIELD = "credentialField";
+
+export interface GatewayOptionsInput {
+  /**
+   * Who the spend is attributed to: `user` is `userId`, and `tags` name the
+   * tenant, the chat and the feature, then the context's own `tags`.
+   */
+  readonly context?: GatewayContext;
+  /**
+   * The gateway's own options, such as `order` or `zeroDataRetention`. Its
+   * `tags` are appended. A `user` in it is dropped, so a request body or a
+   * model can't change whom the spend is attributed to.
+   */
+  readonly options?: GatewayOptions;
+  /**
+   * The tenant's own provider keys, from `keys.resolve` of the AI keys block
+   * (service role), sent as `byok` for this request only. Without keys the
+   * gateway uses the app's credentials.
+   */
+  readonly keys?: readonly ResolvedProviderKey[];
+  /**
+   * Prompt caching: `caching: "auto"` and a `sessionId`, which defaults to
+   * `chat:<context.chatId>`.
+   */
+  readonly promptCache?: PromptCache;
+  /**
+   * The `downgrade` of `budget.check`. The call is tagged
+   * `downgraded-from:<model>` and loses its fallbacks to other models, because
+   * the gateway would answer from the expensive model again.
+   */
+  readonly downgrade?: GatewayModelDowngrade;
+  /**
+   * The organization's policy, from `gatewayPolicyReader`. It is applied last
+   * and always wins. With it the builder returns a `Result`, because a request
+   * that names none of the allowed providers is an error.
+   */
+  readonly policy?: GatewayPolicy;
+}
+
+const DOWNGRADED_FROM = "downgraded-from:";
+
+function jsonOf(value: unknown): JSONValue {
+  // SAFETY: a JSON round trip leaves only JSON values.
+  return JSON.parse(JSON.stringify(value ?? null)) as JSONValue;
+}
+
+/**
+ * The gateway's `byok` option for resolved keys: each key becomes `{ apiKey:
+ * token, ...settings }` under its provider, in order. A provider whose
+ * credential field isn't `apiKey` names it in `settings.credentialField`.
+ */
+function byokOf(keys: readonly ResolvedProviderKey[]): GatewayOptions {
+  const byok: Record<string, Record<string, JSONValue>[]> = {};
+
+  for (const key of keys) {
+    const { [BYOK_FIELD]: field, ...settings } = key.settings;
+
+    const name =
+      typeof field === "string" && field.length > 0 ? field : "apiKey";
+
+    const entry: Record<string, JSONValue> = {};
+
+    for (const [option, value] of Object.entries(settings)) {
+      if (value !== undefined) {
+        entry[option] = jsonOf(value);
+      }
+    }
+
+    entry[name] = key.token;
+    (byok[key.provider] ??= []).push(entry);
+  }
+
+  return Object.keys(byok).length === 0 ? {} : { byok };
+}
+
+function tagsOf(
   context: GatewayContext,
-  extra: GatewayOptions = {},
-): { readonly gateway: GatewayOptions } {
+  extra: GatewayOptions,
+  downgrade: GatewayModelDowngrade | undefined,
+): string[] {
   const tags: string[] = [];
 
   if (context.organizationId !== undefined) {
@@ -43,29 +133,75 @@ export function gatewayOptions(
     tags.push(`feature:${context.feature}`);
   }
 
-  if (context.tags !== undefined) {
-    tags.push(...context.tags);
-  }
+  tags.push(...(context.tags ?? []));
 
-  const more = extra.tags;
-
-  if (Array.isArray(more)) {
-    for (const tag of more) {
+  if (Array.isArray(extra.tags)) {
+    for (const tag of extra.tags) {
       if (typeof tag === "string") {
         tags.push(tag);
       }
     }
   }
 
-  const options: GatewayOptions = Object.fromEntries(
-    Object.entries(extra).filter(([key]) => key !== "user" && key !== "tags"),
-  );
+  if (downgrade !== undefined) {
+    tags.push(`${DOWNGRADED_FROM}${downgrade.from}`);
+  }
+
+  return tags;
+}
+
+function build(input: GatewayOptionsInput): GatewayOptions {
+  const context = input.context ?? {};
+  const extra = input.options ?? {};
+  const { downgrade } = input;
+  const cache = resolvePromptCache(input.promptCache, context);
+  const tags = tagsOf(context, extra, downgrade);
+
+  const dropped = new Set(["user", "tags"]);
+
+  if (downgrade !== undefined) {
+    dropped.add("models");
+  }
 
   return {
-    gateway: {
-      ...options,
-      ...(context.userId === undefined ? {} : { user: context.userId }),
-      ...(tags.length === 0 ? {} : { tags }),
-    },
+    ...(cache === undefined ? {} : promptCacheGatewayOptions(cache)),
+    ...Object.fromEntries(
+      Object.entries(extra).filter(([key]) => !dropped.has(key)),
+    ),
+    ...(input.keys === undefined ? {} : byokOf(input.keys)),
+    ...(downgrade === undefined || downgrade.fallbacks.length === 0
+      ? {}
+      : { models: [...downgrade.fallbacks] }),
+    ...(context.userId === undefined ? {} : { user: context.userId }),
+    ...(tags.length === 0 ? {} : { tags }),
   };
+}
+
+/**
+ * `providerOptions` for a model call through the AI Gateway. One builder covers
+ * attribution (`context`), the gateway's own options (`options`), a tenant's
+ * keys (`keys`), prompt caching (`promptCache`), a budget downgrade
+ * (`downgrade`) and the organization's policy (`policy`).
+ *
+ * It returns the options as they are, or a `Result` when a `policy` is passed,
+ * because only a policy can refuse a request.
+ */
+export function gatewayOptions(
+  input: GatewayOptionsInput & { readonly policy: GatewayPolicy },
+): Result<GatewayProviderOptionsEntry>;
+export function gatewayOptions(
+  input?: GatewayOptionsInput & { readonly policy?: undefined },
+): GatewayProviderOptionsEntry;
+export function gatewayOptions(
+  input: GatewayOptionsInput = {},
+): GatewayProviderOptionsEntry | Result<GatewayProviderOptionsEntry> {
+  const gateway = build(input);
+
+  if (input.policy === undefined) {
+    return { gateway };
+  }
+
+  const applied = applyGatewayPolicy(input.policy, gateway);
+
+  return applied.ok ? ok({ gateway: applied.data }) : applied;
 }

@@ -409,38 +409,6 @@ export function segmentChunks(
   );
 }
 
-/** `stream` once its first chunk arrives, or `undefined` when reading it fails. */
-export async function opened<T>(
-  stream: ReadableStream<T>,
-): Promise<ReadableStream<T> | undefined> {
-  const reader = stream.getReader();
-  let first: ReadableStreamReadResult<T>;
-
-  try {
-    first = await reader.read();
-  } catch {
-    return undefined;
-  }
-
-  let pending: ReadableStreamReadResult<T> | undefined = first;
-
-  return new ReadableStream<T>({
-    async pull(controller) {
-      const next = pending ?? (await reader.read());
-      pending = undefined;
-
-      if (next.done) {
-        controller.close();
-      } else {
-        controller.enqueue(next.value);
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason);
-    },
-  });
-}
-
 export function runSse(
   stream: ReadableStream<string>,
   workflowRunId?: string,

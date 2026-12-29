@@ -1,16 +1,8 @@
-import {
-  createMockAdapter,
-  createMockState,
-  createTestMessage,
-} from "@chat-adapter/tests";
+import { createMockAdapter, createTestMessage } from "@chat-adapter/tests";
 import { describe, expect, it, vi } from "vitest";
 
 import { createInbox } from "../../src/blocks/inbox/index.ts";
-import {
-  inboxAdapter,
-  scheduledAdapter,
-  stateScheduler,
-} from "../../src/chat-sdk/index.ts";
+import { inboxAdapter } from "../../src/chat-sdk/index.ts";
 import { ConformanceError, testChatAdapter } from "../../src/testing/index.ts";
 import {
   conversationRow,
@@ -41,9 +33,25 @@ function inbox() {
 
 describe("testChatAdapter", () => {
   it("passes the inbox adapter, optional methods included", async () => {
-    const adapter = scheduledAdapter(
+    const cancel = vi.fn(async () => undefined);
+
+    // The inbox adapter has no scheduling of its own; a platform adapter that
+    // does is checked through the same optional method.
+    const adapter = Object.assign(
       inboxAdapter({ inbox: inbox(), dmInbox: "i1" }),
-      stateScheduler(createMockState()),
+      {
+        scheduleMessage: async (
+          threadId: string,
+          _message: unknown,
+          { postAt }: { readonly postAt: Date },
+        ) => ({
+          scheduledMessageId: "s1",
+          channelId: threadId,
+          postAt,
+          raw: null,
+          cancel,
+        }),
+      },
     );
 
     const report = await testChatAdapter(adapter, {
@@ -61,6 +69,18 @@ describe("testChatAdapter", () => {
       "lists the channel's threads",
       "schedules a message and cancels it",
     ]);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("skips the scheduling check for an adapter without it", async () => {
+    const report = await testChatAdapter(
+      inboxAdapter({ inbox: inbox(), dmInbox: "i1" }),
+      { threadId: "inbox:i1:c1", dmUserId: "ct1" },
+    );
+
+    expect(report.checks.map((check) => check.name)).not.toContain(
+      "schedules a message and cancels it",
+    );
   });
 
   it("reports every broken part", async () => {

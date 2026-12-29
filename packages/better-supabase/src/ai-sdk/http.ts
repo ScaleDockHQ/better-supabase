@@ -20,6 +20,28 @@ export async function getJson(request: Request): Promise<unknown> {
 }
 
 /**
+ * Hands work that outlives the response to the platform's `waitUntil`. The work
+ * has already started, so it also runs on a server that has none; there nothing
+ * awaits it, and `onError` gets a rejection that would otherwise be unhandled
+ * and end a Node process.
+ */
+export function afterResponse(
+  waitUntil: ((promise: Promise<unknown>) => void) | undefined,
+  work: Promise<unknown>,
+  onError?: (error: unknown) => void,
+): void {
+  if (waitUntil === undefined) {
+    work.catch((error: unknown) => {
+      onError?.(error);
+    });
+
+    return;
+  }
+
+  waitUntil(work);
+}
+
+/**
  * A UI message stream as a response, with extra headers such as the workflow
  * run id.
  */

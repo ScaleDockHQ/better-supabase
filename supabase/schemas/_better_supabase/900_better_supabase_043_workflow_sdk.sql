@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-sdk
--- @bsb-block workflow-sdk@11 managed
--- @bsb-hash sha256:23d8acba671d80d503c7ec632ce74832d9dfc1e535b47d95623b5b57e0692a71
+-- @bsb-block workflow-sdk@12 managed
+-- @bsb-hash sha256:a42f49ca98c80b57ff388a3ecce1d087d15b61613a59680a214acdc5dc8187c7
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.8.1) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -271,14 +271,18 @@ create table workflow.workflow_waits (
 
 create index workflow_waits_run_id_index ON workflow.workflow_waits USING btree (run_id);
 
--- One row per start idempotency key: startFor claims the key before it starts
--- a run, so two concurrent starts with one key start one run. run_id is null
--- while the start that claimed it is still running.
+-- One row per tenant and start idempotency key: startFor claims the key before
+-- it starts a run, so two concurrent starts with one key start one run, and
+-- two tenants can use the same key. tenant_id is the bsb.tenant attribute of
+-- the run, or '' for a start without a tenant, so those share one slot per
+-- key. run_id is null while the start that claimed it is still running.
 create table workflow.workflow_run_keys (
-  key        text              primary key constraint bsb_workflow_run_keys_key_check
+  tenant_id  text              not null default '',
+  key        text              not null constraint bsb_workflow_run_keys_key_check
     check (length(key) >= 1 and length(key) <= 500),
   run_id     character varying,
-  claimed_at timestamptz       not null default now()
+  claimed_at timestamptz       not null default now(),
+  primary key (tenant_id, key)
 );
 
 create index workflow_run_keys_run_id_idx on workflow.workflow_run_keys (run_id);
@@ -681,12 +685,14 @@ revoke execute
 
 grant execute on function "better_supabase"."dispatch_workflow_deliveries"(integer) to service_role;
 
--- Claims a start key: claimed is true when this caller may start the run,
--- either because the key is new or because the start that claimed it left no
--- run for stale_after. Otherwise run_id is the run of the earlier start (null
--- while that start is still running).
+-- Claims a start key for a tenant (null for a start without one): claimed is
+-- true when this caller may start the run, either because the key is new or
+-- because the start that claimed it left no run for stale_after. Otherwise
+-- run_id is the run of the earlier start (null while that start is still
+-- running).
 create or replace function "better_supabase"."workflow_claim_run_key" (
   run_key     text,
+  tenant      text     default null,
   stale_after interval default '5 minutes'
 )
   RETURNS TABLE (
@@ -700,12 +706,12 @@ create or replace function "better_supabase"."workflow_claim_run_key" (
 #variable_conflict use_column
 begin
   return query
-    insert into workflow.workflow_run_keys as k (key) values (run_key)
-    on conflict (key) do update set claimed_at = now()
+    insert into workflow.workflow_run_keys as k (tenant_id, key) values (coalesce(tenant, ''), run_key)
+    on conflict (tenant_id, key) do update set claimed_at = now()
       where k.run_id is null and k.claimed_at < now() - coalesce(stale_after, interval '5 minutes')
     returning true, k.run_id::text;
   if not found then
-    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.key = run_key;
+    return query select false, k.run_id::text from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
   end if;
 end;
 $$;
@@ -713,26 +719,28 @@ $$;
 -- Records the run a claimed key started.
 create or replace function "better_supabase"."workflow_set_run_key" (
   run_key text,
-  run     text
+  run     text,
+  tenant  text default null
 )
   returns void
   language sql
   security definer
   set search_path = ''
   as $$
-  update workflow.workflow_run_keys set run_id = run, claimed_at = now() where key = run_key;
+  update workflow.workflow_run_keys k set run_id = run, claimed_at = now() where k.tenant_id = coalesce(tenant, '') and k.key = run_key;
 $$;
 
 -- Frees a key whose start failed before it created a run.
 create or replace function "better_supabase"."workflow_release_run_key" (
-  run_key text
+  run_key text,
+  tenant  text default null
 )
   returns void
   language sql
   security definer
   set search_path = ''
   as $$
-  delete from workflow.workflow_run_keys where key = run_key and run_id is null;
+  delete from workflow.workflow_run_keys k where k.tenant_id = coalesce(tenant, '') and k.key = run_key and k.run_id is null;
 $$;
 
 -- Deletes up to batch terminal runs that ended more than older_than ago, with
@@ -1165,22 +1173,24 @@ end;
 $$;
 
 revoke execute
-  on function "better_supabase"."workflow_claim_run_key"(text, interval)
+  on function "better_supabase"."workflow_claim_run_key"(text, text, interval)
   from public, anon, authenticated;
 
-grant execute on function "better_supabase"."workflow_claim_run_key"(text, interval) to service_role;
+grant execute
+  on function "better_supabase"."workflow_claim_run_key"(text, text, interval)
+  to service_role;
 
 revoke execute
-  on function "better_supabase"."workflow_set_run_key"(text, text)
+  on function "better_supabase"."workflow_set_run_key"(text, text, text)
   from public, anon, authenticated;
 
-grant execute on function "better_supabase"."workflow_set_run_key"(text, text) to service_role;
+grant execute on function "better_supabase"."workflow_set_run_key"(text, text, text) to service_role;
 
 revoke execute
-  on function "better_supabase"."workflow_release_run_key"(text)
+  on function "better_supabase"."workflow_release_run_key"(text, text)
   from public, anon, authenticated;
 
-grant execute on function "better_supabase"."workflow_release_run_key"(text) to service_role;
+grant execute on function "better_supabase"."workflow_release_run_key"(text, text) to service_role;
 
 revoke execute
   on function "better_supabase"."workflow_purge_runs"(interval, text[], integer, boolean)

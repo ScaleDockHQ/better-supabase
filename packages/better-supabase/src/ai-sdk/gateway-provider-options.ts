@@ -24,9 +24,7 @@ export type GatewayHas =
 /**
  * A structural copy of `GatewayProviderOptions` from `@ai-sdk/gateway`
  * (`providerOptions.gateway`), narrowed to JSON values so it is assignable to
- * the AI SDK's `providerOptions` and to the SDK's own type. It also carries the
- * options the gateway documents but the SDK does not type yet
- * (`inferenceRegion`, `sessionId`, `sessionAffinity`). Any other key the
+ * the AI SDK's `providerOptions` and to the SDK's own type. Any other key the
  * gateway adds still passes through the index signature.
  */
 export interface GatewayProviderOptions {
@@ -70,7 +68,7 @@ export interface GatewayProviderOptions {
   readonly user?: string;
   /** Only providers with a zero data retention agreement. */
   readonly zeroDataRetention?: boolean;
-  /** Pins inference to a region (beta; not yet in the SDK's type). */
+  /** Pins inference to a region (beta). */
   readonly inferenceRegion?: GatewayInferenceRegion;
   /** Groups the requests of one conversation or run for provider affinity. */
   readonly sessionId?: string;

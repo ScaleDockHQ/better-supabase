@@ -5,16 +5,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HookNotFoundError } from "workflow/errors";
 
 import type { AssistantTurn } from "../../../src/ai-sdk/chat/index.ts";
+import type { PromptCache } from "../../../src/ai-sdk/prompt-cache.ts";
 import type { DurableChatContext } from "../../../src/ai-sdk/workflow/index.ts";
 import type {
+  AiApprovalDecisions,
   AiChat,
   AiChatRecord,
+  AiDisplacedRun,
   AiRun,
   AiToolApproval,
+  AiTurnContinuation,
 } from "../../../src/blocks/ai-chat/index.ts";
 import type { DbError } from "../../../src/core/errors.ts";
 
 import {
+  continueDurableTurn,
   durableChat,
   WORKFLOW_RUN_ID_HEADER,
 } from "../../../src/ai-sdk/workflow/index.ts";
@@ -121,15 +126,44 @@ function approval(over: Partial<AiToolApproval> = {}): AiToolApproval {
   };
 }
 
+/** The next segment, as the database claims it with the last decision. */
+const CLAIMED: AiTurnContinuation = {
+  continued: true,
+  resumed: false,
+  chatId: "c1",
+  streamId: "s2",
+  runId: "run2",
+  externalRunId: "wrun",
+  messageId: "m1",
+  displaced: undefined,
+};
+
+const notContinued = (
+  reason: "pending" | "not_durable" | "continued" | "busy",
+): AiTurnContinuation => ({ continued: false, reason, pending: 0 });
+
+const DISPLACED: AiDisplacedRun = {
+  runId: "run0",
+  streamId: "s0",
+  engine: "workflow",
+  externalRunId: "wold",
+};
+
 interface Setup {
   readonly chat?: AiChatRecord | DbError;
-  readonly claimed?: boolean;
   readonly runs?: readonly AiRun[];
   readonly approvals?: readonly AiToolApproval[];
-  readonly decided?: AiToolApproval | DbError;
+  /** What `approvals.decideAll` answers. */
+  readonly decisions?: AiTurnContinuation | DbError;
+  /** What `runs.continueTurn` answers. */
+  readonly continuation?: AiTurnContinuation | DbError;
   readonly stopped?: { streamId: string; runId: string };
   readonly turn?: Partial<AssistantTurn> | Response;
-  readonly attach?: DbError;
+  readonly promptCache?: PromptCache;
+  readonly context?: () => Response | { readonly project: string };
+  /** Fails every `runs.release` with this error. */
+  readonly release?: DbError;
+  readonly onStoreError?: (error: DbError, write: "release") => void;
 }
 
 function setup(options: Setup = {}) {
@@ -153,9 +187,6 @@ function setup(options: Setup = {}) {
       return found ? result(found) : failure(dbError("not_found", "none"));
     }),
     list: log("runs.list", () => result(runs)),
-    attach: log("attach", () =>
-      options.attach === undefined ? result(true) : failure(options.attach),
-    ),
   };
 
   const chats = {
@@ -166,21 +197,26 @@ function setup(options: Setup = {}) {
     },
     runs: {
       claim: log("claim", () =>
-        result(
-          options.claimed === false
-            ? { claimed: false, streamId: "other", runId: undefined }
-            : { claimed: true, streamId: "s", runId: "run2" },
-        ),
+        result({ claimed: true, streamId: "s", runId: "run2" }),
       ),
-      release: log("release", () => result(true)),
+      continueTurn: log("continueTurn", () => {
+        const turn = options.continuation ?? CLAIMED;
+
+        return "kind" in turn ? failure(turn) : result(turn);
+      }),
+      release: log("release", () =>
+        options.release === undefined ? result(true) : failure(options.release),
+      ),
       stop: log("stop", () => result(options.stopped)),
       ...aiRuns,
     },
     approvals: {
-      decide: log("decide", () => {
-        const decided = options.decided ?? approval();
+      decideAll: log("decideAll", () => {
+        const turn = options.decisions ?? CLAIMED;
 
-        return "kind" in decided ? failure(decided) : result(decided);
+        return "kind" in turn
+          ? failure(turn)
+          : result<AiApprovalDecisions>({ turn, approvals: [approval()] });
       }),
       list: log("list", () => result(options.approvals ?? [approval()])),
     },
@@ -201,6 +237,9 @@ function setup(options: Setup = {}) {
       ? options.turn
       : {
           chat: record("c1"),
+          streamId: "id1",
+          runId: "run2",
+          messageId: "id2",
           model: "openai/gpt-5",
           parentId: "u1",
           uiMessages: [],
@@ -209,21 +248,35 @@ function setup(options: Setup = {}) {
           ...options.turn,
         };
 
-  const prepare = vi.fn(async () => turn);
+  const prepare = vi.fn(async (..._args: unknown[]) => turn);
   const { client } = fakeRedis();
   const streams = redisStreamStore({ client });
   const workflow = vi.fn(async () => undefined);
-  let ids = 0;
 
   const durable = durableChat({
     assistant: { prepare },
     workflow,
     streams,
     streamTtl: 60,
-    generateId: () => `id${(ids += 1)}`,
+    ...(options.context === undefined ? {} : { context: options.context }),
+    ...(options.promptCache === undefined
+      ? {}
+      : { promptCache: options.promptCache }),
+    ...(options.onStoreError === undefined
+      ? {}
+      : { onStoreError: options.onStoreError }),
   });
 
-  return { durable, context, calls, prepare, pending, streams, workflow };
+  return {
+    durable,
+    context,
+    chats: context.chats,
+    calls,
+    prepare,
+    pending,
+    streams,
+    workflow,
+  };
 }
 
 const post = (body: unknown): Request =>
@@ -255,13 +308,12 @@ describe("durableChat respond", () => {
 
     await Promise.all(s.pending);
 
-    expect(s.calls.find((call) => call.name === "claim")?.args[0]).toEqual({
-      chatId: "c1",
-      streamId: "id1",
-      model: "openai/gpt-5",
-      messageId: "id2",
+    // The assistant's `prepare` claims the run before it stores the message,
+    // so the route claims nothing itself.
+    expect(s.prepare).toHaveBeenCalledWith({ id: "c1" }, s.context, {
       engine: "workflow",
     });
+    expect(names(s.calls)).not.toContain("claim");
     expect(api.start).toHaveBeenCalledWith(
       s.workflow,
       [
@@ -283,10 +335,9 @@ describe("durableChat respond", () => {
         },
       },
     );
-    expect(s.calls.find((call) => call.name === "attach")?.args[0]).toEqual({
-      runId: "run2",
-      externalRunId: "wrun",
-    });
+    // The run links itself to the chat in its first step (`claimTurn`).
+    expect(names(s.calls)).not.toContain("attach");
+    expect(names(s.calls)).not.toContain("claim");
     expect(api.getRun).toHaveBeenCalledWith("wrun");
 
     const status = await s.streams.status("id1").orThrow();
@@ -301,12 +352,135 @@ describe("durableChat respond", () => {
     expect(response.status).toBe(402);
   });
 
-  it("answers busy when another answer runs", async () => {
-    const s = setup({ claimed: false });
+  it("starts nothing when the assistant refuses the turn", async () => {
+    const s = setup({ turn: new Response(null, { status: 409 }) });
     const response = await s.durable.respond(post({ id: "c1" }), s.context);
 
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: "AI_CHAT_BUSY" });
+    expect(api.start).not.toHaveBeenCalled();
+    expect(s.calls).toEqual([]);
+  });
+
+  it("releases the claim when the app's context refuses the turn", async () => {
+    const s = setup({ context: () => new Response(null, { status: 403 }) });
+    const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
+    expect(response.status).toBe(403);
+    expect(api.start).not.toHaveBeenCalled();
+    expect(s.calls.map((call) => [call.name, call.args[0]])).toEqual([
+      ["release", { chatId: "c1", streamId: "id1", status: "cancelled" }],
+    ]);
+  });
+
+  it("reports a release the database refused", async () => {
+    const down = dbError("network", "down");
+    const onStoreError = vi.fn();
+
+    const s = setup({
+      context: () => new Response(null, { status: 403 }),
+      release: down,
+      onStoreError,
+    });
+
+    const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
+    expect(response.status).toBe(403);
+    expect(onStoreError.mock.calls).toEqual([[down, "release"]]);
+  });
+
+  it("releases the claim when the app's context throws", async () => {
+    const s = setup({
+      context: () => {
+        throw new Error("no project");
+      },
+    });
+
+    await expect(
+      s.durable.respond(post({ id: "c1" }), s.context),
+    ).rejects.toThrow("no project");
+    expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
+      chatId: "c1",
+      streamId: "id1",
+      status: "failed",
+      error: "Error: no project",
+    });
+  });
+
+  it("passes the app's context to the workflow", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    const s = setup({ context: () => ({ project: "p1" }) });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.start.mock.calls[0]?.[1]).toEqual([
+      expect.objectContaining({ context: { project: "p1" } }),
+    ]);
+  });
+
+  it("fails a turn whose claim has no run", async () => {
+    const s = setup({ turn: { runId: undefined } });
+    const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ code: "AI_CHAT_RUN_FAILED" });
+    expect(api.start).not.toHaveBeenCalled();
+    expect(
+      s.calls.find((call) => call.name === "release")?.args[0],
+    ).toMatchObject({ chatId: "c1", streamId: "id1", status: "failed" });
+  });
+
+  it("cancels the workflow run a new turn took the chat over from", async () => {
+    const cancel = vi.fn(async () => undefined);
+
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockImplementation((id: string) =>
+      id === "wold" ? { cancel } : { getReadable: () => readable() },
+    );
+    const s = setup({ turn: { displaced: DISPLACED } });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.getRun).toHaveBeenCalledWith("wold");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(
+      api.start.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(api.resumeHook).not.toHaveBeenCalled();
+  });
+
+  it("stops a displaced workflow run it can't cancel", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockImplementation((id: string) =>
+      id === "wold"
+        ? {
+            cancel: async () => {
+              throw new Error("world down");
+            },
+          }
+        : { getReadable: () => readable() },
+    );
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+    const s = setup({ turn: { displaced: DISPLACED } });
+    const response = await s.durable.respond(post({ id: "c1" }), s.context);
+
+    expect(response.status).toBe(200);
+    expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-stop:wold", {});
+
+    await response.text();
+  });
+
+  it.each([
+    ["an in-process run", { ...DISPLACED, engine: "ai-sdk" }],
+    ["a run without a workflow", { ...DISPLACED, externalRunId: undefined }],
+  ])("leaves %s it displaced to the database", async (_, displaced) => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    const s = setup({ turn: { displaced } });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.getRun).not.toHaveBeenCalledWith("wold");
   });
 
   it("releases the claim when the workflow does not start", async () => {
@@ -321,27 +495,6 @@ describe("durableChat respond", () => {
       streamId: "id1",
       status: "failed",
       error: "Error: no world",
-    });
-  });
-
-  it("cancels the run and releases the claim when the run can't be attached", async () => {
-    api.start.mockResolvedValue({ runId: "wrun" });
-
-    const cancel = vi.fn(async () => {
-      throw new Error("gone");
-    });
-
-    api.getRun.mockReturnValue({ cancel });
-    const s = setup({ attach: dbError("network", "offline") });
-    const response = await s.durable.respond(post({ id: "c1" }), s.context);
-
-    expect(response.status).toBe(503);
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
-      chatId: "c1",
-      streamId: "id1",
-      status: "failed",
-      error: "offline",
     });
   });
 
@@ -361,32 +514,177 @@ describe("durableChat respond", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get(WORKFLOW_RUN_ID_HEADER)).toBe("wrun");
     expect(await response.text()).toContain('"messageId":"m1"');
-    expect(s.calls.find((call) => call.name === "decide")?.args[0]).toEqual({
-      approvalId: "a1",
-      approved: true,
-      reason: "ok",
-    });
-    expect(s.calls.find((call) => call.name === "claim")?.args[0]).toEqual({
+    // One call decides, checks what is pending and claims the segment.
+    expect(s.calls.find((call) => call.name === "decideAll")?.args[0]).toEqual({
       chatId: "c1",
-      streamId: "id1",
-      engine: "workflow",
-      externalRunId: "wrun",
-      model: "openai/gpt-5",
-      messageId: "m1",
+      decisions: [{ approvalId: "a1", approved: true, reason: "ok" }],
     });
+    expect(names(s.calls)).not.toContain("claim");
+    expect(s.prepare).not.toHaveBeenCalled();
     expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-turn:wrun", {
-      streamId: "id1",
+      streamId: "s2",
       runId: "run2",
     });
   });
 
-  it("waits while other approvals of the answer are pending", async () => {
-    const s = setup({
-      approvals: [
-        approval(),
-        approval({ approvalId: "a2", decision: "pending" }),
+  it("continues the waiting turn from the approval response the client sends", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    const s = setup();
+
+    const response = await s.durable.respond(
+      post({
+        id: "c1",
+        trigger: "submit-message",
+        message: {
+          id: "m1",
+          role: "assistant",
+          parts: [
+            { type: "text", text: "I can remove it." },
+            {
+              type: "tool-remove",
+              toolCallId: "t1",
+              state: "approval-responded",
+              input: {},
+              approval: { id: "a1", approved: true, reason: "ok" },
+            },
+            {
+              type: "tool-remove",
+              toolCallId: "t2",
+              state: "approval-responded",
+              input: {},
+              approval: { id: "a2", approved: false },
+            },
+            {
+              type: "tool-remove",
+              toolCallId: "t3",
+              state: "approval-requested",
+              input: {},
+              approval: { id: "a3" },
+            },
+          ],
+        },
+      }),
+      s.context,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get(WORKFLOW_RUN_ID_HEADER)).toBe("wrun");
+    expect(await response.text()).toContain('"messageId":"m1"');
+    // No second workflow starts and no message is stored for a continuation.
+    expect(s.prepare).not.toHaveBeenCalled();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(s.calls.find((call) => call.name === "decideAll")?.args[0]).toEqual({
+      chatId: "c1",
+      decisions: [
+        { approvalId: "a1", approved: true, reason: "ok" },
+        { approvalId: "a2", approved: false },
       ],
     });
+    expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-turn:wrun", {
+      streamId: "s2",
+      runId: "run2",
+    });
+  });
+
+  it.each([
+    { id: "c1", message: { id: "m1", role: "assistant", parts: [] } },
+    { id: "c1", message: { id: "m1", role: "assistant" } },
+    {
+      id: "c1",
+      message: {
+        id: "m1",
+        role: "assistant",
+        parts: [
+          { type: "tool-x", state: "approval-responded", approval: { id: 1 } },
+        ],
+      },
+    },
+    {
+      message: {
+        id: "m1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-x",
+            state: "approval-responded",
+            approval: { id: "a1", approved: true },
+          },
+        ],
+      },
+    },
+  ])("rejects an assistant message it can't continue %#", async (body) => {
+    const s = setup();
+    const response = await s.durable.respond(post(body), s.context);
+
+    expect(response.status).toBe(400);
+    expect(s.prepare).not.toHaveBeenCalled();
+    expect(s.calls).toEqual([]);
+  });
+
+  it("resumes the segment an earlier call claimed", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    const s = setup({ decisions: { ...CLAIMED, resumed: true } });
+
+    const response = await s.durable.respond(
+      post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
+      s.context,
+    );
+
+    expect(response.status).toBe(200);
+    expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-turn:wrun", {
+      streamId: "s2",
+      runId: "run2",
+    });
+
+    await response.text();
+  });
+
+  it("cancels the workflow run the continuation took the chat over from", async () => {
+    const cancel = vi.fn(async () => undefined);
+
+    api.resumeHook.mockResolvedValue(undefined);
+    api.getRun.mockImplementation((id: string) =>
+      id === "wold" ? { cancel } : { getReadable: () => readable() },
+    );
+    const s = setup({ decisions: { ...CLAIMED, displaced: DISPLACED } });
+
+    const response = await s.durable.respond(
+      post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
+      s.context,
+    );
+
+    await response.text();
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("never cancels the workflow run it continues", async () => {
+    const cancel = vi.fn(async () => undefined);
+
+    api.resumeHook.mockResolvedValue(undefined);
+    api.getRun.mockReturnValue({ cancel, getReadable: () => readable() });
+
+    const s = setup({
+      decisions: {
+        ...CLAIMED,
+        displaced: { ...DISPLACED, externalRunId: "wrun" },
+      },
+    });
+
+    const response = await s.durable.respond(
+      post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
+      s.context,
+    );
+
+    await response.text();
+
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("waits while other approvals of the answer are pending", async () => {
+    const s = setup({ decisions: notContinued("pending") });
 
     const response = await s.durable.respond(
       post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
@@ -397,7 +695,7 @@ describe("durableChat respond", () => {
     expect(await response.json()).toMatchObject({
       code: "AI_APPROVALS_PENDING",
     });
-    expect(names(s.calls)).not.toContain("claim");
+    expect(api.resumeHook).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -412,26 +710,11 @@ describe("durableChat respond", () => {
     expect(await response.json()).toMatchObject({
       code: "AI_CHAT_BAD_REQUEST",
     });
-    expect(names(s.calls)).not.toContain("decide");
+    expect(names(s.calls)).not.toContain("decideAll");
   });
 
-  it("rejects approvals of another chat", async () => {
-    const s = setup({ decided: approval({ chatId: "c2" }) });
-
-    const response = await s.durable.respond(
-      post({ id: "c1", approvals: [{ approvalId: "a1", approved: false }] }),
-      s.context,
-    );
-
-    expect(response.status).toBe(400);
-  });
-
-  it.each([
-    ["no run", approval({ runId: undefined }), [run()]],
-    ["an ai-sdk run", approval(), [run({ engine: "ai-sdk" })]],
-    ["no workflow run id", approval(), [run({ externalRunId: undefined })]],
-  ])("answers not durable for %s", async (_, decided, runs) => {
-    const s = setup({ decided, runs });
+  it("answers not durable for approvals of a run without a workflow", async () => {
+    const s = setup({ decisions: notContinued("not_durable") });
 
     const response = await s.durable.respond(
       post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
@@ -446,11 +729,7 @@ describe("durableChat respond", () => {
   it("passes database errors on", async () => {
     const forbidden = dbError("forbidden", "not yours");
 
-    for (const options of [
-      { decided: forbidden },
-      { chat: forbidden },
-      { runs: [] },
-    ]) {
+    for (const options of [{ decisions: forbidden }, { chat: forbidden }]) {
       const s = setup(options);
 
       const response = await s.durable.respond(
@@ -474,11 +753,26 @@ describe("durableChat respond", () => {
     expect(await response.json()).toMatchObject({
       code: "AI_CHAT_NOT_WAITING",
     });
-    expect(
-      s.calls.find((call) => call.name === "release")?.args[0],
-    ).toMatchObject({
+    expect(s.calls.find((call) => call.name === "release")?.args[0]).toEqual({
+      chatId: "c1",
+      streamId: "s2",
       status: "failed",
       error: expect.stringContaining("HookNotFoundError"),
+    });
+  });
+
+  it("answers unexpected when the segment of a turn that is gone can't be released", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("t1"));
+    const s = setup({ release: dbError("network", "down") });
+
+    const response = await s.durable.respond(
+      post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
+      s.context,
+    );
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_RESUME_FAILED",
     });
   });
 
@@ -492,26 +786,150 @@ describe("durableChat respond", () => {
     );
 
     expect(response.status).toBe(500);
-    expect(await response.json()).not.toMatchObject({
-      code: "AI_CHAT_NOT_WAITING",
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_RESUME_FAILED",
     });
+    // The claim stays, so the same decision sent again resumes the turn.
+    expect(names(s.calls)).not.toContain("release");
   });
 
-  it("answers busy when a segment is already claimed", async () => {
-    const s = setup({ claimed: false });
+  it("answers busy when another stream holds the chat", async () => {
+    const s = setup({ decisions: notContinued("busy") });
 
     const response = await s.durable.respond(
       post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
       s.context,
     );
 
+    expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "AI_CHAT_BUSY" });
+  });
+
+  it("answers not waiting for a turn that already continued", async () => {
+    const s = setup({ decisions: notContinued("continued") });
+
+    const response = await s.durable.respond(
+      post({ id: "c1", approvals: [{ approvalId: "a1", approved: true }] }),
+      s.context,
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_NOT_WAITING",
+    });
+  });
+});
+
+describe("durableChat prompt cache", () => {
+  it("gives the turn the gateway session of the chat and the pinned tool order", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+
+    const s = setup({
+      promptCache: { toolOrder: ["search", "read"] },
+      turn: { providerOptions: { gateway: { user: "user" } } },
+    });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.start.mock.calls[0]?.[1]).toMatchObject([
+      {
+        providerOptions: {
+          gateway: { user: "user", caching: "auto", sessionId: "chat:c1" },
+        },
+        toolOrder: ["search", "read"],
+      },
+    ]);
+  });
+
+  it("keeps the assistant's tool order when the route pins none", async () => {
+    api.start.mockResolvedValue({ runId: "wrun" });
+    api.getRun.mockReturnValue({ getReadable: () => readable() });
+
+    const s = setup({ turn: { toolOrder: ["read"] } });
+
+    await (await s.durable.respond(post({ id: "c1" }), s.context)).text();
+
+    expect(api.start.mock.calls[0]?.[1]).toMatchObject([
+      { providerOptions: { gateway: {} }, toolOrder: ["read"] },
+    ]);
+  });
+});
+
+describe("durableChat steer", () => {
+  it("hands the text to the running turn", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "workflow", externalRunId: "wrun" })],
+    });
+
+    const response = await s.durable.steer("c1", "Use staging.", s.context);
+
+    expect(response.status).toBe(204);
+    expect(api.resumeHook).toHaveBeenCalledWith(
+      "ai-chat-steer:wrun",
+      "Use staging.",
+    );
+  });
+
+  it("refuses an empty text", async () => {
+    const s = setup();
+    const response = await s.durable.steer("c1", "  ", s.context);
+
+    expect(response.status).toBe(400);
+    expect(api.resumeHook).not.toHaveBeenCalled();
+  });
+
+  it("answers not running for a chat without a run", async () => {
+    const s = setup();
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_NOT_RUNNING",
+    });
+  });
+
+  it("answers not running for a run that is not a workflow", async () => {
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "stream", externalRunId: undefined })],
+    });
+
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+  });
+
+  it("answers not running once the turn has ended", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+
+    const s = setup({
+      chat: record("c1", { activeRunId: "run1" }),
+      runs: [run({ engine: "workflow", externalRunId: "wrun" })],
+    });
+
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(409);
+  });
+
+  it("answers the database's error when the chat can't be read", async () => {
+    const s = setup({ chat: dbError("not_found", "none") });
+    const response = await s.durable.steer("c1", "Hi", s.context);
+
+    expect(response.status).toBe(404);
   });
 });
 
 describe("durableChat resume", () => {
   it("reads the running segment from the World", async () => {
-    api.getRun.mockReturnValue({ getReadable: () => readable() });
+    api.getRun.mockReturnValue({
+      getReadable: () =>
+        Object.assign(readable(), { getTailIndex: async () => 4 }),
+    });
     const s = setup({ chat: record("c1", { activeRunId: "run1" }) });
 
     const response = await s.durable.resume("c1", s.context, {
@@ -654,14 +1072,17 @@ describe("durableChat resume", () => {
     let cancelled: unknown;
     api.getRun.mockReturnValue({
       getReadable: () =>
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(CHUNKS[0]);
-          },
-          cancel(reason) {
-            cancelled = reason;
-          },
-        }),
+        Object.assign(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(CHUNKS[0]);
+            },
+            cancel(reason) {
+              cancelled = reason;
+            },
+          }),
+          { getTailIndex: async () => -1 },
+        ),
     });
     const s = setup({ chat: record("c1", { activeRunId: "run1" }) });
     const abort = new AbortController();
@@ -772,10 +1193,66 @@ describe("durableChat stop", () => {
     });
   });
 
+  it("stops a turn that waits on approvals", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+
+    const s = setup({
+      approvals: [
+        approval({ approvalId: "a0", runId: "run0" }),
+        approval({ approvalId: "a1", decision: "pending" }),
+      ],
+    });
+
+    expect((await s.durable.stop("c1", s.context)).status).toBe(204);
+    expect(s.calls.find((call) => call.name === "list")?.args[0]).toEqual({
+      chatId: "c1",
+    });
+    expect(s.calls.find((call) => call.name === "runs.get")?.args[0]).toBe(
+      "run1",
+    );
+    expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-stop:wrun", {});
+    expect(names(s.calls)).not.toContain("release");
+  });
+
+  it("answers 204 when the waiting turn is already gone", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+    const s = setup({ approvals: [approval({ decision: "pending" })] });
+
+    expect((await s.durable.stop("c1", s.context)).status).toBe(204);
+  });
+
+  it("answers 500 when the waiting turn can't be reached", async () => {
+    api.resumeHook.mockRejectedValue(new Error("world down"));
+    const s = setup({ approvals: [approval({ decision: "pending" })] });
+    const response = await s.durable.stop("c1", s.context);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      code: "AI_CHAT_STOP_FAILED",
+    });
+  });
+
+  it.each([
+    ["an in-process run", [run({ engine: "ai-sdk" })]],
+    ["a run without a workflow", [run({ externalRunId: undefined })]],
+  ])("leaves approvals of %s alone", async (_, runs) => {
+    const s = setup({ approvals: [approval({ decision: "pending" })], runs });
+
+    expect((await s.durable.stop("c1", s.context)).status).toBe(204);
+    expect(api.resumeHook).not.toHaveBeenCalled();
+  });
+
   it("does nothing when no durable answer runs", async () => {
     const idle = setup();
 
     expect((await idle.durable.stop("c1", idle.context)).status).toBe(204);
+    expect(api.resumeHook).not.toHaveBeenCalled();
+
+    const unowned = setup({ approvals: [approval({ runId: undefined })] });
+
+    expect((await unowned.durable.stop("c1", unowned.context)).status).toBe(
+      204,
+    );
 
     const plain = setup({
       stopped: { streamId: "s1", runId: "run1" },
@@ -807,13 +1284,11 @@ describe("durableChat decide", () => {
       s.context,
     );
 
-    expect(await response.json()).toEqual({ continued: true, streamId: "id1" });
+    expect(await response.json()).toEqual({ continued: true, streamId: "s2" });
   });
 
   it("reports a turn that still waits", async () => {
-    const s = setup({
-      approvals: [approval({ approvalId: "a2", decision: "pending" })],
-    });
+    const s = setup({ decisions: notContinued("pending") });
 
     const response = await s.durable.decide(
       "c1",
@@ -825,7 +1300,7 @@ describe("durableChat decide", () => {
   });
 
   it("rejects an empty decision list and passes errors on", async () => {
-    const s = setup({ decided: dbError("forbidden", "not yours") });
+    const s = setup({ decisions: dbError("forbidden", "not yours") });
 
     expect((await s.durable.decide("c1", [], s.context)).status).toBe(400);
     expect(
@@ -837,5 +1312,111 @@ describe("durableChat decide", () => {
         )
       ).status,
     ).toBe(403);
+  });
+});
+
+describe("continueDurableTurn", () => {
+  it("resumes the turn of an approval decided elsewhere", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+    const s = setup();
+
+    expect(await continueDurableTurn(s.chats, { approvalId: "a1" })).toEqual({
+      continued: true,
+      streamId: "s2",
+      workflowRunId: "wrun",
+    });
+    expect(s.calls.map((call) => [call.name, call.args[0]])).toEqual([
+      ["continueTurn", { approvalId: "a1" }],
+    ]);
+    expect(api.resumeHook).toHaveBeenCalledWith("ai-chat-turn:wrun", {
+      streamId: "s2",
+      runId: "run2",
+    });
+  });
+
+  it("resumes again for an event that is delivered twice", async () => {
+    api.resumeHook.mockResolvedValue(undefined);
+    const s = setup({ continuation: { ...CLAIMED, resumed: true } });
+
+    expect(await continueDurableTurn(s.chats, { approvalId: "a1" })).toEqual({
+      continued: true,
+      streamId: "s2",
+      workflowRunId: "wrun",
+    });
+    expect(api.resumeHook).toHaveBeenCalledOnce();
+  });
+
+  it.each(["pending", "not_durable", "continued", "busy"] as const)(
+    "does nothing for a turn that is %s",
+    async (reason) => {
+      const s = setup({ continuation: notContinued(reason) });
+
+      expect(await continueDurableTurn(s.chats, { approvalId: "a1" })).toEqual({
+        continued: false,
+        reason,
+      });
+      expect(api.resumeHook).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does nothing for an event without an approval", async () => {
+    const s = setup();
+
+    expect(await continueDurableTurn(s.chats, {})).toEqual({
+      continued: false,
+      reason: "not_durable",
+    });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("releases the segment of a turn that no longer waits", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+    const s = setup();
+
+    expect(await continueDurableTurn(s.chats, { approvalId: "a1" })).toEqual({
+      continued: false,
+      reason: "not_waiting",
+    });
+    expect(
+      s.calls.find((call) => call.name === "release")?.args[0],
+    ).toMatchObject({ chatId: "c1", streamId: "s2", status: "failed" });
+  });
+
+  it("throws when the segment of a turn that is gone can't be released", async () => {
+    api.resumeHook.mockRejectedValue(new HookNotFoundError("gone"));
+    const s = setup({ release: dbError("network", "down") });
+
+    await expect(
+      continueDurableTurn(s.chats, { approvalId: "a1" }),
+    ).rejects.toThrow("down");
+  });
+
+  it("throws what a redelivery can fix", async () => {
+    api.resumeHook.mockRejectedValue(new Error("world down"));
+    const s = setup();
+
+    await expect(
+      continueDurableTurn(s.chats, { approvalId: "a1" }),
+    ).rejects.toThrow("world down");
+    expect(names(s.calls)).not.toContain("release");
+
+    const offline = setup({ continuation: dbError("network", "offline") });
+
+    await expect(
+      continueDurableTurn(offline.chats, { approvalId: "a1" }),
+    ).rejects.toThrow("offline");
+  });
+
+  it("cancels the workflow run the claim took the chat over from", async () => {
+    const cancel = vi.fn(async () => undefined);
+
+    api.resumeHook.mockResolvedValue(undefined);
+    api.getRun.mockReturnValue({ cancel });
+    const s = setup({ continuation: { ...CLAIMED, displaced: DISPLACED } });
+
+    await continueDurableTurn(s.chats, { approvalId: "a1" });
+
+    expect(api.getRun).toHaveBeenCalledWith("wold");
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });

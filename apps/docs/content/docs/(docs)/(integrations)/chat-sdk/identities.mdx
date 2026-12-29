@@ -113,6 +113,12 @@ export const bot = new Chat({
 same value you pass to `chatIdentityOf`, or the link lookup misses. Set
 `retention`, since the SDK keeps history forever when you don't.
 
+`chatHistoryUserKey(userId)` and `chatHistoryContactKey(contactId)` return
+those keys, for a read of `bot.history` outside a handler.
+`resolveChatAuthor(identity, { server })` returns the user or contact an
+identity from `chatIdentityOf` is linked to, or `null` without a link; the
+helpers on this page call it, and a handler of your own can too.
+
 `eraseChatHistory(bot.history, { userId })` deletes everything stored for a
 user and returns the count. Call it from your account deletion and data
 subject request flows (`{ contactId }` does the same for a contact). It covers

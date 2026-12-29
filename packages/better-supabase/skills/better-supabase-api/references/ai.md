@@ -44,8 +44,9 @@ const memory = createMemory({
 - Memory has files (`memory.run(organizationId, { command, path, ... })`),
   archival facts (`memory.archival.save` and `.search`) and versioned
   documents (`memory.documents.read` and `.write` with `expectedVersion`).
-- In a chat route, from `better-supabase/ai-sdk/memory`: `withMemory(instructions, memory, organizationId)`
-  adds the core memory, `memoryTool` and `recallTool` are the tools, and
+- In a chat route, from `better-supabase/ai-sdk/memory`: `withMemory(memory, organizationId)`
+  returns the core memory as system messages to put after your own
+  instructions, `memoryTool` and `recallTool` are the tools, and
   `anthropicMemory(anthropic.tools, memory, organizationId)` backs
   Anthropic's built-in memory tool. Run `extractMemories({ model, memory })`
   as a job handler with a service-role `memory`.
@@ -60,9 +61,10 @@ pnpm better-supabase add agents connectors ai-schedules
   then `agents.publish(id, "organization")`.
 - Run a stored agent with `createAgentRuntime({ agent, model, tools, policies, knowledge, instructions })`
   from `better-supabase/ai-sdk/agents`, then `runtime.stream({ messages })`.
-  `compact: { summarize: { maxInputTokens, summarize } }` replaces older
-  messages with one summary message once a step's input gets large;
-  `compactMessages` does the same to a stored history.
+  `compact: { afterInputTokens, summarize: { maxInputTokens, summarize } }`
+  prunes once at the threshold and replaces older messages with one summary
+  message once a step's input gets large; `compactMessages` does the same to
+  a stored history and `createCompactor` is the `prepareStep` helper.
   Wrap the model with `moderationMiddleware({ chats, organizationId, chatId, check })`
   to check input and output; a blocked turn throws `ModerationBlockedError`.
 - `createConnectors({ transport, service, credentials })` stores MCP servers
@@ -86,23 +88,53 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   the ai-chat rows and AI SDK 7 `UIMessage`s (parts are stored as they are).
   `fromModelMessages` stores a model's response messages, with approvals and sources.
 - Chat route: `createAssistant({ chats, model, ... })` from `ai-sdk/chat` builds
-  the POST, stop and resume handlers. `useAssistant` from `ai-sdk/react` calls
+  the POST, stop and resume handlers. It claims the run before it stores the
+  user's message, so a 409 stores nothing. `run` returns `stream`, `usage` and
+  `steps`; the run keeps the cost of every step together. Pass `tools` so the
+  stored history is converted with each tool's `toModelOutput`. `useAssistant` from `ai-sdk/react` calls
   the server's stop endpoint before it stops the local stream.
   `createCompletionRoute` and `createObjectRoute` settle `onFinish` when the
   request aborts.
-- Durable chats: `durableChat`, `durableTurn` and `durableSteps` from
+- Durable chats: `durableChat`, `durableTurn` and `aiChatTurnStore` from
   `ai-sdk/workflow` run a turn in a Workflow SDK run with approvals as hooks.
+  The turn blocks (`startTurn`, `claimTurn`, `stopSignal`, `streamTurn`,
+  `persistStep`, `settleTurn`, `awaitApprovals`, `turnInbox`) compose your
+  own turn on a `TurnStore`; `toolManifest` and `rebuildTools` carry tools
+  across the step boundary and `meteredStep` records one model call's cost
+  (`meterUsage` for the `usage` of a `streamTurn` pass without a chat).
+  `durable.steer(id, text, context)` hands a message to a running turn.
   `durableTransport` and `useDurableAssistant` (`ai-sdk/workflow-react`) take
   `transportOptions` (the `WorkflowChatTransport` options except `api`).
-  `createWorkflowAgentRuntime` builds a `WorkflowAgent` from an agent row;
-  `toolApprovalSecret: { environmentVariable }` signs approvals.
+  `durableTurn` needs `sleep` from `workflow` (the approval deadline,
+  `approvalTimeoutMs`, seven days by default) and the `expireApprovals` step.
+  `continueDurableTurn(chats, event)` resumes a turn from an
+  `ai_tool_approval.decided` event for a decision made outside `durable.decide`.
+  `createWorkflowAgentRuntime({ ..., check })` builds a `WorkflowAgent` from an
+  agent row; `check` is the app's `"use step"` function that calls
+  `workflowAgentCheck(options, check)`, so approval and model checks run once
+  and a replay reads their verdict. `toolApprovalSecret: { environmentVariable }`
+  signs approvals. It also takes `prepareCall`, `prepareStep`, `telemetry`,
+  `promptCache` and `settings`.
+- Prompt caching: `promptCache` (`true` or `{ caching, sessionId, toolOrder,
+  markers }`) is one option on `gatewayOptions`, `createAssistant`,
+  `durableChat` and the agent runtimes. Keep the static instructions as the
+  first system message, pin the core tools with `toolOrder`, add per-turn
+  context with `appendContextMessage`, and keep long chats stable with
+  `createAssistant({ summary })`. Assert it with `expectStablePromptPrefix`
+  and `expectCacheReuse` from `better-supabase/testing`.
+- Gateway: `gatewayOptions({ context, options, keys, promptCache, downgrade,
+  policy })` is the one builder; with `policy` it returns a `Result`.
+  `usageOf(result)` reads tokens and cost, `usageEntries` and `runRelease`
+  write them, and `costBackfill` is the job for a cost the gateway reports
+  later.
 - Telemetry: `meterTelemetry({ meters })` is an AI SDK 7 `Telemetry` integration
   that meters per tenant, keyed on the response id. A per-call `integrations`
   list replaces the registered ones. `createAgentRuntime` exposes the tenant
   with `includeRuntimeContext`; a `generateText` call you make needs the same.
 - Agents: `createAgentRuntime` takes `settings` (other `ToolLoopAgent`
-  settings), `prepareCall`, `prepareStep`, `compact` (`pruneMessages` options),
-  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries`,
+  settings), `prepareCall`, `prepareStep`, `compact` (`pruneMessages` options
+  and `afterInputTokens`), `promptCache`, `telemetry` and
+  `toolApprovalSecret`. `instructions` are sent as system messages. `connectTools` takes `maxRetries`,
   `askUnlessReadOnly` and `onNotification`; its `watch()` subscribes to
   `tools/list_changed` and stops the tools until you connect again.
 - Knowledge: an `Embedder` with `apiVersion: 2` returns `{ embeddings, usage }`
@@ -110,9 +142,10 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   and `priorityOrder`, and hits carry `chunkId` and `organizationId`.
   `searchTool` is `strict` and takes `modelOutput: { maxCharacters }`.
 - Guardrails: `guardrailsMiddleware(guardrails, { agent })` is a
-  `LanguageModelMiddleware` for `wrapLanguageModel`: it refuses or redacts the
-  last user message, then checks the answer and holds a streamed text block
-  until `text-end`. The block's text helper is `guardText`.
+  `LanguageModelMiddleware` for `wrapLanguageModel`: it checks every user
+  message in the prompt (a `block` on the newest refuses the call, an earlier
+  blocked one reaches the model as `[withheld]`), then checks the answer and
+  holds a streamed text block until `text-end`. The block's text helper is `guardText`.
   `guardTools(tools, guardrails)` checks each tool's input before `execute`
   (a block returns the refusal) and its output after.
 - AI SDK surfaces: `createMediaRoute` (image, speech) and `createVideoRoutes`

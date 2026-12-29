@@ -10,57 +10,6 @@ import { dbError } from "../core/errors.ts";
 import { problemResponse } from "../core/problem.ts";
 import { verifyWebhook } from "../core/signatures.ts";
 
-export interface CancelRunsOptions {
-  /** Recorded on each `run_cancelled` event (at most 512 characters). */
-  readonly reason?: string;
-  /** Cancels this many runs at a time. Defaults to 10. */
-  readonly concurrency?: number;
-}
-
-export interface CancelRunsResult {
-  readonly cancelled: readonly string[];
-  readonly failed: readonly {
-    readonly runId: string;
-    readonly error: unknown;
-  }[];
-}
-
-/**
- * Cancels each run, a few at a time; a run that fails to cancel is listed in
- * `failed` and does not stop the others.
- */
-export async function cancelRuns(
-  runIds: readonly string[],
-  options: CancelRunsOptions = {},
-): Promise<CancelRunsResult> {
-  const cancelled: string[] = [];
-  const failed: { runId: string; error: unknown }[] = [];
-  const size = Math.max(1, Math.trunc(options.concurrency ?? 10));
-
-  const cancelOptions =
-    options.reason === undefined ? {} : { cancelReason: options.reason };
-
-  for (let index = 0; index < runIds.length; index += size) {
-    const batch = runIds.slice(index, index + size);
-
-    const results = await Promise.allSettled(
-      batch.map((runId) => getRun(runId).cancel(cancelOptions)),
-    );
-
-    for (const [position, result] of results.entries()) {
-      const runId = batch[position] ?? "";
-
-      if (result.status === "fulfilled") {
-        cancelled.push(runId);
-      } else {
-        failed.push({ runId, error: result.reason });
-      }
-    }
-  }
-
-  return { cancelled, failed };
-}
-
 /**
  * The response header `resumeStreamResponse` sets to the stream's last chunk
  * index.

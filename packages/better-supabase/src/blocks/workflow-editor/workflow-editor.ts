@@ -9,7 +9,7 @@ import type {
 import type {
   WorkflowStartCall,
   WorkflowSubject,
-} from "../workflows/workflows.ts";
+} from "../workflows/contract.ts";
 import type {
   BuilderOptions,
   BuilderStarter,

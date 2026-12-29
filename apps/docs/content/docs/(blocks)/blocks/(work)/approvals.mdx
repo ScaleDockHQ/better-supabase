@@ -486,6 +486,11 @@ import { wakeOnApproval } from "better-supabase/workflow-sdk";
 for (const event of events) await wakeOnApproval(event);
 ```
 
+`wakeOnApproval` throws `ApprovalWakeMissedError` when no run waits on a
+request that was decided in the last 30 seconds, because the run may not have
+reached its hook yet. Let the error fail the handler, so the consumer delivers
+the event again.
+
 ## Read many requests at once
 
 `getMany(ids)` (`get_approvals(request_ids)`) returns the requests with their decisions and items in one call, in the order you ask, with the same shape as `get`. A sweep that escalated or expired twenty requests notifies about them after one read, instead of calling `get` once per request. A request that is missing or that the caller cannot read has no entry, so the result can be shorter than the list.

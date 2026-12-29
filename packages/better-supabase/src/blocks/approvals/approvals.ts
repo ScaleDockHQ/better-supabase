@@ -31,7 +31,7 @@ import {
   extraFieldsArg,
   withFields,
 } from "../../core/block-fields.ts";
-import { sha256Hex, sleep } from "../../core/block-helpers.ts";
+import { sha256Hex } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
@@ -39,6 +39,7 @@ import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { sleep } from "../../core/sleep.ts";
 import {
   applyTemporal,
   blockCall,

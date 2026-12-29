@@ -38,14 +38,19 @@ const ZERO_USAGE: GenerateResult["usage"] = {
 
 const STOP = { unified: "stop", raw: undefined } as const;
 
-function lastUserIndex(prompt: Prompt): number {
-  for (let index = prompt.length - 1; index >= 0; index -= 1) {
-    if (prompt[index]?.role === "user") {
-      return index;
-    }
-  }
+/** What the model gets in place of an earlier user message that is blocked. */
+const WITHHELD = "[withheld]";
 
-  return -1;
+/** How many verdicts on earlier user messages one middleware remembers. */
+const REMEMBERED = 256;
+
+/** The indexes of the user messages that have text, oldest first. */
+function userIndexes(prompt: Prompt): number[] {
+  return prompt.flatMap((message, index) =>
+    message.role === "user" && textOfUser(prompt, index).trim() !== ""
+      ? [index]
+      : [],
+  );
 }
 
 function textOfUser(prompt: Prompt, index: number): string {
@@ -85,11 +90,14 @@ function withUserText(prompt: Prompt, index: number, text: string): Prompt {
 
 /**
  * A language model middleware that runs the ai-guardrails policy around a model
- * call. The last user message is checked before the model runs: a `block`
- * returns the refusal without calling the model and a `redact` rewrites the
- * prompt. The answer is checked afterwards, and a streamed text block is held
- * until its `text-end`, then emitted redacted or replaced by the refusal. Each
- * check logs one decision.
+ * call. Every user message is checked before the model runs. For the newest one
+ * a `block` returns the refusal without calling the model and a `redact`
+ * rewrites the prompt. An earlier one is rewritten the same way, and one that
+ * is blocked reaches the model as `[withheld]`, so a chat goes on after a
+ * refused message. The verdict on an earlier message is remembered, so the
+ * steps of a run check it once. The answer is checked afterwards, and a
+ * streamed text block is held until its `text-end`, then emitted redacted or
+ * replaced by the refusal. Each check logs one decision.
  *
  * A check that cannot run blocks the stage unless `failOpen` is set.
  */
@@ -120,32 +128,77 @@ export function guardrailsMiddleware(
       : unavailableVerdict(text, options.failOpen);
   };
 
+  const earlier = new Map<string, string>();
+
+  /** What an earlier user message reads as for the model. */
+  const earlierText = async (text: string): Promise<string> => {
+    const known = earlier.get(text);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    // An earlier message is judged on its text alone: the depth of the tool
+    // loop belongs to the newest one.
+    const verdict = await run("input", text, 0);
+    const shown = verdict.decision === "block" ? WITHHELD : verdict.text;
+
+    if (verdict.reasons.some((reason) => reason.code === "unavailable")) {
+      return shown;
+    }
+
+    if (earlier.size >= REMEMBERED) {
+      const oldest = earlier.keys().next();
+
+      if (oldest.done !== true) {
+        earlier.delete(oldest.value);
+      }
+    }
+
+    earlier.set(text, shown);
+
+    return shown;
+  };
+
+  const toolDepthOf = (params: Params): number =>
+    params.prompt.filter((message) => message.role === "tool").length;
+
   /** The prompt to send, or `undefined` when the input is blocked. */
   const checkInput = async (params: Params): Promise<Params | undefined> => {
-    const index = lastUserIndex(params.prompt);
-    const text = textOfUser(params.prompt, index);
+    const indexes = userIndexes(params.prompt);
+    const newest = indexes.pop();
 
-    if (text.trim() === "") {
+    if (newest === undefined) {
       return params;
     }
 
-    const toolDepth = params.prompt.filter(
-      (message) => message.role === "tool",
-    ).length;
-
-    const verdict = await run("input", text, toolDepth);
+    const [shown, verdict] = await Promise.all([
+      Promise.all(
+        indexes.map((index) => earlierText(textOfUser(params.prompt, index))),
+      ),
+      run("input", textOfUser(params.prompt, newest), toolDepthOf(params)),
+    ]);
 
     if (verdict.decision === "block") {
       return undefined;
     }
 
-    return verdict.decision === "redact"
-      ? { ...params, prompt: withUserText(params.prompt, index, verdict.text) }
-      : params;
-  };
+    let { prompt } = params;
 
-  const toolDepthOf = (params: Params): number =>
-    params.prompt.filter((message) => message.role === "tool").length;
+    for (const [at, index] of indexes.entries()) {
+      const text = shown[at];
+
+      if (text !== undefined && text !== textOfUser(prompt, index)) {
+        prompt = withUserText(prompt, index, text);
+      }
+    }
+
+    if (verdict.decision === "redact") {
+      prompt = withUserText(prompt, newest, verdict.text);
+    }
+
+    return prompt === params.prompt ? params : { ...params, prompt };
+  };
 
   /** The text to show for a model answer. */
   const checkOutput = async (params: Params, text: string): Promise<string> => {
@@ -292,17 +345,49 @@ function valueOf(original: unknown, redacted: string): unknown {
   }
 }
 
+/** How many tool results the run had before the step that made this call. */
+function resultsBefore(context: unknown): number {
+  const messages: unknown =
+    typeof context === "object" && context !== null && "messages" in context
+      ? context.messages
+      : undefined;
+
+  if (!Array.isArray(messages)) {
+    return 0;
+  }
+
+  const list: readonly unknown[] = messages;
+  let count = 0;
+
+  for (const message of list) {
+    if (
+      typeof message === "object" &&
+      message !== null &&
+      "role" in message &&
+      message.role === "tool" &&
+      "content" in message &&
+      Array.isArray(message.content)
+    ) {
+      count += message.content.length;
+    }
+  }
+
+  return count;
+}
+
 /**
  * Wraps each tool's `execute` so the ai-guardrails policy runs on what the
  * model sends and on what the tool returns. The input is checked as JSON at the
- * `tool_input` stage, with the number of tool calls so far as `toolDepth`. A
- * `block` skips the tool and returns the refusal as its output, a `redact` runs
- * it on the rewritten input. The output is checked at the `tool_output` stage
- * the same way, with the injection heuristics, so injected instructions in a
- * web page or a document the tool fetched never reach the model as they came. A
- * stage without its own policy uses the `output` policy for `tool_input` and
- * the `input` policy for `tool_output`. A tool without `execute` is left
- * alone.
+ * `tool_input` stage. Its `toolDepth` is one more than the tool results in the
+ * messages the SDK passes to the call, so it counts the run the call belongs
+ * to, the calls of one step share a depth, and tools that several runs share
+ * keep separate counts. A `block` skips the tool and returns the refusal as its
+ * output, a `redact` runs it on the rewritten input. The output is checked at
+ * the `tool_output` stage the same way, with the injection heuristics, so
+ * injected instructions in a web page or a document the tool fetched never
+ * reach the model as they came. A stage without its own policy uses the
+ * `output` policy for `tool_input` and the `input` policy for `tool_output`. A
+ * tool without `execute` is left alone.
  *
  * A check that cannot run blocks the stage unless `failOpen` is set.
  */
@@ -312,7 +397,6 @@ export function guardTools<TOOLS extends ToolSet>(
   options: GuardToolsOptions,
 ): TOOLS {
   const refusal = options.refusal ?? DEFAULT_REFUSAL;
-  let depth = 0;
 
   const run = async (
     stage: GuardrailStage,
@@ -361,8 +445,7 @@ export function guardTools<TOOLS extends ToolSet>(
     const guarded = {
       ...tool,
       execute: async (input: unknown, context: unknown) => {
-        depth += 1;
-        const toolDepth = depth;
+        const toolDepth = resultsBefore(context) + 1;
         const checked = await run("tool_input", jsonOf(input), toolDepth);
 
         if (checked.decision === "block") {

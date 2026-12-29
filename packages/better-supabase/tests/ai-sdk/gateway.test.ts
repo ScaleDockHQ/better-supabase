@@ -5,22 +5,27 @@ import type { AiChat } from "../../src/blocks/ai-chat/index.ts";
 import type { Usage, UsageStatus } from "../../src/blocks/usage/index.ts";
 
 import {
-  costBackfill,
-  gatewayOptions,
   modelCatalogRefresh,
   modelInputOf,
   problem429,
-  usageEntries,
-  usageOf,
   usageQuota,
-} from "../../src/ai-sdk/index.ts";
+} from "../../src/ai-sdk/gateway.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { AsyncResult, err, ok } from "../../src/core/result.ts";
 import { provideTemporal } from "../../src/core/temporal.ts";
 
 provideTemporal(Temporal);
 
-const job = { id: 1, queue: "q", payload: undefined, attempt: 1 } as never;
+const job = (enqueuedAt: Temporal.Instant = Temporal.Now.instant()): never =>
+  ({
+    id: 1,
+    queue: "q",
+    payload: undefined,
+    attempts: 1,
+    maxAttempts: 5,
+    enqueuedAt,
+  }) as never;
+
 const signal = new AbortController().signal;
 
 const status = (over: Partial<UsageStatus> = {}): UsageStatus => ({
@@ -33,129 +38,6 @@ const status = (over: Partial<UsageStatus> = {}): UsageStatus => ({
   startsAt: undefined,
   resetsAt: Temporal.Instant.from("2030-01-01T00:01:00Z"),
   ...over,
-});
-
-describe("gatewayOptions", () => {
-  it("tags the tenant, the chat and the feature", () => {
-    expect(
-      gatewayOptions(
-        { userId: "u", organizationId: "o", chatId: "c", feature: "chat" },
-        // @ts-expect-error a non-string tag is dropped at runtime
-        { order: ["anthropic"], tags: ["team:x", 1] },
-      ),
-    ).toEqual({
-      gateway: {
-        order: ["anthropic"],
-        user: "u",
-        tags: ["org:o", "chat:c", "feature:chat", "team:x"],
-      },
-    });
-    expect(gatewayOptions({})).toEqual({ gateway: {} });
-  });
-
-  it("takes the user only from the caller and appends the app's tags", () => {
-    expect(
-      gatewayOptions(
-        { userId: "u", organizationId: "o", tags: ["agent:a1"] },
-        { user: "model-said", tags: ["team:x"] },
-      ),
-    ).toEqual({
-      gateway: { user: "u", tags: ["org:o", "agent:a1", "team:x"] },
-    });
-    expect(gatewayOptions({}, { user: "model-said" })).toEqual({ gateway: {} });
-  });
-});
-
-describe("usageOf", () => {
-  it("reads the totals and the gateway cost", () => {
-    expect(
-      usageOf({
-        usage: {
-          inputTokens: 10,
-          outputTokens: 5,
-          totalTokens: 15,
-          inputTokenDetails: {
-            noCacheTokens: 8,
-            cacheReadTokens: 2,
-            cacheWriteTokens: undefined,
-          },
-          outputTokenDetails: { textTokens: 4, reasoningTokens: 1 },
-        },
-        finalStep: {
-          providerMetadata: {
-            gateway: { cost: "0.0004215", generationId: "gen_1" },
-          },
-        },
-      }),
-    ).toEqual({
-      inputTokens: 10,
-      outputTokens: 5,
-      totalTokens: 15,
-      cacheReadTokens: 2,
-      cacheWriteTokens: 0,
-      reasoningTokens: 1,
-      provider: undefined,
-      responseModel: undefined,
-      finishReason: undefined,
-      generationId: "gen_1",
-      costMicroUsd: 422,
-    });
-  });
-
-  it("prefers usage and finalStep over the deprecated fields", () => {
-    expect(
-      usageOf({
-        usage: { inputTokens: 7, outputTokens: 1 },
-        totalUsage: { inputTokens: 1, outputTokens: 1 },
-        finalStep: { providerMetadata: { gateway: { generationId: "gen_2" } } },
-        providerMetadata: { gateway: { generationId: "gen_old" } },
-      }),
-    ).toMatchObject({ inputTokens: 7, generationId: "gen_2" });
-  });
-
-  it("falls back to the deprecated fields and zero", () => {
-    expect(
-      usageOf({
-        totalUsage: { inputTokens: 3, outputTokens: undefined },
-        providerMetadata: { gateway: { cost: 0.5 } },
-      }),
-    ).toMatchObject({ totalTokens: 3, costMicroUsd: 500_000 });
-    expect(usageOf({ providerMetadata: { gateway: { cost: "" } } })).toEqual({
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      reasoningTokens: 0,
-      provider: undefined,
-      responseModel: undefined,
-      finishReason: undefined,
-      generationId: undefined,
-      costMicroUsd: undefined,
-    });
-    expect(
-      usageOf({ providerMetadata: { gateway: { cost: -1 } } }).costMicroUsd,
-    ).toBeUndefined();
-  });
-});
-
-describe("usageEntries", () => {
-  it("names the meters and skips zero", () => {
-    const usage = usageOf({
-      usage: { inputTokens: 4, outputTokens: 0 },
-      finalStep: { providerMetadata: { gateway: { cost: 0.000002 } } },
-    });
-
-    expect(usageEntries(usage)).toEqual([
-      { meter: "ai.input_tokens", quantity: 4 },
-    ]);
-    expect(
-      usageEntries(usage, { input: "in", output: "out", cost: "ai.cost" }),
-    ).toEqual([
-      { meter: "in", quantity: 4 },
-      { meter: "ai.cost", quantity: 2 },
-    ]);
-  });
 });
 
 describe("problem429", () => {
@@ -325,70 +207,6 @@ describe("usageQuota", () => {
   });
 });
 
-describe("costBackfill", () => {
-  it("writes the cost and records it on the meter", async () => {
-    const setCost = vi.fn(() => AsyncResult.from(async () => ok(true)));
-
-    const record = vi.fn(() =>
-      AsyncResult.from(async () => ok({ recorded: true, today: 1, used: 1 })),
-    );
-
-    const handler = costBackfill({
-      chats: { runs: { setCost } } as unknown as Pick<AiChat, "runs">,
-      gateway: {
-        getGenerationInfo: async () => ({
-          totalCost: 0.0012,
-          promptTokens: 10,
-          completionTokens: 4,
-        }),
-      },
-      usage: { record },
-      meter: "ai.cost",
-    });
-
-    expect(
-      await handler({ generationId: "gen", organizationId: "o" }, job, signal),
-    ).toBe(1200);
-    expect(setCost).toHaveBeenCalledWith({
-      generationId: "gen",
-      costMicroUsd: 1200,
-      usage: { inputTokens: 10, outputTokens: 4 },
-    });
-    expect(record).toHaveBeenCalledWith({
-      organizationId: "o",
-      meter: "ai.cost",
-      quantity: 1200,
-      idempotencyKey: "ai-cost:gen",
-      source: "ai:gateway",
-    });
-  });
-
-  it("skips the meter without one and throws on a failed write", async () => {
-    const handler = costBackfill({
-      chats: {
-        runs: {
-          setCost: () =>
-            AsyncResult.from(async () => err(dbError("not_found", "no run"))),
-        },
-      } as unknown as Pick<AiChat, "runs">,
-      gateway: { getGenerationInfo: async () => ({ totalCost: Number.NaN }) },
-    });
-
-    await expect(handler({ generationId: "g" }, job, signal)).rejects.toThrow(
-      "no run",
-    );
-
-    const quiet = costBackfill({
-      chats: {
-        runs: { setCost: () => AsyncResult.from(async () => ok(true)) },
-      } as unknown as Pick<AiChat, "runs">,
-      gateway: { getGenerationInfo: async () => ({ totalCost: 0 }) },
-    });
-
-    expect(await quiet({ generationId: "g" }, job, signal)).toBe(0);
-  });
-});
-
 describe("modelCatalogRefresh", () => {
   it("upserts the language models", async () => {
     const upsert = vi.fn(() => AsyncResult.from(async () => ok(2)));
@@ -418,7 +236,7 @@ describe("modelCatalogRefresh", () => {
       prune: true,
     });
 
-    expect(await handler(undefined, job, signal)).toBe(2);
+    expect(await handler(undefined, job(), signal)).toBe(2);
     expect(upsert).toHaveBeenCalledWith({
       models: [
         {

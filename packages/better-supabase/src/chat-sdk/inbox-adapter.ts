@@ -1,5 +1,4 @@
 import type {
-  Adapter,
   AdapterPostableMessage,
   ChatInstance,
   FetchOptions,
@@ -14,30 +13,19 @@ import type {
 
 import { ChatError, Message, NotImplementedError, parseMarkdown } from "chat";
 
-import type { Inbox } from "../blocks/inbox/inbox.ts";
-import type {
-  Conversation,
-  InboxMessage,
-  InboxUpload,
-} from "../blocks/inbox/types.ts";
+import type { Conversation, InboxMessage } from "../blocks/inbox/types.ts";
 import type { MessageFile } from "../blocks/messaging/messaging.ts";
 import type { IdentityRef } from "../core/contracts/authorization-hooks.ts";
-import type { StreamStore } from "../streams/store.ts";
-import type { BotJobsOptions } from "./identity.ts";
+import type { InboxOutgoingFile } from "./inbox-adapter-parts.ts";
 import type {
-  InboxActionEvent,
-  InboxOutgoingFile,
-  InboxReactionEvent,
-} from "./inbox-adapter-parts.ts";
+  InboxAdapter,
+  InboxAdapterOptions,
+  InboxBotJob,
+  InboxThread,
+} from "./inbox-adapter-types.ts";
 
-import {
-  isRecord,
-  optionalText,
-  randomToken,
-  toInstant,
-} from "../core/block-helpers.ts";
+import { isRecord, optionalText, toInstant } from "../core/block-helpers.ts";
 import { statusProblem } from "../core/problem.ts";
-import { writeToStore } from "../streams/tee.ts";
 import { botJobs } from "./identity.ts";
 import { eventDispatchers } from "./inbox-adapter-events.ts";
 import {
@@ -45,154 +33,26 @@ import {
   bodyOf,
   cardOf,
   chatErrorOf,
+  conversationIdOf,
   converter,
   decodeCursor,
+  decodeInboxThreadId,
   emojiOf,
   encodeCursor,
   inboxIdOfChannel,
+  inboxThreadId,
   must,
   PREFIX,
-  textOnly,
 } from "./inbox-adapter-helpers.ts";
 import {
   aiGeneratedOf,
   byteLength,
-  emptyMessage,
   outgoingFilesOf,
 } from "./inbox-adapter-parts.ts";
-
-export { chatErrorOf } from "./inbox-adapter-helpers.ts";
-
-export type {
-  InboxActionEvent,
-  InboxActor,
-  InboxOutgoingFile,
-  InboxReactionEvent,
-} from "./inbox-adapter-parts.ts";
+import { streamReply } from "./inbox-adapter-stream.ts";
+import { INBOX_STOP_ACTION } from "./stop.ts";
 
 const KNOWN_THREADS = 1000;
-
-/**
- * The job the `inbox` module queues for a contact message while `bot_mode =
- * 'bot'`.
- */
-export interface InboxBotJob {
-  readonly conversation_id: string;
-  readonly message_id: string;
-  readonly thread_id?: string;
-  readonly inbox_id?: string;
-}
-
-export interface InboxAdapterOptions {
-  /** `createInbox` on a service transport: the bot writes as the service. */
-  readonly inbox: Inbox;
-  /** The bot's name on its messages and reactions. Defaults to `bot`. */
-  readonly userName?: string;
-  /**
-   * Checks a request `handleWebhook` gets, such as a shared secret or a
-   * signature. Without it `handleWebhook` answers 401; bot jobs go through
-   * `dispatch` instead.
-   */
-  readonly verify?: (request: Request) => boolean | Promise<boolean>;
-  /**
-   * Stores streamed replies so a reader can resume them; the stream id lands in
-   * the message's `metadata.stream_id`.
-   */
-  readonly streams?: StreamStore;
-  /**
-   * Issues a ticket for the contact's linked user before the bot's handlers
-   * run, so they read and write as that user: `dispatch` resolves
-   * `inboxIdentityOf(contactId)` through `principalByIdentity` (or the server's
-   * `identities` hook) and calls `ticketFor` for a `kind: "user"` link, as
-   * `botJobs` does. Read it with `ticketOf(message)`. A contact with no link
-   * stays a visitor and gets no ticket.
-   */
-  readonly identities?: Omit<BotJobsOptions<unknown, unknown>, "enqueue">;
-  /**
-   * Reads a scanned attachment, such as from Storage with the service role. The
-   * bot gets each clean file with its attachment id in `fetchMetadata`; with
-   * `download` it can also read the bytes.
-   */
-  readonly download?: (file: MessageFile) => Promise<ArrayBuffer>;
-  /**
-   * The concurrency scope `getConcurrencyScope()` returns, such as the tenant
-   * id when one `Chat` instance serves several tenants' inboxes.
-   */
-  readonly concurrencyScope?: string;
-  /**
-   * The inbox `openDM(contactId)` opens a bot conversation in. Without it the
-   * adapter has no `openDM`, so `chat.openDM()` and the DM fallback of
-   * `postEphemeral` are not available.
-   */
-  readonly dmInbox?: string;
-  /**
-   * Writes the bytes of a file the bot posts, to the `bucket` and `path` of
-   * `target` (for example `supabase.storage.from(bucket).upload(path, data)`
-   * with the service role). The adapter creates the attachment before and
-   * confirms it after. Without it, posting a message with files throws.
-   */
-  readonly upload?: (
-    target: InboxUpload,
-    file: InboxOutgoingFile,
-  ) => Promise<void>;
-  /**
-   * Marks a streamed reply as AI generated (`metadata.ai_generated`), so a
-   * client can label it. Defaults to true; a streamed reply is the model's.
-   */
-  readonly aiGeneratedStreams?: boolean;
-  /**
-   * What happens to the model's reasoning chunks of a streamed reply. They
-   * never become part of the message a contact reads. `"drop"` (the default)
-   * discards them, and `"metadata"` keeps the text in `metadata.reasoning` of
-   * the stored message, for your own tooling. Only choose `"metadata"` when the
-   * contact's client does not show message metadata.
-   */
-  readonly reasoning?: "drop" | "metadata";
-  /**
-   * The action id that stops the bot's turn: `dispatchAction` calls `abortTurn`
-   * for the thread instead of the bot's handlers. Defaults to `chat:stop`.
-   */
-  readonly stopActionId?: string;
-}
-
-/** The parts of an inbox thread id, `inbox:<inbox id>:<conversation id>`. */
-export interface InboxThread {
-  readonly inboxId: string;
-  readonly conversationId: string;
-}
-
-export interface InboxAdapter extends Adapter<InboxThread, InboxMessage> {
-  readonly name: "inbox";
-  /**
-   * Hands a queued bot job to Chat SDK: loads the contact's message and runs
-   * the bot's handlers. Other authors are skipped. The options reach
-   * `processMessage`; with `waitUntil` the whole job runs in the background and
-   * the call returns at once.
-   */
-  dispatch(job: InboxBotJob, options?: WebhookOptions): Promise<void>;
-  /**
-   * The ticket `dispatch` issued for the message's linked user, for
-   * `forContext({ ticket })`, while its handlers run; `undefined` for a
-   * visitor, after `dispatch` returns, or without the `identities` option.
-   */
-  ticketOf(message: Message<InboxMessage>): string | undefined;
-  /**
-   * Hands a card button press to Chat SDK's `onAction` handlers. The stop
-   * action (`stopActionId`) aborts the thread's running turn instead.
-   */
-  dispatchAction(
-    event: InboxActionEvent,
-    options?: WebhookOptions,
-  ): Promise<void>;
-  /** Hands a reaction to Chat SDK's `onReaction` handlers. */
-  dispatchReaction(
-    event: InboxReactionEvent,
-    options?: WebhookOptions,
-  ): Promise<void>;
-}
-
-/** The action id `inboxAdapter` treats as "stop the bot" by default. */
-export const INBOX_STOP_ACTION = "chat:stop";
 
 /**
  * The `IdentityRef` of an inbox contact: `kind: "chat"`, `provider: "inbox"`
@@ -200,37 +60,6 @@ export const INBOX_STOP_ACTION = "chat:stop";
  */
 export function inboxIdentityOf(contactId: string): IdentityRef {
   return { kind: "chat", provider: "inbox", value: contactId };
-}
-
-/** The thread id of an inbox conversation: `inbox:<inbox id>:<conversation id>`. */
-export function inboxThreadId(thread: InboxThread): string {
-  return `${PREFIX}${thread.inboxId}:${thread.conversationId}`;
-}
-
-/**
- * Splits an inbox thread id. Throws a `ChatError` with code `INVALID_THREAD_ID`
- * for any other shape, including the older `inbox:<conversation id>` form.
- */
-export function decodeInboxThreadId(threadId: string): InboxThread {
-  const rest = threadId.startsWith(PREFIX) ? threadId.slice(PREFIX.length) : "";
-  const split = rest.lastIndexOf(":");
-
-  if (split <= 0 || split === rest.length - 1) {
-    throw new ChatError(
-      `"${threadId}" is not an inbox thread id`,
-      "INVALID_THREAD_ID",
-    );
-  }
-
-  return {
-    inboxId: rest.slice(0, split),
-    conversationId: rest.slice(split + 1),
-  };
-}
-
-/** The conversation id of an inbox thread id. */
-export function conversationIdOf(threadId: string): string {
-  return decodeInboxThreadId(threadId).conversationId;
 }
 
 /**
@@ -460,6 +289,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
     threadFor: threadIdFor,
     remember,
     stopActionId: options.stopActionId ?? INBOX_STOP_ACTION,
+    onStop: options.onStop,
   });
 
   const summaryOf = async (
@@ -891,82 +721,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
           : {},
       };
     },
-    stream: async (threadId, source, streamOptions) => {
-      const { conversationId, inboxId } = remember(threadId);
-      let text = "";
-      let reasoning = "";
-
-      const chunks = textOnly(
-        (async function* withoutReasoning() {
-          for await (const chunk of source) {
-            if (typeof chunk !== "string" && chunk.type === "reasoning") {
-              reasoning += chunk.text;
-            } else {
-              yield chunk;
-            }
-          }
-        })(),
-      );
-
-      const store = options.streams;
-
-      const streamId = store
-        ? `${PREFIX}${conversationId}:${randomToken(9)}`
-        : undefined;
-
-      const readable = new ReadableStream<string>({
-        async start(controller) {
-          for await (const chunk of chunks) {
-            if (streamOptions?.signal?.aborted) {
-              break;
-            }
-
-            text += chunk;
-            controller.enqueue(chunk);
-          }
-
-          controller.close();
-        },
-      });
-
-      await inbox.conversations.typing({
-        conversationId,
-        typing: true,
-        actor: userName,
-      });
-
-      try {
-        if (store && streamId) {
-          await writeToStore(store, streamId, readable);
-        } else {
-          const reader = readable.getReader();
-
-          while (!(await reader.read()).done) {
-            // Every chunk is read so the producer can finish.
-          }
-        }
-      } finally {
-        await inbox.conversations.typing({
-          conversationId,
-          typing: false,
-          actor: userName,
-        });
-      }
-
-      // Nothing to post: answer with a message that was never stored, so the
-      // Chat SDK does not fall back to posting the stream again.
-      if (text.trim().length === 0) {
-        return rawOf(emptyMessage(conversationId, inboxId), threadId);
-      }
-
-      return post(threadId, text, "markdown", {
-        ...(streamId === undefined ? {} : { stream_id: streamId }),
-        ...(options.aiGeneratedStreams === false ? {} : { ai_generated: true }),
-        ...(options.reasoning === "metadata" && reasoning.length > 0
-          ? { reasoning }
-          : {}),
-      });
-    },
+    stream: streamReply({ inbox, userName, options, remember, rawOf, post }),
   };
 
   return adapter;

@@ -3,21 +3,26 @@ export type { Agent } from "../../blocks/agents/agents.ts";
 export {
   agentScopes,
   agentTools,
-  agentToolApproval,
   agentRuntimeParts,
   catalogModelAuthorizer,
-  type AgentCompactOptions,
   type AgentPassthroughOptions,
   type AgentRuntimeParts,
   createAgentRuntime,
   mergeGatewayOptions,
   type AgentRuntimeOptions,
+} from "./agents.ts";
+
+export {
+  agentToolApproval,
   type AgentToolApprovalFunction,
+} from "./approval.ts";
+
+export {
   ModerationBlockedError,
   moderationMiddleware,
   type ModerationMiddlewareOptions,
   type ModerationVerdict,
-} from "./agents.ts";
+} from "./moderation.ts";
 
 export {
   type AgentActor,
@@ -79,8 +84,10 @@ export {
 } from "./harness.ts";
 
 export {
+  type AgentCompactOptions,
   type AgentSummarizeOptions,
   compactMessages,
   type CompactMessagesOptions,
+  createCompactor,
   type SummarizeMessages,
 } from "./compaction.ts";

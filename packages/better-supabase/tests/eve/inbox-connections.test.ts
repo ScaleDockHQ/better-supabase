@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { Inbox } from "../../src/blocks/inbox/inbox.ts";
+import type { Inbox } from "../../src/blocks/inbox/contract.ts";
 import type {
   Conversation,
   StoredInboundEvent,

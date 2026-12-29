@@ -4,23 +4,23 @@ import type { JobHandler } from "../blocks/queue/types.ts";
 import type { Usage, UsageEntry } from "../blocks/usage/usage.ts";
 import type { TelemetryStart } from "../core/contracts/ai-telemetry.ts";
 import type { DbError } from "../core/errors.ts";
-import type { GatewayCostMeters } from "./gateway-cost.ts";
+import type { AiUsageMeters } from "./usage.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
 import { boundedMap, tenantOfEvent } from "../core/contracts/ai-telemetry.ts";
 import { nowInstant } from "../core/temporal.ts";
-import { gatewayCostEntries, gatewayCostOf } from "./gateway-cost.ts";
+import { usageEntries, usageOf } from "./usage.ts";
 
 export type { TelemetryStart } from "../core/contracts/ai-telemetry.ts";
 
 export { tenantOfEvent } from "../core/contracts/ai-telemetry.ts";
 
 /**
- * The usage meters `meterTelemetry` writes: the meters of `gatewayCostEntries`
- * (the token meters and, when the gateway reports a cost, the money meters),
- * plus embedding tokens and rerank calls.
+ * The usage meters `meterTelemetry` writes: the meters of `usageEntries` (the
+ * token meters and, when the gateway reports a cost, the money meters), plus
+ * embedding tokens and rerank calls.
  */
-export interface TelemetryMeters extends GatewayCostMeters {
+export interface TelemetryMeters extends AiUsageMeters {
   /** Default `ai.embedding_tokens`. */
   readonly embedding?: string;
   /** Default `ai.rerank_calls`. */
@@ -63,7 +63,7 @@ export interface MeterTelemetryOptions {
   readonly onError?: (error: DbError) => void;
   /**
    * Count a tenant's own provider key toward the money meters, as
-   * `gatewayCostEntries` does. Default `false`.
+   * `usageEntries` does. Default `false`.
    */
   readonly countByok?: boolean;
 }
@@ -85,7 +85,7 @@ const count = (value: unknown): number =>
 /**
  * A telemetry integration that meters every model call on the tenant's usage
  * meters. Each language model call (agent steps included) writes the same
- * meters as `gatewayCostEntries`: input, output, cache read, cache write and
+ * meters as `usageEntries`: input, output, cache read, cache write and
  * reasoning tokens, and the gateway's cost and market cost when the response
  * carries them. Embedding tokens and rerank calls get their own meters.
  * Register it once with `registerTelemetry(meterTelemetry({ usage }))`; each
@@ -172,15 +172,15 @@ export function meterTelemetry(options: MeterTelemetryOptions): Telemetry {
       const response =
         event.responseId === "" ? String(step) : event.responseId;
 
-      const cost = gatewayCostOf({
+      const cost = usageOf({
         usage: event.usage,
-        providerMetadata: event.providerMetadata,
+        steps: [{ providerMetadata: event.providerMetadata }],
       });
 
       return record(
         event.callId,
         response,
-        gatewayCostEntries(cost, meters, {
+        usageEntries(cost, meters, {
           ...(options.countByok === undefined
             ? {}
             : { countByok: options.countByok }),

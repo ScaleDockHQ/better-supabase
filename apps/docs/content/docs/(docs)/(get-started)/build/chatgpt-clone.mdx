@@ -88,7 +88,7 @@ per organization.
 ### Tenant keys, metering and caching
 
 The example's `run` adds the organization's own provider keys with
-`byokOptions`, so a tenant that saved an Anthropic key pays for its own
+`gatewayOptions({ keys })`, so a tenant that saved an Anthropic key pays for its own
 calls ([tenant keys](/docs/ai-sdk/providers)). Register
 [`meterTelemetry`](/docs/ai-sdk/telemetry) in `instrumentation.ts` to meter
 every call on the usage block, and wrap deterministic calls such as titles

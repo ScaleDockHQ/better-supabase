@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { WorkflowRun } from "../../../src/blocks/workflows/workflows.ts";
+import type { WorkflowRun } from "../../../src/blocks/workflows/contract.ts";
 
 import {
   createWorkflowRunController,

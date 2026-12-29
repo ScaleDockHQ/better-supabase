@@ -1,6 +1,6 @@
 import type { ToolSet } from "ai";
 
-import type { AssistantCaller } from "../chat/assistant.ts";
+import type { AssistantCaller } from "../chat/assistant-types.ts";
 import type { AssistantToolOutput } from "../chat/continuation.ts";
 import type { DeclaredTool } from "./input.ts";
 

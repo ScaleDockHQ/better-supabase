@@ -3,11 +3,11 @@ title: Assistant
 description: A chat route over the AI chat block with createAssistant, and useAssistant on the client, with resumable answers, stop, model checks, moderation and quotas.
 ---
 
-`createAssistant` is the server half of a chat: it stores the user's
-message in the [AI chat block](/docs/blocks/ai-chat), checks the model,
-the moderation hook and the quota, claims the chat's run, streams the
-answer in the AI SDK's UI message stream protocol and stores the answer
-with its usage when it ends. The answer also goes to a
+`createAssistant` is the server half of a chat: it checks the model, the
+moderation hook and the quota, claims the chat's run, stores the user's
+message in the [AI chat block](/docs/blocks/ai-chat), streams the answer in
+the AI SDK's UI message stream protocol and stores the answer with its usage
+when it ends. The answer also goes to a
 [stream store](/docs/blocks/streams), so a reload or a second tab picks it
 up where it is. `useAssistant` is the client half.
 
@@ -54,13 +54,13 @@ for the user, tenant and chat. Return `streamText(...)` or
 The assistant reads three members of what `run` returns: `stream`, the
 stream parts it turns into UI message chunks with the standalone
 `toUIMessageStream({ stream, originalMessages, onEnd })`; `usage`, the
-tokens of every step; and `finalStep`, whose `providerMetadata` carries the
-gateway's generation id and cost. `streamText({ experimental_lowMemory: true })`
-returns no `finalStep`, so the answer is stored without the generation id
-and cost; the tokens are still counted. A result with only the 0.31 members
-(`toUIMessageStream()`, `totalUsage`, `providerMetadata`) still works and is
-read the old way until 0.33. A result without a stream releases the run and
-answers `500 AI_CHAT_RUN_FAILED`.
+tokens of every step; and `steps`, each with the `providerMetadata` that
+carries the gateway's generation id and cost of that step. The run stores the
+sum of the steps' cost and market cost and keeps every generation id, so an
+answer with three tool steps is billed for all three. A result without
+`steps`, such as one of the AI SDK's low-memory stream, is stored without
+the generation ids and cost; the tokens are still counted. A result without
+a stream releases the run and answers `500 AI_CHAT_RUN_FAILED`.
 
 The stream is read once: the UI chunks go to the stream store, which tees
 them to the client and to every `resume` call, and `onEnd` stores the final
@@ -124,11 +124,15 @@ the answer would be stored as complete.
    `defaultModel`, then the first allowed model.
 3. Runs `moderate` on the user's message, when set. `block` answers
    `403 AI_MODERATION_BLOCKED`; every verdict other than `allow` is recorded.
+   A `flag` or `redact` verdict that can't be recorded stops the turn with
+   the database's error.
 4. Runs `quota`, when set. An error answers 429 with `Retry-After`.
-5. Stores the message (`appendUser`), reads the active branch and repairs
-   tool calls that never got a result.
-6. Claims the run. While another answer runs it answers
-   `409 AI_CHAT_BUSY`.
+5. Claims the run. While another answer runs it answers
+   `409 AI_CHAT_BUSY`, and nothing of the request is stored: a regenerate
+   deletes no message before its claim succeeds.
+6. Stores the message (`appendUser`), reads the active branch, repairs
+   tool calls that never got a result and converts the history to model
+   messages with the assistant's `tools`. A failure here releases the claim.
 7. Streams the answer. When it ends, the answer is stored (`complete`,
    `aborted` after a stop, or `error` when the stream failed), the run is
    released with its token usage and the gateway's generation id and cost,
@@ -143,17 +147,48 @@ Errors are RFC 9457 problem details responses with a `code` (see [Results](/docs
 | `streams`             | The stream store: `postgresStreamStore` or `redisStreamStore`               |
 | `run`                 | Starts the generation                                                       |
 | `defaultModel`        | The model when the request and the chat name none that is allowed           |
+| `tools`               | The tools the stored history is converted with, or a function of the chat   |
 | `quota`               | The quota check, such as `usageQuota(usage, meter)`                         |
 | `budget`              | The AI budget of `createGatewayBudget`, with a cheaper model near its limit |
 | `moderate`            | Checks the user's message: `allow`, `flag`, `redact` or `block`             |
 | `enqueueCostBackfill` | Called when the gateway hasn't reported the cost yet                        |
 | `onFinish`            | Called after the answer is stored, with its status and usage                |
+| `onStoreError`        | Called when a run's release or a blocked message's record fails             |
 | `streamTtl`           | How long the stream is kept, seconds or an interval; one day by default     |
 | `feature`             | The gateway's `feature:` tag, `chat` by default                             |
 | `onError`             | The message the client sees for a stream error, `aiErrorMessage` by default |
 | `stream`              | What the client receives beside the text, such as `assistantMetadata`       |
 | `validate`            | Schemas the user's message must match before it is stored                   |
 | `generateId`          | Message and stream ids, `crypto.randomUUID()` by default                    |
+
+## Tools in the stored history
+
+Pass the tools of your answers as `tools`, or a function that builds them
+for a chat. The assistant converts the stored history to model messages with
+them, so a tool's `toModelOutput` applies to a stored result as it did when
+the tool ran. Without `tools`, a stored result reaches the model as its JSON
+after a reload.
+
+```ts
+export const assistant = createAssistant({
+  // ...
+  tools: ({ chat, context }) => assistantTools(context, chat),
+  run: (args) =>
+    streamText({
+      model: args.model,
+      messages: args.messages,
+      tools: assistantTools(args.context, args.chat),
+    }),
+});
+```
+
+## Writes the response can't report
+
+`onStoreError(error, write)` is called when a write fails after the response
+is decided. `write` is `release` when the release of a run fails, after which
+the chat stays claimed until the claim goes stale, and `moderation` when the
+record of a blocked message fails. The callback only observes; a throw is
+dropped.
 
 ## A budget with a cheaper model
 
@@ -212,6 +247,25 @@ the user.
 `assistant.start(body, context, options)` is `respond` without the HTTP layer:
 it runs the same checks and returns the answer's chunks, or the `Response` that
 refuses it. [AG-UI and Open Responses](/docs/ai-sdk/protocols) are built on it.
+
+`assistant.prepare(body, context, { engine })` runs steps 1 to 6 without a
+generation and returns the claimed turn: `streamId`, `runId`, `messageId`,
+the model and the history. Whoever gets a turn writes the answer under
+`streamId` or ends the claim with `runs.release`. `turn.displaced` is the run
+the claim took the chat over from, when that run had not ended; the database
+cancelled its stream. [`durableChat`](/docs/ai-sdk/workflow) is built on
+`prepare` and ends a displaced workflow run itself.
+
+## Prompt caching and long chats
+
+`promptCache` sets the gateway's `caching` and a `sessionId` made from the
+chat id on the `providerOptions` that `run` receives, and its `toolOrder`
+reaches `run` as `args.toolOrder`. Pass both on to `streamText` or the
+agent. `summary` keeps a summary of the older messages on the chat once the
+history passes a threshold, so a long chat costs less and still starts with
+the same bytes between summaries. With it, `args.messages` starts with the
+summary and `args.uiMessages` holds the messages after it. Both are
+described on the [prompt caching](/docs/ai-sdk/prompt-cache) page.
 
 ## Stream options
 

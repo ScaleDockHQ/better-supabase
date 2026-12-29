@@ -65,10 +65,10 @@ export function createMaintenance(
 ): WorkflowMaintenance {
   return {
     runKeys: {
-      async claim(key) {
+      async claim(key, tenant) {
         const [row] = await call<{ claimed: boolean; run_id: string | null }>(
           "workflow_claim_run_key",
-          [key, "5 minutes"],
+          [key, tenant ?? null, "5 minutes"],
         );
 
         return {
@@ -76,11 +76,11 @@ export function createMaintenance(
           runId: row?.run_id ?? undefined,
         };
       },
-      async set(key, runId) {
-        await call("workflow_set_run_key", [key, runId]);
+      async set(key, runId, tenant) {
+        await call("workflow_set_run_key", [key, runId, tenant ?? null]);
       },
-      async release(key) {
-        await call("workflow_release_run_key", [key]);
+      async release(key, tenant) {
+        await call("workflow_release_run_key", [key, tenant ?? null]);
       },
     },
     async purgeRuns(options = {}) {
