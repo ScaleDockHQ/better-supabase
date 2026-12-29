@@ -38,6 +38,12 @@ type BlockOpDescriptor = {
   readonly subjectType: string;
   readonly risk: "low" | "medium" | "high";
   readonly idempotent: boolean;
+  /**
+   * Whether the function has an `idempotency_key` argument. Without one the key
+   * works through `ctx.claims` only: PostgREST finds no function for a call
+   * with an argument it doesn't have.
+   */
+  readonly keyArgument?: true;
   readonly expectedVersion?: boolean;
   readonly emits: readonly string[];
   readonly errors?: readonly string[];
@@ -70,7 +76,7 @@ async function invokeBlockRpc(
 
   const args: Record<string, unknown> = {
     ...input,
-    ...(descriptor.idempotent && ctx.idempotencyKey !== undefined
+    ...(descriptor.keyArgument === true && ctx.idempotencyKey !== undefined
       ? { idempotency_key: ctx.idempotencyKey }
       : {}),
     ...(descriptor.expectedVersion && ctx.expectedVersion !== undefined
@@ -155,6 +161,7 @@ const INVENTORY_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "stock_level",
     risk: "medium",
     idempotent: true,
+    keyArgument: true,
     emits: ["stock.adjusted"],
     errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
   },
@@ -376,13 +383,19 @@ const BOOKINGS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     block: "bookings",
     title: "Reserve booking",
     description: "Reserves a booking slot for a service and resource.",
-    fn: "reserve_booking",
+    fn: "hold_booking",
     permission: "bookings.manage",
     subjectType: "booking",
     risk: "medium",
     idempotent: true,
     emits: ["booking.reserved"],
-    errors: ["ASSET_HELD"],
+    errors: [
+      "BOOKING_SERVICE_NOT_FOUND",
+      "BOOKING_RESOURCE_NOT_FOUND",
+      "BOOKING_FORBIDDEN",
+      "BOOKING_PARTY_INVALID",
+      "BOOKING_SLOT_UNAVAILABLE",
+    ],
   },
   {
     name: "bookings.confirm",
@@ -515,6 +528,126 @@ const SUBSCRIPTIONS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
   },
 ];
 
+const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
+  {
+    name: "invoices.issue",
+    block: "invoices",
+    title: "Issue invoice",
+    description:
+      "Gives a draft invoice or credit note its number and makes it final.",
+    fn: "issue_invoice",
+    permission: "invoices.write",
+    subjectType: "invoice",
+    risk: "high",
+    idempotent: true,
+    emits: ["invoice.issued", "invoice.credited", "invoice.paid"],
+    errors: [
+      "INVOICE_NOT_FOUND",
+      "INVOICE_FORBIDDEN",
+      "INVOICE_NOT_DRAFT",
+      "INVOICE_EMPTY",
+      "INVOICE_DUE_INVALID",
+      "INVOICE_CREDIT_TOO_LARGE",
+    ],
+  },
+  {
+    name: "invoices.record_payment",
+    block: "invoices",
+    title: "Record invoice payment",
+    description:
+      "Records a payment on an issued invoice, or a refund when the amount is negative. A reference that was recorded before adds nothing.",
+    fn: "record_invoice_payment",
+    permission: "invoices.write",
+    subjectType: "invoice",
+    risk: "high",
+    idempotent: true,
+    emits: ["invoice.payment_recorded", "invoice.paid"],
+    errors: [
+      "INVOICE_NOT_FOUND",
+      "INVOICE_FORBIDDEN",
+      "INVOICE_NOT_PAYABLE",
+      "INVOICE_PAYMENT_INVALID",
+      "INVOICE_CURRENCY_MISMATCH",
+      "INVOICE_REFUND_TOO_LARGE",
+    ],
+  },
+  {
+    name: "invoices.reverse_payment",
+    block: "invoices",
+    title: "Reverse invoice payment",
+    description:
+      "Reverses a payment that was recorded by mistake. A payment provider's payment is refunded through the provider instead.",
+    fn: "reverse_invoice_payment",
+    permission: "invoices.manage",
+    subjectType: "invoice",
+    risk: "high",
+    idempotent: true,
+    emits: ["invoice.payment_reversed"],
+    errors: [
+      "INVOICE_PAYMENT_NOT_FOUND",
+      "INVOICE_PAYMENT_PROVIDER",
+      "INVOICE_PAYMENT_REVERSED",
+      "INVOICE_CREDIT_INSUFFICIENT",
+    ],
+  },
+  {
+    name: "invoices.credit",
+    block: "invoices",
+    title: "Credit invoice",
+    description:
+      "Drafts a credit note for an issued invoice, for every line or for the lines given. Issue the draft to apply it.",
+    fn: "credit_invoice",
+    permission: "invoices.write",
+    subjectType: "invoice",
+    risk: "medium",
+    idempotent: true,
+    emits: ["invoice.created"],
+    errors: [
+      "INVOICE_NOT_FOUND",
+      "INVOICE_FORBIDDEN",
+      "INVOICE_NOT_CREDITABLE",
+    ],
+  },
+  {
+    name: "invoices.void",
+    block: "invoices",
+    title: "Void invoice",
+    description:
+      "Voids an invoice without payments or credits. Only a person may do this, not an agent acting for them.",
+    fn: "void_invoice",
+    permission: "invoices.manage",
+    subjectType: "invoice",
+    risk: "high",
+    idempotent: true,
+    emits: ["invoice.voided"],
+    errors: [
+      "ACTOR_APPROVAL_FORBIDDEN",
+      "INVOICE_NOT_FOUND",
+      "INVOICE_FORBIDDEN",
+      "INVOICE_NOT_VOIDABLE",
+    ],
+  },
+  {
+    name: "invoices.write_off",
+    block: "invoices",
+    title: "Write off invoice",
+    description:
+      "Marks an open invoice as uncollectible. Only a person may do this, not an agent acting for them.",
+    fn: "write_off_invoice",
+    permission: "invoices.manage",
+    subjectType: "invoice",
+    risk: "high",
+    idempotent: true,
+    emits: ["invoice.uncollected"],
+    errors: [
+      "ACTOR_APPROVAL_FORBIDDEN",
+      "INVOICE_NOT_FOUND",
+      "INVOICE_FORBIDDEN",
+      "INVOICE_NOT_OPEN",
+    ],
+  },
+];
+
 const BY_BLOCK: Readonly<Record<string, readonly BlockOpDescriptor[]>> = {
   inventory: INVENTORY_DESCRIPTORS,
   assets: ASSETS_DESCRIPTORS,
@@ -523,6 +656,7 @@ const BY_BLOCK: Readonly<Record<string, readonly BlockOpDescriptor[]>> = {
   bookings: BOOKINGS_DESCRIPTORS,
   contracts: CONTRACTS_DESCRIPTORS,
   subscriptions: SUBSCRIPTIONS_DESCRIPTORS,
+  invoices: INVOICES_DESCRIPTORS,
 };
 
 /** Operations exported by the inventory block. */
@@ -600,6 +734,17 @@ export function subscriptionsOperations(
   BlockOperationClient
 >[] {
   return buildBlockOperations(SUBSCRIPTIONS_DESCRIPTORS, options);
+}
+
+/** Operations exported by the invoices block. */
+export function invoicesOperations(
+  options?: BlockOperationsOptions,
+): readonly OperationDefinition<
+  Readonly<Record<string, unknown>>,
+  unknown,
+  BlockOperationClient
+>[] {
+  return buildBlockOperations(INVOICES_DESCRIPTORS, options);
 }
 
 /**
