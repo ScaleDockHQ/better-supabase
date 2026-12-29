@@ -1,7 +1,21 @@
 {
   "version": 1,
-  "storage": "sha256:057edb18ee3d1f3cae0b11e5c3a08330b18d49604dce9f6a18144f7ac935e296",
+  "storage": "sha256:00fedac6d75ab9ba97ec9c89add454e59bfd7034effc27b67c7c55de8bdfd230",
   "objects": {
+    "block comments": "7dc7a5fcac78b800",
+    "block memberships": "dfe5ca14cea4f3eb",
+    "block messaging": "c7dd2876e5c388d5",
+    "block notifications": "5c14402f409eab6c",
+    "block organizations": "f68fdd2417690abe",
+    "block permissions": "c7911e003987b70b",
+    "block prelude": "ed8a3d82ea39d41c",
+    "block profiles": "dfdf50f6a6839ad8",
+    "block seeds": "bbc2768326918240",
+    "block sessions": "0c6ed3c28a66d10c",
+    "block subjects": "c2d5caeebb19d3a6",
+    "block tags": "072297ffbbcab817",
+    "block teams": "8e932bb72b0f142f",
+    "block updated-at": "8295ffde528508c4",
     "enum public.note_kind": "4cef068b971c56a5",
     "function public.app_table_set(tenant uuid, subject_type text, subject_id text, args jsonb)": "f280dc04afe8c228",
     "function public.client_notes_reveal(ids uuid[])": "d6d24cd268e3c74f",
@@ -25,6 +39,7 @@
     "function public.shell_bootstrap(args jsonb)": "bcb554a6950ac3fb",
     "function public.update_my_profile(full_name text)": "812945f57bd4e3ed",
     "function public.work_bulk_state(tenant uuid, subject_type text, subject_id text, args jsonb)": "dddcb81774d0ede3",
+    "schema better_supabase": "2b1754dc83ee6249",
     "table public.change_requests": "10959933f2276e49",
     "table public.client_notes": "23b430d87ede2630",
     "table public.contacts": "f22d7b7813dbf921",
@@ -43,7 +58,6 @@
     "table public.tasks": "b3f88885b19599fc",
     "view public.customers_with_owner": "2977ec2c97292d4a",
     "view public.projects_view": "aec7c6a4f44c4845",
-    "view public.tasks_view": "ccd131b9cb14b31a",
-    "schema better_supabase": "d895b88658502c17"
+    "view public.tasks_view": "ccd131b9cb14b31a"
   }
 }

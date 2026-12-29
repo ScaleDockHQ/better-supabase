@@ -3,7 +3,6 @@ from: "0.128"
 to: "0.129"
 breaking:
   workflow-and-chat-sdk-runtime: "Run keys belong to a tenant, cancelling runs returns one result shape, the chat scheduler is gone, and the AI entry has one gateway builder, one usage set and a new durable step contract."
-  one-hashed-contract: "`gen` writes `contract.json` instead of `generated.meta.js` and `generated.functions.js`, and `gen.serverTables` is gone."
 codemods: []
 ---
 
@@ -323,15 +322,3 @@ Behaviour:
   the cost of a turn from its last run has to add the runs of the message up.
 - `durableChat.resume` sends the `x-workflow-stream-tail-index` header only
   when the World's stream answered; the stream store fallback has none.
-
-## one-hashed-contract
-
-Remove `gen.serverTables` from `better-supabase.config.ts`; the config check
-refuses it. Then run `better-supabase gen` and commit `contract.*` and
-`contract.objects.json` beside `generated.ts`.
-
-Imports of `generated.ts` stay the same. Search for direct imports of
-`generated.meta` or `generated.functions`: read `schema.meta` and
-`schema.meta.functions` instead. A bundler that copies files by name, such as a
-Dockerfile or an Edge Function `static_files` list, needs `contract.json` and
-`contract.js`.
