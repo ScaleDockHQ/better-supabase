@@ -39,10 +39,11 @@ type BlockOpDescriptor = {
   readonly risk: "low" | "medium" | "high";
   readonly idempotent: boolean;
   /**
-   * `false` when the function has no `idempotency_key` argument. The key then
-   * works through `ctx.claims` only.
+   * Whether the function has an `idempotency_key` argument. Without one the key
+   * works through `ctx.claims` only: PostgREST finds no function for a call
+   * with an argument it doesn't have.
    */
-  readonly keyArgument?: false;
+  readonly keyArgument?: true;
   readonly expectedVersion?: boolean;
   readonly emits: readonly string[];
   readonly errors?: readonly string[];
@@ -75,9 +76,7 @@ async function invokeBlockRpc(
 
   const args: Record<string, unknown> = {
     ...input,
-    ...(descriptor.idempotent &&
-    descriptor.keyArgument !== false &&
-    ctx.idempotencyKey !== undefined
+    ...(descriptor.keyArgument === true && ctx.idempotencyKey !== undefined
       ? { idempotency_key: ctx.idempotencyKey }
       : {}),
     ...(descriptor.expectedVersion && ctx.expectedVersion !== undefined
@@ -162,6 +161,7 @@ const INVENTORY_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "stock_level",
     risk: "medium",
     idempotent: true,
+    keyArgument: true,
     emits: ["stock.adjusted"],
     errors: ["STOCK_REQUEST_REUSED", "STOCK_PERIOD_CLOSED"],
   },
@@ -383,13 +383,19 @@ const BOOKINGS_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     block: "bookings",
     title: "Reserve booking",
     description: "Reserves a booking slot for a service and resource.",
-    fn: "reserve_booking",
+    fn: "hold_booking",
     permission: "bookings.manage",
     subjectType: "booking",
     risk: "medium",
     idempotent: true,
     emits: ["booking.reserved"],
-    errors: ["ASSET_HELD"],
+    errors: [
+      "BOOKING_SERVICE_NOT_FOUND",
+      "BOOKING_RESOURCE_NOT_FOUND",
+      "BOOKING_FORBIDDEN",
+      "BOOKING_PARTY_INVALID",
+      "BOOKING_SLOT_UNAVAILABLE",
+    ],
   },
   {
     name: "bookings.confirm",
@@ -534,7 +540,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "high",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.issued", "invoice.credited", "invoice.paid"],
     errors: [
       "INVOICE_NOT_FOUND",
@@ -556,7 +561,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "high",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.payment_recorded", "invoice.paid"],
     errors: [
       "INVOICE_NOT_FOUND",
@@ -578,7 +582,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "high",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.payment_reversed"],
     errors: [
       "INVOICE_PAYMENT_NOT_FOUND",
@@ -598,7 +601,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "medium",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.created"],
     errors: [
       "INVOICE_NOT_FOUND",
@@ -617,7 +619,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "high",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.voided"],
     errors: [
       "ACTOR_APPROVAL_FORBIDDEN",
@@ -637,7 +638,6 @@ const INVOICES_DESCRIPTORS: readonly BlockOpDescriptor[] = [
     subjectType: "invoice",
     risk: "high",
     idempotent: true,
-    keyArgument: false,
     emits: ["invoice.uncollected"],
     errors: [
       "ACTOR_APPROVAL_FORBIDDEN",

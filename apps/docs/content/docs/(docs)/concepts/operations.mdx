@@ -39,6 +39,13 @@ export const operations = [approveOrder];
 export const POST = operationRoute(approveOrder);
 ```
 
+## Idempotency keys
+
+An `idempotencyKey` protects a retry of a block operation when the context has
+`claims`: the first call runs, and a repeat returns its stored result. Without
+`claims` the key is ignored, except by `inventory.adjust`, whose SQL function
+stores the key itself.
+
 ## Invoice operations
 
 With the `invoices` block installed, `blockOperations(config)` includes these
@@ -67,8 +74,8 @@ The database refuses `invoices.void` and `invoices.write_off` with
 user. A service role connection passes that check, so don't offer these two as
 tools on one.
 
-An `idempotencyKey` protects a retry only when the context has `claims`.
-`invoices.record_payment` also records a `reference` once per organization.
+`invoices.record_payment` records a `reference` once per organization, so a
+retry with the same reference adds nothing.
 
 ## Record actions and `status_state`
 
