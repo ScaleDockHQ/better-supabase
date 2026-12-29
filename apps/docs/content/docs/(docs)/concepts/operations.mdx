@@ -39,6 +39,37 @@ export const operations = [approveOrder];
 export const POST = operationRoute(approveOrder);
 ```
 
+## Invoice operations
+
+With the `invoices` block installed, `blockOperations(config)` includes these
+operations. The input is the arguments of the SQL function, by their database
+names.
+
+| Operation                  | Required input                                                    | Permission        |
+| -------------------------- | ----------------------------------------------------------------- | ----------------- |
+| `invoices.issue`           | `invoice`, `issued_on`                                            | `invoices.write`  |
+| `invoices.record_payment`  | `invoice`, `amount`, `currency`, `paid_at`, `method`, `reference` | `invoices.write`  |
+| `invoices.reverse_payment` | `payment`                                                         | `invoices.manage` |
+| `invoices.credit`          | `invoice`, `lines`, `note`                                        | `invoices.write`  |
+| `invoices.void`            | `invoice`, `reason`                                               | `invoices.manage` |
+| `invoices.write_off`       | `invoice`                                                         | `invoices.manage` |
+
+Pass `null` for a required argument without a value: `issued_on: null` issues
+today, and `lines: null` credits every line. `invoices.credit` creates a draft
+credit note, which `invoices.issue` then issues.
+
+For a purchase invoice the database checks `invoices.purchase` instead. Pass
+`permissions` to `invoicesOperations` when an operation only handles purchase
+invoices.
+
+The database refuses `invoices.void` and `invoices.write_off` with
+`ACTOR_APPROVAL_FORBIDDEN` when an agent or an OAuth client calls them for a
+user. A service role connection passes that check, so don't offer these two as
+tools on one.
+
+An `idempotencyKey` protects a retry only when the context has `claims`.
+`invoices.record_payment` also records a `reference` once per organization.
+
 ## Record actions and `status_state`
 
 Declare `actions` on a state machine in `blocks["state-machine"].options.machines`
