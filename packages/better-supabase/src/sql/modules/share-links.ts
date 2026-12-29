@@ -96,7 +96,9 @@ const NAMES: BlockSqlNames = {
       name: "subject_views",
       app: {},
       optionalTable: true,
-      lifecycle: { tenant: "tenant", export: true },
+      // An export of a record answers its subject's access request, which must
+      // not name the colleagues who looked at it.
+      lifecycle: { tenant: "tenant", export: true, omit: ["viewer"] },
       columns: {
         id: "id",
         tenant: "tenant_id",

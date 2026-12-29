@@ -6,7 +6,7 @@ Purging an organization and exporting its data now cover six more tables. **The 
 
 - `organization_profiles` and `organization_payment_accounts` of the organizations block, which hold the VAT number, the default rate and the IBANs.
 - `import_refs` and `import_run_issues` of the imports block.
-- `subject_views` of the share-links block. An export of one record now also contains who viewed it.
+- `subject_views` of the share-links block. An export of one record now also contains its views: how often, when and by what kind of viewer. Exports leave out the `viewer` column, so they do not say who looked at the record.
 - `order_kitchen_stations` of the orders block, with `kitchen` on. A purge that deletes a station no longer needs to ping the kitchen display, so it doesn't.
 
 An organization you purged before this release can still have rows in these tables. Find them by looking for tenant ids that are no longer in your organizations table, and delete them yourself.
