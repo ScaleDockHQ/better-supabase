@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -27,6 +28,29 @@ const GUARDED_ROWS = `
   from report, category, member
 `;
 
+const FIXTURE_LIFECYCLE = new URL(
+  "../../../../supabase/schemas/_better_supabase/900_better_supabase_035_data_lifecycle.sql",
+  import.meta.url,
+);
+
+/**
+ * The example app's `data_lifecycle_tables()`. Other files commit a render of
+ * the block without the example's second tasks instance, which replaces it on
+ * the shared stack.
+ */
+function fixtureLifecycleTables(): string {
+  const [sql] =
+    /create or replace function "better_supabase"\."data_lifecycle_tables"\(\)[\s\S]*?\n\$\$;/.exec(
+      readFileSync(FIXTURE_LIFECYCLE, "utf-8"),
+    ) ?? [];
+
+  if (sql === undefined) {
+    throw new Error("The fixture has no data_lifecycle_tables()");
+  }
+
+  return sql;
+}
+
 /** Tables an option adds, which the example app doesn't install. */
 const OPTION_TABLES = [
   "better_supabase.asset_custody",
@@ -45,6 +69,7 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
     try {
       await s.service();
+      await s.client.query(fixtureLifecycleTables());
 
       const { rows: seeded } = await s.client.query<{
         report: string;
@@ -96,7 +121,19 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
         [TENANT, seed.member],
       );
 
-      // The tasks block installed again, as facilities.
+      // The tasks block installed again, as facilities. It gets a pipeline of its
+      // own because other files commit a pipelines render without that instance.
+      await s.client.query(
+        `with pipeline as (
+           insert into better_supabase.pipelines (tenant_id, subject_type, key, name)
+           values ($1, 'maintenance_request', 'purge_test', 'Purge test') returning id
+         )
+         insert into better_supabase.pipeline_stages
+           (tenant_id, pipeline_id, key, name, category, outcome)
+         select $1, id, 'todo', 'Todo', 'unstarted', 'open' from pipeline`,
+        [TENANT],
+      );
+
       const { rows: requests } = await s.client.query<{ id: string }>(
         `insert into better_supabase.maintenance_requests
            (tenant_id, number, identifier, title)
