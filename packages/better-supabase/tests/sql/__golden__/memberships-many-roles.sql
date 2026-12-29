@@ -1008,7 +1008,7 @@ on conflict (name) do update
 -- ==== organizations
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:3e8d6f6ff0ef783a25064e957fcb43aa8b28f07aca81babc63588ed20b863ff1
+-- @bsb-hash sha256:29e5e92cbd7d1746ee4a366c5cf5ad3224435a42498f999ceba9f1e6f703e345
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2651,6 +2651,42 @@ as $$
 $$;
 revoke execute on function "better_supabase"."organization_profile_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."organization_profile_updated_at"(text) to service_role;
+
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."organization_profiles" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."organization_profiles" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."organization_profiles" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."organization_profiles" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."organization_payment_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."organization_payment_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."organization_payment_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."organization_payment_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_updated_at before update on "better_supabase"."organization_profiles"
   for each row
