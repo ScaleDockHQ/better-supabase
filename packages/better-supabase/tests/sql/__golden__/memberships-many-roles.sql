@@ -324,7 +324,7 @@ on conflict (name) do update
 -- ==== permissions
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:6245eefd911489b95ef57107e575a7f989b8eef0d8b5efd193a5e86924324bfc
+-- @bsb-hash sha256:2a0eb58345b0480cce901dd5343e11cd07348ec8dbba8a3e1c9a7e3d1263608d
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -491,31 +491,31 @@ $$;
 
 -- The permission key an operation (<module>.<action>, or a name in
 -- authorization.operations) checks, after renames and the provider's table.
--- Each block's own manifest (block_manifest_<block>) holds its keys. Null for an
--- operation nobody declared, which callers refuse.
+-- Null for an operation nobody declared, which callers refuse.
 create or replace function better_supabase.operation_permission(op text)
 returns text
-language plpgsql
-stable
-security definer
+language sql
+immutable
 set search_path = ''
 as $$
-declare
-  v_name text;
-  v_key text;
-begin
-  v_name := 'block_manifest_' || replace(split_part(op, '.', 1), '-', '_');
-  if not exists (
-    select 1 from pg_catalog.pg_proc p
-    where p.pronamespace = 'better_supabase'::regnamespace and p.proname = v_name and p.pronargs = 0
-      and p.proowner = (select o.proowner from pg_catalog.pg_proc o where o.oid = to_regprocedure('better_supabase.operation_permission(text)'))
-  ) then
-    return null;
-  end if;
-  execute pg_catalog.format('select better_supabase.%I() -> ''operations'' ->> $1', v_name)
-    into v_key using substr(op, strpos(op, '.') + 1);
-  return v_key;
-end;
+  select case op
+    when 'invitations.invite' then 'members.invite'
+    when 'invitations.invitePlatform' then 'platform.invite'
+    when 'invitations.read' then 'members.invite'
+    when 'invitations.revoke' then 'members.invite'
+    when 'organizations.delete' then 'organization.delete'
+    when 'organizations.listMembers' then 'members.read'
+    when 'organizations.removeMember' then 'members.remove'
+    when 'organizations.suspendMember' then 'members.remove'
+    when 'organizations.transferOwnership' then 'organization.transfer_ownership'
+    when 'organizations.update' then 'organization.update'
+    when 'organizations.updateRole' then 'members.update_role'
+    when 'permissions.explain' then 'members.read'
+    when 'permissions.listRoles' then 'members.read'
+    when 'permissions.setOverride' then 'roles.manage'
+    when 'teams.manage' then 'teams.manage'
+    when 'teams.read' then 'teams.read'
+  end
 $$;
 
 -- The roles model (blocks.permissions.roles): each role's permission keys.
@@ -992,19 +992,6 @@ grant execute on function better_supabase.can_assign_as(uuid, uuid, text) to ser
 --     end if;
 --     return jsonb_set(event, '{claims,permissions}', keys);
 
--- What permissions declares to the functions every block shares: the tables
--- that exports, restores and the purge read, and the key per operation.
-create or replace function better_supabase."block_manifest_permissions"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
-  select '{"block":"permissions","level":2,"operations":{"listRoles":"members.read","setOverride":"roles.manage","explain":"members.read"}}'::jsonb
-$$;
-revoke execute on function better_supabase."block_manifest_permissions"() from public, anon, authenticated;
-grant execute on function better_supabase."block_manifest_permissions"() to service_role;
-
 -- better-supabase module: permissions
 -- @bsb-block-data permissions
 -- @bsb-hash sha256:307786e72dde3f398ada1f7f7028d6b1d09e23a8a8817bd51f2c204e8ec695b1
@@ -1021,7 +1008,7 @@ on conflict (name) do update
 -- ==== organizations
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:b1af686fc43afc8dfb6115f2657a521487ae278d90c86481ddc93deaf3da4239
+-- @bsb-hash sha256:29e5e92cbd7d1746ee4a366c5cf5ad3224435a42498f999ceba9f1e6f703e345
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2665,25 +2652,48 @@ $$;
 revoke execute on function "better_supabase"."organization_profile_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."organization_profile_updated_at"(text) to service_role;
 
+-- Tenant isolation (ADR 0099): permissive policies combine with or, so one
+-- the app adds would widen the block's. These restrictive policies keep each
+-- table to the caller's organizations and what the block's policies grant.
+create policy bsb_tenant_scope_select on "better_supabase"."organization_profiles" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."organization_profiles" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."organization_profiles" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."organization_profiles" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."organization_payment_accounts" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."organization_payment_accounts" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."organization_payment_accounts" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."organization_payment_accounts" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
 create trigger bsb_updated_at before update on "better_supabase"."organization_profiles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 create trigger bsb_updated_at before update on "better_supabase"."organization_payment_accounts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-
--- What organizations declares to the functions every block shares: the tables
--- that exports, restores and the purge read, and the key per operation.
-create or replace function better_supabase."block_manifest_organizations"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
-  select '{"block":"organizations","level":3,"operations":{"update":"organization.update","delete":"organization.delete","listMembers":"members.read","removeMember":"members.remove","suspendMember":"members.remove","updateRole":"members.update_role","transferOwnership":"organization.transfer_ownership"}}'::jsonb
-$$;
-revoke execute on function better_supabase."block_manifest_organizations"() from public, anon, authenticated;
-grant execute on function better_supabase."block_manifest_organizations"() to service_role;
 
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
@@ -2701,7 +2711,7 @@ on conflict (name) do update
 -- ==== invitations
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:34609a9c37460f74547c1b172692b5946c8e0588082626c607d713660419de60
+-- @bsb-hash sha256:21634f74a9be3f38faf7411daaec667d4424b525e3147254542ea30be0d61394
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3557,19 +3567,6 @@ create policy bsb_tenant_scope_update on "better_supabase"."invitations" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."invitations" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-
--- What invitations declares to the functions every block shares: the tables
--- that exports, restores and the purge read, and the key per operation.
-create or replace function better_supabase."block_manifest_invitations"()
-returns jsonb
-language sql
-immutable
-set search_path = ''
-as $$
-  select '{"block":"invitations","level":3,"operations":{"invite":"members.invite","revoke":"members.invite","read":"members.invite","invitePlatform":"platform.invite"}}'::jsonb
-$$;
-revoke execute on function better_supabase."block_manifest_invitations"() from public, anon, authenticated;
-grant execute on function better_supabase."block_manifest_invitations"() to service_role;
 
 -- better-supabase module: invitations
 -- @bsb-block-data invitations

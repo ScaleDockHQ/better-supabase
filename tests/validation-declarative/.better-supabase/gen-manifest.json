@@ -53,7 +53,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
-      "hash": "sha256:f7828d398b181fa505dc7b5536f5b3847df85efecc5c9a7b4eb42f88cab3f4a4",
+      "hash": "sha256:a1de28dcd20c11589741cd6b2fb145867b7b04a5860aecda367800cc6ed4b9e8",
       "task": "sql"
     },
     {

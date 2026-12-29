@@ -2596,7 +2596,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:3c24635310710875cefeaec5d69aa27cf2194d82e7dde76904e29f50dbcba338
+-- @bsb-hash sha256:d6f3dd05713d593eafdf2a235d5653d96ea13d5edaca8d4ce3a05f25b211aa70
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6343,6 +6343,8 @@ as $$
   {"name":"better_supabase.import_runs","table":"\"better_supabase\".\"import_runs\"","user":"created_by","tenant":"tenant_id","restore":false},
   {"name":"better_supabase.import_records","table":"\"better_supabase\".\"import_records\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
   {"name":"better_supabase.import_chunks","table":"\"better_supabase\".\"import_chunks\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.import_refs","table":"\"better_supabase\".\"import_refs\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_run_issues","table":"\"better_supabase\".\"import_run_issues\"","tenant":"tenant_id","restore":false},
   {"name":"better_supabase.import_dry_run_keys","table":"\"better_supabase\".\"import_dry_run_keys\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
 ]}'::jsonb
 $$;

@@ -46,6 +46,11 @@ An `idempotencyKey` protects a retry of a block operation when the context has
 `claims` the key is ignored, except by `inventory.adjust`, whose SQL function
 stores the key itself.
 
+## Asset holds
+
+`assets.hold` and `assets.release_hold` need the `holds` option of the `assets`
+block, which creates their functions.
+
 ## Invoice operations
 
 With the `invoices` block installed, `blockOperations(config)` includes these

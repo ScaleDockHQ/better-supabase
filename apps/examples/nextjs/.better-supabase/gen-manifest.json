@@ -1133,7 +1133,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_021_organizations.sql",
-      "hash": "sha256:2b52abbb41e757af65ff05fcb3fd6cd51cec49e7bacbcde040fb55fbbe9b0196",
+      "hash": "sha256:bee0ce4fe7eb70fe6db4006eadd010075a2f4a5cedd0385620fcea5a026c06e3",
       "task": "sql"
     },
     {
@@ -1353,7 +1353,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_062_share_links.sql",
-      "hash": "sha256:78404cd3d5ddc6dd3230655fb985a8fd7506dece50ec0ccb2b0b013b203cd3f9",
+      "hash": "sha256:2550fc9d36b737aa45087bd4b733c76d1859b98deb92614274f01a3ac6932b94",
       "task": "sql"
     },
     {
@@ -1363,7 +1363,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_064_imports.sql",
-      "hash": "sha256:8186b63198d10881fa86fb496aa789f67b63957ba8b66482db701c671e342a76",
+      "hash": "sha256:b08ed6ac58000f5033d2229658dc4ac8d7d388c322aa7546f00045e3436c0b0d",
       "task": "sql"
     },
     {
@@ -1463,7 +1463,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_084_orders.sql",
-      "hash": "sha256:6188a03b2e9c9c7830ab743d95a60cc81313348ab47fd6828ff8750491f22972",
+      "hash": "sha256:8322d04e594e13d1c07c7b1f2fdef86796f9797beb20984f81ffdf59f9157a3e",
       "task": "sql"
     },
     {
@@ -2508,12 +2508,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:3b4cf864e01c607b388aefa5e5eaa5d88e944c32be6f3ba6b1d0e855a3c27857",
+      "hash": "sha256:d04a0b157db92fdcb63df4ece08536f99ebf1dfcef08b0c5e5cce0a3b759d7d1",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:7f73dc079b6ca77d764ccd20685ac32ac5f8f17316edc8db57c274669f5b837c",
+      "hash": "sha256:85bb594b0ee5b447b0921a93338a1f3a3270f2cbf758fc1b37c3cd1bc03ec4df",
       "task": "types"
     },
     {

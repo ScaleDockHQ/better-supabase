@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:f0212d211c22fe983477786ec3b8f67cd831b1adade249420ac639e2a3d58012
+-- @bsb-hash sha256:6013ebb13ef539bee530feb200a2dcfd72e60c565d4042095db15f3c3ca8197e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3050,6 +3050,8 @@ create or replace function better_supabase."block_manifest_imports"()
   {"name":"large_app.import_runs","table":"\"large_app\".\"import_runs\"","user":"created_by","tenant":"tenant_id","restore":false},
   {"name":"better_supabase.import_records","table":"\"better_supabase\".\"import_records\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
   {"name":"better_supabase.import_chunks","table":"\"better_supabase\".\"import_chunks\"","tenant":"tenant_id","export":false,"restore":false},
+  {"name":"better_supabase.import_refs","table":"\"better_supabase\".\"import_refs\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.import_run_issues","table":"\"better_supabase\".\"import_run_issues\"","tenant":"tenant_id","restore":false},
   {"name":"better_supabase.import_dry_run_keys","table":"\"better_supabase\".\"import_dry_run_keys\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
 ]}'::jsonb
 $$;
