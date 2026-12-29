@@ -14,13 +14,13 @@ import {
   setTableFeature,
   TABLE_FEATURES,
 } from "../../sql/index.ts";
-import { RETIRED_TABLE_TAGS } from "../../sql/table-features.ts";
 import { tagKeyProblem } from "../authorization.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { applyPlan, PLAN_ARGS, planResult } from "../core/files.ts";
 import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { RETIRED_TABLE_TAGS } from "../retired-tags.ts";
 import { plain } from "../style.ts";
 import { supabaseDir } from "../supabase-config.ts";
 

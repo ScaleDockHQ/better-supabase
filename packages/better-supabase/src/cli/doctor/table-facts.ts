@@ -9,7 +9,7 @@ import {
   sameTenantTag,
 } from "../../sql/index.ts";
 import { onTagBlock, onTagEntry, sameTable } from "../../sql/on-tag.ts";
-import { RETIRED_TABLE_TAGS } from "../../sql/table-features.ts";
+import { RETIRED_TABLE_TAGS } from "../retired-tags.ts";
 import { globs } from "./audit-coverage.ts";
 import { catalogOf, qualified, tableObject } from "./shared.ts";
 
