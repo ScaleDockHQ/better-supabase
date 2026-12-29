@@ -292,7 +292,9 @@ that exist.
 
 A composite block such as `crm` or `finance` is listed in `blocks` by its own
 name, and `add` writes the modules of all its parts ([Composite
-blocks](/docs/extending/composite-blocks)).
+blocks](/docs/extending/composite-blocks)). A composite without SQL of its own
+takes no settings, so give the part an entry instead:
+`["governance", { "block": "audit", "schema": "app" }]`.
 
 A new block can change the SQL of blocks you already have: organizations
 renders its audit triggers once audit is installed, and entitlements reads
