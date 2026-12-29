@@ -127,14 +127,15 @@ blocks: [
 ],
 ```
 
-| Option                 | Default                  | What it does                                                    |
-| ---------------------- | ------------------------ | --------------------------------------------------------------- |
-| `chart`                | `"generic"`              | `"generic"` seeds a chart with every role mapped; `"none"`      |
-| `functionalCurrency`   | `"EUR"`                  | the default currency `setup` writes                             |
-| `fiscalYearStartMonth` | `1`                      | the default first month of the fiscal year                      |
-| `subtypes`             | bank, cash, receivable … | the account subtypes `saveAccount` accepts                      |
-| `autoPost`             | `true`                   | whether entries other blocks book post at once or stay drafts   |
-| `recognition`          | `false`                  | whether revenue recognition schedules are available (see below) |
+| Option                 | Default                  | What it does                                                                                  |
+| ---------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `chart`                | `"generic"`              | `"generic"` seeds a chart with every role mapped; `"none"`                                    |
+| `functionalCurrency`   | `"EUR"`                  | the default currency `setup` writes                                                           |
+| `fiscalYearStartMonth` | `1`                      | the default first month of the fiscal year                                                    |
+| `subtypes`             | bank, cash, receivable … | the account subtypes `saveAccount` accepts                                                    |
+| `autoPost`             | `true`                   | whether entries other blocks book post at once or stay drafts                                 |
+| `closedPeriods`        | `"next"`                 | where a document dated in a closed period books: `"next"`, the next open period, or `"draft"` |
+| `recognition`          | `false`                  | whether revenue recognition schedules are available (see below)                               |
 
 An account has a `code` that is unique in the organization, a `type`
 (`asset`, `liability`, `equity`, `income` or `expense`), a subtype, an
@@ -271,15 +272,27 @@ keyed by the reversal's ledger transaction, so a consumer of
 document opts into this with `reverses: { sourceType, sourceId }`; the entry
 then posts at once, books nothing when that source has no entry, and deletes
 the entry instead when it is still a draft. A stock movement takes its value from weighted average cost, so
-transfers and items without costing book nothing. An entry posts at once when
-its date falls in an open period after the lock date, and stays a draft for
-an accountant otherwise, or always with `autoPost: false`. An organization
+transfers and items without costing book nothing. An entry posts at once, or
+stays a draft for an accountant with `autoPost: false`.
+
+A document dated in a closed or locked period, or on or before the lock date,
+books on the first day after the lock date in the next open period. Its tax code
+and exchange rate still come from the document's own date. The tax report reads
+the booking date, so the tax lands in the return of the period it books in.
+With `closedPeriods: "draft"` the entry keeps the document's date and stays a
+draft. A reversal always books in the next open period.
+
+The first document or reversal dated after the last period opens the next fiscal
+year, so booking goes on after year-end. A date before the first period, in a
+gap between two fiscal years, or more than a year from today opens nothing, and
+that entry stays a draft.
+
+An organization
 that hasn't run `setup` books nothing. A line whose role has no account
 books to the `suspense` account; only books without one, which `setup` no
 longer leaves, fail with `ACCOUNTING_ROLE_UNMAPPED`. A document whose journal
 type the organization has no journal of fails with
-`ACCOUNTING_JOURNAL_NOT_FOUND`, and one dated in a closed or locked period
-stays a draft.
+`ACCOUNTING_JOURNAL_NOT_FOUND`.
 
 `postSource(sourceType, sourceId)` books a document the block didn't book,
 such as an invoice issued before `accounting` was installed, and returns the

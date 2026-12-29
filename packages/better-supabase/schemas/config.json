@@ -5525,6 +5525,10 @@
                 "type": "boolean",
                 "default": true
               },
+              "closedPeriods": {
+                "type": "string",
+                "default": "next"
+              },
               "recognition": {
                 "type": "boolean",
                 "default": false
