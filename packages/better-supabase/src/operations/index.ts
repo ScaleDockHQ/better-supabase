@@ -28,6 +28,7 @@ export {
   bookingsOperations,
   contractsOperations,
   inventoryOperations,
+  invoicesOperations,
   leasesOperations,
   rentalsOperations,
   subscriptionsOperations,

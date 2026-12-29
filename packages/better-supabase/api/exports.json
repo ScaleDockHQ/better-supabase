@@ -1338,6 +1338,7 @@
       "describeOperation",
       "extractIdempotencyKey",
       "inventoryOperations",
+      "invoicesOperations",
       "leasesOperations",
       "maskOperationResult",
       "operationActionSpec",
