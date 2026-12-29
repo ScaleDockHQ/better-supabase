@@ -110,6 +110,20 @@ function dependenciesOf(
   };
 }
 
+/**
+ * The parts of a composite with no SQL module of its own, such as `governance`:
+ * its parts carry the tables, so it takes no settings. Undefined for any other
+ * block, a composite with glue SQL (`projects`) included.
+ */
+function partsWithoutModule(
+  block: string,
+  catalog: PresetCatalog,
+): readonly string[] | undefined {
+  const manifest = catalog.manifests.find((each) => each.name === block);
+
+  return manifest?.sql.length === 0 ? manifest.composes : undefined;
+}
+
 function instanceProblems(
   entries: readonly (readonly [string, BlockConfig])[],
   catalog: PresetCatalog,
@@ -145,6 +159,22 @@ function instanceProblems(
       problems.push(
         `blocks.${name}: "${block}" is a core block and installs once, under its own name. Rename the key to "${block}".`,
       );
+    }
+
+    const parts = partsWithoutModule(block, catalog);
+
+    if (parts !== undefined) {
+      const settings = Object.entries(entry).flatMap(([key, value]) =>
+        key === "block" || value === undefined ? [] : [key],
+      );
+
+      problems.push(
+        ...settings.map(
+          (key) =>
+            `blocks.${name}.${key}: "${block}" is made of other blocks and takes no settings. Set them on its parts: ${parts.join(", ")}.`,
+        ),
+      );
+      continue;
     }
 
     const { requires, known } = dependenciesOf(block, catalog);
@@ -334,14 +364,20 @@ export function resolveInstances(
 
 /**
  * `blocks` keyed by block name: the instances named after their block. The
- * other instances render on their own, from `instances`.
+ * other instances render on their own, from `instances`. A composite without a
+ * SQL module gets no key, because the renderer reads each key as a module.
  */
 export function blocksByName(
   instances: Readonly<Record<string, ResolvedInstance>>,
+  catalog: PresetCatalog = PRESET_CATALOG,
 ): AnyBlocksConfig {
   return Object.fromEntries(
     Object.values(instances)
-      .filter((instance) => !isRenamedInstance(instance))
+      .filter(
+        (instance) =>
+          !isRenamedInstance(instance) &&
+          partsWithoutModule(instance.block, catalog) === undefined,
+      )
       .map((instance) => [instance.block, instance.config]),
   );
 }

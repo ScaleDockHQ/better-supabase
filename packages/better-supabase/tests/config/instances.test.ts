@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { ResolveInput } from "../../src/config/resolve.ts";
+
 import {
   blocksByName,
   CORE_BLOCKS,
@@ -60,6 +62,21 @@ describe("resolveInstances", () => {
     );
   });
 
+  it.each(["schema", "options", "on", "uses"])(
+    "rejects %s on a composite without a SQL module",
+    (key) => {
+      expect(() => resolveInstances({ governance: { [key]: "app" } })).toThrow(
+        `blocks.governance.${key}: "governance" is made of other blocks and takes no settings. Set them on its parts: audit, field-history, data-lifecycle.`,
+      );
+    },
+  );
+
+  it("takes settings on a composite with a SQL module", () => {
+    expect(
+      resolveInstances({ projects: { schema: "app" } })["projects"]?.config,
+    ).toStrictEqual({ schema: "app" });
+  });
+
   it("installs a core block once, under its own name", () => {
     expect(() =>
       resolveInstances({ outbox: {}, events: { block: "outbox" } }),
@@ -113,6 +130,12 @@ describe("blocksByName", () => {
       tags: { options: { b: 2 } },
     });
   });
+
+  it("leaves out a composite, unless it has a SQL module", () => {
+    expect(
+      blocksByName(resolveInstances(["governance", "projects", "tags"])),
+    ).toStrictEqual({ projects: {}, tags: {} });
+  });
 });
 
 describe("instancePrefix", () => {
@@ -131,5 +154,20 @@ describe("resolveConfig", () => {
 
     expect(config.blockNames).toStrictEqual(["tags"]);
     expect(Object.keys(config.instances)).toStrictEqual(["tags", "labels"]);
+  });
+
+  it.each([
+    ["an object in the list", '{"blocks":[{"block":"governance"}]}'],
+    ["a name next to an object", '{"blocks":["governance",{"block":"tags"}]}'],
+    ["a key", '{"blocks":{"governance":{}}}'],
+    [
+      "a name with a default schema",
+      '{"blocks":["governance"],"database":{"sql":{"schema":"app"}}}',
+    ],
+  ])("installs a composite given as %s, without an entry", (_form, json) => {
+    const config = resolveConfig(JSON.parse(json) as ResolveInput, "/app");
+
+    expect(config.blockNames).toContain("governance");
+    expect(config.blocks).not.toHaveProperty("governance");
   });
 });
