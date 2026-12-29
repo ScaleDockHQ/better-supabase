@@ -151,6 +151,7 @@ describe("block manifests", () => {
       block: "tasks",
       entities: { task: "ticket", project: "queue" },
     };
+
     const names = [...BASE, "tasks"];
 
     const layout = (blocks: AnyBlocksConfig): BlockSqlLayout => {
