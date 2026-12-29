@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlString } from "../../core/template.ts";
 import {
   filterAny,
   listBody,
@@ -24,6 +25,7 @@ export const COLLECTIONS = {
   name: "name",
   description: "description",
   visibility: "visibility",
+  audience: "audience",
   priority: "priority",
   createdBy: "created_by",
   createdAt: "created_at",
@@ -40,6 +42,15 @@ export const COLLECTION_GRANTS = {
 
 /** How a collection shows up: in every search, to its grants, or nowhere. */
 const VISIBILITIES = "'automatic', 'restricted', 'disabled'";
+
+/**
+ * The audience of a collection without one set, and of a document outside any
+ * collection.
+ */
+export const DEFAULT_AUDIENCE = "internal";
+
+/** An audience: a lowercase slug of at most 50 characters. */
+export const AUDIENCE_PATTERN = "^[a-z0-9][a-z0-9_-]{0,49}$";
 
 /** The teams the grants name, when teams keeps its own teams table. */
 function grantTeams(ctx: BlockSqlContext): BlockSqlContext | undefined {
@@ -67,12 +78,17 @@ export function collectionReadable(
   return `${ctx.fn("knowledge_collection_readable")}(${collection})`;
 }
 
-/** Whether a search includes a collection: any but a disabled one. */
+/**
+ * Whether a search for `audiences` (a `text[]`) includes a document's
+ * collection: any but a disabled one whose audience the search names. A
+ * document outside any collection has the default audience.
+ */
 export function collectionSearched(
   ctx: BlockSqlContext,
   collection: string,
+  audiences: string,
 ): string {
-  return `exists (select 1 from ${ctx.table("collections")} kc where kc.${ctx.col("collections", "id")} = ${collection} and ${ctx.is("collections", "visibility", asText(ctx, "collections", `kc.${ctx.col("collections", "visibility")}`), ["disabled"], true)})`;
+  return `((${collection} is null and ${sqlString(DEFAULT_AUDIENCE)} = any(${audiences})) or exists (select 1 from ${ctx.table("collections")} kc where kc.${ctx.col("collections", "id")} = ${collection} and ${ctx.is("collections", "visibility", asText(ctx, "collections", `kc.${ctx.col("collections", "visibility")}`), ["disabled"], true)} and ${asText(ctx, "collections", `kc.${ctx.col("collections", "audience")}`)} = any(${audiences})))`;
 }
 
 /**
@@ -134,6 +150,9 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
   const visibility = (row: string): string =>
     asText(ctx, "collections", `${row}.${k("visibility")}`);
 
+  const audience = (row: string): string =>
+    asText(ctx, "collections", `${row}.${k("audience")}`);
+
   const manages = (tenant: string): string =>
     `(${SERVICE_CALLER} or (${tenant} is not null and ${ctx.scope.can(tenant, manage)}))`;
 
@@ -142,6 +161,10 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
       .map(([key, name]) => {
         if (key === "visibility") {
           return `'${name}', ${ctx.label("collections", "visibility", visibility(row))}`;
+        }
+
+        if (key === "audience") {
+          return `'${name}', ${audience(row)}`;
         }
 
         // SAFETY: the keys are COLLECTIONS' own keys.
@@ -172,6 +195,7 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
     where: [
       `(x.${k("tenant")} = page_knowledge_collections.tenant or x.${k("tenant")} is null)`,
       filterAny("visibility", visibility("x")),
+      filterAny("audience", audience("x")),
       `(v_search is null or x.${k("name")} ilike v_search or x.${k("description")} ilike v_search)`,
     ],
     keys: priorityKeys,
@@ -186,7 +210,7 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
         collectionIdKey,
       ],
     },
-    facets: { visibility: visibility("x") },
+    facets: { visibility: visibility("x"), audience: audience("x") },
     rowJson: json("x"),
     defaultLimit: 50,
     maxLimit: 200,
@@ -199,6 +223,11 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
     ${raise("visibility % is not automatic, restricted or disabled", "22023", "KNOWLEDGE_VISIBILITY", value)}
   end if;`;
 
+  const checkAudience = (value: string): string => `
+  if ${value} is null or ${value} !~ ${sqlString(AUDIENCE_PATTERN)} then
+    ${raise("audience % is not a lowercase slug of at most 50 characters", "22023", "KNOWLEDGE_AUDIENCE", value)}
+  end if;`;
+
   const getManaged = (name: string): string => `
   select * into v_row from ${collections} x where x.${k("id")} = ${name}.collection_id for update;
   if not found or not ${manages(`v_row.${k("tenant")}`)} then
@@ -208,12 +237,15 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
   return `-- Collections group documents. automatic ones show up in every search of
 -- their tenant, restricted ones only for their grants and admins, disabled
 -- ones in no search. A collection without a tenant is a system collection.
+-- audience says who its documents may be quoted to: a search names the
+-- audiences it answers for and reads no other collection.
 create table if not exists ${collections} (
   ${k("id")} uuid primary key default gen_random_uuid(),
   ${k("tenant")} ${id},
   ${k("name")} text not null check (length(${k("name")}) between 1 and 200),
   ${k("description")} text,
   ${k("visibility")} text not null default 'automatic' check (${k("visibility")} in (${VISIBILITIES})),
+  ${k("audience")} text not null default ${sqlString(DEFAULT_AUDIENCE)} check (${k("audience")} ~ ${sqlString(AUDIENCE_PATTERN)}),
   ${k("priority")} integer not null default 0,
   ${k("createdBy")} uuid references auth.users (id) on delete set null,
   ${k("createdAt")} timestamptz not null default now(),
@@ -267,12 +299,14 @@ ${renderPolicy(makePolicy({ table: collections, name: ctx.naming.rename("knowled
 
 -- Creates a collection. A tenant's admins create its collections; only the
 -- service role creates a system collection (tenant null).
+drop function if exists ${fn("create_knowledge_collection")}(${id}, text, text, text, integer);
 create or replace function ${fn("create_knowledge_collection")}(
   tenant ${id},
   name text,
   description text default null,
   visibility text default 'automatic',
-  priority integer default 0
+  priority integer default 0,
+  audience text default ${sqlString(DEFAULT_AUDIENCE)}
 )
 returns jsonb
 language plpgsql
@@ -284,16 +318,16 @@ declare
 begin
   if not ${manages("create_knowledge_collection.tenant")} then
     ${raise("only admins add knowledge collections", "42501", "KNOWLEDGE_FORBIDDEN")}
-  end if;${checkVisibility("create_knowledge_collection.visibility")}
-  insert into ${collections} (${k("tenant")}, ${k("name")}, ${k("description")}, ${k("visibility")}, ${k("priority")}, ${k("createdBy")})
-  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, ${ctx.cast("collections", "visibility", "create_knowledge_collection.visibility")}, coalesce(create_knowledge_collection.priority, 0), auth.uid())
+  end if;${checkVisibility("create_knowledge_collection.visibility")}${checkAudience("create_knowledge_collection.audience")}
+  insert into ${collections} (${k("tenant")}, ${k("name")}, ${k("description")}, ${k("visibility")}, ${k("audience")}, ${k("priority")}, ${k("createdBy")})
+  values (create_knowledge_collection.tenant, create_knowledge_collection.name, create_knowledge_collection.description, ${ctx.cast("collections", "visibility", "create_knowledge_collection.visibility")}, ${ctx.cast("collections", "audience", "create_knowledge_collection.audience")}, coalesce(create_knowledge_collection.priority, 0), auth.uid())
   returning * into v_row;
   return ${json("v_row")};
 end;
 $$;
-${userGrant(`${fn("create_knowledge_collection")}(${id}, text, text, text, integer)`)}
+${userGrant(`${fn("create_knowledge_collection")}(${id}, text, text, text, integer, text)`)}
 
--- Changes the name, description, visibility or priority a patch names.
+-- Changes the name, description, visibility, audience or priority a patch names.
 create or replace function ${fn("update_knowledge_collection")}(collection_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -303,13 +337,17 @@ as $$
 declare
   v_row ${collections}%rowtype;
   v_visibility text := coalesce(update_knowledge_collection.patch ->> 'visibility', 'automatic');
+  v_audience text := update_knowledge_collection.patch ->> 'audience';
 begin${getManaged("update_knowledge_collection")}
   if update_knowledge_collection.patch ? 'visibility' then${checkVisibility("v_visibility")}
+  end if;
+  if update_knowledge_collection.patch ? 'audience' then${checkAudience("v_audience")}
   end if;
   update ${collections} x set
     ${k("name")} = coalesce(update_knowledge_collection.patch ->> 'name', x.${k("name")}),
     ${k("description")} = case when update_knowledge_collection.patch ? 'description' then update_knowledge_collection.patch ->> 'description' else x.${k("description")} end,
     ${k("visibility")} = case when update_knowledge_collection.patch ? 'visibility' then ${ctx.cast("collections", "visibility", "v_visibility")} else x.${k("visibility")} end,
+    ${k("audience")} = case when update_knowledge_collection.patch ? 'audience' then ${ctx.cast("collections", "audience", "v_audience")} else x.${k("audience")} end,
     ${k("priority")} = coalesce((update_knowledge_collection.patch ->> 'priority')::integer, x.${k("priority")}),
     ${k("updatedAt")} = now()
   where x.${k("id")} = v_row.${k("id")}
@@ -354,7 +392,7 @@ ${userGrant(`${fn("list_knowledge_collections")}(${id})`)}
 -- system ones included, ${priorityDirection(ctx) === "asc" ? "lowest" : "highest"} priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, paged, total,
--- totalCap }.
+-- totalCap }. audience filters like visibility.
 create or replace function ${fn("page_knowledge_collections")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

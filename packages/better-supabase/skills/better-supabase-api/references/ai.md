@@ -36,9 +36,14 @@ const memory = createMemory({
 ```
 
 - Ingest with `knowledge.ingest.text(organizationId, { title, text, source })`
-  and search with `knowledge.search(organizationId, query, { scopes, k })`.
+  and search with `knowledge.search({ organizationId, audience, query, scopes, k })`.
   A scope is `organization`, `user`, `agent` or `chat` (with an `id`).
-- Give the model the knowledge with `searchTool(knowledge, organizationId, { scopes, onHits })`
+  `audience` is required: `"internal"` for answers to staff, the audience of
+  the collection (such as `"customer"`) for answers to anyone else. Decide it
+  on the server. `minSimilarity` drops hits under a floor so a question
+  without an answer returns none, `neighbours` adds the chunks around a hit,
+  and a hit has `similarity` next to `score`.
+- Give the model the knowledge with `searchTool(knowledge, organizationId, { audience, scopes, onHits })`
   and cite with `toSourceParts(hits)`; rerank with `rerankWith(model, { topN })`.
   `supabaseEmbed` uses Supabase's built-in model instead of a gateway model.
 - Memory has files (`memory.run(organizationId, { command, path, ... })`),

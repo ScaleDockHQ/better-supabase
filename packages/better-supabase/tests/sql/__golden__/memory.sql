@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:e363330347a2ddc05f2a2e6f3fd5ca0c32f4d47c16b74bb7162307867b3d60b5
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:838eae23f641ae80529c99af10c336123d4f07578b27f6f26b86406d3a52ae6a
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1081,7 +1081,11 @@ revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ex
 grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -1117,18 +1121,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -1139,16 +1154,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "better_supabase"."memories" x
+      where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "better_supabase"."memories" x
-    where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -1596,21 +1616,21 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:554c7c22fd9602543c791456c2f06e2a81c8db3b766c8fa0c42f45ebe39517e5
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:6679d4ec641411b1317a8e39d7f25835bbb1045a7d3b4a338879b88cfa93f8d2
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2690,7 +2710,11 @@ revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ex
 grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -2726,18 +2750,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -2748,16 +2783,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "better_supabase"."memories" x
+      where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "better_supabase"."memories" x
-    where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -3211,21 +3251,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:aaa011a0c7d43296b2da6b81868cd0d413eebfab29860afff0a07675a050b0d6
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:ba12b6fc2e161924db4b3ed2baa04858d1727ef00d800ee32a4c4e7ee880c7dc
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4310,7 +4350,11 @@ revoke execute on function "app_private"."memory_save"(uuid, text, jsonb, extens
 grant execute on function "app_private"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -4346,18 +4390,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -4368,16 +4423,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "app_private"."memories" x
+      where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "app_private"."memories" x
-    where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -4825,21 +4885,21 @@ create trigger bsb_updated_at before update on "app_private"."memory_documents"
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:8ecefb59cfd641074ecaecb19a94d57deba85bf5c86c3b218cbb7aee17b04500
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:a539d537feb5e1cd910bdc98d526ee826eb3fd6d66387ee14e198685707f01e6
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5919,7 +5979,11 @@ revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ex
 grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -5955,18 +6019,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -5977,16 +6052,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "better_supabase"."memories" x
+      where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "better_supabase"."memories" x
-    where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -6642,21 +6722,21 @@ grant execute on function "api"."purge_memory_documents"(integer) to service_rol
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:2eaf9d99e5ddd4c40bdce0f34568790a62fe9b647a3cfde3cb77a48d135323c9
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:7c90e33d854c88e146b87fb17aab2953dce4ef987b920698afd0c7ba11436fc9
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7729,7 +7809,11 @@ revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ex
 grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -7765,18 +7849,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -7787,16 +7882,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "better_supabase"."memories" x
+      where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "better_supabase"."memories" x
-    where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -8242,21 +8342,21 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@7 managed
--- @bsb-hash sha256:209c57a962735ce988582d219b0aeea395d8cd3d1f18915c8bb6144b9c38c476
+-- @bsb-block memory@8 managed
+-- @bsb-hash sha256:f8e6b4a20a2682f47fa2d8a99cccd11ac0a8b75d0a519c815756815213eaef94
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9336,7 +9436,11 @@ revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, ex
 grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to 20, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -9372,18 +9476,29 @@ declare
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  v_scope := coalesce(memory_search.ns ->> 'scope', 'user');
-  v_agent := (memory_search.ns ->> 'agent_id')::uuid;
-  v_chat := (memory_search.ns ->> 'chat_id')::uuid;
-  v_project := (memory_search.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(memory_search.ns ->> 'subject_type', '');
-  v_subject_id := nullif(memory_search.ns ->> 'subject_id', '');
-  v_private := coalesce((memory_search.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (memory_search.ns ->> 'owner_id')::uuid else auth.uid() end;
+  if jsonb_array_length(v_list) not between 1 and 20 then
+    raise exception 'a memory search names 1 to 20 namespaces, not %', jsonb_array_length(v_list) using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+  end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop
+  v_scope := coalesce(v_ns ->> 'scope', 'user');
+  v_agent := (v_ns ->> 'agent_id')::uuid;
+  v_chat := (v_ns ->> 'chat_id')::uuid;
+  v_project := (v_ns ->> 'project_id')::uuid;
+  v_subject_type := nullif(v_ns ->> 'subject_type', '');
+  v_subject_id := nullif(v_ns ->> 'subject_id', '');
+  v_private := coalesce((v_ns ->> 'private')::boolean, false);
+  v_owner := case when v_scope in ('organization', 'record') and not v_private then null when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then (v_ns ->> 'owner_id')::uuid else auth.uid() end;
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') and (auth.uid() is null or not coalesce(better_supabase.can('tenant', memory_search.tenant, 'memory.read'), false)) then
     raise exception 'you may not use memory here' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
   end if;
@@ -9394,16 +9509,21 @@ begin
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
-    raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    raise exception 'ns % is not a memory namespace', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  if memory_search.query_embedding is not null and memory_search.model is null then
-    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
-  end if;
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      raise exception 'ns % names another user than the namespaces before it', v_ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x."id" from "better_supabase"."memories" x
+      where x."org_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+        and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x."id" as id from "better_supabase"."memories" x
-    where x."org_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
-      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   index_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
@@ -9851,13 +9971,13 @@ create trigger bsb_updated_at before update on "better_supabase"."memory_documen
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:a6dfdbf06256603d9ea7aae77583afab6ca188c51899664b3e3867fd2c0a9ba9
+-- @bsb-hash sha256:5e01a795d66ef801bbf4fe038454022e1a982ebebdcaba84bb4629589eb27c93
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 7, 'managed')
+values ('memory', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

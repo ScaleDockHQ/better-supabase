@@ -129,7 +129,9 @@ that your users create. Tool calls already get a span here, so don't also set
 import { searchTool } from "better-supabase/ai-sdk/embeddings";
 import { traceRetrieval } from "better-supabase/otel";
 
-const search = searchTool(traceRetrieval(knowledge), organizationId);
+const search = searchTool(traceRetrieval(knowledge), organizationId, {
+  audience: "internal",
+});
 ```
 
 Its span has the number of results, so a search that finds nothing is visible.

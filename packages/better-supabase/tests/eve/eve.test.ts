@@ -559,6 +559,13 @@ function memoryCtx(
 }
 
 describe("supabaseMemory", () => {
+  it("refuses knowledge without the audience its answers are for", () => {
+    // SAFETY: stubs, no method is called.
+    const stub = { memory: {} as Memory, knowledge: {} as Knowledge };
+
+    expect(() => supabaseMemory(stub)).toThrow(/knowledgeAudience/);
+  });
+
   const knowledgeSearch = vi.fn(() =>
     AsyncResult.ok([
       { documentId: "d1", index: 0, title: "Handbook", content: "tea policy" },
@@ -574,6 +581,7 @@ describe("supabaseMemory", () => {
     const provider = supabaseMemory({
       memory: memory as unknown as Memory,
       knowledge,
+      knowledgeAudience: "internal",
       tools: false,
     });
 
@@ -608,6 +616,7 @@ describe("supabaseMemory", () => {
     expect(knowledgeSearch).toHaveBeenCalledWith({
       organizationId: ORG,
       query: "what do I like?",
+      audience: "internal",
       k: 5,
       scopes: [{ scope: "organization" }],
     });
@@ -672,6 +681,7 @@ describe("supabaseMemory", () => {
     const provider = supabaseMemory({
       memory: memory as unknown as Memory,
       knowledge,
+      knowledgeAudience: "internal",
     });
 
     const ctx = { ...memoryCtx(user, "op5"), turn: null };

@@ -14,7 +14,17 @@ export type KnowledgeSqlOptions = {
   readonly index?: "full" | "binary";
   /** With `index: "binary"`: candidates per requested row. Default 4. */
   readonly rescore?: number;
+  /**
+   * The text search configuration of a chunk without a language. Default
+   * `"simple"`.
+   */
   readonly textSearch?: string;
+  /**
+   * The text search configurations a chunk may name as its language, such as
+   * `["english", "dutch"]`. A chunk is indexed and searched in its own
+   * language; `textSearch` is always one of them.
+   */
+  readonly languages?: readonly string[];
   readonly embedQueue?: string;
   readonly ingestQueue?: string;
   /** Sends pending chunks to an embedding worker with pg_net (ADR 0229). */
@@ -61,6 +71,7 @@ export const knowledgeSqlOptions: BlockOptionsSchema<KnowledgeSqlOptions> =
     index: option.string<"full" | "binary">({ default: "full" }),
     rescore: option.number(),
     textSearch: option.string({ default: "simple" }),
+    languages: option.strings(),
     embedQueue: option.string({ default: "knowledge_embed" }),
     ingestQueue: option.string({ default: "knowledge_ingest" }),
     autoEmbed: option.boolean({ default: false }),

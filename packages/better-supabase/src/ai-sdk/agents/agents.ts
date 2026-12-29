@@ -112,11 +112,14 @@ export interface AgentRuntimeOptions {
   readonly tools?: ToolSet;
   /** `approvals.policies(organizationId)` of the ai-chat block. */
   readonly policies?: Readonly<Record<string, AiToolPolicy>>;
-  /** Adds a `search_knowledge` tool over the agent's knowledge scopes. */
+  /**
+   * Adds a `search_knowledge` tool over the agent's knowledge scopes.
+   * `options.audience` names who the agent's answers are for.
+   */
   readonly knowledge?: {
     readonly knowledge: Knowledge;
     readonly organizationId: string;
-    readonly options?: SearchToolOptions;
+    readonly options: SearchToolOptions;
   };
   /**
    * What comes before the agent's own instructions, such as the app's rules: a
@@ -438,11 +441,7 @@ export function agentRuntimeParts(
   );
 
   if (searchesKnowledge) {
-    const {
-      knowledge,
-      organizationId,
-      options: search = {},
-    } = options.knowledge;
+    const { knowledge, organizationId, options: search } = options.knowledge;
 
     const filter = options.results;
     tools["search_knowledge"] = searchTool(knowledge, organizationId, {

@@ -29,7 +29,7 @@ describe("knowledge priorityDirection", () => {
     const sql = rendered(base);
 
     expect(bodyOf(sql, "knowledge_search")).toContain(
-      "order by rank_priority desc, f.score desc",
+      "order by s.rank_priority desc, score desc",
     );
     expect(bodyOf(sql, "list_knowledge_collections")).toContain(
       'order by x."priority" desc',
@@ -43,7 +43,7 @@ describe("knowledge priorityDirection", () => {
 
     const search = bodyOf(sql, "knowledge_search");
 
-    expect(search).toContain("order by rank_priority asc, f.score desc");
+    expect(search).toContain("order by s.rank_priority asc, score desc");
     expect(search).toContain("order by r.rank_priority asc, r.score desc");
     expect(search).toContain('kc."id" = x."collection_id"), 2147483647)');
     expect(bodyOf(sql, "list_knowledge_collections")).toContain(
@@ -99,7 +99,7 @@ describe("knowledge chunkIds", () => {
     const sql = rendered(base);
 
     expect(bodyOf(sql, "knowledge_search")).toContain(
-      "'chunk_id', r.document_id::text || '#' || r.idx::text",
+      `t."document_id"::text || '#' || t."idx"::text as chunk_id`,
     );
     expect(sql).not.toContain("knowledge_chunks_id_key");
   });
@@ -114,7 +114,7 @@ describe("knowledge chunkIds", () => {
     );
     expect(sql).toContain("knowledge_chunks_id_key");
     expect(bodyOf(sql, "knowledge_search")).toContain(
-      "'chunk_id', r.chunk_id::text",
+      't."id"::text as chunk_id',
     );
   });
 
@@ -134,7 +134,9 @@ describe("knowledge chunkIds", () => {
     );
 
     expect(sql).not.toContain("knowledge_chunks_id_key");
-    expect(bodyOf(sql, "knowledge_search")).toContain('t."id" as chunk_id');
+    expect(bodyOf(sql, "knowledge_search")).toContain(
+      't."id"::text as chunk_id',
+    );
   });
 
   it("refuses uuid when the adopted table maps the id away", () => {
@@ -186,6 +188,78 @@ describe("knowledge driveNodes", () => {
 
     expect(bodyOf(sql, "create_knowledge_document")).not.toContain(
       "KNOWLEDGE_DRIVE_NODE_NOT_FOUND",
+    );
+  });
+});
+
+describe("knowledge languages", () => {
+  it("indexes a chunk in its own language and falls back to textSearch", () => {
+    const sql = rendered(base, {
+      knowledge: {
+        options: { textSearch: "english", languages: ["dutch", "german"] },
+      },
+    });
+
+    expect(sql).toContain(
+      `"language" text not null default 'english' constraint bsb_knowledge_chunks_language_check check ("language" in ('english', 'dutch', 'german'))`,
+    );
+    expect(sql).toContain(
+      `generated always as (case "language" when 'dutch' then to_tsvector('dutch'::regconfig,`,
+    );
+    expect(sql).toContain("else to_tsvector('english'::regconfig,");
+    expect(bodyOf(sql, "knowledge_search")).toContain(
+      "(values ('english', 'english'::regconfig), ('dutch', 'dutch'::regconfig), ('german', 'german'::regconfig)) l(language, config)",
+    );
+    expect(bodyOf(sql, "write_knowledge_chunks")).toContain(
+      "KNOWLEDGE_LANGUAGE",
+    );
+  });
+
+  it("keeps one configuration without languages", () => {
+    const sql = rendered(base);
+
+    expect(sql).toContain(
+      `"language" text not null default 'simple' constraint bsb_knowledge_chunks_language_check check ("language" in ('simple'))`,
+    );
+    expect(sql).toContain(
+      "generated always as (to_tsvector('simple'::regconfig,",
+    );
+  });
+
+  it("refuses a language that is not a configuration name", () => {
+    expect(() =>
+      rendered(base, {
+        knowledge: { options: { languages: ["english; drop"] } },
+      }),
+    ).toThrow(/languages/u);
+  });
+
+  it("searches an adopted chunks table without a language in the default one", () => {
+    const sql = rendered(
+      base,
+      {
+        knowledge: {
+          options: { languages: ["dutch"] },
+          tables: { chunks: "public.knowledge_chunks" },
+          columns: {
+            chunks: {
+              document: "file_id",
+              index: "position",
+              language: null,
+              context: null,
+            },
+          },
+        },
+      },
+      { ownTables: { "public.knowledge_chunks": "app.sql" } },
+    );
+
+    const search = bodyOf(sql, "knowledge_search");
+
+    expect(search).toContain("join queries q on q.language = 'simple'");
+    expect(search).toContain("null::text as context");
+    expect(bodyOf(sql, "pending_knowledge_chunks")).toContain(
+      `'content', x."content", 'hash', md5(x."content")`,
     );
   });
 });

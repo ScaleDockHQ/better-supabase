@@ -161,6 +161,28 @@ same model: `memory_search` takes the query's `model` (the client passes the
 embedder's) and fails with `MEMORY_MODEL_REQUIRED` for a query embedding
 without one. `origins` keeps facts from those origins, such as
 `{ origins: ["user", "import"] }` to leave out what agents saved.
+
+Pass a list in `ns` to search several namespaces as one set, with one
+ranking, such as what the user told the assistant and what the organization
+shares:
+
+```ts
+const hits = await memory.archival
+  .search({
+    organizationId,
+    query: "where do they work",
+    ns: [{ scope: "user" }, { scope: "organization" }],
+  })
+  .orThrow();
+```
+
+A list holds 1 to 20 namespaces and each is checked as a single one is. All
+of them belong to the one organization of the call, so a list never reaches
+another tenant. A signed-in caller always reads their own personal memory,
+whatever `ownerId` a namespace names, and the service role may name one
+user per search: two owners in one list fail with `MEMORY_NAMESPACE`, as
+does an empty list.
+
 `saveExtracted(organizationId, facts)` saves only facts that aren't close
 to one already saved (similarity 0.92 by default, `dedupeThreshold`);
 `forget(id, { supersededBy })` keeps the old fact but hides it.
@@ -195,7 +217,7 @@ default 30 days) removes facts deleted before then and facts past their
 expiry; run it on a schedule. Pass `organizationId` to purge one tenant.
 
 `recall.index(message)` runs as the service role after a message is
-stored; `recall.search(organizationId, query, { excludeChat })` returns the
+stored; `recall.search({ organizationId, query, excludeChat })` returns the
 caller's closest earlier messages embedded by the same model, each with its
 `rank` (and `similarity` for the service role). `recall_ai_messages` takes the
 model as a required argument. Facts saved without an embedder wait

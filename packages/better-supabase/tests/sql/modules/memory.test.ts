@@ -294,6 +294,30 @@ describe("memory module", () => {
     );
   });
 
+  it("searches a list of namespaces of one tenant and one user", () => {
+    const sql = body();
+
+    const search = sql.slice(
+      sql.indexOf(
+        'create or replace function "better_supabase"."memory_search"',
+      ),
+    );
+
+    expect(search).toContain("jsonb_typeof(memory_search.ns) = 'array'");
+    expect(search).toContain("jsonb_array_length(v_list) not between 1 and 20");
+    expect(search).toContain(
+      "for v_ns in select e.value from jsonb_array_elements(v_list) e loop",
+    );
+    expect(search).toContain(
+      "v_owner is not null and v_user is not null and v_owner <> v_user",
+    );
+    expect(search).toContain(
+      "names another user than the namespaces before it",
+    );
+    // One tenant argument for every namespace: a list can't name another tenant.
+    expect(search).not.toContain("v_ns->>'tenant'");
+  });
+
   it("caps archival facts with options.maxItems", () => {
     expect(body()).not.toMatch(/offset \d/u);
 

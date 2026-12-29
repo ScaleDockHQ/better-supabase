@@ -1,14 +1,20 @@
 -- knowledge_search returns chunk_id and organization_id and takes
 -- priority_order and ef_search, and probe_knowledge_recall measures the index. Run with `supabase test db`.
 begin;
-select plan(9);
+select plan(10);
 
--- Vector search now names the embedding model, so a model text argument
--- follows priority_order.
+-- The search names its audiences, so audiences, min_similarity, neighbours
+-- and text_weight follow ef_search.
 select has_function(
   'better_supabase', 'knowledge_search',
+  array['uuid', 'extensions.vector', 'text', 'jsonb', 'integer', 'jsonb', 'uuid[]', 'boolean', 'text', 'integer',
+    'text[]', 'double precision', 'integer', 'double precision'],
+  'knowledge_search takes the audiences, the similarity floor, the neighbours and the text weight'
+);
+select hasnt_function(
+  'better_supabase', 'knowledge_search',
   array['uuid', 'extensions.vector', 'text', 'jsonb', 'integer', 'jsonb', 'uuid[]', 'boolean', 'text', 'integer'],
-  'knowledge_search takes priority_order and the embedding model'
+  'the signature without audiences is gone'
 );
 select hasnt_function(
   'better_supabase', 'knowledge_search',
@@ -24,9 +30,10 @@ values ('00000000-0000-4000-8000-0000000000d1', 0, 'refunds are paid in five day
 
 select is(
   (better_supabase.knowledge_search(
-    '00000000-0000-4000-8000-000000000001', null, 'refunds', null, 8, null, null, false) -> 0) - 'score' - 'metadata',
-  '{"idx":0,"title":"Refunds","content":"refunds are paid in five days","chunk_id":"00000000-0000-4000-8000-0000000000d1#0","document_id":"00000000-0000-4000-8000-0000000000d1","organization_id":"00000000-0000-4000-8000-000000000001"}'::jsonb,
-  'a hit carries the chunk id and the organization id'
+    '00000000-0000-4000-8000-000000000001', null, 'refunds', null, 8, null, null, false,
+    audiences => '{internal}') -> 0) - 'score' - 'metadata',
+  '{"idx":0,"title":"Refunds","source":null,"content":"refunds are paid in five days","context":null,"language":"simple","chunk_id":"00000000-0000-4000-8000-0000000000d1#0","similarity":null,"document_id":"00000000-0000-4000-8000-0000000000d1","collection_id":null,"organization_id":"00000000-0000-4000-8000-000000000001"}'::jsonb,
+  'a hit carries the chunk id, the organization id, the language and no similarity without a query vector'
 );
 
 -- The recall probe, over 60 chunks with a vector each.
@@ -56,14 +63,14 @@ select is(
   (select current_setting('hnsw.ef_search') from better_supabase.knowledge_search(
     '00000000-0000-4000-8000-000000000001',
     (select embedding from better_supabase.knowledge_chunks where idx = 3 and embedding is not null),
-    null, null, 3, null, null, true, 'probe-v1', 200)),
+    null, null, 3, null, null, true, 'probe-v1', 200, '{internal}')),
   '40', 'ef_search applies to one call'
 );
 select is(
   (better_supabase.knowledge_search(
     '00000000-0000-4000-8000-000000000001',
     (select embedding from better_supabase.knowledge_chunks where idx = 3 and embedding is not null),
-    null, null, 3, null, null, true, 'probe-v1', 200) -> 0) ->> 'idx',
+    null, null, 3, null, null, true, 'probe-v1', 200, '{internal}') -> 0) ->> 'idx',
   '3', 'the nearest chunk of a stored vector is itself'
 );
 select ok(

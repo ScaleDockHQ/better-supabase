@@ -776,7 +776,9 @@ export default defineConfig({
     // call and `ai-schedules` their schedules.
     "ai-chat",
     "ai-files",
-    "knowledge",
+    // A chunk is indexed in its own language: English and Dutch here, and the
+    // `simple` configuration for a chunk that names none.
+    { block: "knowledge", options: { languages: ["english", "dutch"] } },
     "memory",
     "agents",
     "connectors",

@@ -373,9 +373,14 @@ describe("createAgentRuntime results filter", () => {
       documentId,
       index: 0,
       content: documentId,
+      context: undefined,
+      language: undefined,
       metadata: {},
       title: documentId,
+      source: undefined,
+      collectionId: undefined,
       score: 1,
+      similarity: undefined,
       chunkId: `${documentId}#0`,
       organizationId: undefined,
     });
@@ -392,7 +397,11 @@ describe("createAgentRuntime results filter", () => {
       authorizeModel: false,
       agent: agent({ knowledgeScopes: [{ scope: "organization" }] }),
       model: () => callingModel(),
-      knowledge: { knowledge, organizationId: "o2" },
+      knowledge: {
+        knowledge,
+        organizationId: "o2",
+        options: { audience: "internal" },
+      },
       caller: { userId: "u1" },
       results,
     });

@@ -17,6 +17,11 @@ import type { Result } from "../../core/result.ts";
 import type { AiFile, AiFiles } from "../ai-files/ai-files.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type {
+  ChunkOptions,
+  ChunkPosition,
+  KnowledgeChunk,
+} from "./chunking.ts";
 import type { KnowledgeCollections } from "./collections.ts";
 import type { KnowledgeQualityMethods } from "./quality.ts";
 
@@ -40,6 +45,7 @@ import {
   instantOf,
   injectableOf,
 } from "../shared.ts";
+import { chunk } from "./chunking.ts";
 import { knowledgeCollections } from "./collections.ts";
 import { documentListSurface } from "./lists.ts";
 import { qualityMethods } from "./quality.ts";
@@ -159,43 +165,46 @@ export interface NewKnowledgeDocument {
   readonly driveNodeId?: string;
 }
 
-/** Where a chunk sits in its document, so a citation can point at it. */
-export interface ChunkPosition {
-  /**
-   * Offset of the first character in the document text, after line endings are
-   * normalized and the text is trimmed.
-   */
-  readonly start: number;
-  /** Offset after the last character. */
-  readonly end: number;
-  /**
-   * The 1-based page, when the text has form feeds between pages (the PDF
-   * extractor adds them).
-   */
-  readonly page?: number;
-  /** The nearest Markdown heading above the chunk. */
-  readonly heading?: string;
-}
-
-export interface KnowledgeChunk {
+/** A chunk next to a hit in its document. */
+export interface KnowledgeNeighbour {
+  readonly index: number;
+  readonly chunkId: string;
   readonly content: string;
-  /** An estimate of the tokens in `content`. */
-  readonly tokens?: number;
-  readonly metadata?: Readonly<Record<string, unknown>>;
-  /** Stored in the chunk's metadata under `position`; `chunk()` sets it. */
-  readonly position?: ChunkPosition;
 }
 
 export interface KnowledgeHit {
   readonly documentId: string;
   readonly index: number;
   readonly content: string;
+  /** The chunk's contextual prefix, when it was written with one. */
+  readonly context: string | undefined;
+  /** The text search configuration the chunk is indexed in. */
+  readonly language: string | undefined;
   readonly metadata: Readonly<Record<string, unknown>>;
   /** Where the chunk sits in the document, when it was ingested with a position. */
   readonly position?: ChunkPosition | undefined;
   readonly title: string;
-  /** The fused reciprocal rank score; higher is better. */
+  /** The document's source, such as a filename or a URL. */
+  readonly source: string | undefined;
+  /** The document's collection; none for a document outside any. */
+  readonly collectionId: string | undefined;
+  /**
+   * What the hits are ordered by; higher is better. The fused reciprocal rank,
+   * or with `textWeight` the similarity plus the weighted share of the query's
+   * terms the chunk holds.
+   */
   readonly score: number;
+  /**
+   * The cosine similarity of the chunk to the query embedding, from -1 to 1.
+   * None for a text-only search and for a chunk without a vector of the query's
+   * model.
+   */
+  readonly similarity: number | undefined;
+  /**
+   * The chunks around the hit in its document, in order, when the search asked
+   * for `neighbours`.
+   */
+  readonly neighbours?: readonly KnowledgeNeighbour[];
   /** The chunk's id: `documentId#index` unless the database returns one. */
   readonly chunkId: string;
   /**
@@ -219,6 +228,32 @@ export interface KnowledgeQuery {
 }
 
 export interface KnowledgeSearchOptions {
+  /**
+   * Who the answer is for: one audience or several, such as `"internal"` or
+   * `["internal", "customer"]`. Only collections with one of these audiences
+   * are read, for every caller, the service role included. A document outside
+   * any collection counts as `internal`. A search without an audience fails
+   * with `KNOWLEDGE_AUDIENCE_REQUIRED`.
+   */
+  readonly audience: string | readonly string[];
+  /**
+   * Drops the hits whose similarity to the query embedding is known and below
+   * this value. The right floor depends on the embedding model, so measure it
+   * on questions with and without an answer.
+   */
+  readonly minSimilarity?: number;
+  /**
+   * Adds to each hit the chunks up to this many places before and after it in
+   * its document, at most 5 each way.
+   */
+  readonly neighbours?: number;
+  /**
+   * Fuses scores instead of ranks when the search has a query embedding: the
+   * score is the similarity plus this weight (0 to 1) times the share of the
+   * query's terms the chunk holds. Unset, the two rankings are fused by
+   * reciprocal rank, where the best text hit can pass a closer vector hit.
+   */
+  readonly textWeight?: number;
   /**
    * The scopes to search, each with an optional id (and a type for scope
    * `subject`); every scope when unset.
@@ -269,14 +304,11 @@ export interface KnowledgeRecall {
   readonly exactMs: number | undefined;
 }
 
-export interface ChunkOptions {
-  /** The most characters in a chunk. Default 2000. */
-  readonly size?: number;
-  /**
-   * Characters repeated from the end of the previous chunk. Default 200, or a
-   * tenth of a smaller `size`.
-   */
-  readonly overlap?: number;
+export interface PrepareChunksInput {
+  readonly document: KnowledgeDocument;
+  /** The text the chunks were cut from. */
+  readonly text: string;
+  readonly chunks: readonly KnowledgeChunk[];
 }
 
 export interface KnowledgeOptions extends BlockTemporalOptions {
@@ -311,6 +343,14 @@ export interface KnowledgeOptions extends BlockTemporalOptions {
    */
   readonly extract?: (file: AiFile, data: Uint8Array) => Promise<string>;
   readonly chunking?: ChunkOptions;
+  /**
+   * Runs over a document's chunks before `ingest.text`, `ingest.file` and
+   * `ingestJob()` write them, and returns the chunks to store. Use it to give
+   * each chunk a `context` (`headingContext` does) or a `language`.
+   */
+  readonly prepareChunks?: (
+    input: PrepareChunksInput,
+  ) => readonly KnowledgeChunk[] | Promise<readonly KnowledgeChunk[]>;
   /** Chunks per embedding call. Default 64. */
   readonly batchSize?: number;
   /**
@@ -505,32 +545,8 @@ const STATUSES: ReadonlySet<string> = new Set([
   "stale",
 ]);
 
-const BREAKS = ["\n\n", "\n", ". ", " "] as const;
-
 const TEXT_TYPES =
   /^(text\/|application\/(json|xml|yaml|x-yaml|ld\+json|x-ndjson)\b)/;
-
-const HEADING = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm;
-
-function positionAt(text: string, start: number, end: number): ChunkPosition {
-  let heading: string | undefined;
-
-  for (const match of text.slice(0, end).matchAll(HEADING)) {
-    if (match.index <= start || heading === undefined) {
-      heading = match[1];
-    }
-  }
-
-  const before = text.slice(0, start);
-  const page = text.includes("\f") ? before.split("\f").length : undefined;
-
-  return {
-    start,
-    end,
-    ...(page === undefined ? {} : { page }),
-    ...(heading === undefined ? {} : { heading }),
-  };
-}
 
 /**
  * The chunks as `write_knowledge_chunks` takes them, with `position` in the
@@ -564,72 +580,29 @@ function positionOf(metadata: Readonly<Record<string, unknown>>) {
 }
 
 /**
- * Splits text into chunks of at most `size` characters, preferring a paragraph,
- * line, sentence or word break in the second half of each chunk, and repeating
- * `overlap` characters of the previous one.
+ * A `prepareChunks` function that gives each chunk the document's title and the
+ * nearest heading above it as its `context`, such as `Handbook > Leave`. A
+ * chunk that has a context keeps it.
  */
-export function chunk(
-  text: string,
-  options: ChunkOptions = {},
+export function headingContext(
+  input: PrepareChunksInput,
 ): readonly KnowledgeChunk[] {
-  const size = options.size ?? 2000;
-  const overlap = options.overlap ?? Math.min(200, Math.floor(size / 10));
-
-  if (!Number.isInteger(size) || size < 1) {
-    throw new RangeError("chunk size must be a positive whole number");
-  }
-
-  if (!Number.isInteger(overlap) || overlap < 0 || overlap >= size) {
-    throw new RangeError("chunk overlap must be at least 0 and below size");
-  }
-
-  const clean = text.replaceAll(/\r\n?/g, "\n").trim();
-  const chunks: KnowledgeChunk[] = [];
-  let start = 0;
-
-  while (start < clean.length) {
-    let end = Math.min(start + size, clean.length);
-
-    if (end < clean.length) {
-      const window = clean.slice(start, end);
-
-      for (const mark of BREAKS) {
-        const at = window.lastIndexOf(mark);
-
-        if (at >= window.length / 2) {
-          end = start + at + mark.length;
-          break;
-        }
-      }
+  return input.chunks.map((item) => {
+    if (item.context !== undefined) {
+      return item;
     }
 
-    const content = clean.slice(start, end).trim();
+    const heading = item.position?.heading;
+    const { title } = input.document;
 
-    if (content !== "") {
-      const raw = clean.slice(start, end);
-      const first = start + raw.length - raw.trimStart().length;
-
-      chunks.push({
-        content,
-        tokens: Math.ceil(content.length / 4),
-        position: positionAt(clean, first, first + content.length),
-      });
-    }
-
-    if (end >= clean.length) {
-      break;
-    }
-
-    const back = Math.max(end - overlap, start + 1);
-
-    const word = /\s/.test(clean.charAt(back - 1))
-      ? back - 1
-      : clean.indexOf(" ", back);
-
-    start = overlap > 0 && word >= back - 1 && word < end ? word + 1 : back;
-  }
-
-  return chunks;
+    return {
+      ...item,
+      context:
+        heading === undefined || heading === title
+          ? title
+          : `${title} > ${heading}`,
+    };
+  });
 }
 
 /**
@@ -727,10 +700,27 @@ function hitOf(value: unknown): KnowledgeHit {
     documentId: textOf(row["document_id"]),
     index: Number(row["idx"]),
     content: textOf(row["content"]),
+    context: optionalText(row["context"]),
+    language: optionalText(row["language"]),
     metadata: recordOrEmpty(row["metadata"]),
     position: positionOf(recordOrEmpty(row["metadata"])),
     title: textOf(row["title"]),
+    source: optionalText(row["source"]),
+    collectionId: optionalText(row["collection_id"]),
     score: Number(row["score"]),
+    similarity:
+      typeof row["similarity"] === "number" ? row["similarity"] : undefined,
+    ...(Array.isArray(row["neighbours"])
+      ? {
+          neighbours: recordsOf(row["neighbours"], "knowledge_search").map(
+            (neighbour): KnowledgeNeighbour => ({
+              index: Number(neighbour["idx"]),
+              chunkId: textOf(neighbour["chunk_id"]),
+              content: textOf(neighbour["content"]),
+            }),
+          ),
+        }
+      : {}),
     chunkId:
       typeof row["chunk_id"] === "string"
         ? row["chunk_id"]
@@ -756,6 +746,18 @@ function recallOf(value: unknown): KnowledgeRecall {
     exactMs: optional("exact_ms"),
   };
 }
+
+// A caller outside TypeScript can leave the audience out, so the value is
+// read as unknown and anything but a name or a list of names is no audience.
+const audiencesOf = (value: unknown): readonly string[] => {
+  if (typeof value === "string") {
+    return [value];
+  }
+
+  return Array.isArray(value)
+    ? value.filter((item: unknown): item is string => typeof item === "string")
+    : [];
+};
 
 const notFound = (): DbError =>
   dbError("not_found", "No knowledge document you can see has this id", {
@@ -853,6 +855,18 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
       (value) => value,
     ).andThen(found);
 
+  const prepared = (
+    document: KnowledgeDocument,
+    text: string,
+    chunks: readonly KnowledgeChunk[],
+  ): AsyncResult<readonly KnowledgeChunk[]> => {
+    const prepare = options.prepareChunks;
+
+    return prepare === undefined
+      ? AsyncResult.ok(chunks)
+      : run(() => Promise.resolve(prepare({ document, text, chunks })));
+  };
+
   const fromText = (
     organizationId: string | null,
     document: NewKnowledgeDocument,
@@ -861,7 +875,9 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
     run(() => Promise.resolve(chunk(text, options.chunking))).andThen(
       (chunks) =>
         create({ organizationId, document }).andThen((created) =>
-          write({ documentId: created.id, chunks }),
+          prepared(created, text, chunks).andThen((ready) =>
+            write({ documentId: created.id, chunks: ready }),
+          ),
         ),
     );
 
@@ -904,8 +920,9 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
               }),
             )
           : getFile(document.fileId).andThen(({ text }) =>
-              run(() => Promise.resolve(chunk(text, options.chunking))).andThen(
-                (chunks) =>
+              run(() => Promise.resolve(chunk(text, options.chunking)))
+                .andThen((chunks) => prepared(document, text, chunks))
+                .andThen((chunks) =>
                   service(
                     "write_knowledge_chunks",
                     {
@@ -915,7 +932,7 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
                     },
                     (value) => value,
                   ).andThen(found),
-              ),
+                ),
             ),
       );
 
@@ -1181,6 +1198,18 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
 
       const queryModel = model ?? embedder?.model;
 
+      const audiences = audiencesOf(searchOptions.audience);
+
+      if (audiences.length === 0) {
+        return AsyncResult.err<readonly KnowledgeHit[]>(
+          dbError(
+            "invalid_input",
+            "A knowledge search names the audiences it answers for: pass audience",
+            { hint: "KNOWLEDGE_AUDIENCE_REQUIRED" },
+          ),
+        );
+      }
+
       if (embedding !== undefined && queryModel === undefined) {
         return AsyncResult.err<readonly KnowledgeHit[]>(
           dbError(
@@ -1225,6 +1254,10 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
               (searchOptions.priorityOrder ?? options.priorityOrder) !== false,
             model: value === undefined ? undefined : queryModel,
             ef_search: searchOptions.efSearch,
+            audiences,
+            min_similarity: searchOptions.minSimilarity,
+            neighbours: searchOptions.neighbours,
+            text_weight: searchOptions.textWeight,
           },
           (rows) => recordsOf(rows, "knowledge_search").map(hitOf),
         ),

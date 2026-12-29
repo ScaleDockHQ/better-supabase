@@ -6,18 +6,19 @@ description: Documents chunked and embedded per organization, agent, project, ch
 The `knowledge` block stores what an assistant can look things up in:
 documents, split into chunks that each carry an embedding and a
 `tsvector`. Search runs full text and vector similarity and fuses the two
-rankings with reciprocal rank fusion, so a query finds both the exact term
-and a paraphrase. Row level security decides which documents a caller
-sees.
+rankings, so a query finds both the exact term and a paraphrase. Row level
+security decides which documents a caller sees, and the
+[audience](#audiences) of a collection decides who its documents may be
+quoted to.
 
 ```bash
 better-supabase add knowledge   # adds tenant, access and vector-search as well
 ```
 
-| Table                 | Holds                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `knowledge_documents` | One row per document: tenant, owner, `scope` and `scope_id`, `title`, `source`, `metadata`, `status`   |
-| `knowledge_chunks`    | The chunks of a document in order: `content`, `token_count`, `embedding`, `embedding_model`, the `tsv` |
+| Table                 | Holds                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `knowledge_documents` | One row per document: tenant, owner, `scope` and `scope_id`, `title`, `source`, `metadata`, `status`                          |
+| `knowledge_chunks`    | The chunks of a document in order: `content`, `context`, `language`, `token_count`, `embedding`, `embedding_model`, the `tsv` |
 
 A document belongs to one scope:
 
@@ -50,7 +51,8 @@ and `.manage`.
 | `type`       | `vector`          | `vector` or `halfvec`, as in [vector search](/docs/blocks/vector-search)                                                         |
 | `index`      | `full`            | `binary` indexes one bit per dimension; see [a smaller vector index](#a-smaller-vector-index)                                    |
 | `rescore`    | `4`               | With `binary`, how many times the wanted rows are read through the index and ranked by the full vectors, from 1 to 100           |
-| `textSearch` | `simple`          | The text search configuration of the `tsv` column, such as `english`                                                             |
+| `textSearch` | `simple`          | The text search configuration of the `tsv` column, such as `english`, and the language of a chunk that names none                |
+| `languages`  | none              | More text search configurations a chunk may name, such as `["dutch", "german"]`; see [languages](#languages)                     |
 | `embedQueue` | `knowledge_embed` | The [jobs](/docs/blocks/queue) queue a new document is enqueued on                                                               |
 | `autoEmbed`  | `false`           | A pg_cron job posts pending chunks to an [embedding worker](/docs/integrations/ai-sdk/embeddings#embed-table-rows-automatically) |
 
@@ -122,9 +124,9 @@ the embedding call stays pending for the next round. The embedder must
 return one finite vector per chunk, all of one length; anything else fails
 with `invalid_input` and the hint `EMBEDDING_INVALID`.
 
-`documents.write(id, chunks)` replaces the chunks; a chunk whose text and
-model didn't change keeps its embedding, so editing one paragraph re-embeds
-one chunk. `reembed({ model })` marks documents embedded by another model
+`documents.write(id, chunks)` replaces the chunks; a chunk whose text,
+context and model didn't change keeps its embedding, so editing one paragraph
+re-embeds one chunk. `reembed({ model })` marks documents embedded by another model
 `pending` again after you change models.
 
 Every embedding is pinned to the model that made it, because vectors of two
@@ -139,6 +141,14 @@ Upgrading to module version 10 backfills `knowledge_chunks.embedding_model`
 from `knowledge_documents.embedding_model` for stored vectors and clears
 vectors with no known model so they are re-embedded.
 
+Upgrading to module version 11 adds `audience` to the collections and
+`context` and `language` to the chunks of the block's own tables, rebuilds
+the `tsv` column and its index, and replaces `knowledge_search` and
+`create_knowledge_collection` with their longer signatures. Existing
+collections become `internal` and existing chunks get the `textSearch`
+language, so every search that names `internal` returns what it did before.
+On tables you own, add the columns yourself or map them to `null`.
+
 Use `countEmbeddedByModel({ organizationId })` (service role) to count distinct
 documents with stored vectors per model, and
 `invalidateEmbeddings({ organizationId, sourceModel, targetModel })` (service
@@ -152,7 +162,7 @@ to the app. If a mapped table previously stored the model inside JSONB
 metadata, backfill its `embedding_model` column from that metadata in a
 migration before upgrading so existing vectors are not cleared.
 
-`ingest.file(organizationId, fileId)` reads a ready AI files upload. It
+`ingest.file({ organizationId, fileId })` reads a ready AI files upload. It
 extracts text, JSON, XML and YAML; pass `extract` to `createKnowledge` for
 PDFs and other formats.
 
@@ -292,22 +302,76 @@ PDF extractor adds them) and `heading` is the nearest Markdown heading above the
 chunk. Search hits return it as `hit.position`, so a citation can say
 "Refund policy, page 3".
 
+### Context for a chunk
+
+A chunk cut from the middle of a page often does not say what it is about:
+"It renews every March" names neither the lease nor the building. A chunk
+can carry a `context`, a short prefix such as `Handbook > Leave`. The context
+is embedded and indexed with the content, and search returns it next to the
+content, which stays the text of the chunk.
+
+`prepareChunks` on `createKnowledge` runs after the document exists and
+before its chunks are written, in `ingest.text`, `ingest.file` and
+`ingestJob()`. It receives the document, the full text and the chunks, and
+returns the chunks to write. `headingContext` is a ready one: it gives each
+chunk the document title and the nearest heading above it.
+
+```ts title="lib/knowledge.ts"
+import {
+  createKnowledge,
+  headingContext,
+} from "better-supabase/blocks/knowledge";
+
+export const knowledge = createKnowledge({
+  transport,
+  embedder,
+  prepareChunks: headingContext,
+});
+```
+
+Write your own to ask a model for one sentence of context per chunk, or to
+set the [language](#languages) of the chunks. It may be async, and an error
+it throws fails the ingest.
+
+```ts
+const knowledge = createKnowledge({
+  transport,
+  embedder,
+  prepareChunks: (input) =>
+    headingContext(input).map((chunk) => ({
+      ...chunk,
+      language:
+        input.document.metadata["language"] === "nl" ? "dutch" : "english",
+    })),
+});
+```
+
+A context holds at most 4,000 characters. Changing it re-embeds the chunk.
+
 ## Search
 
 ```ts
 const hits = await knowledge
-  .search(organizationId, "how fast are refunds paid", {
+  .search({
+    organizationId,
+    audience: "internal",
+    query: "how fast are refunds paid",
     scopes: [{ scope: "organization" }, { scope: "chat", id: chatId }],
     k: 8,
   })
   .orThrow();
 ```
 
-Each hit has the `documentId`, the chunk `index`, its `content`, the
-document `title`, a fused `score`, the `chunkId` and the `organizationId`
-(`undefined` for a system document). Without an embedder the search is
-full text only; pass `{ text, embedding, model }` to reuse an embedding you
-already have. The vector half of the search compares the query only with
+Every search names the `audience` it answers for, one or several; see
+[audiences](#audiences). A search without one fails with
+`KNOWLEDGE_AUDIENCE_REQUIRED`.
+
+Each hit has the `documentId`, the chunk `index`, its `content` and
+`context`, its `language`, the document `title` and `source`, the
+`collectionId`, a fused `score`, the `similarity`, the `chunkId` and the
+`organizationId` (`undefined` for a system document). Without an embedder the
+search is full text only; pass `{ text, embedding, model }` to reuse an
+embedding you already have. The vector half of the search compares the query only with
 chunks of documents the same model embedded: `knowledge_search` takes a
 `model` argument, and a query embedding without one fails with
 `KNOWLEDGE_MODEL_REQUIRED`. The client passes the embedder's model unless the
@@ -320,6 +384,157 @@ length. `priorityOrder: false` (on the block or one search) ranks the hits by
 score alone in `knowledge_search`, ignoring collection priority. The
 function takes it as `priority_order` (default `true`) and returns `chunk_id`
 and `organization_id` in each hit.
+
+### How a question matches text
+
+The text half matches a chunk that holds any term of the question, and ranks
+a chunk higher the more terms it holds and the closer together they stand.
+A question is a sentence, and few chunks hold every word of one, so a match
+on all terms would miss most answers. Quotes, operators and other
+punctuation in a question are read as words, never as query syntax, and stop
+words of the configured languages are dropped.
+
+Next to a query embedding a text match counts only when the chunk holds at
+least half of the terms. One common word is then not enough to put a chunk
+in the result, while the vector half still finds a paraphrase that shares no
+word at all. Without an embedding, any term matches.
+
+### Languages
+
+Each chunk has a `language`, the text search configuration its `tsv` is
+built with. It defaults to `textSearch`. List the others in `languages`, and
+a chunk may name one of them:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "knowledge",
+    options: { textSearch: "english", languages: ["dutch", "german"] },
+  },
+],
+```
+
+```ts
+await knowledge.documents
+  .write({
+    documentId,
+    chunks: [
+      { content: "De boeken worden maandag geleverd.", language: "dutch" },
+    ],
+  })
+  .orThrow();
+```
+
+A question is parsed once per configured language and each chunk is matched
+with the parse of its own language, so "boek" finds a Dutch chunk about
+"boeken" and no English stemmer touches it. A language outside the list fails
+with `KNOWLEDGE_LANGUAGE`. Changing `textSearch` or `languages` rebuilds the
+`tsv` column in the migration `better-supabase upgrade` writes.
+
+### Similarity and a floor
+
+With a query embedding, each hit has a `similarity`: the cosine similarity
+of its vector to the question, from -1 to 1. It is `undefined` for a text
+only search and for a chunk that has no vector of the query's model yet. A
+caller who can read a chunk may already read its vector, so the similarity
+is returned to every caller.
+
+`minSimilarity` drops the hits whose similarity is known and below the
+floor, before `k` is applied. A question the knowledge base cannot answer
+then returns no hit, instead of the nearest unrelated chunks.
+
+```ts
+const hits = await knowledge
+  .search({
+    organizationId,
+    audience: "customer",
+    query: question,
+    minSimilarity: 0.52,
+    k: 5,
+  })
+  .orThrow();
+
+if (hits.length === 0) {
+  // Say that the help centre has no answer, and offer a person.
+}
+```
+
+The right floor depends on the embedding model: the similarities of one
+model lie in another range than those of the next. Measure it on your own
+questions, some with an answer in the documents and some without, and pick
+the value that separates the two.
+
+### Rank fusion or a text weight
+
+By default the two halves are fused by rank (reciprocal rank fusion): a
+chunk scores `1 / (60 + rank)` in each list it is in. It needs no tuning,
+and it has one weakness: the best text match can pass a chunk whose vector
+is much closer to the question.
+
+`textWeight` fuses by score instead: `similarity + textWeight * share`,
+where `share` is the part of the question's terms the chunk holds. The
+vector order stays unless the text difference outweighs the distance. It
+applies only with a query embedding, and a chunk without a vector scores by
+its text share alone.
+
+```ts
+const hits = await knowledge
+  .search({
+    organizationId,
+    audience: "internal",
+    query: question,
+    textWeight: 0.1,
+  })
+  .orThrow();
+```
+
+These are our own measurements on 111 chunks in English, Dutch and German
+and 48 questions, 6 of which have no answer in the set, with an embedding
+model of 1,536 dimensions, `minSimilarity: 0.52` and `k: 8`. Recall is the
+share of answerable questions with the right chunk in the first 5 hits, and
+MRR is the mean of `1 / rank` of that chunk.
+
+| Search                         | Recall at 5 | MRR   |
+| ------------------------------ | ----------- | ----- |
+| Text only                      | 0.738       | 0.712 |
+| Vector only                    | 1.000       | 0.984 |
+| Rank fusion, any term          | 1.000       | 0.944 |
+| Rank fusion, half of the terms | 1.000       | 0.960 |
+| `textWeight` from 0.02 to 0.2  | 1.000       | 0.984 |
+| `textWeight: 0.3`              | 1.000       | 0.960 |
+
+Like the floor, the weight depends on the model, so it is off unless you set
+it. Measure it on your own questions before you rely on it.
+
+### Neighbours of a hit
+
+`neighbours` adds the chunks before and after each hit, up to 5 on each
+side, from the same document. An answer that starts at the end of one chunk
+and ends in the next then reaches the model whole, without a larger `k`.
+
+```ts
+const hits = await knowledge
+  .search({
+    organizationId,
+    audience: "internal",
+    query: "parental leave",
+    neighbours: 1,
+  })
+  .orThrow();
+
+const [hit] = hits;
+
+const passage =
+  hit === undefined
+    ? ""
+    : [...(hit.neighbours ?? []), hit]
+        .toSorted((a, b) => a.index - b.index)
+        .map((chunk) => chunk.content)
+        .join("\n");
+```
+
+A neighbour has the `index`, the `chunkId` and the `content`. It belongs to
+a document the caller already reads, so it needs no check of its own.
 
 ### A smaller vector index
 
@@ -417,7 +632,13 @@ longer.
 
 ```ts
 const hits = await knowledge
-  .search(organizationId, question, { k: 8, efSearch: 200 })
+  .search({
+    organizationId,
+    audience: "internal",
+    query: question,
+    k: 8,
+    efSearch: 200,
+  })
   .orThrow();
 ```
 
@@ -444,7 +665,12 @@ await knowledge.ingest
   .text(organizationId, { title: "Leave", text, collectionId: policies.id })
   .orThrow();
 const hits = await knowledge
-  .search(organizationId, "parental leave", { collections: [policies.id] })
+  .search({
+    organizationId,
+    audience: "internal",
+    query: "parental leave",
+    collections: [policies.id],
+  })
   .orThrow();
 ```
 
@@ -457,6 +683,53 @@ without a collection.
 An adopted `knowledge_collections` table may declare `visibility` as an
 enum: the module writes and compares it through the column's type, and
 `blocks.knowledge.values.collections.visibility` maps its labels.
+
+### Audiences
+
+Visibility says which members find a collection. The audience says who its
+documents may be quoted to. An assistant that answers customers runs with
+the rights of a member or of the service role, and both can read the staff
+handbook, so row level security cannot keep the handbook out of a customer
+answer. The audience does.
+
+A collection has one `audience`, a lowercase slug of up to 50 characters
+such as `internal`, `customer` or `partner`. It is `internal` unless you
+set it, and a document outside every collection counts as `internal`.
+
+```ts
+const help = await knowledge.collections
+  .create({
+    organizationId,
+    collection: { name: "Help centre", audience: "customer" },
+  })
+  .orThrow();
+
+const hits = await knowledge
+  .search({ organizationId, audience: "customer", query: question })
+  .orThrow();
+```
+
+`knowledge_search` reads only the collections whose audience the search
+names, in SQL, for every caller:
+
+| Caller              | Reads                                                                 |
+| ------------------- | --------------------------------------------------------------------- |
+| A signed-in member  | What row level security lets them read, within the named audiences    |
+| The service role    | Every document of the one tenant it names, within the named audiences |
+| Anyone, no audience | Nothing: the function raises `KNOWLEDGE_AUDIENCE_REQUIRED`            |
+
+The two checks combine with "and". A member without a grant on a
+`restricted` customer collection does not find it by naming `customer`, and
+the service role, which skips row level security, still reads no internal
+collection while it names `customer` only. Passing `collections` narrows
+the search and never widens it: a collection of another audience stays out.
+`disabled` collections are in no search.
+
+Audiences are not a hierarchy. Name every one an answer may draw on, such
+as `["internal", "customer"]` for staff. Keep the audience in server code:
+decide it from the route or the agent, never from a value the browser sends.
+An audience that does not match the slug pattern fails with
+`KNOWLEDGE_AUDIENCE`.
 
 ### Priority direction, chunk ids and drive nodes
 
@@ -515,7 +788,10 @@ const notes = await knowledge.documents
   .list(organizationId, { subject: { type: "drive_node", id: folderId } })
   .orThrow();
 const hits = await knowledge
-  .search(organizationId, "when does the lease renew", {
+  .search({
+    organizationId,
+    audience: "internal",
+    query: "when does the lease renew",
     scopes: [{ scope: "subject", type: "drive_node", id: folderId }],
   })
   .orThrow();
@@ -539,9 +815,9 @@ columns on an adopted `knowledge_documents` table, or leave them out.
 
 ## System documents
 
-The service role creates a system collection with `collections.create(null, ...)`
-and a system document with `documents.create(null, ...)` or
-`ingest.text(null, ...)`. A system document has no organization and no owner,
+The service role creates a system collection with `collections.create` and a
+system document with `documents.create` or `ingest.text`, each with
+`organizationId: null`. A system document has no organization and no owner,
 and every organization reads and searches it, so product help or a shared
 handbook is written once. A system document can join a system collection
 only; an organization's documents join its own collections or a system one.

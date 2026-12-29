@@ -288,11 +288,18 @@ export interface Memory {
         ns?: MemoryNamespace | undefined;
       } & MemorySaveOptions,
     ): AsyncResult<MemoryRecord>;
+    /**
+     * Searches the archival facts of one namespace, or of up to 20 as one set,
+     * such as the user's own memory with the organization's. Every namespace is
+     * checked as it is alone, all lie in `organizationId`, and their private
+     * facts belong to one user, so a search never crosses tenants or users.
+     * Each hit carries its own scope.
+     */
     search(
       input: {
         organizationId: string | null;
         query: string;
-        ns?: MemoryNamespace | undefined;
+        ns?: MemoryNamespace | readonly MemoryNamespace[] | undefined;
       } & {
         readonly k?: number;
         readonly signal?: AbortSignal;

@@ -9,6 +9,12 @@ export default defineMemory({
   scope: byPrincipal,
   // The member's own memory, plus what the team shares (read-only here).
   provider: defineMemoryProvider(
-    supabaseMemory({ memory, knowledge, scopes: ["user", "organization"] }),
+    supabaseMemory({
+      memory,
+      knowledge,
+      // The agent answers members of the team, so it recalls internal documents.
+      knowledgeAudience: "internal",
+      scopes: ["user", "organization"],
+    }),
   ),
 });
