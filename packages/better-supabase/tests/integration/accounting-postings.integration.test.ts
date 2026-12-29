@@ -656,4 +656,98 @@ describe.skipIf(!live)("accounting postings", () => {
       { status: "reversed", total: "25000" },
     ]);
   });
+
+  it("opens the next fiscal year for documents and reversals after year-end", async () => {
+    const transport = sqlTransport(s.sql);
+    const books = createAccounting({ transport });
+    const invoices = createInvoices({ transport });
+    const today = Temporal.Now.plainDateISO("UTC");
+    const org = await s.organization(owner);
+
+    await s.as(owner);
+    await books
+      .setup({ organizationId: org, input: { functionalCurrency: "EUR" } })
+      .orThrow();
+    await books
+      .openFiscalYear({ organizationId: org, fiscalYear: today.year - 1 })
+      .orThrow();
+
+    const draft = await invoices
+      .create({
+        organizationId: org,
+        input: { title: "New year" },
+        lines: [{ description: "Work", unitAmount: eur(700n) }],
+      })
+      .orThrow();
+
+    await invoices.issue({ invoiceId: draft.id }).orThrow();
+
+    const years = await books.periods({ organizationId: org }).orThrow();
+
+    expect(years).toHaveLength(24);
+    expect(years.at(-1)?.endsOn.toString()).toBe(`${today.year}-12-31`);
+
+    const later = `${today.year + 1}-01-01`;
+
+    await s.service();
+    await s.value(
+      "better_supabase.accounting_reverse_source($1, 'invoice', $2, $3::date)",
+      [org, draft.id, later],
+    );
+
+    const entries = await s.rows<{ status: string; date: string }>(
+      `select e.status, e.entry_date::text as date from better_supabase.accounting_entries e
+       where e.tenant_id = $1 order by e.entry_date`,
+      [org],
+    );
+
+    await s.as(owner);
+
+    expect(entries).toEqual([
+      { status: "reversed", date: today.toString() },
+      { status: "posted", date: later },
+    ]);
+  });
+
+  it("books a document dated in a closed period in the next open one", async () => {
+    const transport = sqlTransport(s.sql);
+    const books = createAccounting({ transport });
+    const invoices = createInvoices({ transport });
+    const org = await s.organization(owner);
+
+    await s.as(owner);
+    await books
+      .setup({ organizationId: org, input: { functionalCurrency: "EUR" } })
+      .orThrow();
+
+    const periods = await books
+      .openFiscalYear({ organizationId: org, fiscalYear: 2026 })
+      .orThrow();
+
+    await books.closePeriod(periods[0]!.id).orThrow();
+
+    const draft = await invoices
+      .create({
+        organizationId: org,
+        input: { title: "Late" },
+        lines: [{ description: "Work", unitAmount: eur(900n) }],
+      })
+      .orThrow();
+
+    await invoices
+      .issue({ invoiceId: draft.id, issuedOn: day("2026-01-20") })
+      .orThrow();
+
+    await s.service();
+
+    const entries = await s.rows<{ status: string; date: string }>(
+      `select e.status, e.entry_date::text as date from better_supabase.accounting_entries e
+       where e.tenant_id = $1`,
+      [org],
+    );
+
+    await s.as(owner);
+
+    expect(entries).toEqual([{ status: "posted", date: "2026-02-01" }]);
+  });
 });

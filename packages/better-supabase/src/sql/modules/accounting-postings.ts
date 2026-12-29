@@ -59,6 +59,12 @@ export function accountingPostingFunctions(ctx: BlockSqlContext): string {
     (source) => source.source,
   );
 
+  const bookingDate =
+    ctx.option("closedPeriods") === "draft"
+      ? `case when v_original.${e("id")} is null then v_date else ${fn("accounting_booking_date")}(v_tenant, v_date) end;
+  perform ${fn("accounting_continue_periods")}(v_tenant, v_date)`
+      : `${fn("accounting_booking_date")}(v_tenant, v_date)`;
+
   const known = sources.map((source) => sqlString(source.source)).join(", ");
 
   const dispatch =
@@ -85,11 +91,75 @@ ${sources.map((source) => `    when ${sqlString(source.source)} then ${sqlString
       where z.${r("tenant")} = v_tenant and z.${r("role")} = ${expression} and y.${a("archivedAt")} is null`;
 
   return `
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function ${fn("accounting_continue_periods")}(tenant ${idType}, entry_date date)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y.${p("endsOn")}) + 1 into v_start from ${periods} y where y.${p("tenant")} = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into ${periods} (${p("tenant")}, ${p("fiscalYear")}, ${p("number")}, ${p("startsOn")}, ${p("endsOn")})
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict (${p("tenant")}, ${p("fiscalYear")}, ${p("number")}) do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function ${fn("accounting_continue_periods")}(${idType}, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function ${fn("accounting_booking_date")}(tenant ${idType}, entry_date date)
+returns date
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period ${periods}%rowtype;
+  v_next date;
+begin
+  perform ${fn("accounting_continue_periods")}(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y.${s("lockDate")} into v_lock from ${settings} y where y.${s("tenant")} = accounting_booking_date.tenant;
+  select * into v_period from ${periods} y where y.${p("tenant")} = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y.${p("startsOn")} and accounting_booking_date.entry_date <= y.${p("endsOn")};
+  if not found or (v_period.${p("status")} = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform ${fn("accounting_continue_periods")}(accounting_booking_date.tenant, current_date);
+  select greatest(y.${p("startsOn")}, v_lock + 1) into v_next from ${periods} y
+  where y.${p("tenant")} = accounting_booking_date.tenant and y.${p("status")} = 'open'
+    and y.${p("endsOn")} > accounting_booking_date.entry_date and (v_lock is null or y.${p("endsOn")} > v_lock)
+  order by y.${p("startsOn")} limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function ${fn("accounting_booking_date")}(${idType}, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -112,6 +182,7 @@ declare
   v_row ${entries}%rowtype;
   v_original ${entries}%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -171,6 +242,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := ${bookingDate};
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from ${journals} y
@@ -308,9 +380,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into ${entries} (${e("tenant")}, ${e("journal")}, ${e("entryDate")}, ${e("reference")}, ${e("sourceType")}, ${e("sourceId")}, ${e("reverses")}, ${e("memo")}${memoKey.columns}, ${e("createdBy")}, ${e("period")})
-  values (v_tenant, v_journal.${j("id")}, v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal.${j("id")}, v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original.${e("id")}, left(nullif(trim(v_doc ->> 'memo'), ''), 2000)${memoKey.values}, auth.uid(),
-    (select y.${p("id")} from ${periods} y where y.${p("tenant")} = v_tenant and v_date >= y.${p("startsOn")} and v_date <= y.${p("endsOn")}))
+    (select y.${p("id")} from ${periods} y where y.${p("tenant")} = v_tenant and v_booked >= y.${p("startsOn")} and v_booked <= y.${p("endsOn")}))
   returning * into v_row;
   insert into ${lines} (${l("tenant")}, ${l("entry")}, ${l("position")}, ${l("account")}, ${l("debit")}, ${l("credit")}, ${l("currency")},
     ${l("amountCurrency")}, ${l("fxRate")}, ${l("taxCode")}, ${l("party")}, ${l("dimensions")}, ${l("description")})
@@ -331,7 +403,7 @@ ${
   autoPost(ctx)
     ? `  select * into v_period from ${periods} y where y.${p("id")} = v_row.${e("period")};
   if found and v_period.${p("status")} = 'open'
-    and (v_settings.${s("lockDate")} is null or v_date > v_settings.${s("lockDate")}) then
+    and (v_settings.${s("lockDate")} is null or v_booked > v_settings.${s("lockDate")}) then
     perform ${fn("accounting_post")}(v_row.${e("id")});
   end if;
 `
@@ -393,7 +465,8 @@ begin
     delete from ${entries} y where y.${e("id")} = v_row.${e("id")};
     return null;
   end if;
-  return (${fn("accounting_reverse")}(v_row.${e("id")}, coalesce(accounting_reverse_source.entry_date, current_date))).${e("id")};
+  return (${fn("accounting_reverse")}(v_row.${e("id")},
+    ${fn("accounting_booking_date")}(v_row.${e("tenant")}, coalesce(accounting_reverse_source.entry_date, current_date)))).${e("id")};
 end;
 $$;
 revoke execute on function ${fn("accounting_reverse_source")}(${idType}, text, text, date) from public, anon, authenticated;
