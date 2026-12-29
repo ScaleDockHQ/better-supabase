@@ -1653,7 +1653,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_125_contracts.sql",
-      "hash": "sha256:78232a1bc1649cbc6b690ac63dc4d9cc49f2c6f9022608101c6d9cb0e24d6a94",
+      "hash": "sha256:30150200755d1f44f8cf5ec48bbb0d310b7d8f71c4d7e15f6ac3b8bfbc306fe1",
       "task": "sql"
     },
     {
@@ -1963,7 +1963,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_191_subscriptions.sql",
-      "hash": "sha256:d6ba5686c6fa7abd1195282f3fe1314ce9495b930abd673b55377c10e877d480",
+      "hash": "sha256:947167e2964ebea1e167a1aefe8ab1a3c9ce6c212e18415ded287b419d501d6d",
       "task": "sql"
     },
     {
