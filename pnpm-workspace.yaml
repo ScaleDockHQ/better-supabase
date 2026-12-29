@@ -550,9 +550,10 @@ overrides:
   # body-parser 2.0 to 2.3 reads past a compressed body (high); it arrives
   # through express and @modelcontextprotocol/sdk.
   "body-parser@>=2.0.0 <2.4.0": ^2.4.0
-  # node-forge <=1.4.0 has a PEM decoding denial of service and PKCS#12 MAC
-  # forgery (high); it arrives through @expo/cli and listhen.
-  node-forge: ">=1.4.2"
+  # node-forge <=1.4.5 accepts changed certificates and 1.4.3 to 1.5 skips
+  # subjectAltName in its host name check (high); it arrives through @expo/cli
+  # and listhen.
+  node-forge: ">=1.5.0 <2"
   # tar 7.5.22 to 7 never finishes a sync extraction after a failing entry
   # (high), fixed only in 8; it arrives through nitropack > @vercel/nft >
   # @mapbox/node-pre-gyp, whose latest release still asks for tar 7.
