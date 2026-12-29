@@ -82,7 +82,7 @@ const text = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
 /** The waiting stop of a thread, or `undefined` when none waits. */
-export async function readTurnStop(
+export async function getTurnStop(
   state: Pick<TurnStopState, "get">,
   threadId: string,
 ): Promise<TurnStopRequest | undefined> {

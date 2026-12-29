@@ -16,7 +16,7 @@ import { isRecord } from "../core/block-helpers.ts";
 import { DbException } from "../core/errors.ts";
 import {
   conversationOfThread,
-  readTurnStop,
+  getTurnStop,
   TURN_STOP_TTL_MS,
   turnStopKey,
 } from "./turn-stop.ts";
@@ -153,7 +153,7 @@ export function inboxTurnStore<MESSAGE = unknown>(
       return false;
     }
 
-    const request = await readTurnStop(stops, input.threadId);
+    const request = await getTurnStop(stops, input.threadId);
 
     if (
       request === undefined ||
@@ -279,7 +279,7 @@ export function inboxTurnStore<MESSAGE = unknown>(
       }
 
       if (stops !== undefined) {
-        const request = await readTurnStop(stops, input.threadId);
+        const request = await getTurnStop(stops, input.threadId);
 
         if (request?.streamId === input.streamId) {
           await stops.delete(turnStopKey(input.threadId));
