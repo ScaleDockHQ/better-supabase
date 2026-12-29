@@ -212,6 +212,7 @@ const NAMES: BlockSqlNames = {
     "fiscalYearStartMonth",
     "subtypes",
     "autoPost",
+    "closedPeriods",
     "recognition",
   ],
   tables: {

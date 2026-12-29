@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:45600e6e7fe7f2b6d1b7d796de630157ecc6024cd128e6018200e1ff21496b3b
+-- @bsb-hash sha256:e0eb3acf9e69fae9f07e4493fde223817d9f4935b5f52f7ff6bae63ccd2e7379
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3043,11 +3043,75 @@ $$;
 revoke execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "better_supabase"."accounting_periods" ("tenant_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("tenant_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "better_supabase"."accounting_settings" y where y."tenant_id" = accounting_booking_date.tenant;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -3070,6 +3134,7 @@ declare
   v_row "better_supabase"."accounting_entries"%rowtype;
   v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -3130,6 +3195,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "better_supabase"."accounting_journals" y
@@ -3272,9 +3338,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -3307,7 +3373,7 @@ begin
   end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "better_supabase"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -3370,7 +3436,8 @@ begin
     delete from "better_supabase"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("better_supabase"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("better_supabase"."accounting_reverse"(v_row."id",
+    "better_supabase"."accounting_booking_date"(v_row."tenant_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
@@ -6904,7 +6971,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:ff1660ef656ebddb86d8a9950de025dd7c0c1084ec5ff567ee667f1df4fb4751
+-- @bsb-hash sha256:55c1308955df37b337eb9f16a355e10e68213ad74bb34174b083a98c95095457
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10006,11 +10073,75 @@ $$;
 revoke execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "better_supabase"."accounting_periods" ("tenant_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("tenant_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "better_supabase"."accounting_settings" y where y."tenant_id" = accounting_booking_date.tenant;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -10033,6 +10164,7 @@ declare
   v_row "better_supabase"."accounting_entries"%rowtype;
   v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -10142,6 +10274,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "better_supabase"."accounting_journals" y
@@ -10284,9 +10417,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -10330,7 +10463,7 @@ begin
   end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "better_supabase"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -10393,7 +10526,8 @@ begin
     delete from "better_supabase"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("better_supabase"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("better_supabase"."accounting_reverse"(v_row."id",
+    "better_supabase"."accounting_booking_date"(v_row."tenant_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
@@ -14107,7 +14241,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:74ccb195bd70080f2632dab95a297c3650b941950fdc5959803d0c1b11a73cbc
+-- @bsb-hash sha256:7a76e3234cb1f2aa62644dd3157fa1f7cbd49d37a4b1ecdbef5b60898725e980
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17154,11 +17288,75 @@ $$;
 revoke execute on function "app_private"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "app_private"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "app_private"."accounting_periods" y where y."tenant_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "app_private"."accounting_periods" ("tenant_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("tenant_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "app_private"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "app_private"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "app_private"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "app_private"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "app_private"."accounting_settings" y where y."tenant_id" = accounting_booking_date.tenant;
+  select * into v_period from "app_private"."accounting_periods" y where y."tenant_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "app_private"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "app_private"."accounting_periods" y
+  where y."tenant_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "app_private"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -17181,6 +17379,7 @@ declare
   v_row "app_private"."accounting_entries"%rowtype;
   v_original "app_private"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -17241,6 +17440,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "app_private"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "app_private"."accounting_journals" y
@@ -17383,9 +17583,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "app_private"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "app_private"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "app_private"."accounting_periods" y where y."tenant_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "app_private"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -17418,7 +17618,7 @@ begin
   end if;
   select * into v_period from "app_private"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "app_private"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -17481,7 +17681,8 @@ begin
     delete from "app_private"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("app_private"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("app_private"."accounting_reverse"(v_row."id",
+    "app_private"."accounting_booking_date"(v_row."tenant_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "app_private"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
@@ -21015,7 +21216,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:592abd951505fc92a9db1b9b3d3d14f69b0f7d6f066620aefcb1c517a8d4cb16
+-- @bsb-hash sha256:ff2e38ce7e3188e90b43dea9386cf6480cdffc7882589714e52779881bfa3891
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24057,11 +24258,75 @@ $$;
 revoke execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "better_supabase"."accounting_periods" ("tenant_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("tenant_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "better_supabase"."accounting_settings" y where y."tenant_id" = accounting_booking_date.tenant;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -24084,6 +24349,7 @@ declare
   v_row "better_supabase"."accounting_entries"%rowtype;
   v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -24144,6 +24410,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "better_supabase"."accounting_journals" y
@@ -24286,9 +24553,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -24321,7 +24588,7 @@ begin
   end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "better_supabase"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -24384,7 +24651,8 @@ begin
     delete from "better_supabase"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("better_supabase"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("better_supabase"."accounting_reverse"(v_row."id",
+    "better_supabase"."accounting_booking_date"(v_row."tenant_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
@@ -28816,7 +29084,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:174aeae00d757a77dbace16045b7a8492aafbdf690430d843ae2d713793d4b84
+-- @bsb-hash sha256:161b2b9184c985a9c76f8d195c525994e484f25ff468461cb5de3e82162a363d
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31789,11 +32057,75 @@ $$;
 revoke execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "better_supabase"."accounting_periods" ("tenant_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("tenant_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "better_supabase"."accounting_settings" y where y."tenant_id" = accounting_booking_date.tenant;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."tenant_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "better_supabase"."accounting_periods" y
+  where y."tenant_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -31816,6 +32148,7 @@ declare
   v_row "better_supabase"."accounting_entries"%rowtype;
   v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -31876,6 +32209,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "better_supabase"."accounting_journals" y
@@ -32018,9 +32352,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -32053,7 +32387,7 @@ begin
   end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "better_supabase"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -32116,7 +32450,8 @@ begin
     delete from "better_supabase"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("better_supabase"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("better_supabase"."accounting_reverse"(v_row."id",
+    "better_supabase"."accounting_booking_date"(v_row."tenant_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
@@ -35585,7 +35920,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:4c71983baff0ae25aad132e14e7b4c220f4413f13d124d3d8e8c6fa0e2ed5394
+-- @bsb-hash sha256:0a5662afa7a8b4718c6773feeebdb4550737f06149a31b6ccbbd844033c98831
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -38627,11 +38962,75 @@ $$;
 revoke execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_accounting_entries"(uuid, jsonb) to authenticated, service_role;
 
+-- Opens the fiscal years that follow the last one, twelve monthly periods each,
+-- until one covers entry_date, so documents keep booking after year-end. Does
+-- nothing before the books' last period, without any period, or for a date more
+-- than a year from today.
+create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_start date;
+begin
+  if accounting_continue_periods.entry_date > current_date + interval '1 year' then
+    return;
+  end if;
+  loop
+    select max(y."ends_on") + 1 into v_start from "better_supabase"."accounting_periods" y where y."org_id" = accounting_continue_periods.tenant;
+    exit when v_start is null or accounting_continue_periods.entry_date < v_start;
+    insert into "better_supabase"."accounting_periods" ("org_id", "fiscal_year", "number", "starts_on", "ends_on")
+    select accounting_continue_periods.tenant, extract(year from v_start)::integer, n,
+      (v_start + make_interval(months => n - 1))::date,
+      (v_start + make_interval(months => n) - interval '1 day')::date
+    from generate_series(1, 12) n
+    on conflict ("org_id", "fiscal_year", "number") do nothing;
+    exit when not found;
+  end loop;
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_continue_periods"(uuid, date) from public, anon, authenticated;
+
+-- The date a document dated entry_date books on: its own date while its period
+-- is open and after the lock date, else the first day after the lock date in
+-- the next open period. Without such a period it returns entry_date.
+create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
+returns date
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_lock date;
+  v_period "better_supabase"."accounting_periods"%rowtype;
+  v_next date;
+begin
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, accounting_booking_date.entry_date);
+  select y."lock_date" into v_lock from "better_supabase"."accounting_settings" y where y."org_id" = accounting_booking_date.tenant;
+  select * into v_period from "better_supabase"."accounting_periods" y where y."org_id" = accounting_booking_date.tenant
+    and accounting_booking_date.entry_date >= y."starts_on" and accounting_booking_date.entry_date <= y."ends_on";
+  if not found or (v_period."status" = 'open' and (v_lock is null or accounting_booking_date.entry_date > v_lock)) then
+    return accounting_booking_date.entry_date;
+  end if;
+  perform "better_supabase"."accounting_continue_periods"(accounting_booking_date.tenant, current_date);
+  select greatest(y."starts_on", v_lock + 1) into v_next from "better_supabase"."accounting_periods" y
+  where y."org_id" = accounting_booking_date.tenant and y."status" = 'open'
+    and y."ends_on" > accounting_booking_date.entry_date and (v_lock is null or y."ends_on" > v_lock)
+  order by y."starts_on" limit 1;
+  return coalesce(v_next, accounting_booking_date.entry_date);
+end;
+$$;
+revoke execute on function "better_supabase"."accounting_booking_date"(uuid, date) from public, anon, authenticated;
+
 -- Books a block's document once: the block's lines function describes the
 -- entry in the document's currency with account roles, and this resolves the
 -- roles, tax codes and exchange rates, then saves the entry in the source's
--- journal type and posts it (autoPost) when its date falls in an open period
--- after the lock date. A document books once until its entry is reversed, so
+-- journal type and posts it (autoPost). A document dated in a closed period or
+-- on or before the lock date books in the next open period (closedPeriods). A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
 -- hasn't set up accounting or the document has nothing to book. A document
 -- whose reverses names another source's entry (sourceType, sourceId) books as
@@ -38654,6 +39053,7 @@ declare
   v_row "better_supabase"."accounting_entries"%rowtype;
   v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
+  v_booked date;
   v_line record;
   v_amount bigint;
   v_functional bigint;
@@ -38714,6 +39114,7 @@ begin
     end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
+  v_booked := "better_supabase"."accounting_booking_date"(v_tenant, v_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
   if coalesce(v_doc ->> 'journalId', '') ~ '^[0-9a-fA-F-]{36}$' then
     select * into v_journal from "better_supabase"."accounting_journals" y
@@ -38856,9 +39257,9 @@ begin
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
   insert into "better_supabase"."accounting_entries" ("org_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
-  values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
+  values (v_tenant, v_journal."id", v_booked, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
     accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
-    (select y."id" from "better_supabase"."accounting_periods" y where y."org_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
+    (select y."id" from "better_supabase"."accounting_periods" y where y."org_id" = v_tenant and v_booked >= y."starts_on" and v_booked <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("org_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
     "amount_currency", "fx_rate", "tax_code_id", "party_id", "dimensions", "description")
@@ -38891,7 +39292,7 @@ begin
   end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
-    and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
+    and (v_settings."lock_date" is null or v_booked > v_settings."lock_date") then
     perform "better_supabase"."accounting_post"(v_row."id");
   end if;
   return v_row."id";
@@ -38954,7 +39355,8 @@ begin
     delete from "better_supabase"."accounting_entries" y where y."id" = v_row."id";
     return null;
   end if;
-  return ("better_supabase"."accounting_reverse"(v_row."id", coalesce(accounting_reverse_source.entry_date, current_date)))."id";
+  return ("better_supabase"."accounting_reverse"(v_row."id",
+    "better_supabase"."accounting_booking_date"(v_row."org_id", coalesce(accounting_reverse_source.entry_date, current_date))))."id";
 end;
 $$;
 revoke execute on function "better_supabase"."accounting_reverse_source"(uuid, text, text, date) from public, anon, authenticated;
