@@ -84,16 +84,14 @@ export const CONTROL_TABLES: readonly string[] = [
  * and `options.restoreExclude` for the app's own (such as its billing tables).
  */
 function restoreExcluded(ctx: BlockSqlContext): readonly string[] {
-  const own = ctx.installedModules.flatMap((module) => {
-    const of = ctx.of(module);
-
-    return Object.entries(of.names.tables).flatMap(([logical, spec]) => {
+  const own = ctx.everyInstance().flatMap((of) =>
+    Object.entries(of.names.tables).flatMap(([logical, spec]) => {
       if (
         spec.lifecycle?.tenant === undefined ||
         !of.hasTable(logical) ||
         !(
-          CONTROL_MODULES.includes(module) ||
-          CONTROL_TABLES.includes(`${module}.${logical}`)
+          CONTROL_MODULES.includes(of.module) ||
+          CONTROL_TABLES.includes(`${of.module}.${logical}`)
         )
       ) {
         return [];
@@ -102,8 +100,8 @@ function restoreExcluded(ctx: BlockSqlContext): readonly string[] {
       const { schema, name } = of.tableName(logical);
 
       return [`${schema}.${name}`];
-    });
-  });
+    }),
+  );
 
   const option = ctx.option("restoreExclude") ?? [];
 

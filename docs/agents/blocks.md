@@ -166,7 +166,15 @@ codemod; a new block uses the convention from the start.
   `purgeBypass` first, and a trigger that fires on such a delete may only call
   functions `service_role` can execute.
   `data-lifecycle-privileges.integration.test.ts` exports and purges every
-  installed table.
+  installed table. The same unit test fails on a table with a tenant column
+  that no `lifecycle` lists; one that stays out on purpose goes in `UNLISTED`
+  with the reason.
+- `ctx.of(name)` renders one instance of a block. SQL that must reach every
+  instance, as `data-lifecycle` does, loops over `ctx.everyInstance()`.
+- A table behind an option goes in `NAMES` with `omitUnless` or
+  `omitUnlessSet`, so `lifecycle` can list it. `keepsName` keeps its name when
+  the entity is renamed, and `tenantOf` reads the tenant column's name from
+  the table it belongs to.
 - A status column is declared in the module's `machines`
   (`<module>-machines.ts`, ADR 1434): the check comes from `statesCheck`, the
   guard, the history and `<entity>.status_changed` from the generator. A

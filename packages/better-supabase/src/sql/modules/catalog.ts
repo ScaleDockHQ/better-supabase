@@ -317,6 +317,16 @@ const NAMES: BlockSqlNames = {
       optionalTable: true,
       columns: { tenant: "tenant_id", publishedAt: "published_at" },
     },
+    listings: {
+      name: "catalog_listings",
+      keepsName: true,
+      tenantOf: "products",
+      app: {},
+      optionalTable: true,
+      omitUnless: { option: "listings", value: true },
+      lifecycle: tenantExport,
+      columns: { tenant: "tenant_id" },
+    },
     channels: {
       name: "catalog_channels",
       lifecycle: tenantExport,

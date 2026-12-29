@@ -333,6 +333,8 @@ export interface BlockNameRegistry {
       readonly "assets": "id" | "tenant" | "location" | "kind" | "name" | "tag" | "serial" | "make" | "model" | "modelYear" | "ownership" | "product" | "parent" | "status" | "assigneeType" | "assigneeId" | "owner" | "latitude" | "longitude" | "metadata" | "retiredAt" | "createdBy" | "createdAt" | "updatedAt" | "acquisitionCost" | "currency" | "acquiredOn" | "usefulLifeMonths" | "residualValue" | "depreciationMethod" | "depreciationRateBps" | "disposedOn" | "disposalAmount";
       readonly "assignments": "id" | "tenant" | "asset" | "assigneeType" | "assigneeId" | "note" | "ownership" | "assignedBy" | "assignedAt" | "releasedAt" | "expectedReturnOn" | "conditionOut" | "conditionIn" | "acknowledgedAt";
       readonly "ownerships": "id" | "tenant" | "asset" | "owner" | "ownership" | "ownerName" | "note" | "changedBy" | "startedAt" | "endedAt";
+      readonly "custody": "tenant";
+      readonly "holds": "tenant";
       readonly "meterReadings": "id" | "tenant" | "asset" | "unit" | "value" | "readAt" | "reason" | "createdAt";
       readonly "dueChecks": "id" | "tenant" | "asset" | "checkType" | "intervalDays" | "lastDoneAt" | "nextDueAt" | "result" | "updatedAt";
       readonly "vehicles": "id" | "tenant" | "asset" | "plate" | "make" | "model" | "colour" | "vin" | "firstRegisteredOn" | "apkExpiresOn" | "syncedAt" | "createdAt" | "updatedAt";
@@ -602,6 +604,7 @@ export interface BlockNameRegistry {
       readonly "collections": "id" | "tenant" | "title" | "slug" | "kind" | "rule" | "createdAt" | "updatedAt";
       readonly "collectionProducts": "tenant" | "collection" | "product" | "rank";
       readonly "storefronts": "tenant" | "publishedAt";
+      readonly "listings": "tenant";
       readonly "channels": "id" | "tenant" | "key" | "name" | "currency" | "priceList" | "active" | "createdAt" | "updatedAt";
       readonly "channelProducts": "tenant" | "channel" | "product" | "listedAt";
       readonly "productTranslations": "tenant" | "product" | "locale" | "title" | "description" | "updatedAt";
@@ -2783,6 +2786,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "wallets": "id" | "tenant" | "partyType" | "partyId" | "kind" | "unit" | "name" | "status" | "codeHash" | "codeHint" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
       readonly "lots": "id" | "tenant" | "wallet" | "quantity" | "remaining" | "paid" | "fundingCurrency" | "released" | "refunded" | "expiresAt" | "status" | "source" | "referenceType" | "referenceId" | "note" | "createdBy" | "createdAt";
+      readonly "products": "tenant";
       readonly "movements": "id" | "tenant" | "wallet" | "lot" | "kind" | "quantity" | "revenueAmount" | "refundAmount" | "currency" | "balanceAfter" | "referenceType" | "referenceId" | "restores" | "requestKey" | "slice" | "note" | "ledgerTransaction" | "actor" | "createdAt";
     };
     readonly functions: "close_value_wallet" | "consume_stored_value" | "expire_stored_value" | "find_gift_card" | "get_value_wallet" | "issue_stored_value" | "list_value_lots" | "list_value_movements" | "list_value_wallets" | "refund_stored_value" | "restore_stored_value" | "stored_value_liability" | "value_balances" | "value_lot_remove" | "value_wallet_for";

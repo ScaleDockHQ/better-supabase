@@ -8,7 +8,8 @@ import { omitPatternOf, SECRET_COLUMNS } from "./data-lifecycle-secrets.ts";
 
 /** A module table whose rows belong to a record through its subject columns. */
 interface SubjectEntry {
-  readonly module: string;
+  /** The block instance that owns the table. */
+  readonly of: BlockSqlContext;
   readonly logical: string;
   /** `schema.table`, unquoted, for file names. */
   readonly name: string;
@@ -28,9 +29,7 @@ function subjectEntries(ctx: BlockSqlContext): readonly SubjectEntry[] {
   const list: SubjectEntry[] = [];
   const omits = tableOmits(ctx);
 
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
+  for (const of of ctx.everyInstance()) {
     for (const [logical, spec] of Object.entries(of.names.tables)) {
       const lifecycle = spec.lifecycle;
 
@@ -51,7 +50,7 @@ function subjectEntries(ctx: BlockSqlContext): readonly SubjectEntry[] {
       const tenant = lifecycle.tenant;
 
       list.push({
-        module,
+        of,
         logical,
         name: `${schema}.${name}`,
         table: of.table(logical),
@@ -98,9 +97,7 @@ function tableOmits(
 ): ReadonlyMap<string, readonly string[]> {
   const omits = new Map<string, readonly string[]>();
 
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
+  for (const of of ctx.everyInstance()) {
     for (const [logical, spec] of Object.entries(of.names.tables)) {
       if (spec.lifecycle === undefined || !of.hasTable(logical)) {
         continue;
@@ -278,7 +275,7 @@ function conversationReads(
 }
 
 /** The SQL that adds one module table's rows to `v_parts`. */
-function entrySql(ctx: BlockSqlContext, entry: SubjectEntry): string {
+function entrySql(entry: SubjectEntry): string {
   const tenant =
     entry.tenant === undefined
       ? ""
@@ -288,8 +285,8 @@ function entrySql(ctx: BlockSqlContext, entry: SubjectEntry): string {
 
   // Custom field values decrypt through get_field_values as the caller, which
   // also leaves out the fields the caller may not read.
-  if (entry.module === "custom-fields" && entry.logical === "values") {
-    const fields = ctx.of("custom-fields");
+  if (entry.of.module === "custom-fields" && entry.logical === "values") {
+    const fields = entry.of;
     const text = fields.col("values", "valueText").replaceAll('"', "");
     const id = fields.col("values", "id");
 
@@ -413,7 +410,8 @@ grant execute on function ${ctx.fn("request_subject_export")}(text, text, text) 
   );
 
   const entries = subjectEntries(ctx);
-  const fields = entries.some((entry) => entry.module === "custom-fields");
+
+  const fields = entries.some((entry) => entry.of.module === "custom-fields");
 
   return `
 -- A record export's rows, from request_subject_export until the export job
@@ -490,7 +488,7 @@ begin
     - array(select o from ${ctx.fn("data_lifecycle_tables")}() t, unnest(t.omit) o where t.name = v_name)
     - array(select k from jsonb_object_keys(v_record) k where k ~* ${secrets});
   v_parts := jsonb_build_object(v_name, jsonb_build_array(v_record));
-  ${entries.map((entry) => entrySql(ctx, entry)).join("\n  ")}
+  ${entries.map((entry) => entrySql(entry)).join("\n  ")}
   insert into ${e} (${ce("subject")}, ${ce("tenant")}, ${ce("subjectType")}, ${ce("subjectId")}${formatted ? `, ${ce("format")}` : ""})
   values ('record', v_tenant, request_subject_export.subject_type, request_subject_export.subject_id${formatted ? ", request_subject_export.format" : ""})
   returning * into v_row;

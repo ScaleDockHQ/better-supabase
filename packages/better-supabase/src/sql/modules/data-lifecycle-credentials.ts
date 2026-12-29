@@ -36,7 +36,7 @@ interface CredentialColumn {
 function credentialColumns(ctx: BlockSqlContext): readonly CredentialColumn[] {
   const list: CredentialColumn[] = [];
 
-  for (const of of ctx.installedModules.map((module) => ctx.of(module))) {
+  for (const of of ctx.everyInstance()) {
     for (const [logical, spec] of Object.entries(of.names.tables)) {
       const lifecycle = spec.lifecycle;
 

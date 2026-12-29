@@ -134,6 +134,16 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    products: {
+      name: "stored_value_products",
+      keepsName: true,
+      tenantOf: "wallets",
+      app: {},
+      optionalTable: true,
+      omitUnless: { option: "products", value: true },
+      lifecycle: { tenant: "tenant", export: true },
+      columns: { tenant: "tenant_id" },
+    },
     movements: {
       name: "value_movements",
       app: {},

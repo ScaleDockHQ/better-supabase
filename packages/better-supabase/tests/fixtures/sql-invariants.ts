@@ -86,6 +86,8 @@ interface Grant {
 /** What the invariants read from one render. */
 interface Facts {
   readonly tables: Map<string, string>;
+  /** The columns of each table, from its create and later alter statements. */
+  readonly columns: Map<string, Set<string>>;
   /**
    * Tables created in a schema that neither the project nor the SQL before them
    * made.
@@ -153,6 +155,8 @@ function readColumn(
 ): void {
   const column = field(definition, "ColumnDef");
   const name = text(field(column, "colname"));
+  const known = facts.columns.get(table) ?? new Set<string>();
+  facts.columns.set(table, known.add(name));
 
   for (const constraint of list(field(column, "constraints"))) {
     readConstraint(facts, table, constraint, name, statement);
@@ -384,6 +388,7 @@ const READERS: Readonly<
 function factsOf(statements: readonly Statement[]): Facts {
   const facts: Facts = {
     tables: new Map(),
+    columns: new Map(),
     homeless: [],
     schemas: new Set(),
     views: new Set(),
@@ -406,29 +411,40 @@ function factsOf(statements: readonly Statement[]): Facts {
   return facts;
 }
 
+/** A table the SQL creates. */
+export interface CreatedTable {
+  readonly columns: ReadonlySet<string>;
+  /**
+   * The privileges it grants the role: lowercase names, `all` for a grant of
+   * every one and none for a table the role has no grant on. Revokes are not
+   * subtracted: the modules never revoke from `service_role`.
+   */
+  readonly privileges: ReadonlySet<string>;
+}
+
 /**
- * The privileges the SQL grants `role` on each table it creates, as
- * `schema.table` to lowercase names, with `all` for a grant of every one and an
- * empty set for a table the role has no grant on. Revokes are not subtracted:
- * the modules never revoke from `service_role`.
+ * Each table the SQL creates, by `schema.table`, with its columns and what the
+ * SQL grants `role` on it.
  */
-export async function tablePrivileges(
+export async function createdTables(
   sql: string,
   role: string,
-): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+): Promise<ReadonlyMap<string, CreatedTable>> {
   const facts = factsOf(await parseStatements(sql));
 
-  const privileges = new Map<string, Set<string>>(
-    [...facts.tables.keys()].map((table) => [table, new Set<string>()]),
+  return new Map(
+    [...facts.tables.keys()].map((table) => [
+      table,
+      {
+        columns: facts.columns.get(table) ?? new Set<string>(),
+        privileges: new Set(
+          facts.grants
+            .filter((grant) => grant.table === table && grant.role === role)
+            .map((grant) => grant.privilege),
+        ),
+      },
+    ]),
   );
-
-  for (const grant of facts.grants) {
-    if (grant.role === role) {
-      privileges.get(grant.table)?.add(grant.privilege);
-    }
-  }
-
-  return privileges;
 }
 
 /** Whether `columns` are the first columns of `key`, in any order. */

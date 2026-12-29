@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:8c3e9be8ea96ba991248637718bdb30a75ec74cd1fd5386cf7b2352ad2a52822
+-- @bsb-hash sha256:98b5c74054eeda30f4dc4aac746fdcf4a56ea21616794d20f162b57bfa36fa29
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2336,6 +2336,10 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('user', 'better_supabase.work_item_claims', '"better_supabase"."work_item_claims"', 'holder_id', true, '{}'::text[], false),
     ('user', 'better_supabase.work_item_checklist_items', '"better_supabase"."work_item_checklist_items"', 'created_by', true, '{}'::text[], true),
     ('user', 'better_supabase.work_item_assignees', '"better_supabase"."work_item_assignees"', 'user_id', true, '{}'::text[], true),
+    ('user', 'better_supabase.maintenance_requests', '"better_supabase"."maintenance_requests"', 'created_by', true, '{}'::text[], true),
+    ('user', 'better_supabase.maintenance_request_claims', '"better_supabase"."maintenance_request_claims"', 'holder_id', true, '{}'::text[], false),
+    ('user', 'better_supabase.maintenance_request_checklist_items', '"better_supabase"."maintenance_request_checklist_items"', 'created_by', true, '{}'::text[], true),
+    ('user', 'better_supabase.maintenance_request_assignees', '"better_supabase"."maintenance_request_assignees"', 'user_id', true, '{}'::text[], true),
     ('user', 'better_supabase.pipeline_stage_history', '"better_supabase"."pipeline_stage_history"', 'actor_id', true, '{}'::text[], true),
     ('user', 'better_supabase.activities', '"better_supabase"."activities"', 'owner_id', true, '{}'::text[], true),
     ('user', 'better_supabase.quotes', '"better_supabase"."quotes"', 'owner_id', true, '{}'::text[], true),
@@ -2748,6 +2752,14 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'better_supabase.milestones', '"better_supabase"."milestones"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.iteration_cadences', '"better_supabase"."iteration_cadences"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.iteration_snapshots', '"better_supabase"."iteration_snapshots"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_requests', '"better_supabase"."maintenance_requests"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_claims', '"better_supabase"."maintenance_request_claims"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.maintenance_request_specification_lines', '"better_supabase"."maintenance_request_specification_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_blockers', '"better_supabase"."maintenance_request_blockers"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_holds', '"better_supabase"."maintenance_request_holds"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_material_lines', '"better_supabase"."maintenance_request_material_lines"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_checklist_items', '"better_supabase"."maintenance_request_checklist_items"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.maintenance_request_assignees', '"better_supabase"."maintenance_request_assignees"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.pipelines', '"better_supabase"."pipelines"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.pipeline_stages', '"better_supabase"."pipeline_stages"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.pipeline_transitions', '"better_supabase"."pipeline_transitions"', 'tenant_id', true, '{}'::text[], true),
@@ -4126,6 +4138,11 @@ begin
   from "better_supabase"."work_item_blockers" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
     v_parts := v_parts || jsonb_build_object('better_supabase.work_item_blockers', v_rows);
+  end if;
+  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
+  from "better_supabase"."maintenance_request_blockers" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
+  if jsonb_array_length(v_rows) > 0 then
+    v_parts := v_parts || jsonb_build_object('better_supabase.maintenance_request_blockers', v_rows);
   end if;
   select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
   from "better_supabase"."pipeline_stage_history" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);

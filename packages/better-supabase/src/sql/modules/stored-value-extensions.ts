@@ -1,6 +1,11 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import {
+  fail,
+  lifecycleGrant,
+  revokeTable,
+  SERVICE_CALLER,
+} from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -12,12 +17,12 @@ const forbidden = (message: string): string =>
  * with idempotent lot issuance per invoice line.
  */
 export function storedValueExtensionsSql(ctx: BlockSqlContext): string {
-  if (ctx.option("products") !== true) {
+  if (!ctx.hasTable("products")) {
     return "";
   }
 
-  const products = `${ctx.schema}.stored_value_products`;
-  const tc = ctx.col("wallets", "tenant");
+  const products = ctx.table("products");
+  const tc = ctx.col("products", "tenant");
   const manage = ctx.permission("manage", OPERATIONS["stored-value.manage"]);
 
   return `
@@ -35,6 +40,8 @@ create table if not exists ${products} (
 );
 
 alter table ${products} enable row level security;
+${revokeTable(products)}
+${lifecycleGrant(products)}
 
 create or replace function ${ctx.fn("issue_stored_value_for_invoice")}(
   tenant uuid,
@@ -70,7 +77,7 @@ $$;
 export function storedValueExtensionsContract(
   ctx: BlockSqlContext,
 ): readonly BlockSqlContractFunction[] {
-  if (ctx.option("products") !== true) {
+  if (!ctx.hasTable("products")) {
     return [];
   }
 
