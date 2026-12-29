@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:16c820d8283f6c0c3338f94d98b4f5746981e3c2a515b5adee4519a615457b55
+-- @bsb-hash sha256:8172fdaeb6b3261732a5b002c23cc251550540715bb311ed989e929e77d1bab9
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3014,6 +3014,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -3035,6 +3038,14 @@ begin
   );
 end;
 $$;
+
+revoke execute
+  on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean)
+  to authenticated, service_role;
 
 create trigger bsb_transition_subscription
   before insert or update of "status" on "better_supabase"."subscriptions"
@@ -3752,3 +3763,23 @@ create or replace function "api"."subscription_metrics" (
 revoke execute on function "api"."subscription_metrics"(uuid, date) from public, anon;
 
 grant execute on function "api"."subscription_metrics"(uuid, date) to authenticated, service_role;
+
+create or replace function "api"."change_subscription_quantity" (
+  subscription_id uuid,
+  new_quantity    numeric,
+  on_date         date    default current_date,
+  prorate         boolean default true
+)
+  returns jsonb
+  language sql
+  security invoker
+  set search_path = ''
+  as $$ select "better_supabase"."change_subscription_quantity"($1, $2, $3, $4) $$;
+
+revoke execute
+  on function "api"."change_subscription_quantity"(uuid, numeric, date, boolean)
+  from public, anon;
+
+grant execute
+  on function "api"."change_subscription_quantity"(uuid, numeric, date, boolean)
+  to authenticated, service_role;

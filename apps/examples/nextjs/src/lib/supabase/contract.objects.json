@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:4db85f1f093260b16f64667d2f3ff02810f81e0674cf36c28fac3cdfd2a004ff",
+  "storage": "sha256:de8a28a26b4569adb673893b4c354314896164b3ddf5a4a2b39b70c2749dfeed",
   "objects": {
     "block access-requests": "4032307af3ab1800",
     "block accounting": "b0fcfba5d398f308",
@@ -48,7 +48,7 @@
     "block consents": "d34672c2159971b6",
     "block contacts": "03621db78b54f09a",
     "block content": "2aec61f21b5ce253",
-    "block contracts": "f121ba7bcdc0d268",
+    "block contracts": "c5b33348b625dfd0",
     "block courses": "d39244a49e0067b0",
     "block credentials": "94f037cee5a63c5e",
     "block credits": "8f99920babca21d6",
@@ -181,7 +181,7 @@
     "block stored-value": "3f2688684fff934d",
     "block streams": "e8a3f312bd99bc93",
     "block subjects": "23f21419c1f22922",
-    "block subscriptions": "3baf586d9ec6dd1c",
+    "block subscriptions": "0dbf5a6dba286135",
     "block sync": "ee2aee26fa4eede7",
     "block tags": "072297ffbbcab817",
     "block tasks": "19f127f25cb29093",

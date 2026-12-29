@@ -33,16 +33,6 @@ function sqlOf(block: string): string {
   return [golden, ...rendered.map((file) => file.contents)].join("\n");
 }
 
-/**
- * Functions without a grant of their own. They run where the app exposes the
- * blocks' schema, but `blocks.<name>.api` renders no wrapper for them.
- */
-const WITHOUT_GRANT: ReadonlySet<string> = new Set([
-  "decide_coverage",
-  "redecide_coverage",
-  "change_subscription_quantity",
-]);
-
 interface SqlFunction {
   /** The argument names of each rendering. */
   readonly args: readonly (readonly string[])[];
@@ -184,7 +174,7 @@ describe("block operations and their SQL functions", () => {
     async (_name, block, operation) => {
       const { fn } = await callOf(operation);
 
-      expect(sqlFunction(block, fn).own.granted).toBe(!WITHOUT_GRANT.has(fn));
+      expect(sqlFunction(block, fn).own.granted).toBe(true);
     },
   );
 

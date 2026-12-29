@@ -1,7 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -102,6 +102,7 @@ begin
   );
 end;
 $$;
+${userGrant(`${ctx.fn("change_subscription_quantity")}(uuid, numeric, date, boolean)`)}
 `;
 }
 

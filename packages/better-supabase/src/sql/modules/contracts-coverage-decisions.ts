@@ -1,7 +1,7 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, lifecycleGrant, SERVICE_CALLER } from "../shared.ts";
+import { fail, lifecycleGrant, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -105,6 +105,7 @@ begin
   return _id;
 end;
 $$;
+${userGrant(`${ctx.fn("decide_coverage")}(uuid, text, uuid, uuid, text, text, numeric, text)`)}
 
 create or replace function ${ctx.fn("redecide_coverage")}(
   decision uuid,
@@ -147,6 +148,7 @@ begin
   return to_jsonb(_row);
 end;
 $$;
+${userGrant(`${ctx.fn("redecide_coverage")}(uuid, text, text, text, numeric)`)}
 `;
 }
 
