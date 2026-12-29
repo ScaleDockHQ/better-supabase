@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:84426696ebf3e513ff1f6c20cf5bceba0e9f27a518238badced5d2b5dd8d2388
+-- @bsb-hash sha256:de5a85116a98ffc90ffc9e19fa07dcc5d334f1fc2223f5f4f50d9c2af7cd5df6
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3974,7 +3974,7 @@ create or replace function "better_supabase"."accounting_continue_periods" (
 )
   returns void
   language plpgsql
-  security definer
+  security invoker
   set search_path = ''
   as $$
 #variable_conflict use_column
@@ -4011,7 +4011,7 @@ create or replace function "better_supabase"."accounting_booking_date" (
 )
   returns date
   language plpgsql
-  security definer
+  security invoker
   set search_path = ''
   as $$
 #variable_conflict use_column

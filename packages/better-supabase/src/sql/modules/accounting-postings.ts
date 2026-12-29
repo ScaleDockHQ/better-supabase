@@ -98,7 +98,7 @@ ${sources.map((source) => `    when ${sqlString(source.source)} then ${sqlString
 create or replace function ${fn("accounting_continue_periods")}(tenant ${idType}, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -129,7 +129,7 @@ revoke execute on function ${fn("accounting_continue_periods")}(${idType}, date)
 create or replace function ${fn("accounting_booking_date")}(tenant ${idType}, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column

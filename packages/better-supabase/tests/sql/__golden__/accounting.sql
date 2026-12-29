@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f35165c0ad82e5956177481b40532c85985ca91351c84fdc483353b93f33fdc0
+-- @bsb-hash sha256:bcf89e2d45435169a93e916a8e15412413fce16ef7c337fc8675d8901c7c3420
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3050,7 +3050,7 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -3081,7 +3081,7 @@ revoke execute on function "better_supabase"."accounting_continue_periods"(uuid,
 create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -6958,7 +6958,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:3e12357591ca9267ba5fd2d43ae306f479f6ea1969425cadd0a413afc4559f16
+-- @bsb-hash sha256:e057ee41ce9039ad758680f6b9d27a296715a4b86c458dd501f7d36c6a0d886b
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10067,7 +10067,7 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -10098,7 +10098,7 @@ revoke execute on function "better_supabase"."accounting_continue_periods"(uuid,
 create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -14182,7 +14182,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:48ca75fda2b9af9ecec6d474c398f7017bc232152400e87fd64be2805450f594
+-- @bsb-hash sha256:bf3c503b87bcc42b3409ee867489d486bb413639d3951fcffed2e96a669ad76e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17236,7 +17236,7 @@ grant execute on function "app_private"."page_accounting_entries"(uuid, jsonb) t
 create or replace function "app_private"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -17267,7 +17267,7 @@ revoke execute on function "app_private"."accounting_continue_periods"(uuid, dat
 create or replace function "app_private"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -21144,7 +21144,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:49620b5fbbf7bf9ee4ad1c490390f6b252cea559da2e9592c4e742d2fad3b63a
+-- @bsb-hash sha256:bd0559536c1c79735079ff8bafcb48762b0e9926c3fbb0bb09953fa06529642f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24193,7 +24193,7 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -24224,7 +24224,7 @@ revoke execute on function "better_supabase"."accounting_continue_periods"(uuid,
 create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -28999,7 +28999,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:ec337c232ebc42e05f66c31b2efe533825eeb793143bfa1b2fe93a710375f8bc
+-- @bsb-hash sha256:a35f65e3d5b22d7c03c8e2efe62f301d55b3f1ae3370c6432916718c08b80875
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31979,7 +31979,7 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -32010,7 +32010,7 @@ revoke execute on function "better_supabase"."accounting_continue_periods"(uuid,
 create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -35822,7 +35822,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:bb3aa94a808d2003656e78a1b4ef554e36038a1898dd551fac87646788458cf8
+-- @bsb-hash sha256:8d8ace493c045293d8169ffec1d9dc7f70d14f2235462d628b6f4d4bbdaa478c
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -38871,7 +38871,7 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 create or replace function "better_supabase"."accounting_continue_periods"(tenant uuid, entry_date date)
 returns void
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column
@@ -38902,7 +38902,7 @@ revoke execute on function "better_supabase"."accounting_continue_periods"(uuid,
 create or replace function "better_supabase"."accounting_booking_date"(tenant uuid, entry_date date)
 returns date
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 #variable_conflict use_column

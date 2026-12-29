@@ -1763,7 +1763,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_146_accounting.sql",
-      "hash": "sha256:a652c16ad23db058e2f8d03ef625a1e6f74ab1f1a73ad64c6dcb3f28bd3d2baf",
+      "hash": "sha256:0e0ea685700aa5996821b443ecf240137befb026a8963020808d552064a8ad13",
       "task": "sql"
     },
     {
