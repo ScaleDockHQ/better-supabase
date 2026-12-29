@@ -6,7 +6,8 @@ import type { MessageFile } from "../blocks/messaging/messaging.ts";
 import type { ChatLike } from "./channels.ts";
 import type { ChatInboundStore } from "./store.ts";
 
-import { errorText, sleep } from "../core/block-helpers.ts";
+import { errorText } from "../core/block-helpers.ts";
+import { sleep } from "../core/sleep.ts";
 import { ECHO_TTL_MS, echoKey } from "./echo.ts";
 import { ThreadLeaseBusyError, withThreadLease } from "./lease.ts";
 import { storeOf } from "./store.ts";

@@ -5,7 +5,7 @@ import { HookNotFoundError } from "workflow/errors";
 
 import type { ApprovalWaiter, ApprovalWakeOptions } from "./approval-wait.ts";
 
-import { sleep } from "../blocks/shared.ts";
+import { sleep } from "../core/sleep.ts";
 import {
   approvalWaiter as workflowApprovalWaiter,
   checkDecision,

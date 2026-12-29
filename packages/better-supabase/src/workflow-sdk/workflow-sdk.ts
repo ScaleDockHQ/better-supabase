@@ -11,7 +11,7 @@ import type { StartOnceRegistry } from "./keyed-start.ts";
 import type { WorkflowRunMirror } from "./mirror.ts";
 
 import { unwrap, withContext } from "../blocks/queue/envelope.ts";
-import { sleep } from "../blocks/shared.ts";
+import { sleep } from "../core/sleep.ts";
 import { subjectAttribute, WORKFLOW_ATTRIBUTES } from "./attributes.ts";
 import { startKeyed, startRegistered } from "./keyed-start.ts";
 import { mirrorRun, startedRunRecord } from "./mirror.ts";

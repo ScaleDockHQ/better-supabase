@@ -7,8 +7,8 @@ import { getWorld } from "workflow/runtime";
 import type { Workflows } from "../blocks/workflows/contract.ts";
 import type { RequestContext } from "../core/plugin.ts";
 
-import { sleep } from "../blocks/shared.ts";
 import { PENDING_RUN_PREFIX } from "../blocks/workflows/pending.ts";
+import { sleep } from "../core/sleep.ts";
 import { WORKFLOW_ATTRIBUTES } from "./attributes.ts";
 import { WORKFLOW_SDK_ENGINE } from "./engine.ts";
 import { runKeysOf } from "./run-keys.ts";

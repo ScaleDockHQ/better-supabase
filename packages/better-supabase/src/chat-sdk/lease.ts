@@ -1,6 +1,6 @@
 import type { Lock, StateAdapter } from "chat";
 
-import { sleep } from "../core/block-helpers.ts";
+import { sleep } from "../core/sleep.ts";
 import { temporal } from "../core/temporal-required.ts";
 
 /** The lock methods of a Chat SDK `StateAdapter` a thread lease runs on. */

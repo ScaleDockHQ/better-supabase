@@ -68,7 +68,6 @@ import {
 import { aiSandboxes } from "./sandboxes.ts";
 
 export type {
-  AiChatMessageStorage,
   AiChatVisibility,
   AiChatRecord,
   AiChatInput,
@@ -115,7 +114,6 @@ export type {
   AiChatShareSummary,
   AiChatSubject,
   AiChatSummary,
-  AiUserMessageOptions,
 } from "./records.ts";
 
 export type { AiChat, AiChatOptions } from "./contract.ts";
