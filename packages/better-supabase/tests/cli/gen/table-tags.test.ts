@@ -104,23 +104,26 @@ describe("withTableTags", () => {
     });
   });
 
-  it("adds the type to the blocks a subject tag names", async () => {
-    const { name } = await first();
+  it.each([
+    ["a map", { tags: {}, comments: {} }],
+    ["a list of names", ["tags", "comments"]],
+  ])(
+    "adds the type to the blocks a subject tag names, for %s",
+    async (_form, blocks) => {
+      const { name } = await first();
 
-    const config = resolveConfig(
-      { blocks: { tags: {}, comments: {} } },
-      "/tmp",
-    );
+      const config = resolveConfig({ blocks }, "/tmp");
 
-    const next = withTableTags(
-      config,
-      await tagged(name, "@bsb subject blocks=tags,comments,ghost"),
-    );
+      const next = withTableTags(
+        config,
+        await tagged(name, "@bsb subject blocks=tags,comments,ghost"),
+      );
 
-    expect(next.blocks["tags"]?.on).toEqual({ [name]: {} });
-    expect(next.blocks["comments"]?.on).toEqual({ [name]: {} });
-    expect(next.blocks["ghost"]).toBeUndefined();
-  });
+      expect(next.blocks["tags"]?.on).toEqual({ [name]: {} });
+      expect(next.blocks["comments"]?.on).toEqual({ [name]: {} });
+      expect(next.blocks["ghost"]).toBeUndefined();
+    },
+  );
 
   it("reads filled-by-trigger as the table's insertOptional columns", async () => {
     const { name } = await first();
