@@ -28,5 +28,6 @@ export function taggedBlocks(context: {
 
   return tags === undefined
     ? context.config.blocks
-    : withMappingTags(context.config.blocks, {}, tags).modules;
+    : withMappingTags(context.config.blocks, context.config.instances, tags)
+        .modules;
 }
