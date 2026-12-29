@@ -4,6 +4,7 @@ import type { TableComment } from "../../../src/cli/gen/table-tags.ts";
 
 import { withTableTags } from "../../../src/cli/gen/table-tags.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { moduleLayout, renderBlocks } from "../../../src/sql/index.ts";
 
 function table(
   name: string,
@@ -244,5 +245,60 @@ describe("withTableTags, lifecycle and history", () => {
       deal: { fields: ["a"] },
     });
     expect(next.blocks["pipelines"]).toBeUndefined();
+  });
+
+  it("binds blocks the config lists by name as it binds keyed blocks", () => {
+    const tags = [
+      table("deals", "@bsb history a; lifecycle stage=s pipeline=p"),
+    ];
+
+    const next = withTableTags(
+      subject(
+        resolveConfig({ blocks: ["field-history", "pipelines"] }, "/tmp"),
+      ),
+      tags,
+    );
+
+    expect(next.blocks).toEqual(
+      withTableTags(subject(resolveConfig({ blocks }, "/tmp")), tags).blocks,
+    );
+    expect(next.blocks["field-history"]?.on).toEqual({
+      deal: { fields: ["a"] },
+    });
+  });
+
+  it("renders a history tag on a block listed by name as the config entry", () => {
+    const sqlOf = (config: typeof base): string =>
+      renderBlocks(config.blockNames, moduleLayout(config))
+        .map((file) => file.contents)
+        .join("\n");
+
+    const tagged = withTableTags(
+      subject(resolveConfig({ blocks: ["field-history"] }, "/tmp")),
+      [table("deals", "@bsb history a")],
+    );
+
+    const entry = subject(
+      resolveConfig(
+        { blocks: { "field-history": { on: { deal: { fields: ["a"] } } } } },
+        "/tmp",
+      ),
+    );
+
+    expect(sqlOf(tagged)).toBe(sqlOf(entry));
+  });
+
+  it("skips a block installed only under another name", () => {
+    const config = resolveConfig(
+      { blocks: { labels: { block: "tags" } } },
+      "/tmp",
+    );
+
+    const next = withTableTags(config, [
+      table("deals", "@bsb subject type=deal blocks=tags"),
+    ]);
+
+    expect(next.subjects["deal"]).toBeDefined();
+    expect(next.blocks).toStrictEqual(config.blocks);
   });
 });
