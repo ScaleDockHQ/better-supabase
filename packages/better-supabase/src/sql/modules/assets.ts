@@ -20,6 +20,7 @@ import { registeredSubjects } from "../subject-registry.ts";
 import {
   assetsCustodyAndHoldsContract,
   assetsCustodyAndHoldsSql,
+  CUSTODY_AND_HOLDS_TABLES,
 } from "./assets-custody-holds.ts";
 import {
   assetAccountingSources,
@@ -386,6 +387,7 @@ const NAMES: BlockSqlNames = {
       },
       optional: ["ownerName", "note", "changedBy"],
     },
+    ...CUSTODY_AND_HOLDS_TABLES,
     meterReadings: {
       name: "asset_meter_readings",
       app: {},

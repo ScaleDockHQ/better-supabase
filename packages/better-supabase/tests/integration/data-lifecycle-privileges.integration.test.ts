@@ -27,6 +27,14 @@ const GUARDED_ROWS = `
   from report, category, member
 `;
 
+/** Tables an option adds, which the example app doesn't install. */
+const OPTION_TABLES = [
+  "better_supabase.asset_custody",
+  "better_supabase.asset_holds",
+  "better_supabase.catalog_listings",
+  "better_supabase.stored_value_products",
+] as const;
+
 describe.skipIf(!live)("data lifecycle on every installed block", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 1 });
 
@@ -88,6 +96,21 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
         [TENANT, seed.member],
       );
 
+      // The tasks block installed again, as facilities.
+      const { rows: requests } = await s.client.query<{ id: string }>(
+        `insert into better_supabase.maintenance_requests
+           (tenant_id, number, identifier, title)
+         values ($1, 990001, 'MR-990001', 'Purge test') returning id`,
+        [TENANT],
+      );
+
+      await s.client.query(
+        `insert into better_supabase.maintenance_request_checklist_items
+           (tenant_id, maintenance_request_id, title, rank)
+         values ($1, $2, 'Purge test', 'V')`,
+        [TENANT, requests[0]?.id],
+      );
+
       await s.client.query(
         `insert into better_supabase.organization_deletions (tenant_id, purge_at)
          values ($1, now() - interval '1 minute')
@@ -129,6 +152,13 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       expect(tables.length).toBeGreaterThan(100);
       expect(failures).toEqual([]);
 
+      const exported = await s.value<{ rows: { identifier: string }[] }>(
+        "better_supabase.data_export_rows($1, 'better_supabase.maintenance_requests')",
+        [exports[0]?.id],
+      );
+
+      expect(exported.rows.map((row) => row.identifier)).toContain("MR-990001");
+
       const purged = await s.value<{ deleted: Record<string, number> }>(
         "better_supabase.purge_organization($1)",
         [TENANT],
@@ -137,6 +167,9 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       expect(purged.deleted).toMatchObject({
         "better_supabase.document_links": expect.any(Number),
         "better_supabase.expense_lines": expect.any(Number),
+        "better_supabase.maintenance_request_checklist_items":
+          expect.any(Number),
+        "better_supabase.maintenance_requests": expect.any(Number),
         "better_supabase.printed_documents": expect.any(Number),
         "better_supabase.time_entries": expect.any(Number),
         "better_supabase.timesheets": expect.any(Number),
@@ -147,6 +180,8 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       const { rows: left } = await s.client.query<{ rows: number }>(
         `select (select count(*) from better_supabase.document_links where tenant_id = $1)
            + (select count(*) from better_supabase.expense_lines where tenant_id = $1)
+           + (select count(*) from better_supabase.maintenance_requests where tenant_id = $1)
+           + (select count(*) from better_supabase.maintenance_request_checklist_items where tenant_id = $1)
            + (select count(*) from better_supabase.printed_documents where tenant_id = $1)
            + (select count(*) from better_supabase.time_entries where tenant_id = $1)
            + (select count(*) from better_supabase.lease_parties where tenant_id = $1)::int as rows`,
@@ -158,5 +193,90 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
       await s.close();
     }
     // Both functions walk every installed table, about 35 s together.
+  }, 120_000);
+
+  it("exports and purges the tables behind an option", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(
+        [
+          "organizations",
+          "assets",
+          "catalog",
+          "stored-value",
+          "data-lifecycle",
+        ],
+        {
+          modules: {
+            assets: { options: { custody: true, holds: true } },
+            catalog: { options: { listings: true } },
+            "stored-value": { options: { products: true } },
+          },
+        },
+      );
+
+      const owner = await s.user("option-tables-owner");
+      const tenant = await s.organization(owner, {});
+      await s.as(owner);
+
+      const asset = await s.value<{ id: string }>(
+        "better_supabase.create_asset($1, 'room', 'Room 1')",
+        [tenant],
+      );
+
+      await s.value(
+        "better_supabase.set_asset_custody($1, 'customer', 'guest', 'checkout')",
+        [asset.id],
+      );
+      await s.value(
+        "better_supabase.hold_asset($1, tstzrange('2030-04-01', '2030-04-03'), 'rental', 'rental', 'stay-1')",
+        [asset.id],
+      );
+      await s.value(
+        "better_supabase.upsert_listing($1, null, jsonb_build_object('title', 'Room 1', 'assetId', $2::text))",
+        [tenant, asset.id],
+      );
+
+      await s.service();
+      await s.client.query(
+        `insert into better_supabase.stored_value_products (tenant_id, variant_id, quantity)
+         values ($1, gen_random_uuid(), 10)`,
+        [tenant],
+      );
+      await s.client.query(
+        `insert into better_supabase.organization_deletions (tenant_id, purge_at)
+         values ($1, now() - interval '1 minute')`,
+        [tenant],
+      );
+
+      const { rows: exports } = await s.client.query<{ id: string }>(
+        `insert into better_supabase.data_exports (subject, tenant_id, status)
+         values ('organization', $1, 'running') returning id`,
+        [tenant],
+      );
+
+      await s.client.query("set local role service_role");
+
+      for (const table of OPTION_TABLES) {
+        const page = await s.value<{ rows: unknown[] }>(
+          "better_supabase.data_export_rows($1, $2)",
+          [exports[0]?.id, table],
+        );
+
+        expect({ table, rows: page.rows.length }).toEqual({ table, rows: 1 });
+      }
+
+      const purged = await s.value<{ deleted: Record<string, number> }>(
+        "better_supabase.purge_organization($1)",
+        [tenant],
+      );
+
+      expect(purged.deleted).toMatchObject(
+        Object.fromEntries(OPTION_TABLES.map((table) => [table, 1])),
+      );
+    } finally {
+      await s.close();
+    }
   }, 120_000);
 });

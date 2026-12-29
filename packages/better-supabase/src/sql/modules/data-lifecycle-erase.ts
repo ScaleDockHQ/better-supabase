@@ -30,9 +30,7 @@ const ERASE_DEFAULT_KIND = "personal_data";
 function eraseEntries(ctx: BlockSqlContext): readonly EraseEntry[] {
   const list: EraseEntry[] = [];
 
-  for (const module of ctx.installedModules) {
-    const of = ctx.of(module);
-
+  for (const of of ctx.everyInstance()) {
     for (const [logical, spec] of Object.entries(of.names.tables)) {
       const erase = spec.lifecycle?.erase;
       const tenant = spec.lifecycle?.tenant;

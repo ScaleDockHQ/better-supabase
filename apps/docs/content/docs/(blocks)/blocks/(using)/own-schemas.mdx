@@ -192,6 +192,8 @@ may be your own enum or domain.
   - `better_supabase.assets`: `id`, `tenant_id`, `name`, `status`, `created_at`, `updated_at`; typed: `status`, `ownership`
   - `better_supabase.asset_assignments`: `id`, `tenant_id`, `asset_id`, `assignee_type`, `assignee_id`, `assigned_at`, `released_at`
   - `better_supabase.asset_ownerships`: `id`, `tenant_id`, `asset_id`, `owner_id`, `ownership`, `started_at`, `ended_at`
+  - `better_supabase.asset_custody`: `tenant_id`
+  - `better_supabase.asset_holds`: `tenant_id`
   - `better_supabase.asset_meter_readings`: `id`, `tenant_id`, `asset_id`, `unit`, `value`, `read_at`, `reason`, `created_at`
   - `better_supabase.asset_due_checks`: `id`, `tenant_id`, `asset_id`, `check_type`, `interval_days`, `last_done_at`, `next_due_at`, `result`, `updated_at`
   - `better_supabase.asset_vehicles`: `id`, `tenant_id`, `asset_id`, `plate`, `make`, `model`, `colour`, `vin`, `first_registered_on`, `apk_expires_on`, `synced_at`, `created_at`, `updated_at`
@@ -299,6 +301,7 @@ may be your own enum or domain.
   - `better_supabase.product_collections`: `id`, `tenant_id`, `title`, `slug`, `kind`, `rule`, `created_at`, `updated_at`
   - `better_supabase.collection_products`: `tenant_id`, `collection_id`, `product_id`, `rank`
   - `better_supabase.catalog_storefronts`: `tenant_id`, `published_at`
+  - `better_supabase.catalog_listings`: `tenant_id`
   - `better_supabase.catalog_channels`, once mapped: `id`, `tenant_id`, `key`, `name`, `active`, `created_at`, `updated_at`
   - `better_supabase.catalog_channel_products`, once mapped: `tenant_id`, `channel_id`, `product_id`, `listed_at`
   - `better_supabase.product_translations`, once mapped: `tenant_id`, `product_id`, `locale`, `title`, `updated_at`
@@ -972,6 +975,7 @@ may be your own enum or domain.
 - `stored-value`
   - `better_supabase.value_wallets`: `id`, `tenant_id`, `party_type`, `party_id`, `kind`, `unit`, `name`, `status`, `code_hash`, `code_hint`, `metadata`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.value_lots`: `id`, `tenant_id`, `wallet_id`, `quantity`, `remaining`, `paid`, `funding_currency`, `released`, `refunded`, `expires_at`, `status`, `source`, `reference_type`, `reference_id`, `note`, `created_by`, `created_at`
+  - `better_supabase.stored_value_products`: `tenant_id`
   - `better_supabase.value_movements`: `id`, `tenant_id`, `wallet_id`, `lot_id`, `kind`, `quantity`, `revenue_amount`, `refund_amount`, `currency`, `balance_after`, `reference_type`, `reference_id`, `restores_id`, `request_key`, `slice`, `note`, `ledger_transaction_id`, `actor_id`, `created_at`
 - `streams`
   - `better_supabase.streams`: `id`, `tenant_id`, `owner_id`, `closed_at`, `cancel_requested_at`, `expires_at`

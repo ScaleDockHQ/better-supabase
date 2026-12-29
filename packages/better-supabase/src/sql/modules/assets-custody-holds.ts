@@ -1,25 +1,65 @@
-import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+import type {
+  BlockSqlContext,
+  BlockSqlContractFunction,
+  BlockSqlTableSpec,
+} from "../context.ts";
 
 import { loadRecord, recordGuard } from "../record-guard.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  fail,
+  lifecycleGrant,
+  revokeTable,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+
+/** The `NAMES` entries of the tables `options.custody` and `options.holds` add. */
+export const CUSTODY_AND_HOLDS_TABLES: Readonly<
+  Record<"custody" | "holds", BlockSqlTableSpec>
+> = {
+  custody: {
+    name: "asset_custody",
+    keepsName: true,
+    tenantOf: "assets",
+    app: {},
+    optionalTable: true,
+    omitUnlessSet: "custody",
+    lifecycle: { tenant: "tenant", export: true },
+    columns: { tenant: "tenant_id" },
+  },
+  holds: {
+    name: "asset_holds",
+    keepsName: true,
+    tenantOf: "assets",
+    app: {},
+    optionalTable: true,
+    omitUnlessSet: "holds",
+    lifecycle: { tenant: "tenant", export: true },
+    columns: { tenant: "tenant_id" },
+  },
+};
 
 const forbidden = (message: string): string =>
   fail("ASSETS_FORBIDDEN", message, "42501");
 
-/** Whether `options.custody` is enabled on the assets block (B11). */
-function custodyEnabled(ctx: BlockSqlContext): boolean {
-  const raw = ctx.option("custody");
+/** Whether the option is `true` or an object, and its table isn't mapped off. */
+function switchedOn(ctx: BlockSqlContext, name: "custody" | "holds"): boolean {
+  const raw = ctx.option(name);
 
-  return raw === true || (typeof raw === "object" && raw !== null);
+  return (
+    (raw === true || (typeof raw === "object" && raw !== null)) &&
+    ctx.hasTable(name)
+  );
 }
+
+/** Whether `options.custody` is enabled on the assets block (B11). */
+const custodyEnabled = (ctx: BlockSqlContext): boolean =>
+  switchedOn(ctx, "custody");
 
 /** Whether `options.holds` is enabled on the assets block (H1). */
-function holdsEnabled(ctx: BlockSqlContext): boolean {
-  const raw = ctx.option("holds");
-
-  return raw === true || (typeof raw === "object" && raw !== null);
-}
+const holdsEnabled = (ctx: BlockSqlContext): boolean =>
+  switchedOn(ctx, "holds");
 
 /**
  * Tables, indexes, functions and events for B11 (`asset_custody`) and H1
@@ -28,14 +68,14 @@ function holdsEnabled(ctx: BlockSqlContext): boolean {
 export function assetsCustodyAndHoldsSql(ctx: BlockSqlContext): string {
   const fn = (name: string): string => ctx.fn(name);
   const assets = ctx.table("assets");
-  const tc = ctx.colName("assets", "tenant");
   const a = (col: string): string => ctx.col("assets", col);
   const read = ctx.permission("read", OPERATIONS["assets.read"]);
   const assign = ctx.permission("assign", OPERATIONS["assets.assign"]);
 
   const custodySql = custodyEnabled(ctx)
     ? (() => {
-        const table = `${ctx.schema}.asset_custody`;
+        const table = ctx.table("custody");
+        const tc = ctx.colName("custody", "tenant");
 
         return `
 -- Asset custody history (B11).
@@ -54,6 +94,9 @@ create table if not exists ${table} (
   note text,
   created_at timestamptz not null default now()
 );
+alter table ${table} enable row level security;
+${revokeTable(table)}
+${lifecycleGrant(table)}
 create index if not exists bsb_asset_custody_asset_idx on ${table} (asset_id, started_at desc);
 
 -- Sets the current custody of an asset, ending any open custody period (B11).
@@ -173,7 +216,8 @@ ${userGrant(`${fn("list_asset_custody")}(uuid, timestamptz, integer)`)}`;
 
   const holdsSql = holdsEnabled(ctx)
     ? (() => {
-        const table = `${ctx.schema}.asset_holds`;
+        const table = ctx.table("holds");
+        const tc = ctx.colName("holds", "tenant");
 
         return `
 -- Unified asset holds calendar (H1).
@@ -194,6 +238,9 @@ create table if not exists ${table} (
   released_at timestamptz,
   expired_at timestamptz
 );
+alter table ${table} enable row level security;
+${revokeTable(table)}
+${lifecycleGrant(table)}
 create index if not exists bsb_asset_holds_asset_idx on ${table} (asset_id) where released_at is null and expired_at is null;
 create index if not exists bsb_asset_holds_source_idx on ${table} (source_type, source_id) where released_at is null and expired_at is null;
 do $$
