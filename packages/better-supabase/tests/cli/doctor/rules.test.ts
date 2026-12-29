@@ -1696,24 +1696,30 @@ describe("app tables without a mapped column (BS330)", () => {
     expect(findings[0]?.message).toContain("Add it in your schema");
   });
 
-  it("reads the tables a block-table tag maps, without a tables entry", async () => {
-    const tagged = context(
-      secrets,
-      { database: live(columns("provider", "organization_id", "vault_id")) },
-      { blocks: { credentials: {} } },
-    );
+  it.each([
+    ["a map by name", { credentials: {} }],
+    ["a list of names", ["credentials"]],
+  ])(
+    "reads the tables a block-table tag maps for %s, without a tables entry",
+    async (_form, blocks) => {
+      const tagged = context(
+        secrets,
+        { database: live(columns("provider", "organization_id", "vault_id")) },
+        { blocks },
+      );
 
-    recordMappingTags(tagged.config, {
-      tables: { credentials: { secrets: "public.integration_secrets" } },
-      columns: {
-        credentials: { secrets: { name: "key", tenant: "organization_id" } },
-      },
-    });
+      recordMappingTags(tagged.config, {
+        tables: { credentials: { secrets: "public.integration_secrets" } },
+        columns: {
+          credentials: { secrets: { name: "key", tenant: "organization_id" } },
+        },
+      });
 
-    expect(
-      (await run("BS330", tagged)).map((finding) => finding.target),
-    ).toEqual(["public.integration_secrets.key"]);
-  });
+      expect(
+        (await run("BS330", tagged)).map((finding) => finding.target),
+      ).toEqual(["public.integration_secrets.key"]);
+    },
+  );
 
   it("reads a tagged column next to a tables entry the config keeps", async () => {
     const tagged = context(

@@ -8,7 +8,11 @@ import {
   withMappingTags,
 } from "../../src/cli/mapping-tags.ts";
 import { resolveConfig } from "../../src/config/index.ts";
-import { moduleLayout, renderBlocks } from "../../src/sql/index.ts";
+import {
+  blockTables,
+  moduleLayout,
+  renderBlocks,
+} from "../../src/sql/index.ts";
 import { mappingTagsFrom } from "../helpers/facts.ts";
 
 const sql = `comment on table public.members is 'Seats. @bsb block-table=memberships.memberships';
@@ -59,6 +63,39 @@ describe("a block with only block-table tags", () => {
 
     expect(modules.tags).toStrictEqual(expected);
     expect(instances.tags.config).toStrictEqual(expected);
+  });
+});
+
+describe("a tagged block without a modules entry", async () => {
+  const tags = await mappingTagsFrom([sql], ["public"]);
+
+  const mapping = {
+    tables: { memberships: "public.members" },
+    columns: { memberships: { tenant: "org_id" } },
+  };
+
+  it("gets one from its default instance, and other blocks get none", () => {
+    const { modules } = withMappingTags(
+      {},
+      {
+        memberships: { block: "memberships", config: { idType: "uuid" } },
+        tags: { block: "tags", config: {} },
+      },
+      tags,
+    );
+
+    expect(modules).toStrictEqual({
+      memberships: { idType: "uuid", ...mapping },
+    });
+  });
+
+  it("stays out when the block is not installed under its own name", () => {
+    const seats = { block: "memberships", config: {} };
+
+    expect(withMappingTags({}, { seats }, tags)).toStrictEqual({
+      modules: {},
+      instances: { seats },
+    });
   });
 });
 
@@ -121,6 +158,24 @@ comment on column public.accounts.legal_name is '@bsb column=name';`;
     const tagged = resolvedWithMappingTags(bare, tags);
 
     expect(tagged.subjects["company"]?.table).toBe("public.accounts");
+    expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
+  });
+
+  it("renders a tagged mapping the same for blocks listed by name", () => {
+    const listed = resolveConfig(
+      { blocks: ["contacts", "approvals"] },
+      "/project",
+    );
+
+    const tagged = resolvedWithMappingTags(listed, tags);
+
+    expect(tagged.blocks["contacts"]).toEqual({
+      tables: { companies: "public.accounts" },
+      columns: { companies: { name: "legal_name" } },
+    });
+    expect(blockTables(tagged).byBlock["contacts"]?.["companies"]?.table).toBe(
+      "public.accounts",
+    );
     expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
   });
 

@@ -113,7 +113,9 @@ const merged = (
 
 /**
  * `modules` and `instances` with the tagged mappings under each block's own
- * `tables` and `columns` entries.
+ * `tables` and `columns` entries. A config that lists its blocks by name
+ * resolves without `modules` entries, so a tagged block that has none gets one
+ * from its default instance.
  */
 export function withMappingTags<
   Modules extends Readonly<Record<string, object | undefined>>,
@@ -134,10 +136,17 @@ export function withMappingTags<
     return { modules, instances };
   }
 
+  const unlisted = Object.entries(instances).flatMap(([name, instance]) =>
+    name === instance.block && tagged.has(name) && !Object.hasOwn(modules, name)
+      ? [[name, instance.config] as const]
+      : [],
+  );
+
   return {
-    // SAFETY: `merged` keeps every key of the entry and adds `tables` and `columns`.
+    // SAFETY: `merged` keeps every key of the entry and adds `tables` and
+    // `columns`, and an added entry is the block's own resolved config.
     modules: Object.fromEntries(
-      Object.entries(modules).map(([name, entry]) => [
+      [...Object.entries(modules), ...unlisted].map(([name, entry]) => [
         name,
         tagged.has(name) ? merged(entry, name, tags) : entry,
       ]),
