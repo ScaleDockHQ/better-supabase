@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:7f18ec21f1b85cbeef64ff9f059b3d6b7b1aba67d5225637197454751046ebc5
+-- @bsb-hash sha256:4d63150f84db6db7a8e286dadd0ec06e903eeb1b95c92e06c323d2576658eab1
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -673,6 +673,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
@@ -690,7 +703,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:f947c39ea548a60977b05180f52586acb56ab1bb3f77e7179d30f01ef246c898
+-- @bsb-hash sha256:005ad69159d084a42311c32d1a2c48023f505e6de27e41c4d149a3bfd8c70e9d
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1392,6 +1405,22 @@ create trigger bsb_updated_at before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"},"tables":[
+  {"name":"better_supabase.tags","table":"\"better_supabase\".\"tags\"","tenant":"tenant_id"},
+  {"name":"better_supabase.taggings","table":"\"better_supabase\".\"taggings\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tag","event_prefix":"tag"}');
 
@@ -1412,7 +1441,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:b5e1c2306b896773d44ebe9ecc8a9297c308f6b7b7b57829af2d08b5699e4ff9
+-- @bsb-hash sha256:c0a9c4101f66526bb603a413b25b96c336e1b48bc07a72fc205b6798eceffe7f
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2089,6 +2118,19 @@ create trigger bsb_updated_at before update on "app_private"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
@@ -2106,7 +2148,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:c07eb8645caf62f93540991cfe122546e7579d4d6ef0b6ec08fdfce8dce708e6
+-- @bsb-hash sha256:e38b4911502b5df8f95e6398c4268fe70b7333c81398b65b29b5d700ca6a950e
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2778,6 +2820,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
+
 -- blocks.tags.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2903,7 +2958,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:bab2963b669358de9e8808f4e59f66cbeb95da738d301fcf7532a2cb0e718775
+-- @bsb-hash sha256:53eb9f509f1d90f00e2d4450025096e0b41bf0f0c6ca738e3aad880863d4082f
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3571,6 +3626,19 @@ create trigger bsb_updated_at before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
@@ -3588,7 +3656,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_059_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:8e76c9765f4237f15f82da699ed01d7ddb2f7277c8bed42dbfc560203c4a8ccb
+-- @bsb-hash sha256:841eb4d6580fcff13aa4a577c313f82961707c1b472f14b8a1298cc3541a1ffc
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4259,6 +4327,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restric
 create trigger bsb_updated_at before update on "better_supabase"."tags"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"tags","level":3,"operations":{"manage":"tags.manage","read":"tags.read","apply":"tags.apply"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_tags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_tags"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
 -- better-supabase module: tags

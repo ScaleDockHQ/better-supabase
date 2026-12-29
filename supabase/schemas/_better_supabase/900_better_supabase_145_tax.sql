@@ -1,6 +1,6 @@
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:2177efa1885716da2d2e7aa80e734f786d801cc879181acd55e3414c14073283
+-- @bsb-hash sha256:f66af0b747c82a5b5428cb259a6ecf279be10a69ed90995faa0de9fc0eb3d279
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1563,6 +1563,28 @@ create trigger bsb_updated_at
   before update on "better_supabase"."tax_returns"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What tax declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_tax"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"tax","level":3,"operations":{"read":"tax.read","manage":"tax.manage"},"tables":[
+  {"name":"better_supabase.tax_codes","table":"\"better_supabase\".\"tax_codes\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_rates","table":"\"better_supabase\".\"tax_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.invoice_tax_lines","table":"\"better_supabase\".\"invoice_tax_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_returns","table":"\"better_supabase\".\"tax_returns\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eu_sales_list_lines","table":"\"better_supabase\".\"eu_sales_list_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.tax_vat_filings","table":"\"better_supabase\".\"tax_vat_filings\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_tax"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_tax"() to service_role;
 
 create trigger "bsb_search_tax_code_index"
   after insert or delete on "better_supabase"."tax_codes"

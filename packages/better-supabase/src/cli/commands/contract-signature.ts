@@ -12,6 +12,7 @@ import type { CliEnv } from "../env.ts";
 import type { Snapshot } from "../introspect/types.ts";
 
 import { databaseUrl, stdinDatabaseUrl } from "../config.ts";
+import { getBlockOwners } from "../contract/block-owners.ts";
 import { diffEntries, diffLines, isEmptyDiff } from "../contract/diff.ts";
 import { contractFile, getContract } from "../contract/read.ts";
 import {
@@ -52,10 +53,15 @@ const migrationsOf = async (config: ResolvedConfig) =>
   (await schemaFiles(config.root, await readSupabaseConfig(config.root, {})))
     .migrations;
 
-const liveStorage = (
+/** The live objects under the same blocks `gen` groups the contract by. */
+const liveStorage = async (
   config: ResolvedConfig,
   snapshot: Snapshot,
-): ContractStorage => storageOf(snapshot, contractScope(config));
+): Promise<ContractStorage> =>
+  storageOf(snapshot, {
+    ...contractScope(config),
+    owners: await getBlockOwners(config),
+  });
 
 /** What differs between the contract and a database, when both name objects. */
 const differences = (
@@ -142,7 +148,7 @@ export const contractVerifyCommand: AnyCommand = defineCliCommand({
         Promise.resolve(db),
       );
 
-      const live = liveStorage(config, snapshot);
+      const live = await liveStorage(config, snapshot);
       const { storage } = contract.contract;
 
       const status = signatureStatus({
@@ -230,7 +236,7 @@ export const contractSignCommand: AnyCommand = defineCliCommand({
         );
       }
 
-      const live = liveStorage(
+      const live = await liveStorage(
         config,
         await getSnapshot(config, env, { live: true }, connect, () =>
           Promise.resolve(db),
@@ -302,7 +308,7 @@ export const contractStampCommand: AnyCommand = defineCliCommand({
     const { contract } = await projectContract(config);
 
     const snapshot = await getSnapshot(config, env, { sql: true, cache: true });
-    const replayed = liveStorage(config, snapshot);
+    const replayed = await liveStorage(config, snapshot);
 
     if (replayed.hash !== contract.storage) {
       throw new CliError(

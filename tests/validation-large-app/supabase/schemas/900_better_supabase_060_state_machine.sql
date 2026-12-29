@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@5 managed
--- @bsb-hash sha256:6d6ba16448f3cba2e8ec67970b1e4e6e1b24ad7ecac22b1ff992889a7cb060d0
+-- @bsb-hash sha256:a1308a18a4bba38e99089c16fadc000302089c242a6958160bcafedffc57b66b
 -- Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -526,3 +526,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."subject_lifecycles"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What state-machine declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_state_machine"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"state-machine","level":3,"tables":[
+  {"name":"large_app.status_history","table":"\"large_app\".\"status_history\"","user":"actor_user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_stages","table":"\"better_supabase\".\"status_stages\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.subject_lifecycles","table":"\"better_supabase\".\"subject_lifecycles\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.status_action_requests","table":"\"better_supabase\".\"status_action_requests\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_state_machine"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_state_machine"() to service_role;

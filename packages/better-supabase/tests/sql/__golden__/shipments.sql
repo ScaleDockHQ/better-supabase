@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:3bd74c6ba2063156910355580af6a9dfc0effc4a5728a74f2c13d9f6e8c96744
+-- @bsb-hash sha256:b182d8eb4b39d10429d00048a5f442cf503e7cb6d8e972c3ece281229af941d5
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1075,6 +1075,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -1092,7 +1105,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:8e20e0e63b8e143f49aa7b65e954405c717b2f2b4629613d292121debda5e344
+-- @bsb-hash sha256:4556f8bc0ac5b72d03ecc25c545ef9e084220494b4a76522903830fe6a4298db
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2695,6 +2708,25 @@ create trigger bsb_updated_at before update on "better_supabase"."intrastat_line
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"},"tables":[
+  {"name":"better_supabase.shipments","table":"\"better_supabase\".\"shipments\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.shipment_packages","table":"\"better_supabase\".\"shipment_packages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shipment_tracking_events","table":"\"better_supabase\".\"shipment_tracking_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.shipment_lines","table":"\"better_supabase\".\"shipment_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.intrastat_lines","table":"\"better_supabase\".\"intrastat_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment","event_prefix":"shipment","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_packages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_package","event_prefix":"shipment_package"}');
@@ -2718,7 +2750,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:389bf4a66437dce03acdcdffbcd35db13135ad88ae6c608dfb870d0c2f272784
+-- @bsb-hash sha256:04cba7ba61c979962b0b76279c472501e5613900b6703162c59d70d0dbfd910f
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3797,6 +3829,19 @@ create trigger bsb_updated_at before update on "app_private"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -3814,7 +3859,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:d581dda9ef3e049663fa48827affdc866601f2ecdd45093f63368cad8991112f
+-- @bsb-hash sha256:6ab1c85a4bda392a4196cf312aa66514a51e8db19354afcb31fc54461ca70bab
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4888,6 +4933,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
+
 -- blocks.shipments.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5038,7 +5096,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:7df0a00a2363716734b06e0f24f97ec5ebfe435eb17e535c5b169fd14772437c
+-- @bsb-hash sha256:57220a2ae39bc98945cde625dfa0869071ed6f608f77d3067bcb283ae7e73e75
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6070,6 +6128,19 @@ create trigger bsb_updated_at before update on "better_supabase"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -6087,7 +6158,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:f8e15911241880e869a267583bafea04ffb099554a0531ef35f9c05dbac48b0c
+-- @bsb-hash sha256:933abc03aced31efe04972fe75a15c5276c24f078766eec45f293fdbf1ee2dc0
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7160,6 +7231,19 @@ create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" (
 create trigger bsb_updated_at before update on "better_supabase"."shipments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What shipments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_shipments"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"shipments","level":3,"operations":{"read":"shipments.read","manage":"shipments.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_shipments"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_shipments"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments

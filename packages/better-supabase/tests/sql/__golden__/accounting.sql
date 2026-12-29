@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:fdec041185bb1a9a48bc382b998e7565599f14bb578918ecc0952e2d01e9af9d
+-- @bsb-hash sha256:45600e6e7fe7f2b6d1b7d796de630157ecc6024cd128e6018200e1ff21496b3b
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6857,6 +6857,19 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -6891,7 +6904,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:3f67912f18a8016b41a9d8c2a6f3906669a9326d9ce220dd2519a96dd149676f
+-- @bsb-hash sha256:ff1660ef656ebddb86d8a9950de025dd7c0c1084ec5ff567ee667f1df4fb4751
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14004,6 +14017,52 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"},"tables":[
+  {"name":"better_supabase.accounting_recognition_schedules","table":"\"better_supabase\".\"accounting_recognition_schedules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_recognition_rows","table":"\"better_supabase\".\"accounting_recognition_rows\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_settings","table":"\"better_supabase\".\"accounting_settings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_accounts","table":"\"better_supabase\".\"accounting_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_account_roles","table":"\"better_supabase\".\"accounting_account_roles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_posting_setup","table":"\"better_supabase\".\"accounting_posting_setup\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_posting_gaps","table":"\"better_supabase\".\"accounting_posting_gaps\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_rgs_mappings","table":"\"better_supabase\".\"accounting_rgs_mappings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_import_reports","table":"\"better_supabase\".\"accounting_import_reports\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_journals","table":"\"better_supabase\".\"accounting_journals\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_periods","table":"\"better_supabase\".\"accounting_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entries","table":"\"better_supabase\".\"accounting_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entry_lines","table":"\"better_supabase\".\"accounting_entry_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimensions","table":"\"better_supabase\".\"accounting_dimensions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_values","table":"\"better_supabase\".\"accounting_dimension_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_defaults","table":"\"better_supabase\".\"accounting_dimension_defaults\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_rules","table":"\"better_supabase\".\"accounting_dimension_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_blocks","table":"\"better_supabase\".\"accounting_dimension_blocks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_rules","table":"\"better_supabase\".\"accounting_allocation_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_targets","table":"\"better_supabase\".\"accounting_allocation_targets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_runs","table":"\"better_supabase\".\"accounting_allocation_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_settings","table":"\"better_supabase\".\"accounting_consolidation_settings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entities","table":"\"better_supabase\".\"accounting_entities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_interentity_accounts","table":"\"better_supabase\".\"accounting_interentity_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_interentity_links","table":"\"better_supabase\".\"accounting_interentity_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_rates","table":"\"better_supabase\".\"accounting_consolidation_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_groups","table":"\"better_supabase\".\"accounting_consolidation_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_members","table":"\"better_supabase\".\"accounting_consolidation_members\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_fx_rates","table":"\"better_supabase\".\"accounting_fx_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_opening_balances","table":"\"better_supabase\".\"accounting_opening_balances\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_budgets","table":"\"better_supabase\".\"accounting_budgets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_budget_lines","table":"\"better_supabase\".\"accounting_budget_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_account","event_prefix":"accounting_account","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_journals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_journal","event_prefix":"accounting_journal"}');
@@ -14048,7 +14107,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:156b06ce4678b502cfc6a075c4b3a6b6fb1d0c860d2aaf559b5e975ecdf4f470
+-- @bsb-hash sha256:74ccb195bd70080f2632dab95a297c3650b941950fdc5959803d0c1b11a73cbc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20909,6 +20968,19 @@ create trigger bsb_updated_at before update on "app_private"."accounting_budgets
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -20943,7 +21015,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:190fe2bc37897499257beea4a143227f8de1aa4c165e9c1cb3bbf4dc0be403e2
+-- @bsb-hash sha256:592abd951505fc92a9db1b9b3d3d14f69b0f7d6f066620aefcb1c517a8d4cb16
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27799,6 +27871,19 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
+
 -- blocks.accounting.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -28731,7 +28816,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:371ca060c9d5e2124c92586e4a9ba7b407aca4025a1b84ca44ecbdda4624901c
+-- @bsb-hash sha256:174aeae00d757a77dbace16045b7a8492aafbdf690430d843ae2d713793d4b84
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35453,6 +35538,19 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_bud
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -35487,7 +35585,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:cf70caed4f16876c665fdc9747844d61ed8797a1559ba38bbdd49194fa2825c0
+-- @bsb-hash sha256:4c71983baff0ae25aad132e14e7b4c220f4413f13d124d3d8e8c6fa0e2ed5394
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42342,6 +42440,19 @@ create trigger bsb_updated_at before update on "better_supabase"."accounting_ope
 create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_accounting"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting

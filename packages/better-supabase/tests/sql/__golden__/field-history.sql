@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:db2c0bd40ddc5cfbee7d151d93ac90c2de982b691fe3f3259063855bee061924
+-- @bsb-hash sha256:919a5efd56299b9b9846d7e6131750e55b3320eda8f585a6fff6fe9a2d8659c3
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -85,6 +85,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
@@ -103,7 +116,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:db2c0bd40ddc5cfbee7d151d93ac90c2de982b691fe3f3259063855bee061924
+-- @bsb-hash sha256:3c041544907201ea16364bc2334677ac3fc2e81a7a0afa0c81ab2fefcd736722
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -188,6 +201,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"},"tables":[
+  {"name":"better_supabase.field_changes","table":"\"better_supabase\".\"field_changes\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block-data field-history
@@ -205,7 +233,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:4ee39e85cc0a4b5e991f0ebfb8666277b5ac06f0780ad0a51fe5a3b11d480d83
+-- @bsb-hash sha256:d2c9def0a3e1f6b72c78c5cd6b140b83215a1247a6075574528265ddf830f3c6
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -295,6 +323,19 @@ create policy bsb_tenant_scope_delete on "app_private"."field_changes" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block-data field-history
@@ -312,7 +353,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:a29962a4bda091588835524ede20669306bfb84482aa95b125b449561837ea68
+-- @bsb-hash sha256:aff704f91c2f6756334e5a44f047a3308f540b7ffd427015f3f839330b26f8d4
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -397,6 +438,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
+
 -- blocks.field-history.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -428,7 +482,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:29ed3842b8cd6a5f4ce478019a44c967678cd779f9c72078feb22305297e5520
+-- @bsb-hash sha256:f5284a6dc3c9695a1ccf20d30c3a0366ea5c3f11f05467ddf82432e28ca8b8d8
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -512,6 +566,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as re
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block-data field-history
@@ -529,7 +596,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:c5a8b99315a5adc8006c7c3de9060c13400af69de09ee81e28c083e99016ec5d
+-- @bsb-hash sha256:1ad13ff540630f669ec3a9600b77f4ceeeeb32d50394502dc8fd1a822bbbbe6e
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -613,6 +680,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What field-history declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_history"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-history","level":4,"operations":{"read":"field_history.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_history"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_history"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history

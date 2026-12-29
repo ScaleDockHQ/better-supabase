@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@2 managed
--- @bsb-hash sha256:327d37e9a31d87954c4e0c0084fcd40252f8fd7e43e7f8f4ad55bb09ef18faba
+-- @bsb-hash sha256:4c72d1ea0b1b7fd216f2ae60237c6055d4627afbd92f6ad383538eb0dee25a43
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3473,6 +3473,32 @@ create index "hours_approval_entries_tenant_idx"
 
 create index "billing_charge_rules_tenant_id_idx"
   on "better_supabase"."billing_charge_rules" ("tenant_id");
+
+-- What billable-time declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_billable_time"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"billable-time","level":5,"operations":{"read":"billable_time.read","manage":"billable_time.manage","invoice":"billable_time.invoice","approve":"billable_time.approve"},"tables":[
+  {"name":"better_supabase.time_rates","table":"\"better_supabase\".\"time_rates\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.time_invoice_entries","table":"\"better_supabase\".\"time_invoice_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.hours_cards","table":"\"better_supabase\".\"hours_cards\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.hours_card_debits","table":"\"better_supabase\".\"hours_card_debits\"","tenant":"tenant_id"},
+  {"name":"better_supabase.hours_approvals","table":"\"better_supabase\".\"hours_approvals\"","user":"requested_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.hours_approval_entries","table":"\"better_supabase\".\"hours_approval_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.billing_charge_rules","table":"\"better_supabase\".\"billing_charge_rules\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.billing_charges","table":"\"better_supabase\".\"billing_charges\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_billable_time"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_billable_time"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

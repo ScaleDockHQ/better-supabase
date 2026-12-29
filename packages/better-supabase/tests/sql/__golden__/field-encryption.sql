@@ -300,7 +300,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_141_field_encryption.sql
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
--- @bsb-hash sha256:bde2afbd3821e01701f16c30d35f1ce2cf5acee8693ca3f1b08eaf2eb8a38786
+-- @bsb-hash sha256:5a87041eaf14c7693d9e0bc76d17010929d16265dd783a5ab2045f243ad30ed1
 -- Encrypts app table columns and custom field values at rest with a data key per tenant, user or app, kept in Supabase Vault as bs:field-key:<owner>. Only security definer read paths that check the caller's scope decrypt; a lookup column keeps an HMAC of the value under the owner's lookup key for equality searches; drop_field_key deletes both keys so the values can no longer be read or found. Members read which of their owners have keys, with the key dates and what they encrypt, through field_key_status(), and rotate_field_key replaces a data key and encrypts its values again.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -601,6 +601,19 @@ end;
 $$;
 revoke execute on function "better_supabase"."rotate_field_key"(text) from public, anon;
 grant execute on function "better_supabase"."rotate_field_key"(text) to authenticated, service_role;
+
+-- What field-encryption declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_field_encryption"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"field-encryption","level":0,"operations":{"manage":"field_encryption.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_field_encryption"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_field_encryption"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_141_field_encryption.sql
 -- better-supabase module: field-encryption

@@ -638,7 +638,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:43cb9e581838dae358d5b019de6c264a67ed63119cb3701a0ce0273ed66e12b0
+-- @bsb-hash sha256:e3e79718eefa984b0735cb2d3cc75befc4da8673c667f4ba49ace5c84e55e6f6
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1292,6 +1292,21 @@ create trigger bsb_updated_at before update on "better_supabase"."flags"
 create trigger bsb_updated_at before update on "better_supabase"."flag_segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What flags declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_flags"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"flags","level":2,"operations":{"manage":"flags.manage"},"tables":[
+  {"name":"better_supabase.flag_overrides","table":"\"better_supabase\".\"flag_overrides\"","user":"user_id","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_flags"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_flags"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.flags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"flag","event_prefix":"flag"}');

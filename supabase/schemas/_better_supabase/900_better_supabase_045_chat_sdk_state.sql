@@ -1,6 +1,6 @@
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@3 managed
--- @bsb-hash sha256:b669b625b41b01416fe11c77f37c6bff6413dca606189d3f2e00220e65f0634d
+-- @bsb-hash sha256:0fca2bd99b4a57632cf72c0a62d160ef9b6e14bdecec9f10314fb52cd732cbad
 -- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -778,3 +778,22 @@ create trigger bsb_updated_at
   before update on "better_supabase"."chat_state_cache"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What chat-sdk-state declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_chat_sdk_state"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"chat-sdk-state","level":1,"tables":[
+  {"name":"better_supabase.chat_installations","table":"\"better_supabase\".\"chat_installations\"","tenant":"tenant_id","purge":false,"omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_chat_sdk_state"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_chat_sdk_state"() to service_role;

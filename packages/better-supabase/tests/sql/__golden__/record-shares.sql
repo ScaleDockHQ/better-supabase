@@ -271,7 +271,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_188_record_shares.sql
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:e0d046cc0eb55b0891dc8da84fe97ec174b558483b438cd2c7adfcb3b101480f
+-- @bsb-hash sha256:e8575ade4b4c3c208abc8559cb0f701155a9acfa1d8df4803b2642dcbbad0c7f
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -541,6 +541,21 @@ create policy bsb_tenant_scope_update on "better_supabase"."record_shares" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."record_shares" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What record-shares declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_record_shares"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"record-shares","level":3,"tables":[
+  {"name":"better_supabase.record_shares","table":"\"better_supabase\".\"record_shares\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_record_shares"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_record_shares"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.record_shares deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"record_share","event_prefix":"record_share"}');

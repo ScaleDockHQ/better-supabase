@@ -1,6 +1,6 @@
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:7205c08f52d6baeed8a70685261218b03c42ca9cc251790b8ea15d29be2f6daa
+-- @bsb-hash sha256:e105998ff8aa14ac9ef0932fdfeee8a02b9a7f2459cafd3e8dd820ed9702b221
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -725,6 +725,25 @@ create trigger bsb_updated_at
   before update on "better_supabase"."announcements"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What announcements declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_announcements"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"announcements","level":3,"operations":{"manage":"announcements.manage"},"tables":[
+  {"name":"better_supabase.announcement_dismissals","table":"\"better_supabase\".\"announcement_dismissals\"","user":"user_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_announcements"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_announcements"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

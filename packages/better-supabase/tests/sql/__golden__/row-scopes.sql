@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:28cd8cc8d9fa16e8d9e6c9e0b278377b5e3ef0db304b9a55de2f512d834f0faa
+-- @bsb-hash sha256:c72608d8f7f88da3676a3574f1756abda883bb45cb819a65652feaa12ac6180a
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -251,6 +251,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
@@ -268,7 +281,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:04adb82c0995677da4ef512a2c486d464264fe94558ce399c43e03f8a87be9eb
+-- @bsb-hash sha256:4b1e4b5044ca4efcbbb55b804c9b9afa55cb8404b196f3045d2a999da333ddb6
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -545,6 +558,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"},"tables":[
+  {"name":"better_supabase.row_scopes","table":"\"better_supabase\".\"row_scopes\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.row_scopes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"row_scope","event_prefix":"row_scope"}');
 
@@ -565,7 +593,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:41fdb1a7bc33fd7fb9b8c48f776dda6f6583ffe72cde8696198d1cb2d71f55aa
+-- @bsb-hash sha256:d78b37c30627679ed345eeb096bd75dc11f785215b9bd4c7cc3b0a965ac08ff9
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,6 +848,19 @@ create policy bsb_tenant_scope_delete on "app_private"."row_scopes" as restricti
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
@@ -837,7 +878,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:b493480c0d62d13b7bfe3c3d5e6748ab883d55715507dfc5578e153bfddfc5f7
+-- @bsb-hash sha256:793659424e53ce2479f691ebec6dd91f7485d37d7336671d7c559e7045a331f9
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1087,6 +1128,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
+
 -- blocks.row-scopes.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1149,7 +1203,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:61c73bc3b897bf7a5453b78ce6470918b5c1f52215d7e02f248104994466bb4a
+-- @bsb-hash sha256:e43d7b0ebed7ac3df462542abd691769756c420a89e155691fbd3077f017ddba
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1398,6 +1452,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block-data row-scopes
@@ -1415,7 +1482,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:a9f8e6bbf7f8c948c2c2b79dc0aa5fe71de806640145acf0800342b12601b962
+-- @bsb-hash sha256:0f881e0c4336df99f28d31d1d61f3be263f75a8b5782463e1a7cbf95f235ca4c
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1664,6 +1731,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."row_scopes" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."row_scopes" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What row-scopes declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_row_scopes"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"row-scopes","level":4,"operations":{"manage":"row_scopes.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_row_scopes"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_row_scopes"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes

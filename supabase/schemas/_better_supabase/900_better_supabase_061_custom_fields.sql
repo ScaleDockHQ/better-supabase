@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@6 managed
--- @bsb-hash sha256:d8574209204a1d8d4e92f8c1377d2977a85675e4cc68e2aeff57e438390e5128
+-- @bsb-hash sha256:668990bca67201b8534e8de25453beaa2141b0954822128463a02b6e0fd67dc9
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2011,6 +2011,26 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "field_values_tenant_idx" on "better_supabase"."field_values" ("tenant_id");
+
+-- What custom-fields declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_fields"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"custom-fields","level":3,"operations":{"manage":"custom_fields.manage","read":"custom_fields.read","sensitive":"custom_fields.read_sensitive"},"tables":[
+  {"name":"better_supabase.field_definitions","table":"\"better_supabase\".\"field_definitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.field_values","table":"\"better_supabase\".\"field_values\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_custom_fields"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_custom_fields"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

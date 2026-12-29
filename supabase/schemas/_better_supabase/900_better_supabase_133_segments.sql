@@ -1,6 +1,6 @@
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:501dee3f3d57f5d51caf3a782b66feb89b8ae4bd456b094962191151eac060af
+-- @bsb-hash sha256:4bea10eaaa051cb7b8c2ea8dd74292ac43095f70110b66b7137f4d80f5770ef6
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1420,6 +1420,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."segments"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What segments declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_segments"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"segments","level":4,"operations":{"read":"segments.read","write":"segments.write"},"tables":[
+  {"name":"better_supabase.segments","table":"\"better_supabase\".\"segments\"","tenant":"tenant_id"},
+  {"name":"better_supabase.segment_members","table":"\"better_supabase\".\"segment_members\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_segments"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_segments"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

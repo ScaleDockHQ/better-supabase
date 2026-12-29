@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:a9a3ff21a747f4ee5f28426297c8e93db796aa70c6cdc00ad5badbc576733fb5
+-- @bsb-hash sha256:081eb8ee7d4d891c724a7670972bd0d1ca7afad34de05cb38f0b6a5556758860
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -552,6 +552,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."record_shares"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What record-shares declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_record_shares"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"record-shares","level":3,"tables":[
+  {"name":"better_supabase.record_shares","table":"\"better_supabase\".\"record_shares\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_record_shares"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_record_shares"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

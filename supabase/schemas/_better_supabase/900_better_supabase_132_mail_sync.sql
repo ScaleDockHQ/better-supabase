@@ -1,6 +1,6 @@
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@3 managed
--- @bsb-hash sha256:ed8af4e7ded5ebb226f5bd4b071619c5ae4bf443d0175d1e51fb79c11cdab094
+-- @bsb-hash sha256:f6404a6748c110f96d7af5c5cd25e6c222266c56ee0d2d9379efb8b39eb27d2b
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1924,6 +1924,30 @@ create trigger bsb_updated_at
   before update on "better_supabase"."mail_threads"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What mail-sync declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_mail_sync"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"mail-sync","level":4,"operations":{"read":"mail_sync.read","connect":"mail_sync.connect","send":"mail_sync.send","manage":"mail_sync.manage"},"tables":[
+  {"name":"better_supabase.mail_accounts","table":"\"better_supabase\".\"mail_accounts\"","user":"user_id","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref","user":"user_id"}]},
+  {"name":"better_supabase.mail_threads","table":"\"better_supabase\".\"mail_threads\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_messages","table":"\"better_supabase\".\"mail_messages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_tracked_links","table":"\"better_supabase\".\"mail_tracked_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_tracking_events","table":"\"better_supabase\".\"mail_tracking_events\"","tenant":"tenant_id"},
+  {"name":"better_supabase.mail_thread_subjects","table":"\"better_supabase\".\"mail_thread_subjects\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_mail_sync"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_mail_sync"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

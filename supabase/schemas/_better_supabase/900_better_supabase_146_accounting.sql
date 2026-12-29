@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:4e38a7a8554979ae74005442ff9b6668ee28001859574f99f0490a14cb80e164
+-- @bsb-hash sha256:130f7c616b397c7687f0da97a242df160c83200b8eea403e7c81159d0e9296bc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9089,6 +9089,56 @@ create trigger bsb_updated_at
   before update on "better_supabase"."accounting_budgets"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What accounting declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_accounting"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"accounting","level":4,"operations":{"read":"accounting.read","write":"accounting.write","post":"accounting.post","close":"accounting.close","manage":"accounting.manage","consolidate":"accounting.consolidate"},"tables":[
+  {"name":"better_supabase.accounting_recognition_schedules","table":"\"better_supabase\".\"accounting_recognition_schedules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_recognition_rows","table":"\"better_supabase\".\"accounting_recognition_rows\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_settings","table":"\"better_supabase\".\"accounting_settings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_accounts","table":"\"better_supabase\".\"accounting_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_account_roles","table":"\"better_supabase\".\"accounting_account_roles\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_posting_setup","table":"\"better_supabase\".\"accounting_posting_setup\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_posting_gaps","table":"\"better_supabase\".\"accounting_posting_gaps\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_rgs_mappings","table":"\"better_supabase\".\"accounting_rgs_mappings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_import_reports","table":"\"better_supabase\".\"accounting_import_reports\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_journals","table":"\"better_supabase\".\"accounting_journals\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_periods","table":"\"better_supabase\".\"accounting_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entries","table":"\"better_supabase\".\"accounting_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entry_lines","table":"\"better_supabase\".\"accounting_entry_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimensions","table":"\"better_supabase\".\"accounting_dimensions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_values","table":"\"better_supabase\".\"accounting_dimension_values\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_defaults","table":"\"better_supabase\".\"accounting_dimension_defaults\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_rules","table":"\"better_supabase\".\"accounting_dimension_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_dimension_blocks","table":"\"better_supabase\".\"accounting_dimension_blocks\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_rules","table":"\"better_supabase\".\"accounting_allocation_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_targets","table":"\"better_supabase\".\"accounting_allocation_targets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_allocation_runs","table":"\"better_supabase\".\"accounting_allocation_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_settings","table":"\"better_supabase\".\"accounting_consolidation_settings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_entities","table":"\"better_supabase\".\"accounting_entities\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_interentity_accounts","table":"\"better_supabase\".\"accounting_interentity_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_interentity_links","table":"\"better_supabase\".\"accounting_interentity_links\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_rates","table":"\"better_supabase\".\"accounting_consolidation_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_groups","table":"\"better_supabase\".\"accounting_consolidation_groups\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_consolidation_members","table":"\"better_supabase\".\"accounting_consolidation_members\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_fx_rates","table":"\"better_supabase\".\"accounting_fx_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_opening_balances","table":"\"better_supabase\".\"accounting_opening_balances\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_budgets","table":"\"better_supabase\".\"accounting_budgets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.accounting_budget_lines","table":"\"better_supabase\".\"accounting_budget_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_accounting"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_accounting"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

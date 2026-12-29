@@ -1,6 +1,6 @@
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:b3e2474eb9032cd6eb5295b878227cf9ef9044d2ddf2562441edb2f812321e98
+-- @bsb-hash sha256:1082207619dc78af17e52dda5be542a1c668ebf50f4c8e8432b0c95f2e60e862
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1970,6 +1970,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."meetings"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What meetings declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_meetings"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"meetings","level":6,"operations":{"read":"meetings.read","write":"meetings.write","manage":"meetings.manage"},"tables":[
+  {"name":"better_supabase.meetings","table":"\"better_supabase\".\"meetings\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_attendees","table":"\"better_supabase\".\"meeting_attendees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_agenda_items","table":"\"better_supabase\".\"meeting_agenda_items\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_decisions","table":"\"better_supabase\".\"meeting_decisions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.meeting_action_items","table":"\"better_supabase\".\"meeting_action_items\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_meetings"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_meetings"() to service_role;
 
 create trigger "bsb_search_meeting_index"
   after insert or delete on "better_supabase"."meetings"

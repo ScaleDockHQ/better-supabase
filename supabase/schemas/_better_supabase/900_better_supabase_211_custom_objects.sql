@@ -1,6 +1,6 @@
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:28eaf5af48a08100983f21ed1076a50d03c5fb594efd8c12f7da9e9772d5a665
+-- @bsb-hash sha256:0dec0940218c551238051d55fae29ca18a59f24f8c15eca3674d1cbd09dd6da2
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2072,6 +2072,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."custom_object_records"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What custom-objects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_custom_objects"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"custom-objects","level":3,"operations":{"read":"custom_objects.read","write":"custom_objects.write","manage":"custom_objects.manage"},"tables":[
+  {"name":"better_supabase.custom_objects","table":"\"better_supabase\".\"custom_objects\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_fields","table":"\"better_supabase\".\"custom_object_fields\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_records","table":"\"better_supabase\".\"custom_object_records\"","tenant":"tenant_id"},
+  {"name":"better_supabase.custom_object_unique_values","table":"\"better_supabase\".\"custom_object_unique_values\"","tenant":"tenant_id","export":false},
+  {"name":"better_supabase.custom_object_index_values","table":"\"better_supabase\".\"custom_object_index_values\"","tenant":"tenant_id","export":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_custom_objects"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_custom_objects"() to service_role;
 
 create trigger "bsb_search_custom_object_record_index"
   after insert or delete on "better_supabase"."custom_object_records"

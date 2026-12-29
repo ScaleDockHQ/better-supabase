@@ -212,7 +212,10 @@ describe("contract sign and verify", { timeout: 120_000 }, () => {
 
     expect(drift.code).toBe(1);
     expect(drift.output).toContain("changed after the database was signed");
-    expect(drift.output).toContain("~ table public.notes");
+    // Only what changed: the block's own objects are grouped as in the contract.
+    expect(drift.output.match(/^\s*[-+~] .*$/gmu)).toStrictEqual([
+      expect.stringContaining("~ table public.notes"),
+    ]);
 
     await live.source.queryable.query(
       "alter table public.notes drop column body",

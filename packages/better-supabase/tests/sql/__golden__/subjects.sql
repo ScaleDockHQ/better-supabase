@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:0914df1655dbd5d9c50884c3a0db9de2cb9e1884e518e509a3983a781cdf6214
+-- @bsb-hash sha256:2ce944d7f7f7592d18d12eea896d10a30957e2c83699bd05c75426dc9f32ba36
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -754,6 +754,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
@@ -771,7 +784,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:68edd7087b25683ef8818720bd9870bd8f1bf92755213d6f34f5ef98a4eae208
+-- @bsb-hash sha256:7ad05bab1d3c5725418ca3d36a9ff9901abe2a2f20dc771e2b8bbfd576753b16
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1707,6 +1720,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"},"tables":[
+  {"name":"better_supabase.subject_members","table":"\"better_supabase\".\"subject_members\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
@@ -1724,7 +1752,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:995434495be908d0429ac3a7e6cf7a1edbd706e8ddb6e7ab5cf94a98ff5ab853
+-- @bsb-hash sha256:48178a1d66dbd66a70a02d85c1ca69eaecbffc4fecf13d64ad00346406e5143a
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2482,6 +2510,19 @@ create policy bsb_tenant_scope_delete on "app_private"."subject_members" as rest
 -- don't start with it.
 create index "subject_members_tenant_idx" on "app_private"."subject_members" ("tenant_id");
 
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
@@ -2499,7 +2540,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:df02435a91a9183eb0becba632f5f169c7bf2d9ef93b4890fd3d80da62543ebf
+-- @bsb-hash sha256:9349a2beb5f44e75b5558bc792169f01a80ccc68eeffdd53ec273bdd94d96540
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3252,6 +3293,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
+
 -- blocks.subjects.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3441,7 +3495,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:1241a801a0eecb7ad276a40baab4f94e81579584c49638aa52e0c4d6466912b8
+-- @bsb-hash sha256:43a8a4b72a193388c6889b5493bf2452c06dde740ccafbde29a278e01852ee76
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4192,6 +4246,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index if not exists "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
@@ -4209,7 +4276,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:0395a041be6517efb41c465cfd1769c44e643338003c5bdb40cb6d9b23efe105
+-- @bsb-hash sha256:3c6fe90214ed34b8ad91b3b4c833f6488abcf29bb109f112a3523d7aec2dcf42
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4961,6 +5028,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("org_id");
+
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"subjects.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_subjects"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects

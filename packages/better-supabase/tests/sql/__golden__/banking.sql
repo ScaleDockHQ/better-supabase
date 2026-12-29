@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:7c8fd78f8d8257cd84ef3803a1e3225508c336b0a87524cce68326524e15c5be
+-- @bsb-hash sha256:123878f2d19f5b22e2cf8581b5b66b10373f084170f272a477738e032f1b5033
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1882,6 +1882,19 @@ create trigger bsb_updated_at before update on "better_supabase"."bank_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -1899,7 +1912,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:c4d9403be4e9d0ba1352b3b66de7a789bbfbec839e29fed34fcd4c744f1f5449
+-- @bsb-hash sha256:6c4f116f2846886fd76d64f80b97dd75bec38a7940c5f6e40f7cbc081870466d
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4765,6 +4778,28 @@ create trigger bsb_updated_at before update on "better_supabase"."bank_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"},"tables":[
+  {"name":"better_supabase.bank_accounts","table":"\"better_supabase\".\"bank_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_rules","table":"\"better_supabase\".\"bank_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_statements","table":"\"better_supabase\".\"bank_statements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_transactions","table":"\"better_supabase\".\"bank_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_matches","table":"\"better_supabase\".\"bank_matches\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_connections","table":"\"better_supabase\".\"bank_connections\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.payment_batches","table":"\"better_supabase\".\"payment_batches\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_batch_items","table":"\"better_supabase\".\"payment_batch_items\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_transaction","event_prefix":"bank_transaction"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_account","event_prefix":"bank_account","archive_column":"archived_at"}');
@@ -4790,7 +4825,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:bfc9aa78c00013c11baedaf8a0bed70b403f8bb5fcd4525783c2ff0f16633419
+-- @bsb-hash sha256:6ac56f0a4f42dd70032369ccfae2bbf7c956989f579c05b522c7adb0f8215692
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6676,6 +6711,19 @@ create trigger bsb_updated_at before update on "app_private"."bank_connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -6693,7 +6741,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:541e24f711cd956415dc231f8cc320a018075c23d0d28848d18a821056a5e280
+-- @bsb-hash sha256:3a64aa5fcc2ad3db03dda4cb22bf479e49fbb4f7830bfd8e36bdfc6c0c22efd6
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8574,6 +8622,19 @@ create trigger bsb_updated_at before update on "better_supabase"."bank_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
+
 -- blocks.banking.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8803,7 +8864,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:4f4ba339224513f8eb9778acc8b2b0103c2fdb2351da262c21b37b7ec71e105e
+-- @bsb-hash sha256:1037c21ef122b4d13c9e37e0a954e2b9ba33b0a752385d2e0d417e0621d6c34b
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10605,6 +10666,19 @@ create trigger bsb_updated_at before update on "better_supabase"."bank_connectio
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -10622,7 +10696,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:2ddc42456851b8fb3b9877160949f81f7513f4bd0c5cb6d9b2c7dcad3169ff59
+-- @bsb-hash sha256:b96e03b999e6e09be0b04629b153ad435d7498240ddb160c9dc7df521df827ab
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12502,6 +12576,19 @@ create trigger bsb_updated_at before update on "better_supabase"."bank_transacti
 create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_banking"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking

@@ -1,6 +1,6 @@
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:f7d13374f262909af1400c097a072ed2539ef03e8b1dc418531ef73d6d295605
+-- @bsb-hash sha256:2dbd6d3f66366ec73e033d125a9839709940f6ce97a8ce4f34e94cfc7c219242
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -826,6 +826,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."payroll_runs"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What payroll-export declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_payroll_export"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"payroll-export","level":3,"operations":{"read":"payroll_export.read","export":"payroll_export.export"},"tables":[
+  {"name":"better_supabase.payroll_runs","table":"\"better_supabase\".\"payroll_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payroll_lines","table":"\"better_supabase\".\"payroll_lines\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_payroll_export"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_payroll_export"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

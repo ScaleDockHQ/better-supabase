@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:ba8a1a7e2375fdd0839d952cfee9953e2e268415808ef9269e2ad604644de550
+-- @bsb-hash sha256:153bfe620a3b25dd74f40bbf5ed48bf2431dc4227514490010a56bb145af56d4
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1122,6 +1122,19 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
@@ -1139,7 +1152,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:729b6f2114699079cf8930f1d204ae86f47d7de4ed5add943dfe0017be0be640
+-- @bsb-hash sha256:70f4c0cbd37215fce57529e6e19625dede6df67bbdde920494d0b6ae62615a09
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2260,6 +2273,24 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"},"tables":[
+  {"name":"better_supabase.reports","table":"\"better_supabase\".\"reports\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.report_dashboards","table":"\"better_supabase\".\"report_dashboards\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.report_panels","table":"\"better_supabase\".\"report_panels\"","tenant":"tenant_id"},
+  {"name":"better_supabase.report_exports","table":"\"better_supabase\".\"report_exports\"","user":"requested_by","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reports deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report","event_prefix":"report"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.report_dashboards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"report_dashboard","event_prefix":"report_dashboard"}');
@@ -2283,7 +2314,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:fbf70de3d354d38d24e0e8654e427f81edd3b097defb3067d21fd0e297206e75
+-- @bsb-hash sha256:12c338eed567837eb513c884f9f10049058de2bea51adfe9fc048208d9fb78b7
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3410,6 +3441,19 @@ create trigger bsb_updated_at before update on "app_private"."report_dashboards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
@@ -3427,7 +3471,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:fd88f25d08887fd01476495750598a0c78002a057fca7a39e2ffab2eb1ac5e5a
+-- @bsb-hash sha256:da1bf0e373249d0c5b7a7f67eeef67e50de52b562be08486198adc48400eda3c
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4548,6 +4592,19 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
+
 -- blocks.reports.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4768,7 +4825,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:95330751a30e77c2cad694b5188dddd318e2d5e944a485bcbe6e7e4d810108a4
+-- @bsb-hash sha256:66bf700a8d11b2a8e90d00d4279d4c772c51eefcce771c935b5730d57a86956a
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5884,6 +5941,19 @@ create trigger bsb_updated_at before update on "better_supabase"."report_dashboa
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block-data reports
@@ -5901,7 +5971,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:2162cfeac2807c429e31f31fd984bad3b7faf56c84fc13fbc8acc2c9ddd128ee
+-- @bsb-hash sha256:d705d7f4c8b5a9c47d7276763cf6923d6d5a4342409c47c48cf7968a5721e02c
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7021,6 +7091,19 @@ create trigger bsb_updated_at before update on "better_supabase"."reports"
 create trigger bsb_updated_at before update on "better_supabase"."report_dashboards"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What reports declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_reports"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"reports","level":3,"operations":{"read":"reports.read","write":"reports.write","manage":"reports.manage","export":"reports.export"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_reports"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_reports"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_196_reports.sql
 -- better-supabase module: reports

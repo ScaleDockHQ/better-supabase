@@ -1,6 +1,6 @@
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@3 managed
--- @bsb-hash sha256:110d19a5a42eb864e03d4893e0aa804395c31cd1ff0639854aa99996646ff583
+-- @bsb-hash sha256:b41107f17b8cef556d8cbdd1f6ec0dd54954bd0b9282e1c01404a3e7d7414c6d
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1800,6 +1800,28 @@ revoke execute
 grant execute
   on function "better_supabase"."acknowledge_eval_monitor_status"(uuid, text)
   to service_role;
+
+-- What ai-evals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ai_evals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ai-evals","level":0,"tables":[
+  {"name":"better_supabase.eval_datasets","table":"\"better_supabase\".\"eval_datasets\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_runs","table":"\"better_supabase\".\"eval_runs\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_calibrations","table":"\"better_supabase\".\"eval_calibrations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.eval_monitors","table":"\"better_supabase\".\"eval_monitors\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ai_evals"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ai_evals"() to service_role;
 
 -- blocks.ai-evals.api: entry points for the Data API.
 create schema if not exists "api";

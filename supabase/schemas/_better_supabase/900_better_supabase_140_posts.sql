@@ -1,6 +1,6 @@
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:3171e876bbe7ef0e55e21dac6d09b7f952abbed2ff8c42207a4f42e8330b7d85
+-- @bsb-hash sha256:e7e18a26eb643642223280151f692efaa9e7940a8c8508cd463247182c3e4c88
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1642,6 +1642,24 @@ create trigger bsb_updated_at
   before update on "better_supabase"."posts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What posts declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_posts"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"posts","level":6,"operations":{"read":"posts.read","write":"posts.write","moderate":"posts.moderate","manage":"posts.manage"},"tables":[
+  {"name":"better_supabase.post_boards","table":"\"better_supabase\".\"post_boards\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.posts","table":"\"better_supabase\".\"posts\"","user":"author_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_posts"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_posts"() to service_role;
 
 create trigger "bsb_search_post_index"
   after insert or delete on "better_supabase"."posts"

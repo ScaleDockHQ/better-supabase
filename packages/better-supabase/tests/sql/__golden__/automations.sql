@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:d1da6d513cd4762f68febffb9572c9f7cb19c827e4a2f715ed5766de43c15d8f
+-- @bsb-hash sha256:32a0f21ddfaa1468d5465cca8f4bc9d5ce86290c209547af9b1152e92127565d
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1636,6 +1636,19 @@ create trigger bsb_updated_at before update on "better_supabase"."automation_fie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
@@ -1653,7 +1666,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:ec019e17f55a4002dc4c9f6dd89ebb078cbc7a3f5a7ffad553b5b01f52671d7b
+-- @bsb-hash sha256:8f9ec471366f990d512f760c08713dd213408a3ba23bbe7f3ffb6ca92eccb67d
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3368,6 +3381,24 @@ create trigger bsb_updated_at before update on "better_supabase"."automation_fie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"},"tables":[
+  {"name":"better_supabase.automations","table":"\"better_supabase\".\"automations\"","tenant":"tenant_id"},
+  {"name":"better_supabase.automation_versions","table":"\"better_supabase\".\"automation_versions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.automation_evaluations","table":"\"better_supabase\".\"automation_evaluations\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.automation_occurrences","table":"\"better_supabase\".\"automation_occurrences\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');
 
@@ -3388,7 +3419,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:a18078639f06248558ca452e6f567bdcb6558d7ae35760160ebd43676b50c338
+-- @bsb-hash sha256:f1aba16a630af667b709bdf7d1f11c36dca04a64169179f6e315f880cb68876b
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5028,6 +5059,19 @@ create trigger bsb_updated_at before update on "app_private"."automation_fields"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
@@ -5045,7 +5089,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:22a4f2df580b74c3423271e0b296ddc83b1f665441022e427ab9d4a5a6b8ded0
+-- @bsb-hash sha256:ae6664081c29cfac68d5e7652f602ca910f30aa66cb3b1430f4322391145a1d0
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6680,6 +6724,19 @@ create trigger bsb_updated_at before update on "better_supabase"."automation_fie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
+
 -- blocks.automations.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7040,7 +7097,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:94a822029a0f660e456ae21ee8f6c0e9832394790c6b9345e9c81564644eff2a
+-- @bsb-hash sha256:6537aedbb5a94fb0bede023076cc9c281c1d68bdc00e35687e6162c9d6f8fe48
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8668,6 +8725,19 @@ create trigger bsb_updated_at before update on "better_supabase"."automation_fie
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
@@ -8685,7 +8755,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:f2ec77d3393498c852c4fee619f4f39179116dc1f40313b7f3ec89995a20a1ad
+-- @bsb-hash sha256:e64674311ca99209d6281238b0bb375f86f26d2b76724074b9e3816bf7a1dc43
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10319,6 +10389,19 @@ create trigger bsb_updated_at before update on "better_supabase"."automation_def
 create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What automations declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_automations"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"automations","level":3,"operations":{"read":"automations.read","write":"automations.write","publish":"automations.publish","manage":"automations.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_automations"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_automations"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations

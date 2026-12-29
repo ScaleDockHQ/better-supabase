@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:c96fe3a7030eed1238bee185c4f2a3f036874509f65f095e3e3d7bb90792c98a
+-- @bsb-hash sha256:832c614247daa297d7d1c6cc903db848779f0cbe61a2036d75b0d967fdb070a7
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1231,6 +1231,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -1248,7 +1261,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:8c0db206d41bab07380ab1a2732be342b80a327d652a1bc51172f4c069db93eb
+-- @bsb-hash sha256:89c7afe5bb13db83caf39d07c84f66885a00be39e46060cd3f000dad9af159eb
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2560,6 +2573,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"},"tables":[
+  {"name":"better_supabase.signature_requests","table":"\"better_supabase\".\"signature_requests\"","user":"requested_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.signatures","table":"\"better_supabase\".\"signatures\"","user":"signer","tenant":"tenant_id"},
+  {"name":"better_supabase.signature_proofs","table":"\"better_supabase\".\"signature_proofs\"","user":"signer","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.signature_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"signature_request","event_prefix":"signature_request"}');
 
@@ -2580,7 +2610,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:5dd7dd245258d547716b1f9d3409c97f8336ba5530229d0b38d9c47c4e7a6fec
+-- @bsb-hash sha256:7297417b0b6427de726f434a6f3d38561c46bc7e88d522c60d15b123d6dd2093
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3815,6 +3845,19 @@ create policy bsb_tenant_scope_delete on "app_private"."signature_proofs" as res
 -- don't start with it.
 create index "signatures_tenant_idx" on "app_private"."signatures" ("tenant_id");
 
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -3832,7 +3875,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:cc558c3d06026a9cf81c351178f7d5dafabb2e819ac878a627e8525d88c2c9a3
+-- @bsb-hash sha256:877fab40792abbb72dbceab7aa21da029e471b3db0282c842096574657f83711
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5062,6 +5105,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
+
 -- blocks.signatures.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5222,7 +5278,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:91bd183bd3b8ca703720c2210ab65a50961ddc68fcd94380b08eb0da577b77cd
+-- @bsb-hash sha256:d942fe2c7af9b300e9999b733c40b7da180ae248a0dcf480a82b48a3965b98a0
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6438,6 +6494,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 -- don't start with it.
 create index if not exists "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -6455,7 +6524,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@2 managed
--- @bsb-hash sha256:b61b4a74e5884eb1dccbcd59dcc6f7ed9aab8493f0315e4598478da1f337ab66
+-- @bsb-hash sha256:875f02b5fdd1432f8f2349ca673b29d12ccf5c5366c13e9a411f608537ad6a36
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7684,6 +7753,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signature_proofs" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("org_id");
+
+-- What signatures declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_signatures"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"signatures","level":4,"operations":{"read":"signatures.read","request":"signatures.request","manage":"signatures.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_signatures"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_signatures"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures

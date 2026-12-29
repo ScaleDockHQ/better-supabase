@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:df22c9c677d20faa01c3e60e37b2bd785a30477c09e1cf4e71b40acc66d31bd9
+-- @bsb-hash sha256:0ba558c569ab6b7e547a73f09e247f5ce04b16b335f4165aaf1eda42a85169a4
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3367,6 +3367,32 @@ create trigger bsb_updated_at
   before update on "better_supabase"."bank_connections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What banking declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_banking"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"banking","level":3,"operations":{"read":"banking.read","import":"banking.import","reconcile":"banking.reconcile","manage":"banking.manage"},"tables":[
+  {"name":"better_supabase.bank_accounts","table":"\"better_supabase\".\"bank_accounts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_rules","table":"\"better_supabase\".\"bank_rules\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_statements","table":"\"better_supabase\".\"bank_statements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_transactions","table":"\"better_supabase\".\"bank_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_matches","table":"\"better_supabase\".\"bank_matches\"","tenant":"tenant_id"},
+  {"name":"better_supabase.bank_connections","table":"\"better_supabase\".\"bank_connections\"","tenant":"tenant_id","omit":["credential_ref"],"credentials":[{"column":"credential_ref"}]},
+  {"name":"better_supabase.payment_batches","table":"\"better_supabase\".\"payment_batches\"","tenant":"tenant_id"},
+  {"name":"better_supabase.payment_batch_items","table":"\"better_supabase\".\"payment_batch_items\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_banking"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_banking"() to service_role;
 
 create trigger "bsb_search_bank_account_index"
   after insert or delete on "better_supabase"."bank_accounts"

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:05988bb636bdfc8f694b820cd916222e9d531a96927e941d6e8bcb5179a07017
+-- @bsb-hash sha256:d79534f04c2ff5499a5ad5b814f67a1db6d0bf4b43027b7b4dc63bb093fed7f6
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1295,6 +1295,19 @@ create trigger bsb_updated_at before update on "better_supabase"."moderation_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -1312,7 +1325,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:59918d077e6e27565b118623e77a3bf1b3fe860910874f440ecce702ab6db1df
+-- @bsb-hash sha256:8c0a4eada74ee94f149fd7e881ea485ca5f9890141f5fd065d9d757f0f4eed31
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2703,6 +2716,28 @@ create trigger bsb_updated_at before update on "better_supabase"."moderation_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"},"tables":[
+  {"name":"better_supabase.moderation_items","table":"\"better_supabase\".\"moderation_items\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.moderation_reports","table":"\"better_supabase\".\"moderation_reports\"","user":"reporter_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_actions","table":"\"better_supabase\".\"moderation_actions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_bans","table":"\"better_supabase\".\"moderation_bans\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_statements","table":"\"better_supabase\".\"moderation_statements\"","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_notices","table":"\"better_supabase\".\"moderation_notices\"","user":"notifier_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.moderation_flaggers","table":"\"better_supabase\".\"moderation_flaggers\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.moderation_appeals","table":"\"better_supabase\".\"moderation_appeals\"","user":"appellant_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.moderation_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"moderation_item","event_prefix":"moderation_item"}');
 
@@ -2723,7 +2758,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:5a7d74e1d120c097d968f2b2c7881e67c4e4048fe4a9bcf7ab05ae60af8e5acd
+-- @bsb-hash sha256:3d24245c574d680e2c2449911133528a1e17aec124196f73a6febb412c297612
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4022,6 +4057,19 @@ create trigger bsb_updated_at before update on "app_private"."moderation_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -4039,7 +4087,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:e3f993dd978b741f77ffb215a228e98f5157f75ff69e3d24d38c987eb850dd7a
+-- @bsb-hash sha256:8ef141e61a79ee092ab38b2e0269b1696c93bfdf51767c585ddca5e137585346
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5333,6 +5381,19 @@ create trigger bsb_updated_at before update on "better_supabase"."moderation_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
+
 -- blocks.moderation.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5514,7 +5575,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:8b25027bec94bc38add44064c6d7f01264c5c110a369fe45463049971694d763
+-- @bsb-hash sha256:9c4191c24836744339b92f17581eea4a7fc8d3678acf42de162295db8536c0aa
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6797,6 +6858,19 @@ create trigger bsb_updated_at before update on "better_supabase"."moderation_ite
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -6814,7 +6888,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@4 managed
--- @bsb-hash sha256:b8d0d001cbd4686ea3f75a59628c15377eeeb6a36c2aa5f3483035c0ca861626
+-- @bsb-hash sha256:de88ed86f4974a4edb50c6ac3c241f37c9533285b43751eaeb8716de4fa57f32
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8107,6 +8181,19 @@ create index "moderation_flaggers_tenant_idx" on "better_supabase"."moderation_f
 create trigger bsb_updated_at before update on "better_supabase"."moderation_items"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What moderation declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_moderation"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"moderation","level":3,"operations":{"read":"moderation.read","report":"moderation.report","manage":"moderation.manage","ban":"moderation.ban"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_moderation"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_moderation"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation

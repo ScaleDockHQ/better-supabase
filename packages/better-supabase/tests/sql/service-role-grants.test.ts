@@ -4,6 +4,7 @@ import type { AnyBlocksConfig } from "../../src/config/blocks.ts";
 
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { readLifecycle } from "../fixtures/lifecycle-rows.ts";
 import { tablePrivileges } from "../fixtures/sql-invariants.ts";
 
 /**
@@ -76,17 +77,6 @@ interface LifecycleRow {
   readonly exported: boolean;
 }
 
-/** The rows of the rendered `data_lifecycle_tables()`. */
-const ROW =
-  /^\s*(?:select \* from \(values)?\s*\('(?:user|organization)', '([^']+)', '[^']+', '[^']+', (true|false), .*, (true|false)\)/gm;
-
-const lifecycleRows = (sql: string): readonly LifecycleRow[] =>
-  [...sql.matchAll(ROW)].map(([, table = "", purge, exported]) => ({
-    table,
-    purge: purge === "true",
-    exported: exported === "true",
-  }));
-
 /** The inbox requires the teams block, so it never creates teams of its own. */
 const NEVER_CREATED: readonly string[] = [
   "better_supabase.inbox_team_members",
@@ -110,7 +100,11 @@ describe("service_role table grants", { timeout: 60_000 }, () => {
       .join("\n");
 
     privileges = await tablePrivileges(sql, "service_role");
-    lifecycle = lifecycleRows(sql);
+    lifecycle = await readLifecycle<LifecycleRow>(
+      NAMES,
+      { modules: OPTIONS },
+      "select name as table, purge, exported from better_supabase.data_lifecycle_tables()",
+    );
   }, 60_000);
 
   it("lets the purge and the exports reach every table they name", () => {

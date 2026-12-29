@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:36b1979344146e2aa33759a0cb10086023737c8651ef21c0f0d2813d94b3671f
+-- @bsb-hash sha256:caa52a421bddc90d85e5311cb72de948452c952a7e63d3950b6be0190be7a7ee
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1262,3 +1262,22 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
+
+-- What subjects declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_subjects"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"subjects","level":3,"operations":{"manage":"people.manage"},"tables":[
+  {"name":"better_supabase.subject_members","table":"\"better_supabase\".\"subject_members\"","user":"user_id","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_subjects"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_subjects"() to service_role;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:dab6e1a00e2e694f157c0df450e1919400d46451851c13d500806cdfe49c6356
+-- @bsb-hash sha256:fcf4d1020d3e82e71a6ecee832e9387de0ee10369cc0144cf03e3ba001c0a7e6
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1285,6 +1285,19 @@ create trigger bsb_updated_at before update on "better_supabase"."pipeline_stage
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -1302,7 +1315,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:ed839d8f4099c88ef6e2afddd346c07d63ccdc3680622d07abccdd45b2a470bc
+-- @bsb-hash sha256:7d8826c461ec689a58aacaef8e566568791a0b10ee604aaea34dd0156535c738
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3485,6 +3498,24 @@ create trigger bsb_updated_at before update on "better_supabase"."pipeline_stage
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"},"tables":[
+  {"name":"better_supabase.pipelines","table":"\"better_supabase\".\"pipelines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_stages","table":"\"better_supabase\".\"pipeline_stages\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_transitions","table":"\"better_supabase\".\"pipeline_transitions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.pipeline_stage_history","table":"\"better_supabase\".\"pipeline_stage_history\"","user":"actor_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pipelines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pipeline","event_prefix":"pipeline","archive_column":"archived_at"}');
 
@@ -3505,7 +3536,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:79e76e876c01a4c3913133a8b0e7ebfe44b774eb9e9fd3dca43642ce70b3249d
+-- @bsb-hash sha256:8f6e4338324c387232e3bb0d4c2baaa0c9f0f210d3287c7c01cd56c32ec115b3
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4794,6 +4825,19 @@ create trigger bsb_updated_at before update on "app_private"."pipeline_stages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -4811,7 +4855,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:06e93557952e2b318097bd23db8eb18eb66bee309630217e004c213dd1e589bd
+-- @bsb-hash sha256:2c21b596476458c7e2970b5a6f33da690d3f70705ca90d2b040eb22ee63c38e1
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6095,6 +6139,19 @@ create trigger bsb_updated_at before update on "better_supabase"."pipeline_stage
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
+
 -- blocks.pipelines.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6305,7 +6362,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:155d3e63c2bcdfb13f0988278702dc3e248540b163e6c013f6b4a056725609fe
+-- @bsb-hash sha256:5ac080f866d13301ecf4ab471d97fce152f651251bafc84de45340c9c99a1a9a
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7585,6 +7642,19 @@ create trigger bsb_updated_at before update on "better_supabase"."pipeline_stage
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -7602,7 +7672,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:e57c4da9545f33a1647afa2775aa80e754b20419df1a730d2e20f9940ab8c4be
+-- @bsb-hash sha256:f3848f7e75af7d3cf5f9d32ad84d3ecede74eadb041c3d109ca40852907c8138
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8885,6 +8955,19 @@ create trigger bsb_updated_at before update on "better_supabase"."pipelines"
 create trigger bsb_updated_at before update on "better_supabase"."pipeline_stages"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What pipelines declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_pipelines"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"pipelines","level":4,"operations":{"read":"pipelines.read","manage":"pipelines.manage"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_pipelines"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_pipelines"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines

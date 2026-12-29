@@ -2,11 +2,23 @@
 from: "0.128"
 to: "0.129"
 breaking:
+  block-manifests: "A function under `sharedFunctions` can't call `operation_permission` or `data_lifecycle_credentials`."
   one-hashed-contract: "`gen` writes `contract.json` instead of `generated.meta.js` and `generated.functions.js`, and `gen.serverTables` is gone."
 codemods: []
 ---
 
 # 0.128 to 0.129
+
+## block-manifests
+
+For an app with `sharedFunctions` in its authorization provider, or with an
+index or generated column that calls `operation_permission`. That function is
+now `stable security definer`, and Postgres allows only `immutable` functions
+in an index.
+
+Search your SQL for both names. In a shared function, write the permission key
+as a literal or use a `permissionFilters` helper. Change an index or column
+before you run `better-supabase upgrade` and generate the migration.
 
 ## one-hashed-contract
 

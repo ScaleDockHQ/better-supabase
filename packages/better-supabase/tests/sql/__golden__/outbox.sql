@@ -712,7 +712,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@8 managed
--- @bsb-hash sha256:4d74066e3e47641bfe6c1d4be44c56b3d3ef4342f7de02b26f1f8c30893122ee
+-- @bsb-hash sha256:1a60afbaf7f839a9b8e35aca35625db3a3817903338d6f2c3d7f89ba395205dd
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1416,6 +1416,22 @@ create trigger bsb_updated_at before update on "better_supabase"."outbox_consume
 create trigger bsb_updated_at before update on "better_supabase"."outbox_consumer_tenants"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What outbox declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_outbox"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"outbox","level":0,"tables":[
+  {"name":"better_supabase.outbox_events","table":"\"better_supabase\".\"outbox_events\"","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.outbox_consumer_tenants","table":"\"better_supabase\".\"outbox_consumer_tenants\"","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_outbox"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_outbox"() to service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox

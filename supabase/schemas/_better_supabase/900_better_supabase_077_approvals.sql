@@ -1,6 +1,6 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:713542fc865b512442dcfab6abef600a95fc7c6054b573e8f15ce3becfa34315
+-- @bsb-hash sha256:2a8e6d61b57a02722f563007ce02d658269cd19a2c38ad0765b9e8cefdf90dbb
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4545,6 +4545,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."approval_policies"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What approvals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_approvals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"approvals","level":3,"operations":{"read":"approvals.read","request":"approvals.request","manage":"approvals.manage"},"tables":[
+  {"name":"better_supabase.approval_requests","table":"\"better_supabase\".\"approval_requests\"","user":"requested_by","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.approval_decisions","table":"\"better_supabase\".\"approval_decisions\"","user":"approver","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.approval_items","table":"\"better_supabase\".\"approval_items\"","user":"decided_by","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.approval_links","table":"\"better_supabase\".\"approval_links\"","user":"approver","tenant":"tenant_id","export":false,"restore":false,"omit":["token_hash"]},
+  {"name":"better_supabase.approval_policies","table":"\"better_supabase\".\"approval_policies\"","user":"created_by","tenant":"tenant_id","restore":false}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_approvals"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_approvals"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

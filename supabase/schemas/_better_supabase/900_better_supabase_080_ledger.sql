@@ -1,6 +1,6 @@
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:58f3b2aed15a55f6a90c03982da8475a831491b507d607e68c4135175c147ea7
+-- @bsb-hash sha256:28479666f74189edfe4185bab4d3f5538cc0c6e14261e569a2eac0f914500bae
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1396,6 +1396,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."ledger_holds"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What ledger declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_ledger"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"ledger","level":3,"operations":{"read":"ledger.read","manage":"ledger.manage","post":"ledger.post"},"tables":[
+  {"name":"better_supabase.ledger_accounts","table":"\"better_supabase\".\"ledger_accounts\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_transactions","table":"\"better_supabase\".\"ledger_transactions\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_entries","table":"\"better_supabase\".\"ledger_entries\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_balances","table":"\"better_supabase\".\"ledger_balances\"","tenant":"tenant_id"},
+  {"name":"better_supabase.ledger_holds","table":"\"better_supabase\".\"ledger_holds\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_ledger"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_ledger"() to service_role;
 
 create trigger "bsb_search_ledger_account_index"
   after insert or delete on "better_supabase"."ledger_accounts"

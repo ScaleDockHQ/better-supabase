@@ -1,6 +1,6 @@
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:6e5cbe740f018a2c3f1767eeb4e5055d04d52795f968d0fe4abe9723dff5c399
+-- @bsb-hash sha256:3411f7c968433a50886f904ff5c6e16171d0d4ba1252577101c37c4cb07fdbad
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,6 +1259,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."trash_items"
   for delete
   to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- What trash declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_trash"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"trash","level":3,"operations":{"read":"trash.read","create":"trash.create","restore":"trash.restore","manage":"trash.manage"},"tables":[
+  {"name":"better_supabase.trash_items","table":"\"better_supabase\".\"trash_items\"","user":"trashed_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_trash"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_trash"() to service_role;
 
 -- blocks.trash.api: entry points for the Data API.
 create schema if not exists "api";

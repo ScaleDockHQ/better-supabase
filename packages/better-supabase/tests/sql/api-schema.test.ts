@@ -38,8 +38,13 @@ describe("blocks.<module>.api", () => {
             /^grant execute on function "?better_supabase"?\.([^\n(]+)(\([^)]*\))[^\n]*\bto [^;]*\b(?:anon|authenticated|service_role)\b/gm,
           ),
         ]
-          .filter((match) => !internal.has(match[1]!.replaceAll('"', "")))
-          .map((match) => `${match[1]!}${match[2]!}`),
+          .map((match) => ({ match, name: match[1]!.replaceAll('"', "") }))
+          // Only the shared functions read a block's manifest.
+          .filter(
+            ({ name }) =>
+              !internal.has(name) && !name.startsWith("block_manifest_"),
+          )
+          .map(({ match }) => `${match[1]!}${match[2]!}`),
       ).size;
 
       const wrapped = [...file.matchAll(/create or replace function "api"\./g)]

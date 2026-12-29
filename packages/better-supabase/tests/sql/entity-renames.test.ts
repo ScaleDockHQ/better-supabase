@@ -275,6 +275,10 @@ describe("blocks.<name>.entities in the SQL", () => {
             .reduce((rest, literal) => rest.replaceAll(literal, ""), line)
             .replaceAll(`'${name}'`, "")
             .replaceAll(`'${name}.`, "'")
+            // A manifest is named after its block, whatever its entities are called.
+            .replaceAll(`"block_manifest_${name.replaceAll("-", "_")}"`, "")
+            .replaceAll(`{"block":"${name}",`, "{")
+            .replaceAll(`"${name}.`, '"')
             .replaceAll(/'[^']*\s[^']*'/g, "")
             // Block-scoped names (`bsb_attachments_bucket`, storage policies) and
             // storage paths keep the block name, so existing objects match.

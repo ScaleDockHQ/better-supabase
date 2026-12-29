@@ -1,6 +1,6 @@
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:bfde8b19127c3fdd9cd090aa8e9979c6474c35df78c9369797f3b704926b22ba
+-- @bsb-hash sha256:ba7812e485f7591f77aba60e28e46a1d17c2de618f8cd1c749f338be4ac46c22
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1957,6 +1957,29 @@ create trigger bsb_updated_at
   before update on "better_supabase"."subject_collections"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What collections declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_collections"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"collections","level":4,"operations":{"read":"collections.read","write":"collections.write","share":"collections.share"},"tables":[
+  {"name":"better_supabase.subject_collections","table":"\"better_supabase\".\"subject_collections\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.subject_collection_entries","table":"\"better_supabase\".\"subject_collection_entries\"","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.collection_favorites","table":"\"better_supabase\".\"collection_favorites\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.collection_star_folders","table":"\"better_supabase\".\"collection_star_folders\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.saved_items","table":"\"better_supabase\".\"saved_items\"","user":"user_id","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_collections"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_collections"() to service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit

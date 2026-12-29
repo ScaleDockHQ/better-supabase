@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:89bf2cb4d1f2a9682e007191ec84833d1d01b4c93637828a2b3d8f58e36eaf72
+-- @bsb-hash sha256:80e8cdc3133197a0e86e9a8f28cfdd80f45840240bc1f970947b7548f36e0c42
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2324,6 +2324,19 @@ create trigger bsb_updated_at before update on "better_supabase"."calendar_event
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
@@ -2341,7 +2354,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:d74ffd886c3f6ef691c9e4a4bf7f71c5c0db20de6a52cfc05410f4175a990e9a
+-- @bsb-hash sha256:83c2725ac7f922d633a653eff1f9408464b0f3691b791cfbd215cab4b5eeb4d0
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4763,6 +4776,25 @@ create trigger bsb_updated_at before update on "better_supabase"."calendar_event
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"},"tables":[
+  {"name":"better_supabase.calendars","table":"\"better_supabase\".\"calendars\"","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_events","table":"\"better_supabase\".\"calendar_events\"","user":"created_by","tenant":"tenant_id","record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
+  {"name":"better_supabase.calendar_attendees","table":"\"better_supabase\".\"calendar_attendees\"","user":"user_id","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_event_alarms","table":"\"better_supabase\".\"calendar_event_alarms\"","tenant":"tenant_id"},
+  {"name":"better_supabase.calendar_working_hours","table":"\"better_supabase\".\"calendar_working_hours\"","user":"user_id","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendar_events deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar_event","event_prefix":"calendar_event"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar","event_prefix":"calendar"}');
@@ -4784,7 +4816,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:390d00c95e5e3409c60715365ef1406cbc7af4135bfd571276730ea347a8c469
+-- @bsb-hash sha256:84aeb1bbbd1c3941a5a4b1acddcae9b5dfb44a20e877af4702b9300204cd5af1
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7112,6 +7144,19 @@ create trigger bsb_updated_at before update on "app_private"."calendar_events"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
@@ -7129,7 +7174,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:60ed1a41f880953417bb3b4e16b26730ded4a95066892bbf93778df6d5adf901
+-- @bsb-hash sha256:01b07cc67ccec6bc4ffa0ddf075194ab69abba7013f38ca92781d5da0dda20cb
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9452,6 +9497,19 @@ create trigger bsb_updated_at before update on "better_supabase"."calendar_event
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
+
 -- blocks.calendar.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -9691,7 +9749,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:9dc0fec3ccf615affa21ba87bba50a4192d9e5b437bac6368785ae7394688d49
+-- @bsb-hash sha256:56cb2daa2ad38909d07f33c5ab62820edae54a523a2761c37099705ecbfa9191
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11991,6 +12049,19 @@ create trigger bsb_updated_at before update on "better_supabase"."calendar_event
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
@@ -12008,7 +12079,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:7691364d2a9490cc7dcabb2ee54dd795d304e39dabc7edba0c068cc235b7b4c3
+-- @bsb-hash sha256:b3196c1b344188d5f8133eaea837e763ecd81741871c0a95bb8ece6421139391
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14330,6 +14401,19 @@ create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_e
 create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What calendar declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_calendar"()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select '{"block":"calendar","level":3,"operations":{"manage":"calendar.manage","write":"calendar.write","read":"calendar.read"}}'::jsonb
+$$;
+revoke execute on function better_supabase."block_manifest_calendar"() from public, anon, authenticated;
+grant execute on function better_supabase."block_manifest_calendar"() to service_role;
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar

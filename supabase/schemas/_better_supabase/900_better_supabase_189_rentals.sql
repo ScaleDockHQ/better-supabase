@@ -1,6 +1,6 @@
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:9154f88769540b1c0e00e923fba043d3842d6e08b7c347907ced4d20b0057620
+-- @bsb-hash sha256:e2a89cf8e47d87333c29501007fa04b36ce7b3d4939bd5730e0ef5c8d76a59ce
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2747,6 +2747,30 @@ create trigger bsb_updated_at
   before update on "better_supabase"."rentals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What rentals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_rentals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"rentals","level":4,"operations":{"read":"rentals.read","manage":"rentals.manage"},"tables":[
+  {"name":"better_supabase.rental_rates","table":"\"better_supabase\".\"rental_rates\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rentals","table":"\"better_supabase\".\"rentals\"","user":"created_by","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_lines","table":"\"better_supabase\".\"rental_lines\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_periods","table":"\"better_supabase\".\"rental_periods\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_extras","table":"\"better_supabase\".\"rental_extras\"","tenant":"tenant_id"},
+  {"name":"better_supabase.rental_handovers","table":"\"better_supabase\".\"rental_handovers\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute
+  on function better_supabase."block_manifest_rentals"()
+  from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_rentals"() to service_role;
 
 create trigger "bsb_search_rental_index"
   after insert or delete on "better_supabase"."rentals"

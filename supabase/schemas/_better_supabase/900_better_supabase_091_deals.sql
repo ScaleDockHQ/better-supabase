@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:86eecb57685e47ae1d818b4edc6f26847b54acedd1019bba2cb2f5a4fc7c7b4d
+-- @bsb-hash sha256:959386eb5b32ca524311b10fb18a9c0e7b121981b987c7a9a52be9bc0a54533c
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2673,6 +2673,26 @@ create trigger bsb_updated_at
   before update on "better_supabase"."deals"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
+
+-- What deals declares to the functions every block shares: the tables
+-- that exports, restores and the purge read, and the key per operation.
+create or replace function better_supabase."block_manifest_deals"()
+  returns jsonb
+  language sql
+  immutable
+  set search_path = ''
+  as $$
+  select '{"block":"deals","level":5,"operations":{"read":"deals.read","write":"deals.write","manage":"deals.manage"},"tables":[
+  {"name":"better_supabase.deals","table":"\"better_supabase\".\"deals\"","user":"owner_id","tenant":"tenant_id"},
+  {"name":"better_supabase.deal_contacts","table":"\"better_supabase\".\"deal_contacts\"","tenant":"tenant_id"},
+  {"name":"better_supabase.deal_members","table":"\"better_supabase\".\"deal_members\"","user":"user_id","tenant":"tenant_id","restore":false},
+  {"name":"better_supabase.deal_lines","table":"\"better_supabase\".\"deal_lines\"","tenant":"tenant_id"}
+]}'::jsonb
+$$;
+
+revoke execute on function better_supabase."block_manifest_deals"() from public, anon, authenticated;
+
+grant execute on function better_supabase."block_manifest_deals"() to service_role;
 
 create trigger "bsb_search_deal_index"
   after insert or delete on "better_supabase"."deals"
