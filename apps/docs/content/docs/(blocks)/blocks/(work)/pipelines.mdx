@@ -64,6 +64,12 @@ blocks: [
 | `status`      | A status column and the value each category sets in it, and `follow` to move the stage when the status is written |
 | `stages`      | The first pipeline's stages: `key`, `name`, `category` and `probability`. Without it, one stage per category      |
 
+A binding without `status`, `stages` or `brands` can also sit in the table's comment, as an [`on=pipelines` tag](/docs/repository/tables#blocks-on-a-record-type):
+
+```sql
+comment on table public.deals is '@bsb subject type=deal tenant=organization_id; on=pipelines categories.qualified=open categories.won=success categories.lost=failure';
+```
+
 An insert without a pipeline lands in the organization's default pipeline for the type and scope, created from `stages` the first time. An insert without a stage lands in the first open stage. The first pipeline an admin creates for a type and scope becomes its default.
 
 ## Manage pipelines and stages

@@ -44,7 +44,8 @@ A breaking release with a migration guide, a codemod and a changeset.
 - `audit` and `expose` change the table's SQL only (the audit trigger and the grants live in the
   table's own file, and `table enable` writes them), so `gen` reads nothing from them.
   `audit-reads` sets `auditReads` on the table's subject, `history` binds the `field-history`
-  block and `lifecycle` binds the `pipelines` block (all three need a `subject` tag).
+  block (both need a `subject` tag). A `lifecycle` tag bound the `pipelines` block until ADR 1358's
+  addendum retired it.
 - A key the config sets itself wins over a tag, so a project moves one table at a time.
 
 ## Addendum: the SQL modules read tags too

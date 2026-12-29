@@ -162,8 +162,17 @@ describe("withTableTags, events and search", () => {
   });
 });
 
-describe("withTableTags, lifecycle and history", () => {
+describe("withTableTags, history and pipelines", () => {
   const blocks = { "field-history": {}, pipelines: {} };
+
+  const PIPELINES =
+    "on=pipelines stage=s pipeline=p categories.open=open categories.won=success";
+
+  const binding = {
+    stage: "s",
+    pipeline: "p",
+    categories: { open: "open", won: "success" },
+  };
 
   const subject = (config: typeof base) => ({
     ...config,
@@ -174,18 +183,14 @@ describe("withTableTags, lifecycle and history", () => {
     const config = resolveConfig({ blocks }, "/tmp");
 
     expect(
-      withTableTags(config, [
-        table("deals", "@bsb history a; lifecycle stage=s pipeline=p"),
-      ]),
+      withTableTags(config, [table("deals", `@bsb history a; ${PIPELINES}`)]),
     ).toBe(config);
   });
 
-  it("needs history fields and both lifecycle arguments", () => {
+  it("needs history fields", () => {
     const config = subject(resolveConfig({ blocks }, "/tmp"));
 
-    const next = withTableTags(config, [
-      table("deals", "@bsb history; lifecycle stage=s; lifecycle pipeline=p"),
-    ]);
+    const next = withTableTags(config, [table("deals", "@bsb history")]);
 
     expect(next).toBe(config);
   });
@@ -222,9 +227,7 @@ describe("withTableTags, lifecycle and history", () => {
     const config = subject(resolved);
 
     expect(
-      withTableTags(config, [
-        table("deals", "@bsb history a; lifecycle stage=s pipeline=p"),
-      ]),
+      withTableTags(config, [table("deals", `@bsb history a; ${PIPELINES}`)]),
     ).toBe(config);
   });
 
@@ -237,7 +240,7 @@ describe("withTableTags, lifecycle and history", () => {
     const config = subject(resolved);
 
     const next = withTableTags(config, [
-      table("deals", "@bsb history a; lifecycle stage=s pipeline=p"),
+      table("deals", `@bsb history a; ${PIPELINES}`),
     ]);
 
     expect(next.blocks["field-history"]?.on).toEqual({
@@ -248,9 +251,7 @@ describe("withTableTags, lifecycle and history", () => {
   });
 
   it("binds blocks the config lists by name as it binds keyed blocks", () => {
-    const tags = [
-      table("deals", "@bsb history a; lifecycle stage=s pipeline=p"),
-    ];
+    const tags = [table("deals", `@bsb history a; ${PIPELINES}`)];
 
     const next = withTableTags(
       subject(
@@ -265,6 +266,47 @@ describe("withTableTags, lifecycle and history", () => {
     expect(next.blocks["field-history"]?.on).toEqual({
       deal: { fields: ["a"] },
     });
+  });
+
+  it.each([
+    ["listed by name", ["pipelines"]],
+    ["written as an object", [{ block: "pipelines" }]],
+  ])(
+    "renders an on=pipelines tag as the config entry, for a block %s",
+    (_form, listed) => {
+      const sqlOf = (config: typeof base): string =>
+        renderBlocks(config.blockNames, moduleLayout(config))
+          .map((file) => file.contents)
+          .join("\n");
+
+      const plain = resolveConfig({ blocks: ["pipelines"] }, "/tmp");
+
+      // SAFETY: each case is a form of `blocks` the config accepts.
+      const tagged = withTableTags(
+        subject(resolveConfig({ blocks: listed } as never, "/tmp")),
+        [table("deals", `@bsb ${PIPELINES}`)],
+      );
+
+      const entry = subject(
+        resolveConfig(
+          { blocks: { pipelines: { on: { deal: binding } } } },
+          "/tmp",
+        ),
+      );
+
+      expect(sqlOf(tagged)).toBe(sqlOf(entry));
+      expect(sqlOf(tagged)).not.toBe(sqlOf(subject(plain)));
+    },
+  );
+
+  it("does not read the retired lifecycle tag", () => {
+    const config = subject(resolveConfig({ blocks }, "/tmp"));
+
+    expect(
+      withTableTags(config, [
+        table("deals", "@bsb lifecycle stage=s pipeline=p"),
+      ]),
+    ).toBe(config);
   });
 
   it("renders a history tag on a block listed by name as the config entry", () => {

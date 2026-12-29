@@ -72,3 +72,17 @@ tables in approvals, search and the other registry readers on the next
 `on=` tag narrows it to the tagged types, as the `subject` tag's `blocks=`
 already did. Projects with a `block-table` tag parse their schema files when
 the config loads, which the parse cache keeps short after the first run.
+
+## Addendum: `on=pipelines` replaces the `lifecycle` tag
+
+- The pipelines block declares its keys (`ON_KEYS` in
+  `src/sql/modules/pipelines-bindings.ts`), so `on=pipelines` holds `stage`,
+  `pipeline`, `entered-at`, `amount`, `currency`, `probability`, `owner`,
+  `scope`, `variant` and `categories.<name>`. `status`, `stages` and `brands`
+  nest deeper than a tag argument, so an entry with one of them stays in the
+  config.
+- The `lifecycle` tag is removed. It could not hold `categories`, which the
+  block requires, so the SQL render failed on every table that used it. Two
+  tags for one binding would also be the growth this ADR argues against.
+- Nothing reads a `lifecycle` tag that is left. Doctor BS703 and
+  `table <name> enable lifecycle` name the replacement.
