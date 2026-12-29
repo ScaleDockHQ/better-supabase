@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { Command } from "./artifact-registry.ts";
@@ -180,6 +180,39 @@ describe("the generated artifact registry", () => {
     );
 
     expect(shared).toEqual([]);
+  });
+
+  it("runs every test that writes a snapshot file an entry owns", () => {
+    const written = tracked
+      .filter((file) => file.endsWith(".test.ts"))
+      .flatMap((file) =>
+        [
+          ...readFileSync(join(ROOT, file), "utf-8").matchAll(
+            /\.toMatchFileSnapshot\(\s*["'`]([^"'`$]+)["'`]/g,
+          ),
+        ].map(([, path]) => ({
+          file,
+          snapshot: posix.join(posix.dirname(file), path ?? ""),
+        })),
+      );
+
+    const missed = written.flatMap(({ file, snapshot }) => {
+      const owner = ARTIFACTS.find((artifact) =>
+        isOutputOf(artifact, snapshot),
+      );
+
+      return owner === undefined ||
+        [owner.write, owner.check].every(({ run }) =>
+          run.some(
+            (arg) => arg.endsWith(".test.ts") && file.endsWith(`/${arg}`),
+          ),
+        )
+        ? []
+        : [`${owner.name} does not run ${file}, which writes ${snapshot}`];
+    });
+
+    expect(written.length).toBeGreaterThan(10);
+    expect(missed).toEqual([]);
   });
 
   it("lists only hand-kept snapshots that exist", () => {
