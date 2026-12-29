@@ -343,7 +343,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_062_share_links.sql",
-      "hash": "sha256:31de916d13e7442673a46c4a5cc9ebf8cf3ec841e8cc198eb78f6ba2a2fd215e",
+      "hash": "sha256:a4b0951d4d14c82f913e814199c275e3bca89a60b6a0c28698dafd770754ee42",
       "task": "sql"
     },
     {

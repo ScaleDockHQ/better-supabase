@@ -112,6 +112,22 @@ describe("configWithMappingTags", async () => {
     );
   });
 
+  it("adds no entry for a composite block, which has no SQL module", () => {
+    const config = resolveConfig(
+      { blocks: ["memberships", "governance"] },
+      "/project",
+    );
+
+    const tagged = configWithMappingTags(config, tags);
+
+    expect(Object.keys(tagged.blocks)).toEqual(["memberships"]);
+    expect(
+      renderBlocks(tagged.blockNames, moduleLayout(tagged)).map(
+        (file) => file.module,
+      ),
+    ).toEqual(expect.arrayContaining(["memberships", "audit"]));
+  });
+
   it("adds no entry for a block installed only under another name", () => {
     const config = resolveConfig(
       { blocks: { labels: { block: "tags" } } },

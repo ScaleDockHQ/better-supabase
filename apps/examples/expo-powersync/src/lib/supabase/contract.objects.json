@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:ecbc8aa8000dfd3e4cd8551c67411eefe3adb225bb317461be0938c2cd36c154",
+  "storage": "sha256:4db85f1f093260b16f64667d2f3ff02810f81e0674cf36c28fac3cdfd2a004ff",
   "objects": {
     "block comments": "7dc7a5fcac78b800",
     "block memberships": "dfe5ca14cea4f3eb",
@@ -39,7 +39,7 @@
     "function public.shell_bootstrap(args jsonb)": "bcb554a6950ac3fb",
     "function public.update_my_profile(full_name text)": "812945f57bd4e3ed",
     "function public.work_bulk_state(tenant uuid, subject_type text, subject_id text, args jsonb)": "dddcb81774d0ede3",
-    "schema better_supabase": "443f95d190587ec2",
+    "schema better_supabase": "01d8433858f1813a",
     "table public.change_requests": "10959933f2276e49",
     "table public.client_notes": "23b430d87ede2630",
     "table public.contacts": "f22d7b7813dbf921",

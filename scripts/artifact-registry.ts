@@ -104,10 +104,19 @@ function relativeBin(cwd: string): string {
     : `${"../".repeat(depth)}${LIB}/src/cli/bin.ts`;
 }
 
+/**
+ * Every test that writes a file under `tests/sql/__golden__` (the test checks
+ * it).
+ */
 const GOLDEN_TESTS = [
   "tests/sql/render-golden.test.ts",
   "tests/sql/render-golden-1.test.ts",
   "tests/sql/render-golden-2.test.ts",
+  "tests/sql/app-tables.test.ts",
+  "tests/sql/modules/direct-approver.test.ts",
+  "tests/sql/modules/membership-roles.test.ts",
+  "tests/sql/modules/sessions.test.ts",
+  "tests/sql/modules/timeline-sources.test.ts",
 ];
 
 const PRACTICES_TESTS = [
@@ -338,12 +347,16 @@ export const ARTIFACTS: readonly Artifact[] = [
     name: "golden-sql",
     summary: "the rendered SQL of every module",
     kind: "generated",
-    inputs: [`${LIB}/src/sql/**`, `${LIB}/tests/sql/render-golden*.ts`],
+    inputs: [
+      `${LIB}/src/sql/**`,
+      `${LIB}/tests/sql/render-golden-suite.ts`,
+      ...GOLDEN_TESTS.map((file) => `${LIB}/${file}`),
+    ],
     outputs: [`${LIB}/tests/sql/__golden__/**`],
     write: libTests({}, ...GOLDEN_TESTS, "--update"),
     check: libTests({}, ...GOLDEN_TESTS),
     needs: [],
-    checkSeconds: 50,
+    checkSeconds: 95,
   },
   {
     name: "init-fixture",

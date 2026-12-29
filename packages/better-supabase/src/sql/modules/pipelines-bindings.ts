@@ -30,6 +30,24 @@ interface StageTemplate {
   readonly icon?: string;
 }
 
+/**
+ * The keys of a `blocks.pipelines.on.<type>` entry an `on=pipelines` table tag
+ * can hold (ADR 1358). `status`, `stages` and `brands` nest deeper than a tag
+ * argument does, so an entry with one of them stays in the config.
+ */
+export const ON_KEYS = [
+  "stage",
+  "pipeline",
+  "enteredAt",
+  "amount",
+  "currency",
+  "probability",
+  "owner",
+  "scope",
+  "variant",
+  "categories",
+] as const;
+
 /** One `on` entry, checked against `config.recordTypes`. */
 export interface PipelineBinding {
   readonly type: string;

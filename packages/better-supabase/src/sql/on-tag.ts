@@ -1,5 +1,6 @@
 import type { BsbTag } from "./bsb-tags.ts";
 import type { ON_KEYS as ATTACHMENTS_ON_KEYS } from "./modules/attachments-names.ts";
+import type { ON_KEYS as PIPELINES_ON_KEYS } from "./modules/pipelines-bindings.ts";
 
 import { SUBJECT_TYPE_PATTERN } from "../core/subject-type.ts";
 
@@ -31,6 +32,19 @@ const ATTACHMENTS = {
   upload: "text",
 } as const satisfies Record<(typeof ATTACHMENTS_ON_KEYS)[number], OnKeyKind>;
 
+const PIPELINES = {
+  stage: "text",
+  pipeline: "text",
+  enteredAt: "text",
+  amount: "text",
+  currency: "text",
+  probability: "text",
+  owner: "text",
+  scope: "text",
+  variant: "text",
+  categories: "keys",
+} as const satisfies Record<(typeof PIPELINES_ON_KEYS)[number], OnKeyKind>;
+
 /**
  * The keys a block's `on` entry takes besides the base keys, with their kind. A
  * block that is not listed takes the base keys only, so a tag never guesses the
@@ -38,7 +52,7 @@ const ATTACHMENTS = {
  */
 export const BLOCK_ON_KEYS: Readonly<
   Record<string, Readonly<Record<string, OnKeyKind>>>
-> = { attachments: ATTACHMENTS };
+> = { attachments: ATTACHMENTS, pipelines: PIPELINES };
 
 /** One `on=<block>` tag, read into the entry the config would hold. */
 export interface OnTag {

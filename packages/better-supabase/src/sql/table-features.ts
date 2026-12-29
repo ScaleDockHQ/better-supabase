@@ -24,7 +24,6 @@ export const TABLE_FEATURES = [
   "embedding",
   "vector-search",
   "history",
-  "lifecycle",
   "append-only",
   "function-writes",
   "chain",

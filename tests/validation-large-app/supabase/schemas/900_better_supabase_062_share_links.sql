@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:65641f248808a88ba8b501f5b816ab56602be9de4e4ae7e44f02e1bf5f70f7a3
+-- @bsb-hash sha256:c2c3a9c31d6b9bdad64ba28f3a68c2aa19f0c9534e4112304c3564c76b4868c0
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -365,7 +365,7 @@ create or replace function better_supabase."block_manifest_share_links"()
   as $$
   select '{"block":"share-links","level":3,"operations":{"create":"share_links.create","read":"share_links.read"},"tables":[
   {"name":"large_app.share_links","table":"\"large_app\".\"share_links\"","user":"created_by","tenant":"tenant_id","restore":false,"omit":["token_hash","password_hash"],"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}},
-  {"name":"large_app.subject_views","table":"\"large_app\".\"subject_views\"","tenant":"tenant_id","restore":false,"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
+  {"name":"large_app.subject_views","table":"\"large_app\".\"subject_views\"","tenant":"tenant_id","restore":false,"omit":["viewer"],"record":{"type":"subject_type","id":"subject_id","tenant":"tenant_id"}}
 ]}'::jsonb
 $$;
 

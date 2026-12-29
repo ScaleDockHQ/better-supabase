@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "storage": "sha256:ecbc8aa8000dfd3e4cd8551c67411eefe3adb225bb317461be0938c2cd36c154",
+  "storage": "sha256:4db85f1f093260b16f64667d2f3ff02810f81e0674cf36c28fac3cdfd2a004ff",
   "objects": {
     "block access-requests": "4032307af3ab1800",
     "block accounting": "b0fcfba5d398f308",
@@ -169,7 +169,7 @@
     "block service-accounts": "802ee67b431ea8e7",
     "block sessions": "da5f41a4ec03f038",
     "block settings": "764f3b2c31ba4151",
-    "block share-links": "5403eccfc820b0ac",
+    "block share-links": "22c8520b8cdbf66d",
     "block shifts": "c2628bace2373e25",
     "block shipments": "600b52fd82dcdd7d",
     "block sick-leave": "bf85bdf15a16aae9",

@@ -267,6 +267,18 @@ describe.skipIf(!live)("data lifecycle on every installed block", () => {
 
       expect(exported.rows.map((row) => row.identifier)).toContain("MR-990001");
 
+      const views = await s.value<{ rows: Record<string, unknown>[] }>(
+        "better_supabase.data_export_rows($1, 'better_supabase.subject_views')",
+        [exports[0]?.id],
+      );
+
+      const view = views.rows.find(
+        (row) => row["subject_type"] === "purge_test",
+      );
+
+      expect(view).toMatchObject({ viewer_kind: "user", view_count: 1 });
+      expect(view).not.toHaveProperty("viewer");
+
       const purged = await s.value<{ deleted: Record<string, number> }>(
         "better_supabase.purge_organization($1)",
         [TENANT],

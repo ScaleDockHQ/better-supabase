@@ -64,17 +64,6 @@ function list(value: string | true | undefined): string[] {
     : [];
 }
 
-/** A `column=value` argument map of a tag, without bare flags. */
-function textArgs(
-  args: Readonly<Record<string, string | true>>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(args).flatMap(([key, value]) =>
-      typeof value === "string" ? [[key, value]] : [],
-    ),
-  );
-}
-
 /** A tag that doesn't parse is ignored here, and doctor reports it (BS703). */
 function safely<T>(read: () => T): T | undefined {
   try {
@@ -496,11 +485,7 @@ export function withTableTags(
 
           changed = true;
         }
-      } else if (
-        tag.name === "audit-reads" ||
-        tag.name === "history" ||
-        tag.name === "lifecycle"
-      ) {
+      } else if (tag.name === "audit-reads" || tag.name === "history") {
         pending.push({
           table: names.has(short) ? short : qualified,
           tag: tag.name,
@@ -608,14 +593,6 @@ export function withTableTags(
 
       changed ||= next !== blocks && fields.length > 0;
       blocks = fields.length > 0 ? next : blocks;
-    } else if (tag === "lifecycle") {
-      const entry = textArgs(args);
-
-      if (entry["stage"] !== undefined && entry["pipeline"] !== undefined) {
-        const next = bindOn({ blocks, instances }, "pipelines", type, entry);
-        changed ||= next !== blocks;
-        blocks = next;
-      }
     }
   }
 

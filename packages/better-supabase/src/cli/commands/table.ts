@@ -20,6 +20,7 @@ import { CliError } from "../core/errors.ts";
 import { applyPlan, PLAN_ARGS, planResult } from "../core/files.ts";
 import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { RETIRED_TABLE_TAGS } from "../retired-tags.ts";
 import { plain } from "../style.ts";
 import { supabaseDir } from "../supabase-config.ts";
 
@@ -38,7 +39,7 @@ const TABLE_ARGS = {
     type: "positional",
     required: true,
     description:
-      "The feature: realtime, audit, audit-reads, subject, json, expose, encrypted, lookup, server, events, search, vector-search, history, lifecycle, access, list, idempotency, rpc, rollup, copy or buckets",
+      "The feature: realtime, audit, audit-reads, subject, json, expose, encrypted, lookup, server, events, search, vector-search, history, access, list, idempotency, rpc, rollup, copy or buckets",
   },
 } as const;
 
@@ -82,6 +83,15 @@ async function runTable(
 
   if (action !== "enable" && action !== "disable") {
     throw new CliError("usage", `Expected enable or disable, got ${action}.`);
+  }
+
+  const replacement = RETIRED_TABLE_TAGS.get(feature);
+
+  if (replacement !== undefined) {
+    throw new CliError(
+      "usage",
+      `The ${feature} tag is retired. Write \`${replacement}\` in the table's @bsb comment instead.`,
+    );
   }
 
   if (!isTableFeature(feature)) {
