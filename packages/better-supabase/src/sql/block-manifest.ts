@@ -50,9 +50,11 @@ export interface ManifestTable {
  * What one block declares to the functions every block shares: the tables
  * exports, restores and the purge read, and the permission key per operation.
  * It lives in the block's own SQL file as `block_manifest_<block>()`, so adding
- * a block never rewrites a function another block's file holds.
+ * a block never rewrites a function another block's file holds. Each instance
+ * of a block writes its own file, and so its own manifest.
  */
 export interface BlockManifest {
+  /** The block, or the name the app installs another instance of it under. */
   readonly block: string;
   /**
    * How deep the block sits in the `requires` graph. The purge clears deeper
@@ -67,9 +69,8 @@ export interface BlockManifest {
 const unquoted = (name: string): string => name.replaceAll('"', "");
 
 /**
- * Whether the block's own file holds its manifest. A block in `custom` mode or
- * installed only under other names writes no file of its own, so the shared
- * functions name its tables themselves.
+ * Whether a file under the block's own name holds its permission keys. A block
+ * in `custom` mode or installed only under other names has none.
  */
 export function writesManifest(
   ctx: BlockSqlContext,
@@ -239,7 +240,10 @@ export function manifestTables(of: BlockSqlContext): readonly ManifestTable[] {
   );
 }
 
-/** The manifest of the block `ctx` renders, or undefined when it adds nothing. */
+/**
+ * The manifest of the instance `ctx` renders, or undefined when it adds
+ * nothing.
+ */
 function blockManifest(
   ctx: BlockSqlContext,
   installed: readonly string[],
@@ -248,16 +252,18 @@ function blockManifest(
     ? manifestTables(ctx)
     : [];
 
-  const operations = installed.includes("permissions")
-    ? ownOperationKeys(ctx)
-    : {};
+  // Operations are named after the block, so only its own instance has them.
+  const operations =
+    installed.includes("permissions") && ctx.instance === ctx.module
+      ? ownOperationKeys(ctx)
+      : {};
 
   if (tables.length === 0 && Object.keys(operations).length === 0) {
     return undefined;
   }
 
   return {
-    block: ctx.module,
+    block: ctx.instance,
     level: levelOf(ctx.module),
     ...(tables.length === 0 ? {} : { tables }),
     ...(Object.keys(operations).length === 0 ? {} : { operations }),
@@ -278,28 +284,23 @@ export function manifestJson(manifest: BlockManifest): string {
 }
 
 /**
- * `block_manifest_<block>()`, in the block's own file. Empty when no shared
- * function reads anything from it.
+ * `block_manifest_<instance>()`, in the instance's own file. Empty when no
+ * shared function reads anything from it.
  */
 export function blockManifestSql(
   ctx: BlockSqlContext,
-  layout: BlockSqlLayout,
   installed: readonly string[],
 ): string {
-  if (!writesManifest(ctx, layout)) {
-    return "";
-  }
-
   const manifest = blockManifest(ctx, installed);
 
   if (manifest === undefined) {
     return "";
   }
 
-  const name = `better_supabase.${sqlIdent(manifestFunctionName(ctx.module))}`;
+  const name = `better_supabase.${sqlIdent(manifestFunctionName(ctx.instance))}`;
 
   return `
--- What ${ctx.module} declares to the functions every block shares: the tables
+-- What ${ctx.instance} declares to the functions every block shares: the tables
 -- that exports, restores and the purge read, and the key per operation.
 create or replace function ${name}()
 returns jsonb
@@ -315,24 +316,17 @@ grant execute on function ${name}() to service_role;
 }
 
 /**
- * The manifests of installed blocks that write no file of their own, for
+ * The manifests of `custom` instances, which write no file of their own, for
  * `block_manifests()` to hold itself. Empty in most projects.
  */
 export function unwrittenManifests(
   ctx: BlockSqlContext,
-  layout: BlockSqlLayout,
 ): readonly BlockManifest[] {
-  return ctx.installedModules.flatMap((module) => {
-    const of = ctx.of(module);
-
-    if (writesManifest(of, layout)) {
-      return [];
-    }
-
-    const tables = manifestTables(of);
+  return ctx.everyInstance().flatMap((of) => {
+    const tables = of.mode === "custom" ? manifestTables(of) : [];
 
     return tables.length === 0
       ? []
-      : [{ block: module, level: levelOf(module), tables }];
+      : [{ block: of.instance, level: levelOf(of.module), tables }];
   });
 }

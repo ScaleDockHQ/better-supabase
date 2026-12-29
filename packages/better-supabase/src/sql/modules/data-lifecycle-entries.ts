@@ -42,10 +42,10 @@ function unquoted(ctx: BlockSqlContext, logical: string): string {
   return `${schema}.${name}`;
 }
 
-/** The tables each installed module contributes, as its manifest declares them. */
+/** The tables every block instance contributes, as its manifest declares them. */
 function moduleEntries(ctx: BlockSqlContext): readonly Entry[] {
   const list: Entry[] = [];
-  const modules = ctx.installedModules.map((module) => ctx.of(module));
+  const modules = ctx.everyInstance();
 
   for (const subject of ["user", "organization"] as const) {
     for (const of of modules) {

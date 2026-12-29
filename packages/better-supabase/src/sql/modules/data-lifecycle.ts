@@ -402,7 +402,7 @@ ${dsarSql(ctx)}
 
 ${restoreSql(ctx)}
 
-${blockManifestsSql(unwrittenManifests(ctx, layout).map(manifestJson))}
+${blockManifestsSql(unwrittenManifests(ctx).map(manifestJson))}
 -- What an export reads and the purge clears: subject, display name,
 -- quoted table, column and whether the purge deletes it.
 drop function if exists ${fn("data_lifecycle_tables")}();

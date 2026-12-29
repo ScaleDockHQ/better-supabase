@@ -516,7 +516,7 @@ function moduleFiles(
     ? ""
     : rowRealtimeData(ctx, installed, true);
 
-  const manifest = own ? blockManifestSql(ctx, layout, installed) : "";
+  const manifest = blockManifestSql(ctx, installed);
 
   const extra = `${scoped(module.extras?.(ctx, layout) ?? "")}${manifest}${searchTriggers === "" ? "" : `\n${searchTriggers}\n`}${rowAuditSchema === "" ? "" : `\n${rowAuditSchema}\n`}${rowRealtimeSchema === "" ? "" : `\n${rowRealtimeSchema}\n`}`;
   const wrappers = renameIdentifiers(deprecationWrappers(module, ctx), renames);

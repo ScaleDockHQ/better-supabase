@@ -42,7 +42,10 @@ announcement dismissals, waitlist entries and redemptions, AI provider
 keys, connectors and their grants, workflow credentials, chat installations
 and the audit trail. A module added in a later release joins exports and purges
 when you run `upgrade`, and a table you map to another name in
-`blocks.<name>.tables` is read under that name. The module's own export
+`blocks.<name>.tables` is read under that name. A block you install more than
+once is covered in every instance: with `tasks` installed again as
+`facilities`, the `maintenance_requests` table is exported and purged like
+`tasks`. The module's own export
 and deletion records stay out, API keys and webhook secrets are never
 exported, and incoming webhook endpoints and invitations are exported without
 their token hashes and secrets. Audit events are exported without the row

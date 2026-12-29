@@ -151,63 +151,40 @@ function conversationReads(
   );
 }
 
-/** The custom-fields values table, when the export reads it. */
+/** The values table of every custom-fields instance, when the export reads it. */
 function customFieldValues(
   ctx: BlockSqlContext,
-):
-  | { readonly fields: BlockSqlContext; readonly table: ManifestTable }
-  | undefined {
+): readonly {
+  readonly fields: BlockSqlContext;
+  readonly table: ManifestTable;
+}[] {
   if (!ctx.installedModules.includes("custom-fields")) {
-    return undefined;
+    return [];
   }
 
-  const fields = ctx.of("custom-fields");
-  const { schema, name } = fields.tableName("values");
+  return ctx
+    .everyInstance()
+    .filter((of) => of.module === "custom-fields")
+    .flatMap((fields) => {
+      const { schema, name } = fields.tableName("values");
 
-  const table = manifestTables(fields).find(
-    (each) => each.name === `${schema}.${name}`,
-  );
+      const table = manifestTables(fields).find(
+        (each) => each.name === `${schema}.${name}`,
+      );
 
-  return table?.record === undefined ? undefined : { fields, table };
+      return table?.record === undefined ? [] : [{ fields, table }];
+    });
 }
 
 /**
- * The SQL that adds each block's rows about the record to `v_parts`. Every
- * block names its tables and subject columns in its own manifest, so this loop
- * stays the same when a block is added.
+ * The SQL that adds the custom field values of one instance to `v_parts`. They
+ * decrypt through get_field_values as the caller, which also leaves out the
+ * fields the caller may not read.
  */
-function entriesSql(ctx: BlockSqlContext): string {
-  const custom = customFieldValues(ctx);
-
-  const loop = `for v_entry in
-    select t.value ->> 'name' as name, t.value ->> 'table' as tbl, t.value -> 'record' as rec,
-      array(select jsonb_array_elements_text(t.value -> 'omit')) as omit
-    from ${BLOCK_MANIFESTS} s, jsonb_array_elements(s.manifest -> 'tables') t
-    where t.value ? 'record' and to_regclass(t.value ->> 'table') is not null${
-      custom === undefined
-        ? ""
-        : `
-      and t.value ->> 'name' <> ${sqlString(custom.table.name)}`
-    }
-  loop
-    execute pg_catalog.format(
-      'select coalesce(jsonb_agg((to_jsonb(t.*) - $1) order by t.ctid), ''[]''::jsonb) from %s t where t.%I::text = $2 and t.%I::text = $3%s',
-      v_entry.tbl, v_entry.rec ->> 'type', v_entry.rec ->> 'id',
-      case when v_entry.rec ? 'tenant' then pg_catalog.format(' and ($4 is null or t.%I::text = $4)', v_entry.rec ->> 'tenant') else '' end
-    ) into v_rows
-    using v_entry.omit, request_subject_export.subject_type, request_subject_export.subject_id, v_tenant::text;
-    if jsonb_array_length(v_rows) > 0 then
-      v_parts := v_parts || jsonb_build_object(v_entry.name, v_rows);
-    end if;
-  end loop;`;
-
-  if (custom === undefined) {
-    return loop;
-  }
-
-  // Custom field values decrypt through get_field_values as the caller, which
-  // also leaves out the fields the caller may not read.
-  const { fields, table } = custom;
+function customFieldsSql(
+  fields: BlockSqlContext,
+  table: ManifestTable,
+): string {
   const { record } = table;
   const omit = table.omit ?? [];
   const text = fields.col("values", "valueText").replaceAll('"', "");
@@ -223,8 +200,7 @@ function entriesSql(ctx: BlockSqlContext): string {
       ? ""
       : ` - array[${omit.map((column) => sqlString(column)).join(", ")}]::text[]`;
 
-  return `${loop}
-  if v_tenant is not null then
+  return `if v_tenant is not null then
     v_fields := coalesce(${fields.fn("get_field_values")}(v_tenant, request_subject_export.subject_type, request_subject_export.subject_id), '[]'::jsonb);
     select coalesce(jsonb_agg(((to_jsonb(t.*)${without}) || jsonb_build_object(${sqlString(text)}, f.value ->> 'text')) order by t.ctid), '[]'::jsonb) into v_rows
     from ${table.table} t
@@ -234,6 +210,42 @@ function entriesSql(ctx: BlockSqlContext): string {
       v_parts := v_parts || jsonb_build_object(${sqlString(table.name)}, v_rows);
     end if;
   end if;`;
+}
+
+/**
+ * The SQL that adds each block's rows about the record to `v_parts`. Every
+ * block names its tables and subject columns in its own manifest, so this loop
+ * stays the same when a block is added.
+ */
+function entriesSql(ctx: BlockSqlContext): string {
+  const custom = customFieldValues(ctx);
+
+  const loop = `for v_entry in
+    select t.value ->> 'name' as name, t.value ->> 'table' as tbl, t.value -> 'record' as rec,
+      array(select jsonb_array_elements_text(t.value -> 'omit')) as omit
+    from ${BLOCK_MANIFESTS} s, jsonb_array_elements(s.manifest -> 'tables') t
+    where t.value ? 'record' and to_regclass(t.value ->> 'table') is not null${custom
+      .map(
+        ({ table }) => `
+      and t.value ->> 'name' <> ${sqlString(table.name)}`,
+      )
+      .join("")}
+  loop
+    execute pg_catalog.format(
+      'select coalesce(jsonb_agg((to_jsonb(t.*) - $1) order by t.ctid), ''[]''::jsonb) from %s t where t.%I::text = $2 and t.%I::text = $3%s',
+      v_entry.tbl, v_entry.rec ->> 'type', v_entry.rec ->> 'id',
+      case when v_entry.rec ? 'tenant' then pg_catalog.format(' and ($4 is null or t.%I::text = $4)', v_entry.rec ->> 'tenant') else '' end
+    ) into v_rows
+    using v_entry.omit, request_subject_export.subject_type, request_subject_export.subject_id, v_tenant::text;
+    if jsonb_array_length(v_rows) > 0 then
+      v_parts := v_parts || jsonb_build_object(v_entry.name, v_rows);
+    end if;
+  end loop;`;
+
+  return [
+    loop,
+    ...custom.map(({ fields, table }) => customFieldsSql(fields, table)),
+  ].join("\n  ");
 }
 
 /**
@@ -335,7 +347,7 @@ grant execute on function ${ctx.fn("request_subject_export")}(text, text, text) 
       : `${SECRET_COLUMNS}|${custom}`,
   );
 
-  const fields = customFieldValues(ctx) !== undefined;
+  const fields = customFieldValues(ctx).length > 0;
 
   return `
 -- A record export's rows, from request_subject_export until the export job

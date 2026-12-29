@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import type { AnyBlocksConfig } from "../../src/config/blocks.ts";
 import type { BlockManifest } from "../../src/sql/block-manifest.ts";
 import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 
+import { blocksByName, resolveInstances } from "../../src/config/instances.ts";
 import { renderBlocks } from "../../src/sql/index.ts";
 
 const BASE = ["data-lifecycle", "permissions", "audit"];
@@ -142,6 +144,67 @@ describe("block manifests", () => {
         "better_supabase.block_manifests",
       ),
     ).toContain('"block":"webhooks"');
+  });
+
+  it("gives another instance a manifest of its own and rewrites no other", () => {
+    const tasks = {
+      block: "tasks",
+      entities: { task: "ticket", project: "queue" },
+    };
+    const names = [...BASE, "tasks"];
+
+    const layout = (blocks: AnyBlocksConfig): BlockSqlLayout => {
+      const instances = resolveInstances(blocks);
+
+      return { instances, modules: blocksByName(instances) };
+    };
+
+    const before = files(names, layout({ tasks: {} }));
+    const after = files(names, layout({ tasks: {}, helpdesk: tasks }));
+    const manifest = manifestOf(sqlOf(after, "helpdesk"));
+
+    expect(manifest.block).toBe("helpdesk");
+    expect(manifest.level).toBe(manifestOf(sqlOf(after, "tasks")).level);
+    expect(manifest.tables?.map((table) => table.name)).toContain(
+      "better_supabase.tickets",
+    );
+    expect(manifest.operations).toBeUndefined();
+
+    for (const block of ["tasks", "data-lifecycle", "permissions"]) {
+      const manifests = [before, after].map((rendered) =>
+        [...functionsOf(sqlOf(rendered, block))].filter(([name]) =>
+          /block_manifest|data_lifecycle_tables|operation_permission/.test(
+            name,
+          ),
+        ),
+      );
+
+      expect(manifests[1]).toEqual(manifests[0]);
+    }
+  });
+
+  it("holds the tables of a custom instance in the reader itself", () => {
+    const instances = resolveInstances({
+      tasks: {},
+      helpdesk: {
+        block: "tasks",
+        mode: "custom",
+        entities: { task: "ticket", project: "queue" },
+      },
+    });
+
+    const reader = functionsOf(
+      sqlOf(
+        files([...BASE, "tasks"], {
+          instances,
+          modules: blocksByName(instances),
+        }),
+        "data-lifecycle",
+      ),
+    ).get("better_supabase.block_manifests");
+
+    expect(reader).toContain('"block":"helpdesk"');
+    expect(reader).not.toContain('"block":"tasks"');
   });
 
   it("refuses a manifest function another role owns", () => {

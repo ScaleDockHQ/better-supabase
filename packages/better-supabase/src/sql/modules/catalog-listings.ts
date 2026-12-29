@@ -5,7 +5,13 @@ import {
   loadRecordUnguarded,
   recordGuard,
 } from "../record-guard.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  fail,
+  lifecycleGrant,
+  revokeTable,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const forbidden = (message: string): string =>
@@ -13,7 +19,7 @@ const forbidden = (message: string): string =>
 
 /** Whether `blocks.catalog.options.listings` is enabled (B10). */
 function listingsEnabled(ctx: BlockSqlContext): boolean {
-  return ctx.flag("listings", false);
+  return ctx.flag("listings", false) && ctx.hasTable("listings");
 }
 
 /**
@@ -27,8 +33,8 @@ export function catalogListingsSql(ctx: BlockSqlContext): string {
   }
 
   const fn = (name: string): string => ctx.fn(name);
-  const table = `${ctx.schema}.catalog_listings`;
-  const tc = ctx.colName("products", "tenant");
+  const table = ctx.table("listings");
+  const tc = ctx.colName("listings", "tenant");
   const manage = ctx.permission("manage", OPERATIONS["catalog.manage"]);
 
   return `
@@ -53,6 +59,9 @@ create table if not exists ${table} (
   updated_at timestamptz not null default now(),
   check (variant_id is not null or asset_id is not null)
 );
+alter table ${table} enable row level security;
+${revokeTable(table)}
+${lifecycleGrant(table)}
 create index if not exists bsb_catalog_listings_tenant_status_idx
   on ${table} (${tc}, status, published_at desc);
 

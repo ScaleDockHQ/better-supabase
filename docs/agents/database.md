@@ -63,7 +63,8 @@ needs Docker and runs in `nightly.yml`.
 ### After merging main into a branch
 
 Each block declares its tables and permission keys in its own SQL file, as
-`better_supabase.block_manifest_<block>()`. The shared functions, such as
+`better_supabase.block_manifest_<block>()`, and another instance of a block in
+`block_manifest_<instance>()`. The shared functions, such as
 `data_lifecycle_tables`, `request_subject_export` and `operation_permission`,
 read every manifest when they run, so adding a block doesn't change them, and two
 branches that each add one usually merge without a migration (ADR 1464).

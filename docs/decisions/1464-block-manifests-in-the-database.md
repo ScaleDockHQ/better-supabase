@@ -34,8 +34,11 @@ A manifest function with another owner than `block_manifests()` stops the call
 (`LIFECYCLE_MANIFEST_OWNER`). Skipping it would leave its tables out of an export or
 the purge without a word. Only the service role may call the manifest functions.
 
-A block in `custom` mode, or installed only under other names, writes no file of
-its own. `block_manifests()` holds its manifest instead.
+A block installed again under another name writes a second file, so that instance
+has its own `block_manifest_<instance>()` with its own tables. Operations are
+named after the block, so only the instance under the block's own name lists
+them. An instance in `custom` mode writes no file: `block_manifests()` holds its
+manifest instead.
 
 `contract.objects.json` uses the same border: everything a block's file creates
 is one entry, `block invoices`. The storage hash covers the objects without

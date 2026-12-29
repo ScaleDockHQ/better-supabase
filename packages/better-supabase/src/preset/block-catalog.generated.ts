@@ -2767,6 +2767,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "collections",
           "collectionProducts",
           "storefronts",
+          "listings",
           "channels",
           "channelProducts",
           "productTranslations",
@@ -4398,6 +4399,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
           "assets",
           "assignments",
           "ownerships",
+          "custody",
+          "holds",
           "meterReadings",
           "dueChecks",
           "vehicles",
@@ -7655,6 +7658,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tables": [
           "wallets",
           "lots",
+          "products",
           "movements"
         ]
       }
