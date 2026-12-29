@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@7 managed
--- @bsb-hash sha256:b1969f936c242346c11e9ccf32547547bf61c6472976cf7f4252fbb6ab2e6ae5
+-- @bsb-hash sha256:13e44974b04e5a84506a60ae3e4e1f85320a8e68401b469eba010d355aba5f37
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3889,7 +3889,8 @@ create policy bsb_order_line_preparations_read on "better_supabase"."order_line_
     = any(array(select better_supabase.tenant_ids_with('orders.prepare'))));
 
 -- Pings kitchen:{tenant} with the line, its order, station and state, so a
--- kitchen display and an order board refetch what moved.
+-- kitchen display and an order board refetch what moved. A purge that deletes
+-- a station clears it on every line sent there, which pings nobody.
 create or replace function "better_supabase"."order_line_preparations_changed"()
   returns trigger
   language plpgsql
@@ -3898,6 +3899,9 @@ create or replace function "better_supabase"."order_line_preparations_changed"()
   as $$
 begin
   if tg_op = 'UPDATE' and old."state" = new."state" and old."station_id" is not distinct from new."station_id" then
+    return null;
+  end if;
+  if current_setting('better_supabase.purge_tenant', true) = new."tenant_id"::text then
     return null;
   end if;
   if to_regprocedure('realtime.send(jsonb, text, text, boolean)') is not null then
@@ -5097,6 +5101,36 @@ create policy bsb_tenant_scope_update on "better_supabase"."order_refunds"
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds"
+  as restrictive
+  for delete
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_select on "better_supabase"."order_kitchen_stations"
+  as restrictive
+  for select
+  to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or
+      "tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.prepare'))))
+  );
+
+create policy bsb_tenant_scope_insert on "better_supabase"."order_kitchen_stations"
+  as restrictive
+  for insert
+  to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_update on "better_supabase"."order_kitchen_stations"
+  as restrictive
+  for update
+  to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create policy bsb_tenant_scope_delete on "better_supabase"."order_kitchen_stations"
   as restrictive
   for delete
   to public

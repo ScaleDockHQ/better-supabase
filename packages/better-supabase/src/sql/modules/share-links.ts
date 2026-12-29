@@ -96,6 +96,7 @@ const NAMES: BlockSqlNames = {
       name: "subject_views",
       app: {},
       optionalTable: true,
+      lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",

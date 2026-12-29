@@ -1128,7 +1128,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_021_organizations.sql",
-      "hash": "sha256:8055b95f8cbff2c0ce9bac16449bc786c7085e0b154fcdda6b1d8532368d6f59",
+      "hash": "sha256:96f1fb9f72fe5e1d62f61f0d4cee08face44c67b4492afb54770173d4acd6e94",
       "task": "sql"
     },
     {
@@ -1208,7 +1208,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_035_data_lifecycle.sql",
-      "hash": "sha256:70436387fd0d49cc40726ae2c284da40a7088a1c0cb53b891fb0338cbd832319",
+      "hash": "sha256:91656cbcbaa134286cb239123461217b450bbacf3598073bcf8a9a7e17a9a99a",
       "task": "sql"
     },
     {
@@ -1458,7 +1458,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_084_orders.sql",
-      "hash": "sha256:b6ea121691e41cf9292a229f6e7bfd1dab5ffa73b4b302b1bb0b62ce485300bc",
+      "hash": "sha256:75f1d3dc2803692bffe4e2e0a18a6369d891c5ac69d460063cf2cdf3b547fb1c",
       "task": "sql"
     },
     {

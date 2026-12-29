@@ -2,9 +2,9 @@
 -- Acme (…0001) routes a product to the grill, sends an order to the kitchen,
 -- moves its lines through queued, preparing, ready and served, and every
 -- change pings the kitchen topic. Someone outside Acme (…00e2) can't move a
--- line.
+-- line. Deleting the stations pings the topic, except in a purge.
 begin;
-select plan(13);
+select plan(16);
 
 insert into auth.users (id, email, email_confirmed_at, aud, role, instance_id) values
   ('00000000-0000-4000-8000-0000000000e2', 'someone@example.test', now(), 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
@@ -107,6 +107,31 @@ select throws_ok(
   '42501',
   null,
   'an outsider cannot move a line'
+);
+
+-- A purge deletes the stations and leaves the lines to go with their order.
+reset role;
+select set_config('test.pings', (
+  select count(*) from realtime.messages where topic = 'kitchen:00000000-0000-4000-8000-000000000001'
+)::text, true);
+select set_config('better_supabase.purge_tenant', '00000000-0000-4000-8000-000000000001', true);
+delete from better_supabase.order_kitchen_stations where id = (current_setting('test.grill')::jsonb ->> 'id')::uuid;
+select is(
+  (select station_id from better_supabase.order_line_preparations where order_line_id = '00000000-0000-4000-8000-00000000f201'),
+  null,
+  'a deleted station leaves its lines without one'
+);
+select is(
+  (select count(*) from realtime.messages where topic = 'kitchen:00000000-0000-4000-8000-000000000001'),
+  current_setting('test.pings')::bigint,
+  'a purge that deletes a station pings nobody'
+);
+select set_config('better_supabase.purge_tenant', '', true);
+delete from better_supabase.order_kitchen_stations where id = (current_setting('test.cold')::jsonb ->> 'id')::uuid;
+select is(
+  (select count(*) from realtime.messages where topic = 'kitchen:00000000-0000-4000-8000-000000000001'),
+  current_setting('test.pings')::bigint + 1,
+  'a station deleted outside a purge pings the kitchen'
 );
 
 select * from finish();

@@ -16,6 +16,7 @@ export const ORGANIZATION_PROFILE_TABLES = {
     name: "organization_profiles",
     app: {},
     optionalTable: true,
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       tenant: "tenant_id",
       vatId: "vat_id",
@@ -29,6 +30,7 @@ export const ORGANIZATION_PROFILE_TABLES = {
     name: "organization_payment_accounts",
     app: {},
     optionalTable: true,
+    lifecycle: { tenant: "tenant", export: true },
     columns: {
       id: "id",
       tenant: "tenant_id",
