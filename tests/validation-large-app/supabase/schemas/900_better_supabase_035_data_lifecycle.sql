@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@11 managed
--- @bsb-hash sha256:0c6dd2dc362b03bd908034bea42dd79f1fe869e8d7e057dfa817e47de879ed52
+-- @bsb-hash sha256:fb7de480ef64d521de38370047fd1d09eef6f4296b11786ced3f9454d7067d52
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1994,7 +1994,7 @@ create or replace function "better_supabase"."data_lifecycle_tables"()
     ('organization', 'large_app.field_definitions', '"large_app"."field_definitions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.field_values', '"large_app"."field_values"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.share_links', '"large_app"."share_links"', 'tenant_id', true, array['token_hash', 'password_hash']::text[], true),
-    ('organization', 'large_app.subject_views', '"large_app"."subject_views"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'large_app.subject_views', '"large_app"."subject_views"', 'tenant_id', true, array['viewer']::text[], true),
     ('organization', 'large_app.recurrence_rules', '"large_app"."recurrence_rules"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.reminders', '"large_app"."reminders"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'large_app.import_runs', '"large_app"."import_runs"', 'tenant_id', true, '{}'::text[], true),
@@ -2397,7 +2397,7 @@ begin
   if jsonb_array_length(v_rows) > 0 then
     v_parts := v_parts || jsonb_build_object('large_app.share_links', v_rows);
   end if;
-  select coalesce(jsonb_agg((to_jsonb(t.*)) order by t.ctid), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg((to_jsonb(t.*) - array['viewer']::text[]) order by t.ctid), '[]'::jsonb) into v_rows
   from "large_app"."subject_views" t where t."subject_type"::text = request_subject_export.subject_type and t."subject_id"::text = request_subject_export.subject_id and (v_tenant is null or t."tenant_id"::text = v_tenant::text);
   if jsonb_array_length(v_rows) > 0 then
     v_parts := v_parts || jsonb_build_object('large_app.subject_views', v_rows);

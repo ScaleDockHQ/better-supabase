@@ -308,7 +308,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_035_data_lifecycle.sql",
-      "hash": "sha256:e27b40c7d950b0f3dfdb4391b8834e464cfbccc350369bdd8358723c03cee970",
+      "hash": "sha256:1988418333fb1b89cd5592979ff71a5e24ca4dd737e23b1e45325d7fd025dce0",
       "task": "sql"
     },
     {
