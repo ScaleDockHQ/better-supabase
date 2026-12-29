@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:fb20ea2646aca6d820b7dbf5b98c1719fb56c2297239b4c2d83b7270cb4d0e9f
+-- @bsb-hash sha256:33724826e10bdecd283c3e85969355d66c688c361aa7c553c2ce917996d2e91b
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2307,6 +2307,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -2328,6 +2331,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -2476,7 +2481,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:056b04154ebb645fa72dea82c17e54366fc8fc4f85922e378558d9c580ee59be
+-- @bsb-hash sha256:008903f09c108950b9dd5dda42a5928b6f54079576dfc238b3742223dd9536ce
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4962,6 +4967,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -4983,6 +4991,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -5135,7 +5145,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:9286c587ba6c1b4e93228c5cbe9884b69759d37d944d9e9294ba444657d7bb99
+-- @bsb-hash sha256:25283f10acfe69ba84434f06ab033aab8594ebc49470c87d4bab8eb15e609ee2
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7446,6 +7456,9 @@ declare
   _row "app_private"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "app_private"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -7467,6 +7480,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "app_private"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "app_private"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "app_private"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "app_private"."subscriptions"
@@ -7615,7 +7630,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:52a58d234721d4d700486a93fd9e7e8919eb2cb710fbfd81620e5351a58cbf32
+-- @bsb-hash sha256:94f97057eeab75632c3e4754b1b150994389f3076738c917364578aadd5e7b73
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9921,6 +9936,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -9942,6 +9960,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -10330,6 +10350,15 @@ as $$ select "better_supabase"."subscription_metrics"($1, $2) $$;
 revoke execute on function "api"."subscription_metrics"(uuid, date) from public, anon;
 grant execute on function "api"."subscription_metrics"(uuid, date) to authenticated, service_role;
 
+create or replace function "api"."change_subscription_quantity"(subscription_id uuid, new_quantity numeric, on_date date default current_date, prorate boolean default true)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."change_subscription_quantity"($1, $2, $3, $4) $$;
+revoke execute on function "api"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "api"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block-data subscriptions
@@ -10347,7 +10376,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:bee199d747efeed3cd748b584ad34d6d695eecb02104420ffd39846f928baa50
+-- @bsb-hash sha256:47657b0040870643cde7fec808b61df2aed77aeffd4ac6dddec40760148fc0bd
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12625,6 +12654,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -12646,6 +12678,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
@@ -12794,7 +12828,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:e1d6f446856ec3bc8b5c27e7a573f5cb1083ecb55bd3a5993620d6e2f404a25f
+-- @bsb-hash sha256:2ac263515b498fca8430a3d1259317a4d1290e2b2e90750b9590013e6902339e
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15100,6 +15134,9 @@ declare
   _row "better_supabase"."subscriptions"%rowtype;
   _prev numeric;
 begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
   select * into _row from "better_supabase"."subscriptions" where id = subscription_id;
   if not found then
     raise exception 'Subscription not found' using errcode = 'P0002', hint = 'SUBSCRIPTION_NOT_FOUND';
@@ -15121,6 +15158,8 @@ begin
   );
 end;
 $$;
+revoke execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) from public, anon;
+grant execute on function "better_supabase"."change_subscription_quantity"(uuid, numeric, date, boolean) to authenticated, service_role;
 create trigger bsb_transition_subscription before insert or update of "status" on "better_supabase"."subscriptions"
 for each row execute function better_supabase.bsb_transition_subscription();
 create trigger bsb_insert_status_subscription before insert on "better_supabase"."subscriptions"
