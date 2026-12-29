@@ -99,13 +99,13 @@ describe(
       );
     });
 
-    it("matches a fresh render after any sequence of app-side edits", () => {
+    describe("a sequence of app-side edits", () => {
       const table = (name: string): [string, string] => [
         `public.${name}`,
         `supabase/schemas/${name}.sql`,
       ];
 
-      const layouts: BlockSqlLayout[] = [
+      const owned: BlockSqlLayout[] = [
         {},
         { ownTables: Object.fromEntries([table("widgets")]) },
         { ownTables: Object.fromEntries([table("widgets"), table("gadgets")]) },
@@ -113,6 +113,13 @@ describe(
           ownTables: Object.fromEntries([table("widgets"), table("gadgets")]),
           declaredTables: ["public.widgets", "public.gadgets"],
         },
+        {
+          realtimeTables: ["public.widgets"],
+          realtimeGlobal: ["public.gadgets"],
+        },
+      ];
+
+      const switched: BlockSqlLayout[] = [
         {
           realtimeTables: ["public.widgets"],
           realtimeGlobal: ["public.gadgets"],
@@ -130,17 +137,22 @@ describe(
         "grants",
       ];
 
-      for (const layout of layouts) {
-        const fresh = (): BlockSqlFile[] => {
-          setModuleRenderStore(undefined);
-          const files = renderBlocks(few, layout);
-          install();
+      it.each([
+        ["owned and realtime tables", owned],
+        ["the token hook and rerunnable files", switched],
+      ])("matches a fresh render through %s", (_name, layouts) => {
+        for (const layout of layouts) {
+          const fresh = (): BlockSqlFile[] => {
+            setModuleRenderStore(undefined);
+            const files = renderBlocks(few, layout);
+            install();
 
-          return files;
-        };
+            return files;
+          };
 
-        expect(renderBlocks(few, layout)).toEqual(fresh());
-      }
+          expect(renderBlocks(few, layout)).toEqual(fresh());
+        }
+      });
     });
 
     it("serves the earlier entry again when the input changes back", () => {

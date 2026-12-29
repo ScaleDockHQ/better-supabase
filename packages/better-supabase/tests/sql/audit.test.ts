@@ -250,8 +250,12 @@ describe("vector columns", BOOT, () => {
   tsv tsvector generated always as (to_tsvector('simple'::regconfig, body)) stored
 );`;
 
-  it("leaves a search vector out of the rows, for a row and a statement trigger", async () => {
-    for (const statement of ["false", "true"]) {
+  it.each([
+    ["row", "false"],
+    ["statement", "true"],
+  ])(
+    "leaves a search vector out of the rows, for a %s trigger",
+    async (_kind, statement) => {
       await expect(
         run(`${TABLE}
 select better_supabase.audit('public.notes', statement => ${statement});
@@ -275,6 +279,6 @@ begin
 end;
 $$;`),
       ).resolves.toBeUndefined();
-    }
-  });
+    },
+  );
 });
