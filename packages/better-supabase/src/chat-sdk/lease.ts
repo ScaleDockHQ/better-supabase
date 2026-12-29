@@ -1,6 +1,7 @@
 import type { Lock, StateAdapter } from "chat";
 
 import { sleep } from "../core/block-helpers.ts";
+import { temporal } from "../core/temporal-required.ts";
 
 /** The lock methods of a Chat SDK `StateAdapter` a thread lease runs on. */
 export type ThreadLeaseState = Pick<
@@ -150,7 +151,7 @@ export async function acquireThreadLease(
   return {
     threadId,
     get expiresAt() {
-      return Temporal.Instant.fromEpochMilliseconds(expiresAt);
+      return temporal().Instant.fromEpochMilliseconds(expiresAt);
     },
     renew: async (ttlMs = ttl) => {
       const next = positive("ttlMs", ttlMs, 1);

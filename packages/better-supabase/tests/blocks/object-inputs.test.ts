@@ -377,6 +377,7 @@ const POSITIONAL = new Set<string>([
   "workflow-editor/executor.ts:approval",
   "workflow-editor/types.ts:list",
   "workflow-editor/workflow-editor.ts:list",
+  "workflows/contract.ts:list",
   "workflows/workflows.ts:list",
 ]);
 
