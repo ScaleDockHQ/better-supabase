@@ -255,7 +255,7 @@ describe("vector columns", BOOT, () => {
     ["statement", "true"],
   ])(
     "leaves a search vector out of the rows, for a %s trigger",
-    async (_, statement) => {
+    async (_kind, statement) => {
       await expect(
         run(`${TABLE}
 select better_supabase.audit('public.notes', statement => ${statement});
