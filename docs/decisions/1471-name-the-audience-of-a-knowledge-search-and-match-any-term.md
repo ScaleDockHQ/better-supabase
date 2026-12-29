@@ -124,7 +124,7 @@ columns and rebuilds `tsv`), memory at 8 and audit at 18.
 
 ## Consequences
 
-Apps pass `audience` to every knowledge search; the 0.128 to 0.129 upgrade
+Apps pass `audience` to every knowledge search; the 0.129 to 0.130 upgrade
 step lists the call sites. A text only search returns more hits than before.
 The rebuild of `tsv` rewrites the chunks table once.
 
