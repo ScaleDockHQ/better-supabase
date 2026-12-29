@@ -86,6 +86,46 @@ describe("configWithMappingTags", async () => {
       config,
     );
   });
+
+  it.each([
+    ["only names", ["memberships", "permissions"]],
+    ["names and objects", ["memberships", { block: "permissions" }]],
+  ])("gives a list of %s the same blocks as a map", (_form, blocks) => {
+    const map = resolveConfig(
+      { blocks: { memberships: {}, permissions: {} } },
+      "/project",
+    );
+
+    // SAFETY: each case is a form of `blocks` the config accepts.
+    const list = resolveConfig({ blocks } as never, "/project");
+
+    expect(configWithMappingTags(list, tags).blocks).toStrictEqual(
+      configWithMappingTags(map, tags).blocks,
+    );
+  });
+
+  it("adds no entry for a tagged block the config doesn't install", () => {
+    const config = resolveConfig({ blocks: ["audit"] }, "/project");
+
+    expect(configWithMappingTags(config, tags).blocks).not.toHaveProperty(
+      "memberships",
+    );
+  });
+
+  it("adds no entry for a block installed only under another name", () => {
+    const config = resolveConfig(
+      { blocks: { labels: { block: "tags" } } },
+      "/project",
+    );
+
+    const tagged = configWithMappingTags(config, {
+      tables: { tags: { definitions: "public.labels" } },
+      columns: {},
+    });
+
+    expect(tagged.blocks).toStrictEqual(config.blocks);
+    expect(tagged.instances).toStrictEqual(config.instances);
+  });
 });
 
 describe("resolvedWithMappingTags", async () => {
@@ -119,6 +159,18 @@ comment on column public.accounts.legal_name is '@bsb column=name';`;
 
   it("renders a tagged mapping as the config entry renders it, in every block", () => {
     const tagged = resolvedWithMappingTags(bare, tags);
+
+    expect(tagged.subjects["company"]?.table).toBe("public.accounts");
+    expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
+  });
+
+  it("renders a tagged mapping of blocks listed by name as the config entry", () => {
+    const listed = resolveConfig(
+      { blocks: ["contacts", "approvals"] },
+      "/project",
+    );
+
+    const tagged = resolvedWithMappingTags(listed, tags);
 
     expect(tagged.subjects["company"]?.table).toBe("public.accounts");
     expect(sqlOf(tagged)).toBe(sqlOf(withEntries));
