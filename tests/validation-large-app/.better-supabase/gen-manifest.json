@@ -8,7 +8,7 @@
     },
     {
       "path": "supabase/better-supabase-data/900_better_supabase_003_audit.sql",
-      "hash": "sha256:e9793e51c745a32277f4b40235f6dadb37cb583ba4494031a455c4cccf192523",
+      "hash": "sha256:0ce75ef8124791911eec66d799e632952b248a49ca0a8d9f726ae4f722313be4",
       "task": "sql"
     },
     {
@@ -203,7 +203,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_003_audit.sql",
-      "hash": "sha256:d7b149fc4f85b6358cef5a2d863a915c03296340d62f722748d7a63cfc1591f1",
+      "hash": "sha256:0d340aebdec5a4b8b8aa7d7cca63ef479ff050b51b32df5b8597d16e8e520779",
       "task": "sql"
     },
     {

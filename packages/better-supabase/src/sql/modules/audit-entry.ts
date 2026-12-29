@@ -74,7 +74,8 @@ export function entryLoadSql(ctx: BlockSqlContext): string {
     into entry
     from (select 1) one
     left join ${ctx.table("registry")} a on a.${ctx.col("registry", "target")} = tg_relid::regclass;
-  end if;`;
+  end if;
+  entry.ignore := entry.ignore || better_supabase.audit_vector_columns(tg_relid);`;
 }
 
 /**

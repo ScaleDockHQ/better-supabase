@@ -152,7 +152,11 @@ describe("createAgentRuntime", () => {
       model: pick,
       tools: { a: echo("a") },
       policies: { a: "ask" },
-      knowledge: { knowledge, organizationId: "o1" },
+      knowledge: {
+        knowledge,
+        organizationId: "o1",
+        options: { audience: "internal" },
+      },
       instructions: "Follow the rules",
     });
 
@@ -459,7 +463,11 @@ describe("createAgentRuntime", () => {
       authorizeModel: false,
       agent: agent({ instructions: "" }),
       model: () => model("x"),
-      knowledge: { knowledge: {} as Knowledge, organizationId: "o1" },
+      knowledge: {
+        knowledge: {} as Knowledge,
+        organizationId: "o1",
+        options: { audience: "internal" },
+      },
     });
 
     expect(Object.keys(runtime.tools)).toEqual([]);

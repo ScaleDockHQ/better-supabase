@@ -23,7 +23,7 @@ const runtime = createAgentRuntime({
   model: (modelId) => gateway(modelId ?? "openai/gpt-5-mini"),
   tools: { ...appTools, ...connectorTools },
   policies: await chats.tools.policies(organizationId).orThrow(),
-  knowledge: { knowledge, organizationId },
+  knowledge: { knowledge, organizationId, options: { audience: "internal" } },
   instructions: "Answer in the user's language.",
 });
 
@@ -36,7 +36,9 @@ text is the same for every agent and tenant, so it is the part a
 [prompt cache](/docs/ai-sdk/prompt-cache) keeps. `instructions` also takes a
 system message or a list of them. The agent stops after 20 steps unless you
 pass `stopWhen`. With `knowledge`, the model gets a
-`search_knowledge` tool limited to the agent's knowledge scopes.
+`search_knowledge` tool limited to the agent's knowledge scopes and to the
+[audience](/docs/blocks/knowledge#audiences) in `options.audience`, which is
+required.
 
 | Helper              | Returns                                                                  |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -251,7 +253,7 @@ const runtime = createAgentRuntime({
   agent,
   model,
   caller,
-  knowledge: { knowledge, organizationId },
+  knowledge: { knowledge, organizationId, options: { audience: "internal" } },
   results: (hits, { userId }) =>
     hits.filter((hit) => mayRead(userId, hit.documentId)),
 });

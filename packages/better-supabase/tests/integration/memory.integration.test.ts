@@ -398,6 +398,110 @@ describe.skipIf(!live)("memory module", () => {
     }
   });
 
+  it("searches several namespaces in one call, never another user or tenant", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations", "memory"]);
+      const owner = await s.user("owner");
+      const member = await s.user("member");
+      const outsider = await s.user("outsider");
+      const tenant = await s.organization(owner, { member });
+      const other = await s.organization(outsider);
+
+      const memory = createMemory({
+        transport: sqlTransport(s.sql),
+        embedder: wordEmbedder(),
+      });
+
+      const save = (organizationId: string, content: string, ns = {}) =>
+        memory.archival.upsert({ organizationId, content, ns }).orThrow();
+
+      await s.asRole(owner);
+      await save(tenant, "The owner drinks green tea.");
+      await save(tenant, "The office serves tea at four.", {
+        scope: "organization",
+      });
+      await s.asRole(member);
+      await save(tenant, "The member drinks black tea.");
+      await s.asRole(outsider);
+      await save(other, "The outsider drinks mint tea.");
+
+      const found = async (
+        organizationId: string,
+        ns: Parameters<typeof memory.archival.search>[0]["ns"],
+      ) => {
+        const hits = await memory.archival
+          .search({ organizationId, query: "who drinks tea", ns })
+          .orThrow();
+
+        return hits.map((hit) => hit.content).toSorted();
+      };
+
+      await s.asRole(member);
+
+      expect(
+        await found(tenant, [{ scope: "user" }, { scope: "organization" }]),
+      ).toEqual([
+        "The member drinks black tea.",
+        "The office serves tea at four.",
+      ]);
+      expect(await found(tenant, { scope: "user" })).toEqual([
+        "The member drinks black tea.",
+      ]);
+      // A signed-in caller stays themselves, whatever owner a namespace names.
+      expect(
+        await found(tenant, [{ scope: "user", ownerId: owner.id }]),
+      ).toEqual(["The member drinks black tea."]);
+
+      const foreign = await memory.archival.search({
+        organizationId: other,
+        query: "tea",
+        ns: [{ scope: "user" }, { scope: "organization" }],
+      });
+
+      expect(foreign.ok ? undefined : foreign.error.hint).toBe(
+        "MEMORY_FORBIDDEN",
+      );
+
+      const none = await memory.archival.search({
+        organizationId: tenant,
+        query: "tea",
+        ns: [],
+      });
+
+      expect(none.ok ? undefined : none.error.hint).toBe("MEMORY_NAMESPACE");
+
+      await s.service();
+
+      expect(
+        await found(tenant, [
+          { scope: "user", ownerId: owner.id },
+          { scope: "organization" },
+        ]),
+      ).toEqual([
+        "The office serves tea at four.",
+        "The owner drinks green tea.",
+      ]);
+
+      const two = await memory.archival.search({
+        organizationId: tenant,
+        query: "tea",
+        ns: [
+          { scope: "user", ownerId: owner.id },
+          { scope: "user", ownerId: member.id },
+        ],
+      });
+
+      expect(two.ok ? undefined : two.error.hint).toBe("MEMORY_NAMESPACE");
+      expect(
+        await found(tenant, [{ scope: "user", ownerId: outsider.id }]),
+      ).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+
   it("writes documents only at the version the caller read", async () => {
     const s = await BlockSession.open(pool);
 

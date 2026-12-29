@@ -142,6 +142,9 @@ const SCOPES = "'user', 'agent', 'chat', 'project', 'organization', 'record'";
  */
 const ORIGINS = "'user', 'agent', 'import', 'system'";
 
+/** The most namespaces one `memory_search` reads. */
+const MAX_SEARCH_NAMESPACES = 20;
+
 /** A category: a lowercase slug. */
 const CATEGORY_PATTERN = "^[a-z0-9][a-z0-9_-]*$";
 
@@ -320,15 +323,19 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   // "owner_id". Organization and record memory has no owner and only admins
   // change it, unless "private" gives it one. With options.tenant false a
   // namespace with an owner may have no tenant.
-  const namespace = (name: string, writes: boolean): string => `
-  v_scope := coalesce(${name}.ns ->> 'scope', 'user');
-  v_agent := (${name}.ns ->> 'agent_id')::uuid;
-  v_chat := (${name}.ns ->> 'chat_id')::uuid;
-  v_project := (${name}.ns ->> 'project_id')::uuid;
-  v_subject_type := nullif(${name}.ns ->> 'subject_type', '');
-  v_subject_id := nullif(${name}.ns ->> 'subject_id', '');
-  v_private := coalesce((${name}.ns ->> 'private')::boolean, false);
-  v_owner := case when v_scope in (${SHARED}) and not v_private then null when ${SERVICE_CALLER} then (${name}.ns ->> 'owner_id')::uuid else auth.uid() end;
+  const namespace = (
+    name: string,
+    writes: boolean,
+    ns = `${name}.ns`,
+  ): string => `
+  v_scope := coalesce(${ns} ->> 'scope', 'user');
+  v_agent := (${ns} ->> 'agent_id')::uuid;
+  v_chat := (${ns} ->> 'chat_id')::uuid;
+  v_project := (${ns} ->> 'project_id')::uuid;
+  v_subject_type := nullif(${ns} ->> 'subject_type', '');
+  v_subject_id := nullif(${ns} ->> 'subject_id', '');
+  v_private := coalesce((${ns} ->> 'private')::boolean, false);
+  v_owner := case when v_scope in (${SHARED}) and not v_private then null when ${SERVICE_CALLER} then (${ns} ->> 'owner_id')::uuid else auth.uid() end;
   if not ${SERVICE_CALLER} and (auth.uid() is null or not ${limits.tenantless ? `(${name}.tenant is null or ${ctx.scope.can(`${name}.tenant`, read)})` : ctx.scope.can(`${name}.tenant`, read)}) then
     ${raise("you may not use memory here", "42501", "MEMORY_FORBIDDEN")}
   end if;
@@ -339,7 +346,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     or (v_scope = 'record') <> (v_subject_id is not null)
     or (v_subject_id is not null) <> (v_subject_type is not null)${subject ? "" : "\n    or v_scope = 'record'"}
     or (v_owner is null and (v_scope not in (${SHARED}) or v_private))${limits.tenantless ? `\n    or (${name}.tenant is null and v_owner is null)` : ""} then
-    ${raise("ns % is not a memory namespace", "22023", "MEMORY_NAMESPACE", `${name}.ns`)}
+    ${raise("ns % is not a memory namespace", "22023", "MEMORY_NAMESPACE", ns)}
   end if;${
     writes
       ? `
@@ -775,7 +782,11 @@ $$;
 ${userGrant(signature("memory_save", `${id}, text, jsonb, ${embedding.type}, text, text, text, real, timestamptz, text`))}
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its rank. A query
+-- and full-text search, weighed by confidence, each with its rank. ns is one
+-- namespace or a list of up to ${String(MAX_SEARCH_NAMESPACES)}, searched as one set: every namespace
+-- passes the same checks as alone, all lie in the one tenant, and their
+-- private facts belong to one user (the caller, or for the service role the
+-- one owner_id they name), so a search never crosses tenants or users. A query
 -- embedding needs the model that made it and is compared only with facts
 -- that model embedded. origins keeps facts from those origins. The service
 -- role also gets each fact's cosine similarity; a signed-in caller gets the
@@ -803,15 +814,31 @@ declare${declare}
   v_rows jsonb;
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
-begin${namespace("memory_search", false)}
+  v_list jsonb := case when jsonb_typeof(memory_search.ns) = 'array' then memory_search.ns else jsonb_build_array(coalesce(memory_search.ns, '{}'::jsonb)) end;
+  v_ns jsonb;
+  v_user uuid;
+  v_ids uuid[] := '{}';
+begin
+  if jsonb_array_length(v_list) not between 1 and ${String(MAX_SEARCH_NAMESPACES)} then
+    ${raise(`a memory search names 1 to ${String(MAX_SEARCH_NAMESPACES)} namespaces, not %`, "22023", "MEMORY_NAMESPACE", "jsonb_array_length(v_list)")}
+  end if;
   if memory_search.query_embedding is not null and memory_search.model is null then
     ${raise("a query embedding needs the model that made it", "22023", "MEMORY_MODEL_REQUIRED")}
   end if;
+  for v_ns in select e.value from jsonb_array_elements(v_list) e loop${namespace("memory_search", false, "v_ns")}
+    if v_owner is not null and v_user is not null and v_owner <> v_user then
+      ${raise("ns % names another user than the namespaces before it", "22023", "MEMORY_NAMESPACE", "v_ns")}
+    end if;
+    v_user := coalesce(v_user, v_owner);
+    v_ids := v_ids || array(
+      select x.${m.id} from ${memories} x
+      where ${inNamespace("x", "memory_search.tenant")}${fresh("x")} and x.${m.kind} = 'archival'
+        and (memory_search.origins is null or ${memory("origin") ? `x.${m.origin}` : "'user'"} = any(memory_search.origins))
+    );
+  end loop;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
-    select x.${m.id} as id from ${memories} x
-    where ${inNamespace("x", "memory_search.tenant")}${fresh("x")} and x.${m.kind} = 'archival'
-      and (memory_search.origins is null or ${memory("origin") ? `x.${m.origin}` : "'user'"} = any(memory_search.origins))
+    select distinct u.id from unnest(v_ids) u(id)
   ),
   ${nearestHitsSql(embedding.target, {
     columns: [[`t.${m.id}`, "id"]],
@@ -1039,9 +1066,15 @@ export const MEMORY: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 7,
+  version: 8,
   names: NAMES,
   upgrades: [
+    {
+      from: 7,
+      description:
+        "memory_search takes one namespace or a list of up to 20 in ns and searches them as one set. Every namespace passes the same checks as alone, all lie in the tenant of the call, and their private facts belong to one user, so a search never crosses tenants or users. A call with one namespace returns what it did.",
+      sql: () => "",
+    },
     {
       from: 6,
       description:

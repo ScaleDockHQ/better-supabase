@@ -82,6 +82,10 @@ const nsArg = (ns: MemoryNamespace = {}): Record<string, string> => {
   return arg;
 };
 
+const isNamespaceList = (
+  ns: MemoryNamespace | readonly MemoryNamespace[] | undefined,
+): ns is readonly MemoryNamespace[] => Array.isArray(ns);
+
 const noEmbedder = (): DbError =>
   dbError("invalid_request", "createMemory has no embedder", {
     hint: "MEMORY_NO_EMBEDDER",
@@ -285,7 +289,7 @@ export function createMemory(options: MemoryOptions): Memory {
   const search = (
     organizationId: string | null,
     query: string,
-    ns: MemoryNamespace | undefined,
+    ns: MemoryNamespace | readonly MemoryNamespace[] | undefined,
     searchOptions: {
       readonly k?: number;
       readonly signal?: AbortSignal;
@@ -293,10 +297,21 @@ export function createMemory(options: MemoryOptions): Memory {
     } = {},
     viaService = false,
     embedded?: string,
-  ): AsyncResult<readonly MemoryHit[]> =>
-    (embedded === undefined
-      ? embedOne(query, searchOptions.signal)
-      : AsyncResult.ok<string | undefined>(embedded)
+  ): AsyncResult<readonly MemoryHit[]> => {
+    // An empty list reaches Postgres as `{}`, which reads as the default
+    // namespace, so it stops here.
+    if (isNamespaceList(ns) && ns.length === 0) {
+      return AsyncResult.err<readonly MemoryHit[]>(
+        dbError("invalid_input", "A memory search names 1 to 20 namespaces", {
+          hint: "MEMORY_NAMESPACE",
+        }),
+      );
+    }
+
+    return (
+      embedded === undefined
+        ? embedOne(query, searchOptions.signal)
+        : AsyncResult.ok<string | undefined>(embedded)
     ).andThen((embedding) =>
       (viaService ? service : call)(
         "memory_search",
@@ -304,7 +319,7 @@ export function createMemory(options: MemoryOptions): Memory {
           tenant: organizationId,
           query_embedding: embedding,
           query_text: query,
-          ns: nsArg(ns),
+          ns: isNamespaceList(ns) ? ns.map((one) => nsArg(one)) : nsArg(ns),
           k: searchOptions.k,
           model: embedding === undefined ? undefined : embedder?.model,
           origins: searchOptions.origins,
@@ -312,6 +327,7 @@ export function createMemory(options: MemoryOptions): Memory {
         (value) => recordsOf(value, "memory_search").map(hitOf),
       ),
     );
+  };
 
   const runCommand = ({
     organizationId,

@@ -1,7 +1,10 @@
 import type { ResolvedConfig } from "../../config/index.ts";
 
-import { renderBlocks } from "../../sql/index.ts";
+import { renderBlocks, renderKey } from "../../sql/index.ts";
+import { configImportsKey } from "../cache/config-imports.ts";
+import { generatorHash } from "../sql/generator-hash.ts";
 import { layoutFor } from "../sql/providers.ts";
+import { VERSION } from "../version.ts";
 
 /**
  * The block that owns each object of the block schema, by `relation
@@ -51,6 +54,9 @@ export function blockOwners(files: readonly string[]): BlockOwners {
   return owners;
 }
 
+/** The owners this process read, for `gen --watch`. */
+const memory = new Map<string, BlockOwners>();
+
 /**
  * `blockOwners` of the blocks the config installs. Rendered from the config and
  * not read from the schema folder, because one `gen` run writes the contract
@@ -66,9 +72,27 @@ export async function getBlockOwners(
 
   const layout = await layoutFor(config, {}, config.blockNames, false);
 
-  return blockOwners(
+  const key = renderKey(
+    config.blockNames,
+    layout,
+    `${VERSION}:${await generatorHash()}:${configImportsKey(config.root)}`,
+  );
+
+  const held = key === undefined ? undefined : memory.get(key);
+
+  if (held !== undefined) {
+    return held;
+  }
+
+  const owners = blockOwners(
     renderBlocks(config.blockNames, layout)
       .filter(({ kind }) => kind === "schema")
       .map(({ contents }) => contents),
   );
+
+  if (key !== undefined) {
+    memory.set(key, owners);
+  }
+
+  return owners;
 }

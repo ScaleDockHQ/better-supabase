@@ -1,6 +1,6 @@
 -- better-supabase module: audit
--- @bsb-block audit@17 managed
--- @bsb-hash sha256:64a9b6e5c1ce1c7d5e71f0a5a5d64076783cd16e721d792a0dc70eac5f7ccbb5
+-- @bsb-block audit@18 managed
+-- @bsb-hash sha256:8b8ba59419ae89f0331c1f60008d4cd767c5c097593c7140f402bf2448d05bec
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -274,6 +274,7 @@ begin
     from (select 1) one
     left join "better_supabase"."audited_tables" a on a."target" = tg_relid::regclass;
   end if;
+  entry.ignore := entry.ignore || better_supabase.audit_vector_columns(tg_relid);
   if position(E'\n' || coalesce(entry.target_type, tg_table_name) || ':' || coalesce((select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)), '') || E'\n' in coalesce(current_setting('better_supabase.recorded', true), '') || E'\n') > 0 then
     return null;
   end if;
@@ -433,6 +434,7 @@ begin
     from (select 1) one
     left join "better_supabase"."audited_tables" a on a."target" = tg_relid::regclass;
   end if;
+  entry.ignore := entry.ignore || better_supabase.audit_vector_columns(tg_relid);
   if tg_op = 'INSERT' then
     
     with src as (
@@ -849,6 +851,27 @@ begin
 end;
 $$;
 
+-- The columns of a table that hold a vector or a search index (pgvector's
+-- vector, halfvec and sparsevec, and tsvector). The audit triggers leave them
+-- out of every entry: an embedding is thousands of numbers derived from the
+-- row's text, which the entry already holds. An update that changes only
+-- such columns writes no entry. Name the column in ignore as well to keep the
+-- update trigger from firing for it.
+create or replace function better_supabase.audit_vector_columns (
+  target regclass
+)
+  returns text[]
+  language sql
+  stable
+  set search_path = ''
+  as $$
+  select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
+  from pg_catalog.pg_attribute a
+  join pg_catalog.pg_type t on t.oid = a.atttypid
+  where a.attrelid = audit_vector_columns.target and a.attnum > 0 and not a.attisdropped
+    and (a.atttypid = 'pg_catalog.tsvector'::regtype or t.typname in ('vector', 'halfvec', 'sparsevec'))
+$$;
+
 create or replace function better_supabase.audit_settings (
   target regclass
 )
@@ -999,6 +1022,10 @@ revoke execute on function better_supabase.unaudit(text) from public, anon, auth
 revoke execute on function better_supabase.audit_forget_dropped() from public, anon, authenticated;
 
 revoke execute on function better_supabase.audit_settings(regclass) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.audit_vector_columns(regclass)
+  from public, anon, authenticated;
 
 revoke execute
   on function better_supabase.audit_schema_calls(text, text, text[])

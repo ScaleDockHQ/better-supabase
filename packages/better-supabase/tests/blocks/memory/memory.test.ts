@@ -287,6 +287,47 @@ describe("createMemory", () => {
     expect(all).not.toContain("cut");
   });
 
+  it("searches several namespaces as one set", async () => {
+    const { transport, calls } = fakeTransport({ memory_search: () => [] });
+    const memory = createMemory({ transport });
+
+    await memory.archival
+      .search({
+        organizationId: "o1",
+        query: "tea",
+        ns: [
+          { scope: "user" },
+          { scope: "organization" },
+          { scope: "record", subject: { type: "contact", id: "c1" } },
+        ],
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toMatchObject({
+      tenant: "o1",
+      ns: [
+        { scope: "user" },
+        { scope: "organization" },
+        { scope: "record", subject_type: "contact", subject_id: "c1" },
+      ],
+    });
+
+    await memory.archival
+      .search({ organizationId: "o1", query: "tea", ns: { scope: "user" } })
+      .orThrow();
+
+    expect(calls[1]?.args).toMatchObject({ ns: { scope: "user" } });
+
+    const none = await memory.archival.search({
+      organizationId: "o1",
+      query: "tea",
+      ns: [],
+    });
+
+    expect(none.ok ? undefined : none.error.hint).toBe("MEMORY_NAMESPACE");
+    expect(calls).toHaveLength(2);
+  });
+
   it("saves, searches, lists and forgets archival memory", async () => {
     const { transport, calls } = fakeTransport({
       memory_save: (args) =>

@@ -109,6 +109,7 @@ export const searchKnowledge = bsbCore.action(
     knowledge(supabase)
       .search({
         organizationId: tenant,
+        audience: "internal",
         query,
         k: k ?? 5,
         ...present({

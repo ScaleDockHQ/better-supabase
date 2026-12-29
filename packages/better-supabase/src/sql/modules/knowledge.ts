@@ -14,20 +14,12 @@ import {
   revokeTable,
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
-import {
-  efSearchSql,
-  EXACT_SET_SIZE,
-  nearestHitsSql,
-  vectorIndexSql,
-} from "../vector-index.ts";
+import { vectorIndexSql } from "../vector-index.ts";
 import { registryReadable } from "./attachments-app.ts";
 import {
   COLLECTION_GRANTS,
   COLLECTIONS,
-  collectionPriority,
   collectionReadable,
-  priorityDirection,
-  collectionSearched,
   knowledgeCollectionsSql,
 } from "./knowledge-collections.ts";
 import { autoEmbedSql } from "./knowledge-embed.ts";
@@ -40,7 +32,9 @@ import {
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { QUALITY_TABLES, qualitySql } from "./knowledge-quality.ts";
 import { knowledgeRecallSql } from "./knowledge-recall.ts";
-import { textSearchConfig } from "./knowledge-text-search.ts";
+import { knowledgeSearchSql } from "./knowledge-search.ts";
+import { chunkTextSql, textSearchLanguages } from "./knowledge-text-search.ts";
+import { knowledgeSearchUpgradeSql } from "./knowledge-upgrades.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -71,6 +65,8 @@ const CHUNKS = {
   document: "document_id",
   index: "idx",
   content: "content",
+  context: "context",
+  language: "language",
   tokens: "token_count",
   embedding: "embedding",
   model: "embedding_model",
@@ -93,6 +89,7 @@ const NAMES: BlockSqlNames = {
     "rescore",
     "type",
     "textSearch",
+    "languages",
     "embedQueue",
     "ingestQueue",
     "autoEmbed",
@@ -128,7 +125,7 @@ const NAMES: BlockSqlNames = {
       columns: COLLECTIONS,
       app: {},
       lifecycle: { tenant: "tenant" },
-      typed: ["visibility"],
+      typed: ["visibility", "audience"],
     },
     collectionGrants: {
       name: "knowledge_collection_grants",
@@ -139,7 +136,17 @@ const NAMES: BlockSqlNames = {
     chunks: {
       name: "knowledge_chunks",
       columns: CHUNKS,
-      optional: ["id", "tokens", "model", "hash", "metadata", "tsv"],
+      optional: [
+        "id",
+        "context",
+        "language",
+        "tokens",
+        "model",
+        "hash",
+        "metadata",
+        "tsv",
+      ],
+      typed: ["language"],
       app: {},
     },
   },
@@ -258,8 +265,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const write = ctx.permission("write", permissions.write);
   const manage = ctx.permission("manage", permissions.manage);
   const embedding = embeddingColumn(ctx, layout);
-  const ef = efSearchSql("knowledge_search.ef_search");
-  const config = sqlString(textSearchConfig(ctx));
+  const languages = textSearchLanguages(ctx);
+  const languageList = languages.map((name) => sqlString(name)).join(", ");
   const queue = ctx.text("embedQueue", "knowledge_embed");
 
   if (!QUEUE.test(queue)) {
@@ -268,10 +275,10 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     );
   }
 
+  const { embedText, tsvExpression } = chunkTextSql(ctx);
+
   const tsv = (row: string): string =>
-    chunk("tsv")
-      ? `${row}.${c.tsv}`
-      : `to_tsvector(${config}::regconfig, ${row}.${c.content})`;
+    chunk("tsv") ? `${row}.${c.tsv}` : tsvExpression(row);
 
   const ingestQueue = ctx.text("ingestQueue", "knowledge_ingest");
 
@@ -378,6 +385,21 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     [c.document, `v_row.${d.id}`],
     [c.index, "(e.ord - 1)::integer"],
     [c.content, "e.value ->> 'content'"],
+    ...(chunk("context")
+      ? [[c.context, "nullif(e.value ->> 'context', '')"]]
+      : []),
+    ...(chunk("language")
+      ? [
+          [
+            c.language,
+            ctx.cast(
+              "chunks",
+              "language",
+              `coalesce(e.value ->> 'language', ${sqlString(languages[0] ?? "simple")})`,
+            ),
+          ],
+        ]
+      : []),
     ...(chunk("tokens") ? [[c.tokens, "(e.value ->> 'tokens')::integer"]] : []),
     ...(chunk("metadata")
       ? [[c.metadata, "coalesce(e.value -> 'metadata', '{}')"]]
@@ -387,8 +409,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   // Without the hash column a chunk keeps its embedding while its text stays
   // the same, which the old row still holds during the conflict update.
   const unchanged = chunk("hash")
-    ? `t.${c.hash} = md5(excluded.${c.content})`
-    : `t.${c.content} = excluded.${c.content}`;
+    ? `t.${c.hash} = md5(${embedText("excluded")})`
+    : `t.${c.content} = excluded.${c.content}${chunk("context") ? ` and t.${c.context} is not distinct from excluded.${c.context}` : ""}`;
 
   const keepChunk = chunk("model")
     ? `v_keep and ${unchanged} and (write_knowledge_chunks.model is null or t.${c.model} = write_knowledge_chunks.model)`
@@ -396,6 +418,8 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const chunkUpdate = [
     `${c.content} = excluded.${c.content}`,
+    ...(chunk("context") ? [`${c.context} = excluded.${c.context}`] : []),
+    ...(chunk("language") ? [`${c.language} = excluded.${c.language}`] : []),
     ...(chunk("tokens") ? [`${c.tokens} = excluded.${c.tokens}`] : []),
     ...(chunk("metadata") ? [`${c.metadata} = excluded.${c.metadata}`] : []),
     `${c.embedding} = case when ${keepChunk} then t.${c.embedding} end`,
@@ -503,34 +527,6 @@ ${userGrant(`${fn("knowledge_subject_readable")}(text, text)`)}
     "document_id",
   );
 
-  // knowledge_search filters documents twice: once for the text half and the
-  // titles, and once inside the vector half. Reading the filtered documents from
-  // a CTE there hides their statistics, and the planner then sorts every chunk
-  // instead of using the vector index.
-  const searched = `(x.${d.tenant} = knowledge_search.tenant or x.${d.tenant} is null)${
-    collected
-      ? `
-      and (x.${d.collection} is null or ${collectionSearched(ctx, `x.${d.collection}`)})
-      and (knowledge_search.collections is null or x.${d.collection} = any(knowledge_search.collections))`
-      : `
-      and knowledge_search.collections is null`
-  }
-      and (v_scopes is null or exists (
-        select 1 from jsonb_array_elements(v_scopes) s
-        where s.value ->> 'scope' = ${asText(ctx, "documents", `x.${d.scope}`)}${
-          subjectColumns
-            ? `
-          and (s.value ->> 'scope' = 'subject' or s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})
-          and (s.value ->> 'scope' <> 'subject' or ((s.value ->> 'type' is null or s.value ->> 'type' = x.${d.subjectType}) and (s.value ->> 'id' is null or s.value ->> 'id' = x.${d.subjectId})))`
-            : `
-          and (s.value ->> 'id' is null or (s.value ->> 'id')::uuid = x.${d.scopeId})`
-        }
-      ))
-      and (knowledge_search.filter is null${doc("metadata") ? ` or x.${d.metadata} @> knowledge_search.filter` : ""})`;
-
-  const modelDocuments =
-    "select docs.id from docs where docs.model = knowledge_search.model";
-
   return `${schemaPreamble(ctx)}
 ${knowledgeCollectionsSql(ctx)}
 -- Documents for retrieval: uploaded files, pasted text and synced rows, split
@@ -568,11 +564,15 @@ grant all on ${documents} to service_role;${subjectReadableFn}
 ${renderPolicy(makePolicy({ table: documents, name: ctx.naming.rename("knowledge_documents_read"), command: "select", roles: ["authenticated"], using: readable }), { target: documents })}
 
 -- A chunk is visible when its document is, so search inherits the scopes.
+-- context is a prefix that places the chunk in its document (a title, a
+-- heading path, a sentence a model wrote): the embedding and the full-text
+-- index cover it with the content, and a hit returns it apart. language is the
+-- text search configuration of the chunk, one of options.languages.
 create table if not exists ${chunks} (
   ${c.document} uuid not null references ${documents} (${d.id}) on delete cascade,
   ${c.index} integer not null check (${c.index} >= 0),
-  ${c.content} text not null check (length(${c.content}) > 0),${line(chunk("tokens"), `${c.tokens} integer`)}
-  ${c.embedding} ${embedding.column},${line(chunk("model"), `${c.model} text`)}${line(chunk("hash"), `${c.hash} text`)}${line(chunk("metadata"), `${c.metadata} jsonb not null default '{}'`)}${line(chunk("tsv"), `${c.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${c.content})) stored`)}
+  ${c.content} text not null check (length(${c.content}) > 0),${line(chunk("context"), `${c.context} text check (length(${c.context}) <= 4000)`)}${line(chunk("language"), `${c.language} text not null default ${sqlString(languages[0] ?? "simple")} check (${c.language} in (${languageList}))`)}${line(chunk("tokens"), `${c.tokens} integer`)}
+  ${c.embedding} ${embedding.column},${line(chunk("model"), `${c.model} text`)}${line(chunk("hash"), `${c.hash} text`)}${line(chunk("metadata"), `${c.metadata} jsonb not null default '{}'`)}${line(chunk("tsv"), `${c.tsv} tsvector generated always as (${tsvExpression("")}) stored`)}
   primary key (${c.document}, ${c.index})
 );${unique("chunks", "index", `${c.document}, ${c.index}`)}
 ${
@@ -689,7 +689,9 @@ ${userGrant(`${fn("create_knowledge_document")}(${id}, text, text, uuid, uuid, t
 
 -- Replaces a document's chunks. A chunk whose text is unchanged keeps its
 -- embedding unless the model changed; the rest wait for the embed job.
--- chunks is a list of {content, tokens, metadata}, or {"items": list}.
+-- chunks is a list of {content, context, language, tokens, metadata}, or
+-- {"items": list}. A chunk whose context changed is embedded again, since its
+-- vector covers the context.
 create or replace function ${fn("write_knowledge_chunks")}(document_id uuid, chunks jsonb, model text default null)
 returns jsonb
 language plpgsql
@@ -709,6 +711,12 @@ begin
   end if;
   if coalesce(jsonb_typeof(v_items), '') <> 'array' or jsonb_array_length(v_items) > 10000 then
     ${raise("chunks must be an array of at most 10000 chunks", "22023", "KNOWLEDGE_CHUNKS")}
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_items) e
+    where e.value ->> 'language' is not null and e.value ->> 'language' not in (${languageList})
+  )${chunk("language") ? "" : " and false"} then
+    ${raise("a chunk names a language outside options.languages", "22023", "KNOWLEDGE_LANGUAGE")}
   end if;
   v_count := jsonb_array_length(v_items);
   v_keep := ${doc("model") ? `write_knowledge_chunks.model is not distinct from v_row.${d.model} or ` : ""}write_knowledge_chunks.model is null;
@@ -806,124 +814,25 @@ end;
 $$;
 ${userGrant(`${fn("delete_knowledge_document")}(uuid)`)}
 
--- Hybrid search over the chunks the caller can read: the vector and the
--- full-text rankings fused with reciprocal rank fusion (k = 60). Up to
--- ${String(EXACT_SET_SIZE)} searched chunks are all compared. More go through the index, whose
--- iterative scan gives up after hnsw.max_scan_tuples rows of every tenant, so
--- they are compared as well when it finds too few. scopes is a
--- list of {"scope", "id"} objects ({"scope": "subject", "type", "id"} for a
--- record), or {"items": list}; null searches every scope. collections limits it to those collections. System documents count
--- in every tenant, disabled collections in none, and a collection with a
--- ${priorityDirection(ctx) === "asc" ? "lower" : "higher"} priority ranks its chunks first, or ranks them by score alone when
--- priority_order is false. Returns a JSON array of {document_id, idx,
--- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
--- ${chunkIds(ctx) ? "the chunk's uuid" : "the document id and idx joined by '#'"}, and organization_id is null for a
--- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index. A
--- query embedding needs the model that made it: only chunks of documents
--- embedded by that model are compared, since vectors of two models live in
--- different spaces. ef_search sets hnsw.ef_search for this call: a higher value
--- finds more of the true neighbours and takes longer.
-drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb);
-drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[]);
-drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean);
-drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text);
-create or replace function ${fn("knowledge_search")}(
-  tenant ${id},
-  query_embedding ${embedding.type} default null,
-  query_text text default null,
-  scopes jsonb default null,
-  k integer default 8,
-  filter jsonb default null,
-  collections uuid[] default null,
-  priority_order boolean default true,
-  model text default null,
-  ef_search integer default null
-)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-set plan_cache_mode = force_custom_plan
-as $$
-declare
-  previous_scan text := current_setting('hnsw.iterative_scan', true);
-  v_candidates integer := least(greatest(knowledge_search.k, 1) * 4, 400);
-  v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
-  v_rows jsonb;
-  ${ef.declare}
-begin
-  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
-    ${raise("a query embedding needs the model that made it", "22023", "KNOWLEDGE_MODEL_REQUIRED")}
-  end if;
-  perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  ${ef.set}
-  with docs as materialized (
-    select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, x.${d.model} as model, ${doc("chunkCount") ? `x.${d.chunkCount} as chunks, ` : ""}${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
-    where ${searched}
-  ),
-  ${nearestHitsSql(embedding.target, {
-    columns: [
-      [`t.${c.document}`, "document_id"],
-      [`t.${c.index}`, "idx"],
-    ],
-    from: `${chunks} t`,
-    column: `t.${c.embedding}`,
-    query: "knowledge_search.query_embedding",
-    where: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null${chunk("model") ? ` and t.${c.model} = knowledge_search.model` : ""}
-      and t.${c.document} in (select x.${d.id} from ${documents} x where ${searched} and x.${d.model} = knowledge_search.model)`,
-    limit: "v_candidates",
-    ...(doc("chunkCount")
-      ? {
-          setSize:
-            "(select coalesce(sum(docs.chunks), 0) from docs where docs.model = knowledge_search.model)",
-        }
-      : {}),
-    exactWhere: `knowledge_search.query_embedding is not null and t.${c.embedding} is not null${chunk("model") ? ` and t.${c.model} = knowledge_search.model` : ""}
-      and t.${c.document} = any(array(${modelDocuments}))`,
-  })},
-  vector_ranked as (
-    select h.document_id, h.idx, row_number() over (order by h.distance) as rank from vector_hits h
-  ),
-  text_hits as materialized (
-    select t.${c.document} as document_id, t.${c.index} as idx, ts_rank_cd(${tsv("t")}, q) as text_score
-    from ${chunks} t, websearch_to_tsquery(${config}::regconfig, knowledge_search.query_text) q
-    where knowledge_search.query_text is not null and ${tsv("t")} @@ q
-      and t.${c.document} in (select docs.id from docs)
-    order by text_score desc
-    limit v_candidates
-  ),
-  text_ranked as (
-    select x.document_id, x.idx, row_number() over (order by x.text_score desc) as rank from text_hits x
-  ),
-  fused as (
-    select coalesce(v.document_id, x.document_id) as document_id, coalesce(v.idx, x.idx) as idx,
-      coalesce(1.0 / (60 + v.rank), 0) + coalesce(1.0 / (60 + x.rank), 0) as score
-    from vector_ranked v full join text_ranked x on x.document_id = v.document_id and x.idx = v.idx
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('document_id', r.document_id, 'idx', r.idx, 'chunk_id', ${chunkIds(ctx) ? "r.chunk_id::text" : "r.document_id::text || '#' || r.idx::text"}, 'organization_id', r.doc_tenant, 'content', r.content, 'metadata', r.metadata, 'title', r.title, 'score', r.score) order by r.rank_priority ${priorityDirection(ctx)}, r.score desc, r.document_id, r.idx), '[]')
-  into v_rows
-  from (
-    select f.document_id, f.idx,${chunkIds(ctx) ? ` t.${c.id} as chunk_id,` : ""} t.${c.content} as content, ${chunk("metadata") ? `t.${c.metadata}` : "'{}'::jsonb"} as metadata, docs.title, docs.doc_tenant,
-      case when knowledge_search.priority_order then docs.priority else 0 end as rank_priority, f.score
-    from fused f
-    join ${chunks} t on t.${c.document} = f.document_id and t.${c.index} = f.idx
-    join docs on docs.id = f.document_id
-    order by rank_priority ${priorityDirection(ctx)}, f.score desc, f.document_id, f.idx
-    limit least(greatest(knowledge_search.k, 1), 100)
-  ) r;
-  ${ef.restore}
-  perform set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
-  return v_rows;
-end;
-$$;
-${userGrant(`${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text, integer)`)}
+${knowledgeSearchSql({
+  ctx,
+  embedding,
+  d,
+  c,
+  doc,
+  chunk,
+  uuidChunks: chunkIds(ctx),
+  subjectColumns,
+  languages,
+  tsv,
+})}
 
 ${knowledgeRecallSql(ctx, embedding)}
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
+-- content is what the worker embeds: the chunk's context, a blank line and
+-- its content, or the content alone.
 create or replace function ${fn("pending_knowledge_chunks")}(document_id uuid, batch integer default 64)
 returns jsonb
 language sql
@@ -931,7 +840,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', x.${c.index}, 'content', x.${c.content}, 'hash', md5(x.${c.content})) order by x.${c.index}), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('idx', x.${c.index}, 'content', ${embedText("x")}, 'hash', md5(${embedText("x")})) order by x.${c.index}), '[]')
   from (
     select * from ${chunks} y
     where y.${c.document} = pending_knowledge_chunks.document_id and y.${c.embedding} is null
@@ -980,7 +889,7 @@ begin
     ${c.embedding} = (e.value ->> 'embedding')::${embedding.column}${chunk("model") ? `,\n    ${c.model} = v_effective_model` : ""}${chunk("hash") ? `,\n    ${c.hash} = e.value ->> 'hash'` : ""}
   from jsonb_array_elements(coalesce(v_items, '[]')) e
   where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.index} = (e.value ->> 'idx')::integer
-    and md5(t.${c.content}) = e.value ->> 'hash';
+    and md5(${embedText("t")}) = e.value ->> 'hash';
   select count(*)::integer into v_remaining from ${chunks} t
   where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is null;
   update ${documents} x set
@@ -1090,9 +999,15 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat", "ai-files", "drive", "queue", "subjects", "teams"],
   target: "schema",
-  version: 10,
+  version: 11,
   names: NAMES,
   upgrades: [
+    {
+      from: 10,
+      description:
+        "knowledge_search names the audiences it answers for: knowledge_collections gains audience (a lowercase slug, default internal), only collections with a named audience are read, a document outside any collection counts as internal, and a search without audiences fails with KNOWLEDGE_AUDIENCE_REQUIRED. The text half matches any term of the query in each chunk's language (knowledge_chunks.language, one of options.languages) and, with a query embedding, needs at least half of the terms. knowledge_chunks gains context, a prefix the embedding and the full-text index cover; the tsv column is rebuilt for both. Hits carry similarity, context, language, collection_id and source; min_similarity drops hits below it and neighbours adds the chunks around a hit. create_knowledge_collection takes an audience (the upgrade drops the five-argument function) and knowledge_search three more arguments (the upgrade drops the ten-argument function). Chunks keep their embeddings.",
+      sql: knowledgeSearchUpgradeSql,
+    },
     {
       from: 9,
       description:

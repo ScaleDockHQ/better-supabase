@@ -8,7 +8,7 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_003_audit.sql",
-      "hash": "sha256:e9793e51c745a32277f4b40235f6dadb37cb583ba4494031a455c4cccf192523",
+      "hash": "sha256:0ce75ef8124791911eec66d799e632952b248a49ca0a8d9f726ae4f722313be4",
       "task": "sql"
     },
     {
@@ -248,12 +248,12 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_049_knowledge.sql",
-      "hash": "sha256:1d121244c93442d78b1bc3b091e05e0c17efd8fd65626f42aaa7a8ea353652d9",
+      "hash": "sha256:e549eedf4d78d98a360111e556ff181a246db78217e7a7e32814c12555ba9f12",
       "task": "sql"
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_050_memory.sql",
-      "hash": "sha256:6a78b844609e0b67e6c1cb97523c02af6241ad0fccca2ccaad87f6e1c612370a",
+      "hash": "sha256:98eaa54680baaf6c6c9fe90160b282908e2618d31555bb0145e89d1066d237a3",
       "task": "sql"
     },
     {
@@ -1048,7 +1048,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_003_audit.sql",
-      "hash": "sha256:f206bb911cc52980d9b7cf6ba28101fead9349aa6fd426a387e1588d207c8ba2",
+      "hash": "sha256:3f50a1c5131f19c91efb16f8f24c1f24934737199277e1d9b89d7a407f4e37a4",
       "task": "sql"
     },
     {
@@ -1288,12 +1288,12 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_049_knowledge.sql",
-      "hash": "sha256:55994ba709bf0509c997758bd5989d025fea3e5785392d290f41793fd41d8479",
+      "hash": "sha256:8581163aeff05d5f95430b71da72545f58ce23f4b7e07ac5fe91058f65774484",
       "task": "sql"
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_050_memory.sql",
-      "hash": "sha256:7bb2abee3d7d6d9e7e03aff16c1c7e924a80b41fa85325d0c05e0ff802a98856",
+      "hash": "sha256:0cf1b0a26285cd173befa36535cbaa775dd7eafd414268a648a84137e6a59ad6",
       "task": "sql"
     },
     {
@@ -2508,12 +2508,12 @@
     },
     {
       "path": "src/lib/supabase/contract.json",
-      "hash": "sha256:c88bc00eb9c7cdd924911bc1dd3d823f9cedabc586f17c30cc9c45ec3d438132",
+      "hash": "sha256:1f86092424c4e2f3b0f621e32ae6245516f856ae7f6d168b4210e8d6abd697b1",
       "task": "types"
     },
     {
       "path": "src/lib/supabase/contract.objects.json",
-      "hash": "sha256:0b14e21143343b5787f3d7774f9529aa4ee434f81a5a5bd28232a9c99851b2ed",
+      "hash": "sha256:f71bf1f1c6ff13e23b545bf31be59bf5154f33c8ddf85b6e3d320ab6467ed99c",
       "task": "types"
     },
     {

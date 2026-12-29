@@ -7918,6 +7918,12 @@
                 "type": "string",
                 "default": "simple"
               },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "embedQueue": {
                 "type": "string",
                 "default": "knowledge_embed"

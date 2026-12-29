@@ -1,17 +1,22 @@
 export {
   chunk,
-  type ChunkPosition,
-  createKnowledge,
   type ChunkOptions,
+  type ChunkPosition,
+  type KnowledgeChunk,
+} from "./chunking.ts";
+
+export {
+  createKnowledge,
   type EmbedResult,
   type Embedder,
   embedVectors,
+  headingContext,
   type Knowledge,
-  type KnowledgeChunk,
   type KnowledgeDocument,
   type KnowledgeHit,
   type KnowledgeInvalidated,
   type KnowledgeModelCount,
+  type KnowledgeNeighbour,
   type KnowledgeRecall,
   type KnowledgeHooks,
   type KnowledgeOptions,
@@ -21,6 +26,7 @@ export {
   type KnowledgeStatus,
   type KnowledgeSubject,
   type NewKnowledgeDocument,
+  type PrepareChunksInput,
   textExtract,
 } from "./knowledge.ts";
 

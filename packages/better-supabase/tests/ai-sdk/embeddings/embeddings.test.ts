@@ -27,9 +27,14 @@ const hit = (documentId: string, index: number, score = 1): KnowledgeHit => ({
   documentId,
   index,
   content: `${documentId} chunk ${String(index)}`,
+  context: undefined,
+  language: undefined,
   metadata: {},
   title: `Doc ${documentId}`,
+  source: undefined,
+  collectionId: undefined,
   score,
+  similarity: undefined,
   chunkId: `${documentId}#${String(index)}`,
   organizationId: undefined,
 });
@@ -117,9 +122,10 @@ describe("rerankWith", () => {
 describe("searchTool model output", () => {
   it("is strict and can send the model only ids and trimmed text", async () => {
     const { knowledge } = fakeKnowledge([hit("a", 0)]);
-    const plain = searchTool(knowledge, "org");
+    const plain = searchTool(knowledge, "org", { audience: "internal" });
 
     const trimmed = searchTool(knowledge, "org", {
+      audience: "internal",
       modelOutput: { maxCharacters: 3 },
     });
 
@@ -146,7 +152,12 @@ describe("searchTool", () => {
   it("searches as the caller and returns citable ids", async () => {
     const { knowledge, search } = fakeKnowledge([hit("a", 1), hit("b", 0)]);
     const onHits = vi.fn();
-    const searchKnowledge = searchTool(knowledge, "org", { k: 3, onHits });
+
+    const searchKnowledge = searchTool(knowledge, "org", {
+      audience: "internal",
+      k: 3,
+      onHits,
+    });
 
     expect(searchKnowledge.description).toContain("knowledge base");
 
@@ -161,6 +172,7 @@ describe("searchTool", () => {
     expect(search).toHaveBeenCalledWith({
       organizationId: "org",
       query: "refunds",
+      audience: "internal",
       k: 3,
       signal: call.abortSignal,
     });
@@ -176,6 +188,7 @@ describe("searchTool", () => {
     );
 
     const reranked = searchTool(knowledge, "org", {
+      audience: "internal",
       rerank: reverse,
       description: "Search the handbook",
     });
@@ -195,7 +208,7 @@ describe("searchTool", () => {
     const { knowledge: failing } = fakeKnowledge("fail");
 
     await expect(
-      searchTool(failing, "org").execute?.(
+      searchTool(failing, "org", { audience: "internal" }).execute?.(
         { query: "q" },
         { toolCallId: "c3", messages: [], context: {} },
       ),
@@ -217,6 +230,7 @@ describe("searchTool", () => {
     );
 
     const output = await searchTool(knowledge, "org", {
+      audience: "internal",
       results,
       rerank,
       onHits,

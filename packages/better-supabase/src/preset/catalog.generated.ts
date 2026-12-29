@@ -40544,10 +40544,12 @@ export const PRESET_CATALOG: PresetCatalog = {
             "createdAt"
           ],
           "facets": [
-            "visibility"
+            "visibility",
+            "audience"
           ],
           "filters": [
-            "visibility"
+            "visibility",
+            "audience"
           ],
           "search": [
             "name",

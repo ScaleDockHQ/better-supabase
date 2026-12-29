@@ -55,6 +55,16 @@ describe("getBlockOwners", () => {
     expect(owners.get("relation better_supabase.audited_tables")).toBe("audit");
   });
 
+  it("reads the blocks once until the config changes", async () => {
+    const ownersOf = async (options: Parameters<typeof resolveConfig>[0]) =>
+      getBlockOwners(resolveConfig(options, "/tmp/no-files-here"));
+
+    const first = await ownersOf({ blocks: ["audit"] });
+
+    expect(await ownersOf({ blocks: ["audit"] })).toBe(first);
+    expect((await ownersOf({ blocks: ["tags"] })).values()).toContain("tags");
+  });
+
   it("is empty without blocks", async () => {
     expect((await getBlockOwners(resolveConfig({}, "/tmp/none"))).size).toBe(0);
   });
