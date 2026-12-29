@@ -17,7 +17,9 @@ import { knowledge, memory } from "../lib/blocks";
 export default defineMemory({
   description: "What the agent knows about this user and their team",
   scope: byPrincipal,
-  provider: defineMemoryProvider(supabaseMemory({ memory, knowledge })),
+  provider: defineMemoryProvider(
+    supabaseMemory({ memory, knowledge, knowledgeAudience: "internal" }),
+  ),
 });
 ```
 
@@ -29,7 +31,9 @@ partitioned by the memory scope key and the signed-in user; sessions
 without a user and tenant recall nothing. Knowledge search defaults to
 the tenant's shared documents, because the provider searches as the
 service role; widen `knowledgeScopes` only when every member may read the
-wider scope.
+wider scope. `knowledgeAudience` is required with `knowledge`: it names the
+[audience](/docs/blocks/knowledge#audiences) the agent answers for, and the
+service role reads no collection of another one.
 
 The model gets `remember` and `forget` tools (eve shows them as
 `<slot>__remember`). Pass `extract(messages, ctx)`, an LLM call of yours, to

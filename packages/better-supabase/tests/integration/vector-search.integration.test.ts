@@ -97,7 +97,7 @@ describe.skipIf(!live)("vector search over a shared table", () => {
         rows: await count(`public.search_${TABLE}(${query}, 5)`),
         scores: await count(`public.search_${TABLE}_scores(${query}, 5)`),
         knowledge: await count(
-          `jsonb_array_elements(better_supabase.knowledge_search('${tenant}', ${query}, k => 5, model => 'test'))`,
+          `jsonb_array_elements(better_supabase.knowledge_search('${tenant}', ${query}, k => 5, model => 'test', audiences => '{internal}'))`,
         ),
         memories: await count(
           `jsonb_array_elements(better_supabase.memory_search('${tenant}', ${query}, ns => '{"scope":"organization"}', k => 5, model => 'test'))`,

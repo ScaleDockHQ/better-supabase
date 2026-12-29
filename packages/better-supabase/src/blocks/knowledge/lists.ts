@@ -28,7 +28,7 @@ export const documentListSurface: EntityListSurface = {
  */
 export const collectionListSurface: EntityListSurface = {
   sorts: ["priority", "name", "createdAt"],
-  facets: ["visibility"],
-  filters: ["visibility"],
+  facets: ["visibility", "audience"],
+  filters: ["visibility", "audience"],
   search: ["name", "description"],
 };

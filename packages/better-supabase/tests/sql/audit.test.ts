@@ -241,3 +241,40 @@ $$;`),
     ).resolves.toBeUndefined();
   });
 });
+
+describe("vector columns", BOOT, () => {
+  const TABLE = `create table public.notes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  body text not null,
+  tsv tsvector generated always as (to_tsvector('simple'::regconfig, body)) stored
+);`;
+
+  it("leaves a search vector out of the rows, for a row and a statement trigger", async () => {
+    for (const statement of ["false", "true"]) {
+      await expect(
+        run(`${TABLE}
+select better_supabase.audit('public.notes', statement => ${statement});
+insert into public.notes (organization_id, body) values ('${ORG}', 'first draft');
+${COUNT("op = 'insert' and new_record ->> 'body' = 'first draft' and not new_record ? 'tsv'", 1)}
+update public.notes set body = 'second draft';
+${COUNT("op = 'update' and changed = '{body}' and not new_record ? 'tsv' and not old_record ? 'tsv'", 1)}
+alter table public.notes add column summary tsvector;
+update public.notes set summary = to_tsvector('simple'::regconfig, 'later column');
+${COUNT("op = 'update'", 1)}
+delete from public.notes;
+${COUNT("op = 'delete' and not old_record ? 'tsv' and not old_record ? 'summary'", 1)}
+do $$
+begin
+  if better_supabase.audit_vector_columns('public.notes'::regclass) <> '{tsv,summary}' then
+    raise exception 'vector columns: %', better_supabase.audit_vector_columns('public.notes'::regclass);
+  end if;
+  if better_supabase.audit_vector_columns('public.customers'::regclass) <> '{}' then
+    raise exception 'customers has no vector column';
+  end if;
+end;
+$$;`),
+      ).resolves.toBeUndefined();
+    }
+  });
+});

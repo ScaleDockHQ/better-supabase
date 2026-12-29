@@ -321,9 +321,11 @@ export function assistantContext(
   requestScopes.set(context, {
     files: aiFiles(supabase),
     tools: {
+      // The assistant answers staff, so it reads the internal collections.
       searchKnowledge: searchTool(
         traceRetrieval(knowledge(supabase)),
         organizationId,
+        { audience: "internal" },
       ),
       memory: memoryTool(memories, organizationId),
       ...pageTools(page, permissions),

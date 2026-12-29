@@ -40,6 +40,12 @@ export interface KnowledgeCollection {
   readonly name: string;
   readonly description: string | undefined;
   readonly visibility: KnowledgeVisibility;
+  /**
+   * Who the collection's documents may be quoted to: a lowercase slug such as
+   * `internal` or `customer`. A search names the audiences it answers for and
+   * reads no other collection.
+   */
+  readonly audience: string;
   /** A search ranks the chunks of a higher priority collection first. */
   readonly priority: number;
   readonly createdBy: string | undefined;
@@ -52,6 +58,8 @@ export interface NewKnowledgeCollection {
   readonly description?: string;
   /** Default `automatic`. */
   readonly visibility?: KnowledgeVisibility;
+  /** Default `internal`. */
+  readonly audience?: string;
   /** Default 0. */
   readonly priority?: number;
 }
@@ -131,6 +139,7 @@ function collectionOf(value: unknown): KnowledgeCollection {
     name: textOf(row["name"]),
     description: optionalText(row["description"]),
     visibility: oneOf(textOf(row["visibility"]), VISIBILITIES, "disabled"),
+    audience: optionalText(row["audience"]) ?? "internal",
     priority: Number(row["priority"] ?? 0),
     createdBy: optionalText(row["created_by"]),
     createdAt: instantOf(row["created_at"]),
@@ -191,6 +200,7 @@ export function knowledgeCollections(call: BlockCall): KnowledgeCollections {
           description: collection.description,
           visibility: collection.visibility,
           priority: collection.priority,
+          audience: collection.audience,
         },
         collectionOf,
       ),

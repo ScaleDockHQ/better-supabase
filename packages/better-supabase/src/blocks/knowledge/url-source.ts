@@ -10,8 +10,9 @@ import type {
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { errorText } from "../shared.ts";
+import { chunk } from "./chunking.ts";
 import { contentUsageOf } from "./content-usage.ts";
-import { chunk, textExtract } from "./knowledge.ts";
+import { textExtract } from "./knowledge.ts";
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;

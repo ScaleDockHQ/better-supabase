@@ -986,8 +986,14 @@ export const AUDIT: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed"],
-  version: 17,
+  version: 18,
   upgrades: [
+    {
+      from: 17,
+      description:
+        "Audit entries leave out vector and search index columns (vector, halfvec, sparsevec and tsvector): the triggers read them from the table when they run, so tables registered earlier and columns added later are covered without registering again. An update that changes only such columns writes no entry. Entries written earlier keep what they hold.",
+      sql: () => "",
+    },
     {
       from: 16,
       description:

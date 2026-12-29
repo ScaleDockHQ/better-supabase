@@ -440,8 +440,16 @@ export interface SupabaseMemoryOptions {
    * user request.
    */
   readonly memory: Memory;
-  /** Tenant documents to search alongside the memories. */
+  /**
+   * Tenant documents to search alongside the memories. Needs
+   * `knowledgeAudience`.
+   */
   readonly knowledge?: Knowledge;
+  /**
+   * Who the agent's answers are for, such as `"internal"` or `"customer"`: only
+   * knowledge collections with one of these audiences are recalled.
+   */
+  readonly knowledgeAudience?: KnowledgeSearchOptions["audience"];
   /**
    * The knowledge scopes to search. Defaults to the tenant's shared documents:
    * the provider searches as the service role, so a wider scope can show one
@@ -562,6 +570,14 @@ export function supabaseMemory(
     throw new TypeError("supabaseMemory({ scopes }) needs at least one scope");
   }
 
+  const audience = options.knowledgeAudience;
+
+  if (options.knowledge !== undefined && audience === undefined) {
+    throw new TypeError(
+      "supabaseMemory({ knowledge }) needs knowledgeAudience, the audience its answers are for",
+    );
+  }
+
   const targets = async (
     ctx: EveMemoryToolsContext,
   ): Promise<readonly MemoryTarget[]> => {
@@ -671,12 +687,16 @@ export function supabaseMemory(
     const first = found[0];
 
     const documents =
-      query.length === 0 || !options.knowledge || first === undefined
+      query.length === 0 ||
+      !options.knowledge ||
+      first === undefined ||
+      audience === undefined
         ? []
         : await options.knowledge
             .search({
               organizationId: first.organizationId,
               query,
+              audience,
               k,
               scopes: options.knowledgeScopes ?? [{ scope: "organization" }],
             })

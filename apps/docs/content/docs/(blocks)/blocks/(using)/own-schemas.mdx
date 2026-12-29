@@ -627,9 +627,9 @@ may be your own enum or domain.
   - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `embedding_model`, `updated_at`; typed: `scope`, `status`
   - `better_supabase.knowledge_document_reviews`: `document_id`, `tenant_id`, `reviewed_at`, `reviewed_by`, `review_every_days`, `created_at`
   - `better_supabase.knowledge_feedback`: `document_id`, `tenant_id`, `user_id`, `helpful`, `reason`, `comment`, `created_at`
-  - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`
+  - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `audience`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`, `audience`
   - `better_supabase.knowledge_collection_grants`: `collection_id`, `tenant_id`, `user_id`, `team_id`, `created_at`
-  - `better_supabase.knowledge_chunks`: `document_id`, `idx`, `content`, `embedding`
+  - `better_supabase.knowledge_chunks`: `document_id`, `idx`, `content`, `embedding`; typed: `language`
 - `lead-scoring`
   - `better_supabase.lead_score_checks`: `tenant_id`, `subject_type`, `subject_id`, `stale`, `checked_at`
 - `leases`

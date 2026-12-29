@@ -8,7 +8,7 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_003_audit.sql",
-      "hash": "sha256:e9793e51c745a32277f4b40235f6dadb37cb583ba4494031a455c4cccf192523",
+      "hash": "sha256:0ce75ef8124791911eec66d799e632952b248a49ca0a8d9f726ae4f722313be4",
       "task": "sql"
     },
     {
@@ -248,12 +248,12 @@
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_049_knowledge.sql",
-      "hash": "sha256:1d121244c93442d78b1bc3b091e05e0c17efd8fd65626f42aaa7a8ea353652d9",
+      "hash": "sha256:e549eedf4d78d98a360111e556ff181a246db78217e7a7e32814c12555ba9f12",
       "task": "sql"
     },
     {
       "path": "../../../supabase/better-supabase-data/900_better_supabase_050_memory.sql",
-      "hash": "sha256:6a78b844609e0b67e6c1cb97523c02af6241ad0fccca2ccaad87f6e1c612370a",
+      "hash": "sha256:98eaa54680baaf6c6c9fe90160b282908e2618d31555bb0145e89d1066d237a3",
       "task": "sql"
     },
     {
@@ -1043,7 +1043,7 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_003_audit.sql",
-      "hash": "sha256:c1eb8dd61b4fdc98d9040c6591d2fd2293ef45b61a47f5038ce39778cb4734ec",
+      "hash": "sha256:722e1cacfa7465a0510236f46bee18dee0d989fdb9b55df56ed801fd761edae3",
       "task": "sql"
     },
     {
@@ -1283,12 +1283,12 @@
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_049_knowledge.sql",
-      "hash": "sha256:b6dfbca7dcf2a7557cce1e82c085819f7c908c888d00f51c866b2fa2fe6bfdf4",
+      "hash": "sha256:2ac1fbcc69cc4f38c67e6a79358f1e332a59d161d527075375a1621c511abc7e",
       "task": "sql"
     },
     {
       "path": "../../../supabase/schemas/_better_supabase/900_better_supabase_050_memory.sql",
-      "hash": "sha256:024c4996cf2fc4c0eafc1d8ba4605bfb655c4c65d26d6ed791c162784a925911",
+      "hash": "sha256:25c4233b2eef913db8724f843a2b8acb750d80d9d717d2b3f284644367e57684",
       "task": "sql"
     },
     {

@@ -21,6 +21,7 @@ describe("named memory scopes against eve's own types", () => {
     const provider: MemoryProvider = supabaseMemory({
       memory,
       knowledge,
+      knowledgeAudience: "internal",
       scopes: [
         "user",
         { scope: "organization", write: true },

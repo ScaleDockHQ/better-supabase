@@ -181,6 +181,38 @@ select better_supabase.audit(
 entry. The trigger calls each function once per audited row, so keep them
 cheap. Neither works with `statement => true`.
 
+## Embeddings and search vectors
+
+An entry leaves out every column of type `vector`, `halfvec`, `sparsevec`
+or `tsvector`. An embedding is some thousands of numbers that no reader of
+the log needs, and a `tsvector` repeats the text next to it, so both only
+make the log larger. You don't list them in `ignore`: the trigger reads the
+column types when it runs, which covers tables that were registered before
+and a vector column added later.
+
+```sql
+create table public.notes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  body text not null,
+  embedding extensions.vector(1536),
+  tsv tsvector generated always as (to_tsvector('english', body)) stored
+);
+
+select better_supabase.audit('public.notes');
+
+-- The entry holds id, organization_id and body.
+insert into public.notes (organization_id, body) values ($1, 'First draft');
+
+-- No entry: only vectors changed.
+update public.notes set embedding = $2 where id = $3;
+```
+
+`better_supabase.audit_vector_columns('public.notes')` returns the columns
+an entry leaves out. An update of only such a column still calls the row
+trigger, which then writes nothing; name the column in `ignore` as well to
+skip that call on a table with many embedding writes.
+
 ## Bulk writes
 
 A row trigger runs once for every row a statement changes, so a bulk import or a nightly job that updates 50,000 rows writes 50,000 inserts into the log. Pass `statement => true` to audit the table with statement-level triggers instead. They read the statement's transition tables and write all entries in one insert.

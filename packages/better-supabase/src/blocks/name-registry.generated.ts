@@ -1591,9 +1591,9 @@ export interface BlockNameRegistry {
       readonly "documents": "id" | "tenant" | "owner" | "scope" | "scopeId" | "file" | "title" | "source" | "metadata" | "status" | "error" | "chunkCount" | "model" | "collection" | "subjectType" | "subjectId" | "createdAt" | "updatedAt" | "driveNode";
       readonly "reviews": "document" | "tenant" | "reviewedAt" | "reviewedBy" | "everyDays" | "createdAt";
       readonly "feedback": "document" | "tenant" | "user" | "helpful" | "reason" | "comment" | "createdAt";
-      readonly "collections": "id" | "tenant" | "name" | "description" | "visibility" | "priority" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "collections": "id" | "tenant" | "name" | "description" | "visibility" | "audience" | "priority" | "createdBy" | "createdAt" | "updatedAt";
       readonly "collectionGrants": "collection" | "tenant" | "user" | "team" | "createdAt";
-      readonly "chunks": "id" | "document" | "index" | "content" | "tokens" | "embedding" | "model" | "hash" | "metadata" | "tsv";
+      readonly "chunks": "id" | "document" | "index" | "content" | "context" | "language" | "tokens" | "embedding" | "model" | "hash" | "metadata" | "tsv";
     };
     readonly functions: "count_knowledge_embedded_by_model" | "create_knowledge_collection" | "create_knowledge_document" | "delete_knowledge_collection" | "delete_knowledge_document" | "fail_knowledge_document" | "get_knowledge_collection" | "get_knowledge_document" | "invalidate_knowledge_embeddings" | "knowledge_collection_readable" | "knowledge_document_quality" | "knowledge_search" | "list_knowledge_collection_grants" | "list_knowledge_collections" | "list_knowledge_documents" | "page_knowledge_collections" | "page_knowledge_documents" | "pending_knowledge_chunks" | "pending_knowledge_documents" | "probe_knowledge_recall" | "rate_knowledge_document" | "reembed_knowledge" | "review_knowledge_document" | "set_knowledge_collection_grant" | "set_knowledge_embeddings" | "stale_knowledge_documents" | "update_knowledge_collection" | "write_knowledge_chunks";
     readonly actions: "read" | "write" | "manage";

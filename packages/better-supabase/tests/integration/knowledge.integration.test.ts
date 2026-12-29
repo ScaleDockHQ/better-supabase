@@ -8,6 +8,7 @@ import {
   createKnowledge,
   sqlTransport,
   embedVectors,
+  headingContext,
 } from "../../src/blocks/knowledge/index.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 import { wordEmbedder } from "./word-embedder.ts";
@@ -57,7 +58,11 @@ describe.skipIf(!live)("knowledge module", () => {
       });
 
       const textOnly = await knowledge
-        .search({ organizationId: tenant, query: { text: "koalas" } })
+        .search({
+          organizationId: tenant,
+          audience: "internal",
+          query: { text: "koalas" },
+        })
         .orThrow();
 
       expect(textOnly.map((hit) => hit.index)).toEqual([1]);
@@ -75,6 +80,7 @@ describe.skipIf(!live)("knowledge module", () => {
       const hits = await knowledge
         .search({
           organizationId: tenant,
+          audience: "internal",
           query: "where do penguins live",
           k: 1,
         })
@@ -90,6 +96,7 @@ describe.skipIf(!live)("knowledge module", () => {
         await knowledge
           .search({
             organizationId: tenant,
+            audience: "internal",
             query: "penguins",
             filter: { topic: "x" },
           })
@@ -127,7 +134,11 @@ describe.skipIf(!live)("knowledge module", () => {
 
       expect(
         await knowledge
-          .search({ organizationId: tenant, query: "penguins" })
+          .search({
+            organizationId: tenant,
+            audience: "internal",
+            query: "penguins",
+          })
           .orThrow(),
       ).toEqual([]);
 
@@ -164,6 +175,7 @@ describe.skipIf(!live)("knowledge module", () => {
       const visible = await knowledge
         .search({
           organizationId: tenant,
+          audience: "internal",
           query: "expenses",
           scopes: [{ scope: "organization" }],
         })
@@ -279,7 +291,13 @@ describe.skipIf(!live)("knowledge module", () => {
       );
 
       const search = () =>
-        knowledge.search({ organizationId: tenant, query: "lease" }).orThrow();
+        knowledge
+          .search({
+            organizationId: tenant,
+            audience: "internal",
+            query: "lease",
+          })
+          .orThrow();
 
       expect((await search()).map((hit) => hit.documentId)).toEqual([doc.id]);
 
@@ -315,6 +333,212 @@ describe.skipIf(!live)("knowledge module", () => {
       await s.asRole(member);
 
       expect((await search()).map((hit) => hit.documentId)).toEqual([doc.id]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("answers for an audience with the similarity, the context and the neighbours of a hit", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations", "knowledge"], {
+        modules: {
+          knowledge: {
+            options: { textSearch: "english", languages: ["dutch"] },
+          },
+        },
+      });
+      const owner = await s.user("owner");
+      const member = await s.user("member");
+      const tenant = await s.organization(owner, { member });
+
+      const knowledge = createKnowledge({
+        transport: sqlTransport(s.sql),
+        embedder: wordEmbedder(),
+        chunking: { size: 70, overlap: 0 },
+        prepareChunks: (input) =>
+          headingContext(input).map((item) => ({
+            ...item,
+            language:
+              input.document.metadata["language"] === "dutch"
+                ? "dutch"
+                : "english",
+          })),
+      });
+
+      await s.asRole(owner);
+
+      const help = await knowledge.collections
+        .create({
+          organizationId: tenant,
+          collection: { name: "Help centre", audience: "customer" },
+        })
+        .orThrow();
+
+      const handbook = await knowledge.collections
+        .create({ organizationId: tenant, collection: { name: "Handbook" } })
+        .orThrow();
+
+      expect([help.audience, handbook.audience]).toEqual([
+        "customer",
+        "internal",
+      ]);
+
+      const ingest = (
+        title: string,
+        text: string,
+        collectionId: string,
+        metadata: Record<string, string> = {},
+      ) =>
+        knowledge.ingest
+          .text({
+            organizationId: tenant,
+            document: {
+              title,
+              text,
+              scope: "organization",
+              collectionId,
+              metadata,
+            },
+          })
+          .orThrow();
+
+      const guide = await ingest(
+        "Orders",
+        "# Shipping\nOrders ship on the next working day.\n\n# Returns\nSend the parcel back within thirty days.\n\n# Warranty\nThe warranty covers two full years.",
+        help.id,
+      );
+
+      const margins = await ingest(
+        "Margins",
+        "The margin on returns of a parcel is twelve percent.",
+        handbook.id,
+      );
+
+      const dutch = await ingest(
+        "Retourneren",
+        "Stuur het pakket binnen dertig dagen terug.",
+        help.id,
+        { language: "dutch" },
+      );
+
+      expect(guide.chunkCount).toBe(3);
+
+      await s.service();
+
+      expect(await knowledge.drain().orThrow()).toBe(3);
+
+      await s.asRole(member);
+
+      const closed = await knowledge.search({
+        organizationId: tenant,
+        query: "returns",
+        audience: [],
+      });
+
+      expect(closed.ok ? undefined : closed.error.hint).toBe(
+        "KNOWLEDGE_AUDIENCE_REQUIRED",
+      );
+      expect(
+        await s.hint("better_supabase.knowledge_search($1, null, 'returns')", [
+          tenant,
+        ]),
+      ).toBe("KNOWLEDGE_AUDIENCE_REQUIRED");
+
+      const hits = await knowledge
+        .search({
+          organizationId: tenant,
+          audience: "customer",
+          query: "how do I send a parcel back",
+          minSimilarity: 0.2,
+          neighbours: 1,
+        })
+        .orThrow();
+
+      expect(hits.map((hit) => [hit.documentId, hit.index])).toEqual([
+        [guide.id, 1],
+      ]);
+      expect(hits[0]).toMatchObject({
+        context: "Orders > Returns",
+        language: "english",
+        collectionId: help.id,
+        content: "# Returns\nSend the parcel back within thirty days.",
+      });
+      expect(hits[0]!.similarity).toBeGreaterThan(0.2);
+      expect(hits[0]!.neighbours?.map((item) => item.index)).toEqual([0, 2]);
+      expect(hits[0]!.neighbours?.[0]?.content).toContain("Orders ship");
+
+      const internal = await knowledge
+        .search({
+          organizationId: tenant,
+          audience: "internal",
+          query: "send a parcel back",
+        })
+        .orThrow();
+
+      expect(internal.map((hit) => hit.documentId)).toEqual([margins.id]);
+
+      // The Dutch stemmer reads "pakketten" and "pakket" as one word; the
+      // hashed vectors of the two share nothing.
+      const stemmed = await knowledge
+        .search({
+          organizationId: tenant,
+          audience: ["customer", "internal"],
+          query: "pakketten dagen",
+          k: 1,
+        })
+        .orThrow();
+
+      expect(stemmed[0]).toMatchObject({
+        documentId: dutch.id,
+        language: "dutch",
+        context: "Retourneren",
+      });
+
+      const weighted = await knowledge
+        .search({
+          organizationId: tenant,
+          audience: "customer",
+          query: "warranty years",
+          textWeight: 0.1,
+          k: 1,
+        })
+        .orThrow();
+
+      expect(weighted[0]).toMatchObject({ documentId: guide.id, index: 2 });
+      expect(weighted[0]!.score).toBeCloseTo(
+        (weighted[0]!.similarity ?? 0) + 0.1,
+        5,
+      );
+
+      // The service role skips RLS and still reads one audience.
+      await s.service();
+
+      const served = await knowledge
+        .search({
+          organizationId: tenant,
+          audience: "customer",
+          query: "parcel",
+        })
+        .orThrow();
+
+      expect(served.map((hit) => hit.documentId)).not.toContain(margins.id);
+      expect(served[0]).toMatchObject({ documentId: guide.id, index: 1 });
+      expect(served.every((hit) => hit.collectionId === help.id)).toBe(true);
+
+      const pending = await s.value<{ content: string }[]>(
+        "better_supabase.pending_knowledge_chunks($1, 10)",
+        [guide.id],
+      );
+
+      expect(pending).toEqual([]);
+      expect(
+        await s.value<boolean>(
+          "(select bool_and(embedding_hash = md5(context || E'\\n\\n' || content)) from better_supabase.knowledge_chunks where document_id = $1)",
+          [guide.id],
+        ),
+      ).toBe(true);
     } finally {
       await s.close();
     }
@@ -643,13 +867,13 @@ describe.skipIf(!live)("knowledge module", () => {
 
       expect(
         await s.value<unknown[]>(
-          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3)",
+          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3, audiences => '{internal}')",
           [tenantA, vecB, "model-a"],
         ),
       ).toEqual([]);
       expect(
         await s.value<unknown[]>(
-          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3)",
+          "better_supabase.knowledge_search($1, $2::extensions.vector, k => 5, model => $3, audiences => '{internal}')",
           [tenantA, vecB, "model-b"],
         ),
       ).toHaveLength(1);

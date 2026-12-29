@@ -323,13 +323,14 @@ export interface SearchToolResult {
 }
 
 /**
- * A tool that searches the knowledge base as the caller. Each result id is
- * `documentId#index`, the `sourceId` that `toSourceParts` gives it.
+ * A tool that searches the knowledge base as the caller, for the `audience` the
+ * options name. Each result id is `documentId#index`, the `sourceId` that
+ * `toSourceParts` gives it.
  */
 export function searchTool(
   knowledge: Knowledge,
   organizationId: string,
-  options: SearchToolOptions = {},
+  options: SearchToolOptions,
 ): Tool<{ query: string }, SearchToolResult> {
   const {
     description,
